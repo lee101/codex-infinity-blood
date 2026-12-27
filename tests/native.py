@@ -58,8 +58,12 @@ usage={'input_tokens':20,'output_tokens':8,'total_tokens':28,'input_tokens_detai
 if data['stream']:
  import time
  assert '--no-buffer' in argv
+ if data['model'] in ('bad-byte','partial-byte'):
+  os.write(1,b'data: '+(b'\xff' if data['model']=='bad-byte' else b'\xf0\x90'))
+  sys.exit()
  def emit(obj):
   body=('data: '+json.dumps(obj,ensure_ascii=False)+'\r\n\r\n').encode()
+  if data['model']=='cr': body=body.replace(b'\r\n',b'\r')
   part=body
   if b'\xe7' in part:
     cut=part.index(b'\xe7')+1
@@ -74,7 +78,7 @@ if data['stream']:
  if data['model']=='invalid':
   os.write(1,b'data: bad\n\n')
   sys.exit()
- emit({'type':data['model'],'response':{'usage':usage}})
+ emit({'type':'response.completed' if data['model']=='cr' else data['model'],'response':{'usage':usage}})
  sys.exit()
 assert data['stream'] is False
 assert data['input'][-1]['role']=='user'
@@ -213,6 +217,15 @@ class Native(unittest.TestCase):
     def test_stream(self):
         r = self.call("--stream", "-m", "response.completed", "hi")
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "猫hilink!\n", ""))
+        r = self.call("--stream", "-m", "cr", "hi")
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "猫hilink!\n", ""))
+        for kind, message in [
+            ("bad-byte", "invalid UTF-8"),
+            ("partial-byte", "incomplete UTF-8"),
+        ]:
+            r = self.call("--stream", "-m", kind, "hi")
+            self.assertEqual(r.returncode, 1)
+            self.assertIn(message, r.stderr)
         for kind in ("response.incomplete", "response.failed", "closed", "invalid"):
             r = self.call("--stream", "-m", kind, "hi")
             self.assertEqual(r.returncode, 1)

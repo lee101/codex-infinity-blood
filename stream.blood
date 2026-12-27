@@ -1,9 +1,11 @@
 namespace codex_infinity_blood
 
-// Frame events before decoding text. Transport reads can split a UTF-8 scalar.
+// Decode each transport read atomically and keep partial scalars across reads.
 fn consume_sse(mut child: std.sys.IoChild, usage: bool) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
     let bytes = std.bytes.Bytes.new()
-    let line = std.bytes.Bytes.new()
+    let line = ""
+    let decoder = new_utf8()
+    let after_cr = false
     let data = ""
     let state = Escape.Text
     let tags = new_citations()
@@ -13,14 +15,29 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool) -> bool needs { std.sys.
     loop {
         bytes.clear()
         let n = child.read_stdout_some(mut bytes)?
-        if n == 0 { return false }
+        if n == 0 {
+            if decoder.finish() is .Err(err) { std.sys.Stdio.eprintln(err.display_text()) }
+            return false
+        }
         total += n
         if total > 16777216 { return false }
-        for b in bytes.view_of() {
-            if b == 13 { continue }
-            if b != 10 { line.push_byte(b); continue }
-            let field = line.to_str() catch { _ => { std.sys.Stdio.eprintln("cib: invalid UTF-8 in response stream"); return false } }
-            line.clear()
+        let text = match decoder.feed(bytes.view_of()) {
+            .Err(err) => { std.sys.Stdio.eprintln(err.display_text()); return false },
+            .Ok(decoded) => move decoded,
+        }
+        let start: u64 = 0
+        for i in 0..text.len() {
+            let b = text.byte(i)
+            if after_cr {
+                after_cr = false
+                if b == 10 { start = i + 1; continue }
+            }
+            if b != 13 && b != 10 { continue }
+            after_cr = b == 13
+            line.push(text[start..i])
+            start = i + 1
+            let field = move line
+            line = ""
             if field.starts_with("data:") {
                 if !data.is_empty() { data.push("\n") }
                 let offset: u64 = if field.starts_with("data: ") { 6 } else { 5 }
@@ -50,6 +67,7 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool) -> bool needs { std.sys.
             }
             data = ""
         }
+        line.push(text[start..text.len()])
     }
 }
 

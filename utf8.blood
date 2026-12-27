@@ -1,0 +1,55 @@
+namespace codex_infinity_blood
+
+// Only incomplete scalars survive between calls. On an invalid sequence,
+// roll back the entire new chunk before exposing any text to a parser.
+struct Utf8Decoder { pending: std.bytes.Bytes }
+
+fn new_utf8() -> Utf8Decoder {
+    Utf8Decoder { pending: std.bytes.Bytes.new() }
+}
+
+priv fn valid_prefix(bytes: [u8]) -> Result<u64, Utf8StreamParserError> {
+    let i: u64 = 0
+    while i < bytes.len() {
+        let b = bytes[i]
+        if b < 128 { i += 1; continue }
+        if b < 194 || b > 244 { return .Err(.VInvalidUtf8 { f_valid_up_to: i, f_error_len: 1 }) }
+        let width: u64 = if b < 224 { 2 } else if b < 240 { 3 } else { 4 }
+        for j in 1..width {
+            if i + j == bytes.len() { return .Ok(i) }
+            let c = bytes[i+j]
+            if c < 128 || c > 191 || (j == 1 && ((b == 224 && c < 160) || (b == 237 && c >= 160) || (b == 240 && c < 144) || (b == 244 && c >= 144))) {
+                return .Err(.VInvalidUtf8 { f_valid_up_to: i, f_error_len: j })
+            }
+        }
+        i += width
+    }
+    .Ok(i)
+}
+
+fn Utf8Decoder.feed(mut d: Utf8Decoder, chunk: [u8]) -> Result<str, Utf8StreamParserError> {
+    let old = d.pending.len()
+    d.pending.push_bytes(chunk)
+    let text = d.pending.to_str() catch {
+        _ => {
+            match valid_prefix(d.pending.view_of()) {
+                .Err(e) => { d.pending.truncate(old); return .Err(move e) },
+                .Ok(end) => {
+                    if end == 0 { return .Ok("") }
+                    let prefix = d.pending.to_str_range(0, end) catch { _ => { d.pending.truncate(old); return .Err(.VInvalidUtf8 { f_valid_up_to: 0, f_error_len: 0 }) } }
+                    let rest = std.bytes.Bytes.new()
+                    rest.push_bytes(d.pending.view_range(end, d.pending.len()))
+                    d.pending = move rest
+                    return .Ok(move prefix)
+                }
+            }
+        }
+    }
+    d.pending.clear()
+    .Ok(move text)
+}
+
+fn Utf8Decoder.finish(d: Utf8Decoder) -> Result<str, Utf8StreamParserError> {
+    if d.pending.len() != 0 { return .Err(.VIncompleteUtf8AtEof) }
+    .Ok("")
+}

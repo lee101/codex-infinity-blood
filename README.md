@@ -167,3 +167,9 @@ Run `make async-parity` to compare the compiled device-auth selection helper
 and gateway sign-in decision plus a two-child future with Rust. The harness checks child poll counts and
 every Pending and Ready response under 112 schedules. This exercises the
 compiler separately from CLI authentication.
+
+Native streaming keeps incomplete UTF-8 sequences across transport reads.
+Invalid bytes reject the current chunk before any of its text is emitted.
+The event parser accepts LF, CRLF and CR delimiters. The decoder is a Blood
+port with generated Rust error variants and messages. `make generate`
+checks in expectations from the Rust parser for 59 byte streams.
