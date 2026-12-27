@@ -248,7 +248,7 @@ priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_
     let auto = limit > 0 && !(mode is .Planning)
     let request = request_turns(mode, history)
     if auto {
-        request[request.len()-1].content.push("\n\n[Automatic follow-ups enabled. If done, asked to stop, or awaiting human input, end with [auto-next-stop].]")
+        request[request.len()-1].content.push("\n\n[Automatic follow-ups. Done, stopped or awaiting input: end [auto-next-stop].]")
     }
     let answer = run_prompt(model, request, false)
     if answer.is_empty() {

@@ -108,3 +108,7 @@ apple-release:
 .PHONY: prefix-bench
 prefix-bench:
 	@python3 tools/prefix_bench.py "$(CODEX_RS)" "$(BLOOD)"
+
+.PHONY: prompt-tokens
+prompt-tokens: cib idea-parity
+	uv run --script tools/prompt_tokens.py "$(CODEX_RS)" --check

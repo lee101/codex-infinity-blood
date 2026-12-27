@@ -55,7 +55,7 @@ priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: c
         }
         if !save_history(model, path, history)? { return false }
         std.sys.Stdio.eprintln("cib: auto-next idea ${i+1}/$limit")
-        let automatic = "Automated continuation. Text only. Use supplied evidence. Never claim to have accessed tools or changed files. $instruction"
+        let automatic = "Automated continuation. Text only. Use supplied evidence. Never claim tool use or file edits. $instruction"
         history.push(Turn { role: "user", content: move automatic })
         let answer = run_prompt(model, request_turns(mode, history), false)
         if answer.trim().is_empty() {

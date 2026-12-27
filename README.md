@@ -116,7 +116,7 @@ the 30 continuation prompts.
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
 git -C ../rust2blood checkout --detach e2f1d0facbb5b9cbd51db04d5719864b71e2c0ba
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
-git -C ../codex-infinity checkout --detach b9ed713c7527d7ddeb03055400510acf799811a2
+git -C ../codex-infinity checkout --detach 9b1ef4ffc4745ad805cbaca6fdcb6fdf8c4847e0
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
 make generate
 make idea-parity check test
@@ -205,10 +205,34 @@ Blood handles the bounded file read and checks the metadata version.
 
 ### Continuation prompt size
 
-`make idea-parity` checks the shared scheduler against the Rust source and
-guards a 480-byte maximum per strategy. The 30 templates total 10,946 bytes,
-down from 18,806 bytes before shortening. This excludes chat history, tool
-output and the model response. For `cib agent`, use an updated Infinity backend
+Run `make prompt-tokens` with uv, rustc and Blood. This checks Rust/Blood
+parity, then counts rendered prompts with tiktoken 0.14.0 and `o200k_base`.
+The tokenizer is a comparison proxy. Actual API usage includes request
+framing and may use another encoding. No model is called. The first run
+downloads tiktoken and the encoding data.
+
+| Local prompts | Before | After |
+| --- | ---: | ---: |
+| 8 ranking prompts | 671 | 512 |
+| 6 execution prompts | 419 | 324 |
+| 4 verification prompts | 291 | 233 |
+| 12 recoveries | 776 | 640 |
+| 8 local steps and 1 review | 582 | 536 |
+| All 39, once each | 2,739 | 2,245 |
+| Longest individual prompt | 86 | 66 |
+
+The first 30 strategies are compiled into both CLIs. The last nine are
+Rust TUI prompts. The [measurements](benchmarks/prompt-tokens.json)
+also cover two offline CIB chats. Counting each message's content every
+time it was sent, including prior replies and the text-only wrapper, the
+seven-request priority cycle fell from 2,082 to 1,670 tokens. Six requests
+with repeated replies and four recovery attempts fell from 1,447 to 1,223.
+Both use fixed short replies. These totals do not estimate model output,
+cache discounts, tool traffic or savings on an entire coding session.
+
+`make prompt-tokens` checks the longest prompt, the total across all
+strategies and both replay totals. `make idea-parity` retains a separate
+480-byte safety limit. For `cib agent`, use an updated Infinity backend
 and set `CODEX_INFINITY_LOCAL_NEXT=1` with both auto-next flags to skip the
 separate continuation-generation request.
 
