@@ -164,16 +164,25 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             check=True,
         )
     rpc_source = pathlib.Path(sys.argv[1]) / "app-server-protocol/src/protocol"
+    derives_ns = "codex_app_server_protocol_noop_macros"
+    derives_src = pathlib.Path(sys.argv[1]) / "app-server-protocol-noop-macros/src/lib.rs"
+    derives = pathlib.Path(stage) / "derives.blood"
+    with derives.open("w") as sink:
+        subprocess.run(
+            [sys.argv[2], "package", sys.argv[1], derives_ns.replace("_", "-"), derives_ns],
+            stdout=sink, check=True,
+        )
     rpc = pathlib.Path(stage) / "rpc.blood"
     with rpc.open("w") as sink:
         for command, source, name in [
             ("dispatch", "common.rs", "client_request_definitions"),
             ("wire-read", "v1.rs", "InitializeParams"),
             ("wire-read", "v2/account.rs", "GetAccountParams"),
-            ("wire", "v1.rs", "GetAuthStatusParams"),
+            ("wire-read", "v1.rs", "GetAuthStatusParams"),
         ]:
+            flags = ["--derives", derives_src, derives_ns] if command == "wire-read" else []
             subprocess.run(
-                [sys.argv[2], command, rpc_source / source, "codex_infinity_blood.rpc", name],
+                [sys.argv[2], command, rpc_source / source, "codex_infinity_blood.rpc", name, *flags],
                 stdout=sink,
                 check=True,
             )
@@ -241,6 +250,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             check=True,
         )
     commands.replace("commands.blood")
+    derives.replace(pathlib.Path("crates") / derives_ns / "lib.blood")
     rpc.replace("rpc.blood")
     identity.replace("crates/codex_tool_call_id/lib.blood")
     marker.replace("crates/codex_utils_head_tail_buffer/lib.blood")

@@ -1,0 +1,15 @@
+namespace codex_app_server_protocol_noop_macros
+
+pub fn derive_json_schema(schema: std.meta.Schema) -> std.meta.DerivePlan {
+    .Emit { types: [], pats: [], exprs: [], fns: [] }
+}
+
+@deriver(derive_json_schema)
+pub trait JsonSchema {}
+
+pub fn derive_ts(schema: std.meta.Schema) -> std.meta.DerivePlan {
+    .Emit { types: [], pats: [], exprs: [], fns: [] }
+}
+
+@deriver(derive_ts)
+pub trait TS {}

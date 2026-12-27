@@ -150,10 +150,10 @@ Blood handles the bounded file read and checks the metadata version.
 ### Production package coverage
 
 `make workspace` uses Cargo metadata and the host release settings to
-translate whole library packages into a separate check package. See
+translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 9 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The CLI consumes
-codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-template and codex-collaboration-mode-templates
+reference checkout, 10 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The CLI consumes
+codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-template and codex-collaboration-mode-templates
 as local Blood workspace libraries under `crates/`. This count excludes partial ports and treats
 development-only targets separately. The main agent still requires Rust.
 
@@ -234,3 +234,15 @@ the final prompt each have an 8 MiB limit. With a positional prompt,
 Native CIB leaves that stream untouched by default. Rust provides the
 error messages and context formatter. The Blood byte decoder is handwritten
 and compared with the Rust implementation during generation.
+
+### Migration checks
+
+`make workspace` checks the package report against Cargo membership and
+compares checked-in library sources with fresh translations, allowing for
+the audit namespace. This includes Codex's production empty TS and JsonSchema
+derives. These become Blood marker traits and emit no schema code.
+
+`make migration-check` also runs the CLI tests and fails while packages
+remain unsupported, generated libraries are missing, or main.blood references
+CIB_CODEX. It currently fails by design. Passing these checks is only a
+prerequisite for full command and runtime equivalence testing.

@@ -411,13 +411,13 @@ pub fn lookup(method: str) -> Option<Method> {
 namespace codex_infinity_blood.rpc
 
 // Inbound only. Serialization predicates are excluded.
-@derive(std.Json)
+@derive(codex_app_server_protocol_noop_macros.JsonSchema, codex_app_server_protocol_noop_macros.TS, std.Json)
 pub struct ClientInfo {
     @std.Json(rename: "name") pub f_name: str
     @std.Json(rename: "title") pub f_title: Option<str>
     @std.Json(rename: "version") pub f_version: str
 }
-@derive(std.Json)
+@derive(codex_app_server_protocol_noop_macros.JsonSchema, codex_app_server_protocol_noop_macros.TS, std.Json)
 pub struct InitializeCapabilities {
     @std.Json(rename: "requiredHumanApproval", default: true) pub f_required_human_approval: bool
     @std.Json(rename: "explicitGatewayOauth", default: true) pub f_explicit_gateway_oauth: bool
@@ -427,7 +427,7 @@ pub struct InitializeCapabilities {
     @std.Json(rename: "optOutNotificationMethods") pub f_opt_out_notification_methods: Option<Vec<str>>
     @std.Json(rename: "extensions") pub f_extensions: Option<Map<str, std.json.Value>>
 }
-@derive(std.Json)
+@derive(codex_app_server_protocol_noop_macros.JsonSchema, codex_app_server_protocol_noop_macros.TS, std.Json)
 pub struct InitializeParams {
     @std.Json(rename: "clientInfo") pub f_client_info: ClientInfo
     @std.Json(rename: "capabilities") pub f_capabilities: Option<InitializeCapabilities>
@@ -435,13 +435,14 @@ pub struct InitializeParams {
 namespace codex_infinity_blood.rpc
 
 // Inbound only. Serialization predicates are excluded.
-@derive(std.Json)
+@derive(codex_app_server_protocol_noop_macros.JsonSchema, codex_app_server_protocol_noop_macros.TS, std.Json)
 pub struct GetAccountParams {
     @std.Json(rename: "refreshToken", default: true) pub f_refresh_token: bool
 }
 namespace codex_infinity_blood.rpc
 
-@derive(std.Json)
+// Inbound only. Serialization predicates are excluded.
+@derive(codex_app_server_protocol_noop_macros.JsonSchema, codex_app_server_protocol_noop_macros.TS, std.Json)
 pub struct GetAuthStatusParams {
     @std.Json(rename: "includeToken") pub f_include_token: Option<bool>
     @std.Json(rename: "refreshToken") pub f_refresh_token: Option<bool>

@@ -1,0 +1,5 @@
+Package {
+    name: "codex_app_server_protocol_noop_macros"
+    version: "0.1.0"
+    caps: []
+}

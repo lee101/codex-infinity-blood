@@ -73,3 +73,7 @@ workspace:
 .PHONY: async-parity
 async-parity:
 	python3 tools/async_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: migration-check
+migration-check: check test
+	python3 tools/workspace.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --complete
