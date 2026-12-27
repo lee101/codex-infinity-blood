@@ -1,0 +1,25 @@
+{
+  "baseline": "4ec2de16db526d43d6f3487590b404b21714dd7d",
+  "encoding": "o200k_base",
+  "tiktoken": "0.14.0",
+  "before": {
+    "steps_empty": 358,
+    "steps_history": 378,
+    "steps_review_empty": 358,
+    "steps_review_history": 378,
+    "idea_empty": 354,
+    "idea_history": 374,
+    "goal_empty": 354,
+    "goal_history": 374
+  },
+  "after": {
+    "steps_empty": 118,
+    "steps_history": 140,
+    "steps_review_empty": 145,
+    "steps_review_history": 167,
+    "idea_empty": 123,
+    "idea_history": 145,
+    "goal_empty": 114,
+    "goal_history": 136
+  }
+}

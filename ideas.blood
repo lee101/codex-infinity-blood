@@ -30,7 +30,7 @@ pub fn search_lens(v_round: u64) -> str {
         return "Check recent changes against documented promises. Find missing tests."
     }
     if (v_index == 2) {
-        return "Find a shared cause behind recurring failures."
+        return "Find why failures recur together."
     }
     if (v_index == 3) {
         return "Test data shape, order or ownership at a component boundary."
@@ -50,19 +50,19 @@ pub fn search_lens(v_round: u64) -> str {
 pub fn execution_lens(v_round: u64) -> str {
     let v_index = (v_round % 6)
     if (v_index == 0) {
-        return "Start with the top unfinished item. Reproduce its failure."
+        return "Reproduce the top unfinished item’s failure."
     }
     if (v_index == 1) {
-        return "Resolve the biggest prerequisite, then finish dependent work."
+        return "Resolve the main prerequisite. Finish dependent work."
     }
     if (v_index == 2) {
         return "Fix failing acceptance checks in order and rerun them."
     }
     if (v_index == 3) {
-        return "Complete the user journey, including integration and failure handling."
+        return "Complete the user flow including integration and failures."
     }
     if (v_index == 4) {
-        return "Reproduce the last review failure. Fix its cause and test adjacent cases."
+        return "Reproduce review failure, fix cause, test nearby cases."
     }
     "Reconcile open deliverables with current evidence. Advance independent work."
 }
@@ -70,10 +70,10 @@ pub fn execution_lens(v_round: u64) -> str {
 pub fn verification_lens(v_round: u64) -> str {
     let v_index = (v_round % 4)
     if (v_index == 0) {
-        return "Test from the user entry point. Check for missing integration or masked failures."
+        return "Test user flow for integration gaps and hidden failures."
     }
     if (v_index == 1) {
-        return "Challenge the weakest claim with a test that fails before the fix."
+        return "Test the weakest claim. Confirm failure before fixing."
     }
     if (v_index == 2) {
         return "Match requirements to observed outputs, including failure paths."
@@ -90,11 +90,11 @@ pub fn idea_prompt(v_phase: u64, v_round: u64) -> str {
     if (v_phase == 1) {
         v_text.push("Rank up to four new ideas by user impact, confidence, effort and reversibility. ")
         v_text.push(search_lens(v_round))
-        v_text.push(" Per idea: ID, evidence, action, test.")
+        v_text.push(" Each needs ID/evidence/action/test.")
     } else if (v_phase == 2) {
         v_text.push("Finish ranked priorities. ")
         v_text.push(execution_lens(v_round))
-        v_text.push(" Verify each ID. Only report changes, checks, blockers.")
+        v_text.push(" Verify each ID. Report only changes/checks/blockers.")
     } else {
         v_text.push("Review: ")
         v_text.push(verification_lens(v_round))
@@ -111,7 +111,7 @@ pub fn recovery_lens(v_attempt: u64, v_round: u64) -> str {
             return "Reproduce the smallest failure. Fix the mismatch."
         }
         if (v_index == 1) {
-            return "Compare against the last verified state. Restore the first missing change."
+            return "Compare with last verified state. Restore first missing change."
         }
         return "Retest the diagnosis with fresh evidence at the failure."
     }
@@ -120,9 +120,9 @@ pub fn recovery_lens(v_attempt: u64, v_round: u64) -> str {
             return "Test two rival causes cheaply. Act on the evidence."
         }
         if (v_index == 1) {
-            return "Trace the failed check back to the first broken contract."
+            return "Trace failure to the first broken contract."
         }
-        return "Vary one input from a passing case. Fix the first divergence."
+        return "Change one passing input. Fix first divergence."
     }
     if (v_attempt == 3) {
         if (v_index == 0) {
@@ -131,10 +131,10 @@ pub fn recovery_lens(v_attempt: u64, v_round: u64) -> str {
         if (v_index == 1) {
             return "Isolate the blocker. Verify independent components before reconnecting."
         }
-        return "Challenge a shared assumption. Revise if disproved."
+        return "Test a shared assumption. Revise if disproved."
     }
     if (v_index == 0) {
-        return "Name the blocking dependency. Finish the top independent item."
+        return "Name blocker. Finish top independent item."
     }
     if (v_index == 1) {
         return "Deliver a working slice. Identify unmet acceptance criteria."
@@ -145,7 +145,7 @@ pub fn recovery_lens(v_attempt: u64, v_round: u64) -> str {
 pub fn recovery_prompt(v_attempt: u64, v_round: u64) -> str {
     let v_text = "Recovery: Same IDs, new tactic. "
     v_text.push(recovery_lens(v_attempt, v_round))
-    v_text.push(" Check prior effects before retry. Report verified changes.")
+    v_text.push(" Check effects before retry. Report verified changes.")
     v_text.push(bounds())
     v_text
 }

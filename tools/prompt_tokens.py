@@ -314,19 +314,19 @@ def main():
             "file eight requests": (sum(result["file_tool"]["multi"]), 2650),
             "file 200 lines": (sum(result["file_tool"]["full"]), 2272),
             "MCP duplicate": (tokens(compact), tokens(message) // 2),
-            "longest Rust prompt": (max(counts), 62),
-            "all Rust prompts": (sum(counts), 2140),
+            "longest Rust prompt": (max(counts), 61),
+            "all Rust prompts": (sum(counts), 2071),
             "CIB priority cycle": (
                 sum(result["blood"]["cycle"]["all_input_text"]),
-                1095,
+                1056,
             ),
-            "CIB recovery": (sum(result["blood"]["loop"]["all_input_text"]), 838),
+            "CIB recovery": (sum(result["blood"]["loop"]["all_input_text"]), 798),
             "CIB 24 follow-ups": (
                 sum(result["blood"]["long"]["all_input_text"]),
-                13559,
+                13059,
             ),
         }
-        for model, limit in {"cycle": 298, "loop": 254, "long": 1025}.items():
+        for model, limit in {"cycle": 288, "loop": 242, "long": 983}.items():
             budgets[f"CIB {model} new user text"] = (
                 sum(result["blood"][model]["new_user_text"]),
                 limit,

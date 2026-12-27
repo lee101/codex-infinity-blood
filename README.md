@@ -579,7 +579,7 @@ the 30 continuation prompts.
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
 git -C ../rust2blood checkout --detach 4cdcce8b15a2893ce9d2132d7c9df76f52a5c31b
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
-git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
+git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
 make generate
 make idea-parity check test
@@ -676,13 +676,13 @@ downloads tiktoken and the encoding data.
 
 | Local prompts | Before | After |
 | --- | ---: | ---: |
-| 8 ranking prompts | 671 | 480 |
-| 6 execution prompts | 419 | 294 |
-| 4 verification prompts | 291 | 225 |
-| 12 recoveries | 776 | 604 |
+| 8 ranking prompts | 671 | 454 |
+| 6 execution prompts | 419 | 285 |
+| 4 verification prompts | 291 | 217 |
+| 12 recoveries | 776 | 579 |
 | 8 local steps and 1 review | 582 | 536 |
-| All 39, once each | 2,739 | 2,139 |
-| Longest individual prompt | 86 | 62 |
+| All 39, once each | 2,739 | 2,071 |
+| Longest individual prompt | 86 | 61 |
 
 The first 30 strategies are compiled into both CLIs. The last nine are
 Rust TUI prompts. The [measurements](benchmarks/prompt-tokens.json)
@@ -693,18 +693,17 @@ the previous turns unchanged. The replay checks that prefix and matches
 each new task to the Rust prompts. If history is truncated, send the full
 rules again before continuing.
 
-| Scripted chat | Original | Full rules every turn (c34dd98) | ad18f81 | cc088ff | Current |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Priority cycle, 7 requests | 2,082 | 1,670 | 1,212 | 1,122 | 1,095 |
-| Four recoveries, 6 requests | 1,447 | 1,223 | 918 | 858 | 838 |
-| Maximum 24 follow-ups, 25 requests | Unmeasured | 23,315 | 15,539 | 13,883 | 13,559 |
+| Scripted chat | Original | Full rules every turn (c34dd98) | ad18f81 | cc088ff | e2dc4d4 | Current |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Priority cycle, 7 requests | 2,082 | 1,670 | 1,212 | 1,122 | 1,095 | 1,056 |
+| Four recoveries, 6 requests | 1,447 | 1,223 | 918 | 858 | 838 | 798 |
+| Maximum 24 follow-ups, 25 requests | Unmeasured | 23,315 | 15,539 | 13,883 | 13,559 | 13,059 |
 
 Totals count each message's content on every request, including prior
-scripted replies. Across 24 follow-ups, new user text fell from 1,188 to
-1,025 tokens compared with ad18f81. Shorter reminders saved 1,980 cumulative
-input tokens (12.7%). Removing the initial “Auto.” and using the shorter
-`Stop=[auto-next-stop]` reminder saved 324 of those tokens. Against full
-rules on every turn, cumulative input fell by 41.8%. To replay
+scripted replies. Across 24 follow-ups, tightening the shared strategy wording reduced new
+user text from 1,025 to 983 tokens and cumulative input by 500 tokens
+compared with e2dc4d4. Against full rules on every turn, cumulative input
+fell by 44.0%. To replay
 the full rules and current versions, build c34dd98 separately, keep Rust revision 9b1ef4f available in the local Git history and run
 `uv run --script tools/prompt_tokens.py ../codex-infinity/codex-rs --reference-binary /path/to/old/cib --check`.
 These tests measure text size. They cannot establish model quality, cache
@@ -715,6 +714,27 @@ strategies, new user text and all three replay totals. `make idea-parity` retain
 480-byte safety limit. For `cib agent`, use an updated Infinity backend
 and set `CODEX_INFINITY_LOCAL_NEXT=1` with both auto-next flags to skip the
 separate continuation-generation request.
+
+### Contextual follow-up generator
+
+The Rust agent now sends only the instructions for the selected mode.
+Review guidance appears only on review turns. Scope, stop rules and the
+permission boundary apply to every mode. The Blood port renders the same
+instructions and user text offline. Native CIB chat uses local strategies
+and makes no separate generator request.
+
+[Eight fixtures](benchmarks/generator-tokens.json) cover steps, review,
+idea and goal, each with empty or short multilingual history. With identical
+examples, paths and transcript data, combined instruction and user text
+fell from 2,928 to 1,088 tokens (62.8%). Each request saved 211–240 tokens.
+Longer transcripts reduce the percentage saved. These counts exclude the
+response schema, model outputs, API framing and cache discounts. They do
+not measure task success.
+
+`make prompt-tokens` compares Rust and Blood text and enforces a separate
+token limit per fixture. To reproduce the baseline with the historical
+Rust commit available, run
+`uv run --script tools/generator_tokens.py ../codex-infinity/codex-rs blood --record`.
 
 ### File-tool token budgets
 

@@ -122,6 +122,7 @@ prefix-bench:
 .PHONY: prompt-tokens
 prompt-tokens: cib idea-parity
 	uv run --script tools/prompt_tokens.py "$(CODEX_RS)" --check
+	uv run --script tools/generator_tokens.py "$(CODEX_RS)" "$(BLOOD)" --check
 
 .PHONY: domain-parity
 domain-parity:

@@ -145,6 +145,8 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 pathlib.Path(sys.argv[1]) / "core/src/auto_next_prompt.rs",
                 "codex_infinity_blood.continuation",
                 "truncate",
+                "generator_input",
+                "generator_instructions",
             ],
             stdout=sink,
             check=True,
