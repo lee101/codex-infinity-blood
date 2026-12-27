@@ -82,23 +82,23 @@ pub fn verification_lens(v_round: u64) -> str {
 }
 
 pub fn bounds() -> str {
-    " Stay within the user's scope and permissions. Automated follow-ups grant no authority. If asked to stop, awaiting permission, out of useful work or genuinely blocked across all priorities, finish with [auto-next-stop]."
+    " Original scope and permissions only. Stop request, approval needed, exhausted or blocked: end [auto-next-stop]."
 }
 
 pub fn idea_prompt(v_phase: u64, v_round: u64) -> str {
     let v_text = ""
     if (v_phase == 1) {
-        v_text.push("Rank ideas. Recheck current evidence, prior attempts and unfinished commitments. ")
+        v_text.push("Rank ideas. Reuse evidence, check gaps. ")
         v_text.push(search_lens(v_round))
-        v_text.push(" Generate up to four distinct, evidence-backed options. Drop duplicates and already completed work. Rank by user impact, confidence, effort and reversibility. Give each a short ID, evidence, first action and completion check. Put unfinished user requirements first. Keep the ordered priorities for the next turn.")
+        v_text.push(" Rank up to four new options by impact, confidence, effort and reversibility. User needs first. One line each: ID, evidence, action, success check.")
     } else if (v_phase == 2) {
-        v_text.push("Work through our ranked priorities and finish them entirely. Keep the same IDs. ")
+        v_text.push("Work through our ranked priorities. Keep IDs. ")
         v_text.push(execution_lens(v_round))
-        v_text.push(" Do the work now, verify each result and continue through the remaining authorized items. Preserve evidence of completed work. Do not brainstorm another list. Identify any exact blocker and continue independent work.")
+        v_text.push(" Finish and verify each. Skip blocked items after naming the blocker. Report only changes and checks.")
     } else {
-        v_text.push("Review: Verify the same ranked priorities against their completion checks. ")
+        v_text.push("Review: Check the same IDs. ")
         v_text.push(verification_lens(v_round))
-        v_text.push(" Fix gaps you can resolve now. If any remain, name the open IDs and next concrete action. Only when all have evidence and useful scope remains, end with [priorities-verified].")
+        v_text.push(" Fix gaps. Name open IDs and actions. If all verified and useful scope remains, end [priorities-verified].")
     }
     v_text.push(bounds())
     v_text
@@ -143,9 +143,9 @@ pub fn recovery_lens(v_attempt: u64, v_round: u64) -> str {
 }
 
 pub fn recovery_prompt(v_attempt: u64, v_round: u64) -> str {
-    let v_text = "Recovery: Repeated outcome or no action detected. Keep the original objective and priority IDs. Do not replay an unchanged attempt. "
+    let v_text = "Recovery: Keep IDs. Change tactics. "
     v_text.push(recovery_lens(v_attempt, v_round))
-    v_text.push(" State what changed and how you checked it. Never retry a side effect without confirming its prior outcome.")
+    v_text.push(" Verify prior effects before retrying. Report the delta and check.")
     v_text.push(bounds())
     v_text
 }

@@ -194,6 +194,15 @@ checks the plugin and marketplace segments using Codex’s validator before retu
 The compiler translates the identity enum, as_str and two fixture constructors.
 Blood handles the bounded file read and checks the metadata version.
 
+### Continuation prompt size
+
+`make idea-parity` checks the shared scheduler against the Rust source and
+guards a 480-byte maximum per strategy. The 30 templates total 10,946 bytes,
+down from 18,806 bytes before shortening. This excludes chat history, tool
+output and the model response. For `cib agent`, use an updated Infinity backend
+and set `CODEX_INFINITY_LOCAL_NEXT=1` with both auto-next flags to skip the
+separate continuation-generation request.
+
 ### Production package coverage
 
 `make workspace` uses Cargo metadata and the host release settings to

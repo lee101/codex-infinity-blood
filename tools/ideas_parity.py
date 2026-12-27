@@ -46,6 +46,10 @@ with tempfile.TemporaryDirectory() as tmp:
     outputs = subprocess.check_output([stage / "reference"], text=True).splitlines()
     if len(set(outputs[:30])) != 30:
         raise SystemExit("Duplicate discovery, execution, review or recovery strategy")
+    lengths = [len(line.encode()) for line in outputs[:30]]
+    if max(lengths) > 480 or any("[auto-next-stop]" not in line for line in outputs[:30]):
+        raise SystemExit("Prompt over 480 bytes or missing the stop instruction")
+    print(f"30 scheduler prompts: {sum(lengths)} bytes, maximum {max(lengths)}")
     checks = [
         "namespace codex_infinity_blood.ideas",
         'test "auto next strategy parity" {',
