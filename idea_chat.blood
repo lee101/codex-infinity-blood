@@ -1,0 +1,76 @@
+namespace codex_infinity_blood
+
+// Chat has no tool events. Compare bounded outcome keys across this run only.
+priv fn idea_key(reply: str) -> str {
+    let key = ""
+    let count: u64 = 0
+    for c in reply.chars() {
+        if count >= 512 { break }
+        if c >= 65 && c <= 90 { std.text.push_scalar(mut key, c + 32) }
+        else if (c >= 97 && c <= 122) || c > 127 { std.text.push_scalar(mut key, c) }
+        else { continue }
+        count += 1
+    }
+    key
+}
+
+priv fn repeated_idea(keys: Vec<str>, key: str) -> bool {
+    if keys.is_empty() { return false }
+    if keys[keys.len()-1] == key { return true }
+    let matches: u64 = 0
+    let start = if keys.len() > 8 { keys.len()-8 } else { 0 }
+    for i in start..keys.len() {
+        if keys[i] == key { matches += 1 }
+    }
+    matches >= 2
+}
+
+priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64, path: str) -> bool needs { std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let phase: u64 = 0
+    let seed = codex_infinity_blood.ideas.idea_seed(history[history.len()-1].content)
+    let rounds = Vec.filled<u64>(3, seed)
+    let keys = Vec.new<str>()
+    let attempt: u64 = 0
+    let episode: u64 = seed
+    for i in 0..limit {
+        let reply = history[history.len()-1].content.clone()
+        if codex_infinity_blood.ideas.stop_requested(reply) { return true }
+        let key = idea_key(reply)
+        let stalled = repeated_idea(keys, key)
+        keys.push(move key)
+        let instruction = ""
+        if stalled {
+            if attempt >= codex_infinity_blood.ideas.recovery_limit() {
+                std.sys.Stdio.eprintln("cib: auto-next stopped after four unsuccessful recoveries")
+                return true
+            }
+            attempt += 1
+            instruction = codex_infinity_blood.ideas.recovery_prompt(attempt, episode)
+        } else {
+            if attempt > 0 { episode += 1; attempt = 0 }
+            phase = codex_infinity_blood.ideas.next_phase(phase, reply)
+            if phase == 1 && i > 0 && i + 2 > limit { return true }
+            instruction = codex_infinity_blood.ideas.idea_prompt(phase, rounds[phase-1])
+            rounds[phase-1] += 1
+        }
+        if !save_history(model, path, history)? { return false }
+        std.sys.Stdio.eprintln("cib: auto-next idea ${i+1}/$limit")
+        let automatic = "Automated continuation. Text only. Use supplied evidence. Never claim to have accessed tools or changed files. $instruction"
+        history.push(Turn { role: "user", content: move automatic })
+        let answer = run_prompt(model, request_turns(mode, history), false)
+        if answer.trim().is_empty() {
+            let _ = history.pop() ?? Turn { role: "", content: "" }
+            return false
+        }
+        if !display.is_owned() { std.sys.Stdio.write_out("$answer\n")? }
+        history.push(Turn { role: "assistant", content: move answer })
+    }
+    true
+}
+
+test "idea loop detector sees changing counters and short cycles" {
+    assert repeated_idea(["waiting"], idea_key("Waiting... 27"))
+    assert repeated_idea(["wait","retry","wait","retry"], "wait")
+    assert !repeated_idea(["wait","retry"], "progress")
+    assert !repeated_idea(["old","old","a","b","c","d","e","f","g","h"], "old")
+}

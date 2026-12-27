@@ -136,6 +136,28 @@ Use `/model` during chat to inspect the current model and `/model NAME`
 to switch it for subsequent turns. Saved sessions remember the selection.
 `cib provider originator NAME` prints the Codex model catalog partition.
 
+### Automatic idea follow-ups
+
+`cib chat --auto-next-idea` enables a bounded text-only continuation after
+each user prompt. It can send seven additional billable requests per prompt
+by default. Set `--auto-next-limit N` from 1 to 24 to change that cap. Use
+`--auto-next-limit 3` for a single rank, execute and review cycle. Recovery
+requests consume the same budget. Planning mode skips the cycle. Session
+files retain completed exchanges and exclude failed requests. Resuming a
+saved transcript never sends an automatic request on its own.
+
+Both clients use the same Rust strategy module. Eight searches rank distinct
+ideas by impact, confidence, effort and reversibility. Six follow-through
+prompts keep priority IDs stable. Four reviews send open items back to
+execution. A review ending with `[priorities-verified]` permits another
+ranking round. The marker `[auto-next-stop]` ends the current run.
+Consecutive matching replies or a third match within nine turns start
+recovery. The four recovery stages each have three variations. Four failed
+recoveries end the run. Native chat only uses the conversation and supplied
+evidence. Use `cib agent --auto-next-idea` with an updated Codex Infinity
+backend for actual tools and file changes. Run `make idea-parity` against
+the matching Rust checkout to verify the generated prompts and scheduling.
+
 `cib chat --alt-screen` redraws the last twelve messages on a compatible
 terminal. Piped input and output use plain text. Use /quit to restore the
 previous screen. Abrupt termination may leave the alternate screen active.

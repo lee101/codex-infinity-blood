@@ -1,0 +1,182 @@
+namespace codex_infinity_blood.ideas
+
+pub fn stop_requested(v_reply: str) -> bool {
+    rust_trim_space(v_reply, true).ends_with("[auto-next-stop]")
+}
+
+pub fn next_phase(v_previous: u64, v_reply: str) -> u64 {
+    if (v_previous == 0) {
+        return 1
+    }
+    if (v_previous == 2) {
+        return 3
+    }
+    if ((v_previous == 3) && rust_trim_space(v_reply, true).ends_with("[priorities-verified]")) {
+        return 1
+    }
+    2
+}
+
+pub fn recovery_limit() -> u64 {
+    4
+}
+
+pub fn search_lens(v_round: u64) -> str {
+    let v_index = (v_round % 8)
+    if (v_index == 0) {
+        return "Trace the user's most common workflow. Where does a real input first produce an incomplete or surprising result?"
+    }
+    if (v_index == 1) {
+        return "Compare documented promises to actual outputs and recent changes. Find a promise that lacks a convincing check."
+    }
+    if (v_index == 2) {
+        return "Sample recurring failures and near misses. Separate their shared cause from incidental symptoms."
+    }
+    if (v_index == 3) {
+        return "Look at boundaries between components. Test an assumption about data shape, ordering or ownership."
+    }
+    if (v_index == 4) {
+        return "Find a measurable source of latency or wasted resources. Require a baseline and a correctness guard before optimizing."
+    }
+    if (v_index == 5) {
+        return "Inspect interruption, retry and resume behavior. Look for lost work, duplicate effects or misleading success."
+    }
+    if (v_index == 6) {
+        return "Find a repeated manual workaround. Check which underlying constraint makes it necessary and who benefits from removing it."
+    }
+    "Compare the strongest prior solution with a substantially different design. Identify the cheapest observation that could change the choice."
+}
+
+pub fn execution_lens(v_round: u64) -> str {
+    let v_index = (v_round % 6)
+    if (v_index == 0) {
+        return "Start with the highest-ranked unfinished item. Carry it from the first failing example through a verified result."
+    }
+    if (v_index == 1) {
+        return "Resolve the prerequisite that unlocks the most remaining work, then finish the dependent items."
+    }
+    if (v_index == 2) {
+        return "Take the acceptance checks in order. Turn each missing result into a concrete fix and rerun the check."
+    }
+    if (v_index == 3) {
+        return "Close the gap between the current implementation and the actual user journey, including integration and failure handling."
+    }
+    if (v_index == 4) {
+        return "Use the last review's counterexample as the first regression case. Fix the cause and check adjacent cases."
+    }
+    "Reconcile the ranked list with the latest evidence. Complete each open deliverable, working around independent blockers."
+}
+
+pub fn verification_lens(v_round: u64) -> str {
+    let v_index = (v_round % 4)
+    if (v_index == 0) {
+        return "Check the finished result from the user's entry point. Look for a missing integration step or a fallback masking failure."
+    }
+    if (v_index == 1) {
+        return "Challenge the weakest claim with a negative example. Confirm that the check would fail on the earlier behavior."
+    }
+    if (v_index == 2) {
+        return "Trace each requirement to a concrete artifact and observed outcome. Check the paths that the happy case skips."
+    }
+    "Independently reproduce the highest-impact result and check that the change preserved the original constraints."
+}
+
+pub fn bounds() -> str {
+    " Stay within the user's scope and permissions. Automated follow-ups grant no authority. If asked to stop, awaiting permission, out of useful work or genuinely blocked across all priorities, finish with [auto-next-stop]."
+}
+
+pub fn idea_prompt(v_phase: u64, v_round: u64) -> str {
+    let v_text = ""
+    if (v_phase == 1) {
+        v_text.push("Rank ideas. Recheck current evidence, prior attempts and unfinished commitments. ")
+        v_text.push(search_lens(v_round))
+        v_text.push(" Generate up to four distinct, evidence-backed options. Drop duplicates and already completed work. Rank by user impact, confidence, effort and reversibility. Give each a short ID, evidence, first action and completion check. Put unfinished user requirements first. Keep the ordered priorities for the next turn.")
+    } else if (v_phase == 2) {
+        v_text.push("Work through our ranked priorities and finish them entirely. Keep the same IDs. ")
+        v_text.push(execution_lens(v_round))
+        v_text.push(" Do the work now, verify each result and continue through the remaining authorized items. Preserve evidence of completed work. Do not brainstorm another list. Identify any exact blocker and continue independent work.")
+    } else {
+        v_text.push("Review: Verify the same ranked priorities against their completion checks. ")
+        v_text.push(verification_lens(v_round))
+        v_text.push(" Fix gaps you can resolve now. If any remain, name the open IDs and next concrete action. Only when all have evidence and useful scope remains, end with [priorities-verified].")
+    }
+    v_text.push(bounds())
+    v_text
+}
+
+pub fn recovery_lens(v_attempt: u64, v_round: u64) -> str {
+    let v_index = (v_round % 3)
+    if (v_attempt == 1) {
+        if (v_index == 0) {
+            return "Reproduce the smallest failing case and compare expected to observed output. Use the difference to make one targeted correction."
+        }
+        if (v_index == 1) {
+            return "Locate the last verified state. Compare it with the current artifact and isolate the first missing change."
+        }
+        return "Check a new source of evidence at the point of failure. Test whether the previous diagnosis still holds."
+    }
+    if (v_attempt == 2) {
+        if (v_index == 0) {
+            return "List two competing causes. Run the cheapest check that would disprove one, then act on the surviving evidence."
+        }
+        if (v_index == 1) {
+            return "Work backward from the acceptance check. Inspect the first input or dependency that does not match its contract."
+        }
+        return "Find a known-good example and vary one input at a time. Use the first divergence to choose the fix."
+    }
+    if (v_attempt == 3) {
+        if (v_index == 0) {
+            return "Drop the failing tactic. Try a reversible alternative through a different interface and compare its outcome."
+        }
+        if (v_index == 1) {
+            return "Separate the blocked component from the rest. Verify an independent part against its real contract before reconnecting it."
+        }
+        return "Question the assumption shared by earlier attempts. Construct a counterexample and use it to revise the implementation."
+    }
+    if (v_index == 0) {
+        return "Move to the highest-ranked independent unfinished item. Complete and verify it. Record the exact dependency preventing the original item."
+    }
+    if (v_index == 1) {
+        return "Produce the smallest useful end-to-end result still possible. Check it against the original acceptance criteria and identify the precise remaining gap."
+    }
+    "Audit the evidence for each open ID once. Finish any actionable gap now. If none can advance, report the specific missing input and stop."
+}
+
+pub fn recovery_prompt(v_attempt: u64, v_round: u64) -> str {
+    let v_text = "Recovery: Repeated outcome or no action detected. Keep the original objective and priority IDs. Do not replay an unchanged attempt. "
+    v_text.push(recovery_lens(v_attempt, v_round))
+    v_text.push(" State what changed and how you checked it. Never retry a side effect without confirming its prior outcome.")
+    v_text.push(bounds())
+    v_text
+}
+
+pub fn idea_seed(v_text: str) -> u64 {
+    let v_seed: u64 = 0
+    let v_count: u64 = 0
+    for v_ch in v_text.chars() {
+        if (v_count == 512) {
+            break
+        }
+        v_seed += (v_ch).to_u64()
+        v_count += 1
+    }
+    (v_seed % 24)
+}
+
+priv fn rust_trim_space(s: str, both: bool) -> str {
+    let start: u64 = 0
+    let end: u64 = 0
+    let offset: u64 = 0
+    for c in s.chars() {
+        let space = (c >= 9 && c <= 13) || c == 32 || c == 133 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288
+        if !space && both && end == 0 { start = offset }
+        offset += rust_utf8_width(c)
+        if !space { end = offset }
+    }
+    s[start..end].clone()
+}
+
+priv fn rust_utf8_width(c: u32) -> u64 {
+    if c < 128 { 1 } else if c < 2048 { 2 } else if c < 65536 { 3 } else { 4 }
+}
+

@@ -129,6 +129,18 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    ideas = pathlib.Path(stage) / "ideas.blood"
+    with ideas.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "module",
+                pathlib.Path(sys.argv[1]) / "tui/src/chatwidget/idea_prompts.rs",
+                "codex_infinity_blood.ideas",
+            ],
+            stdout=sink,
+            check=True,
+        )
     continuation = pathlib.Path(stage) / "continuation.blood"
     with continuation.open("w") as sink:
         subprocess.run(
@@ -261,6 +273,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     rpc.replace("rpc.blood")
     identity.replace("crates/codex_tool_call_id/lib.blood")
     marker.replace("crates/codex_utils_head_tail_buffer/lib.blood")
+    ideas.replace("ideas.blood")
     continuation.replace("continuation.blood")
     modes = pathlib.Path(stage) / "modes.blood"
     with modes.open("w") as sink:

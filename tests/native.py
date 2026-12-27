@@ -122,6 +122,38 @@ assert data['stream'] is False
 assert data['input'][-1]['role']=='user'
 assert data['input'][-1]['content'] not in argv
 model=data['model']
+if model.startswith('idea-'):
+ history=[x for x in data['input'] if x['role']!='developer']
+ n=len(history)//2
+ prompts=[item['content'] for item in history[2::2]]
+ if model=='idea-plan':
+  assert not n and 'Automatic follow-ups' not in history[0]['content']
+  result='plan only'
+ else:
+  assert 'Automatic follow-ups' in history[0]['content'] or n>0
+  if n:
+   assert 'Automated continuation' in prompts[-1]
+   assert 'Text only' in prompts[-1]
+   assert 'scope and permissions' in prompts[-1]
+  if model=='idea-stop':
+   assert n==0
+   result='needs approval [auto-next-stop]'
+  elif model=='idea-loop':
+   assert n<=5
+   if n==1: assert 'Rank ideas.' in prompts[-1]
+   if n>=2:
+    assert 'Recovery:' in prompts[-1]
+    assert len(set(prompts))==n
+   result='Waiting '+str(n)
+  elif model=='idea-fail' and n==2: sys.exit(22)
+  else:
+   actions=['Rank ideas.', 'Work through our ranked priorities', 'Review:', 'Work through our ranked priorities', 'Review:', 'Rank ideas.']
+   if n:
+    assert actions[n-1] in prompts[-1]
+    assert len(set(prompts))==n
+   result=['initial','ranked A B','A finished','B open','B finished','verified [priorities-verified]','done [auto-next-stop]'][n]
+ print(json.dumps({'output':[{'type':'message','content':[{'type':'output_text','text':result}]}]}))
+ sys.exit()
 if model.startswith('edit-'):
  assert data['input'][0]['role']=='developer'
  assert 'Source:\nold\n' in data['input'][1]['content']
@@ -197,6 +229,65 @@ class Native(unittest.TestCase):
             check=False,
         )
 
+    def idea_chat(self, model, *args, stdin="work\n/quit\n"):
+        return subprocess.run(
+            [BINARY, "chat", "--auto-next-idea", "-m", model, *args],
+            env=self.env,
+            input=stdin,
+            text=True,
+            capture_output=True,
+            timeout=20,
+            check=False,
+        )
+
+    def test_idea_priorities(self):
+        result = self.idea_chat("idea-cycle", "--auto-next-limit", "8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                "initial",
+                "ranked A B",
+                "A finished",
+                "B open",
+                "B finished",
+                "verified [priorities-verified]",
+                "done [auto-next-stop]",
+            ],
+        )
+
+    def test_idea_recovery_and_limits(self):
+        loop = self.idea_chat("idea-loop")
+        self.assertEqual(loop.returncode, 0, loop.stderr)
+        self.assertIn("four unsuccessful", loop.stderr)
+        self.assertEqual(len(loop.stdout.splitlines()), 6)
+        self.assertEqual(
+            self.idea_chat("idea-cycle", "--auto-next-limit", "2", stdin="work").stdout,
+            "initial\nranked A B\nA finished\n",
+        )
+        for limit in ["0", "25", "bad"]:
+            self.assertEqual(
+                self.idea_chat("idea-cycle", "--auto-next-limit", limit).returncode, 2
+            )
+        self.assertEqual(
+            self.idea_chat("idea-stop").stdout, "needs approval [auto-next-stop]\n"
+        )
+        self.assertEqual(
+            self.idea_chat("idea-plan", stdin="/plan\nwork\n/quit\n").stdout,
+            "plan only\n",
+        )
+
+    def test_idea_failure_preserves_completed_pairs(self):
+        with tempfile.TemporaryDirectory() as session:
+            failed = self.idea_chat("idea-fail", "--session", session)
+            self.assertEqual(failed.returncode, 1, failed.stderr)
+            turns = json.loads((Path(session) / "cib-history.json").read_text())[
+                "turns"
+            ]
+            self.assertEqual([x["role"] for x in turns], ["user", "assistant"] * 2)
+            self.assertEqual(turns[-1]["content"], "ranked A B")
+            self.assertEqual(turns[0]["content"], "work")
+
     def test_exec_alias(self):
         result = subprocess.run(
             [BINARY, "e", "hello"],
@@ -210,16 +301,27 @@ class Native(unittest.TestCase):
 
     def test_stdin_prompt(self):
         result = self.call(stdin="piped")
-        self.assertEqual((result.returncode, result.stdout), (0, "default-test piped\n"))
+        self.assertEqual(
+            (result.returncode, result.stdout), (0, "default-test piped\n")
+        )
         for text in ["context", "context\n"]:
             result = self.call("--stdin-context", "hello", stdin=text)
-            self.assertEqual(result.stdout, "default-test hello\n\n<stdin>\ncontext\n</stdin>\n")
-        self.assertEqual(self.call("--stdin-context", "hello", stdin=" ").stdout, "default-test hello\n")
+            self.assertEqual(
+                result.stdout, "default-test hello\n\n<stdin>\ncontext\n</stdin>\n"
+            )
+        self.assertEqual(
+            self.call("--stdin-context", "hello", stdin=" ").stdout,
+            "default-test hello\n",
+        )
         self.assertEqual(self.call("--stdin-context", "-").returncode, 2)
         for data in ["猫🙂".encode("utf-16"), "猫🙂".encode("utf-8-sig")]:
             result = subprocess.run(
-                [BINARY, "exec", "-"], input=data, env=self.env,
-                timeout=10, capture_output=True, check=True,
+                [BINARY, "exec", "-"],
+                input=data,
+                env=self.env,
+                timeout=10,
+                capture_output=True,
+                check=True,
             )
             self.assertEqual(result.stdout.decode(), "default-test 猫🙂\n")
 

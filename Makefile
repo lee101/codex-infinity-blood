@@ -92,3 +92,7 @@ provider-parity:
 host-parity:
 	python3 tools/differential.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --host
 	python3 tools/differential.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --host methods
+
+.PHONY: idea-parity
+idea-parity:
+	python3 tools/ideas_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
