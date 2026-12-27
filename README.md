@@ -114,3 +114,8 @@ getAuthStatus. Account status reports local OPENAI_API_KEY presence only.
 No token export, refresh, persisted auth, sockets or model requests are used.
 The generated method table recognizes 200 requests, with unsupported calls
 returning -32601. Use `cib app-server` for the existing Rust server.
+
+`make method-parity` checks isolated inherent methods on local unit enums.
+It generates Rust reference values for each variant in a trusted checkout.
+The patch preview uses the generated LineEnding.as_str method directly.
+Other comparison candidates are built separately from the CLI.

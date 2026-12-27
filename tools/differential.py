@@ -5,19 +5,26 @@ import sys
 import tempfile
 from pathlib import Path
 
-root, compiler, blood = sys.argv[1:]
+root, compiler, blood, *remaining = sys.argv[1:]
+if remaining not in ([], ["methods"]):
+    raise SystemExit("expected no argument or methods")
+kind = "methods" if remaining else "functions"
+probe = "method-probes" if remaining else "probes"
+label = "impl methods" if remaining else "file-level functions"
 out = Path(".migration")
-out.mkdir(exist_ok=True)
+if remaining:
+    out /= "methods"
+out.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(dir=out.resolve()) as tmp:
     stage = Path(tmp)
     (stage / "package.blood").write_text(
         'Package {\n    name: "codex_types"\n    version: "0.1.0"\n}\n'
     )
     for mode, filename in [
-        ("functions", "functions.blood"),
-        ("probes", "reference.rs"),
+        (kind, "functions.blood"),
+        (probe, "reference.rs"),
     ]:
-        log = stage / (mode + ".tsv")
+        log = stage / ("functions.tsv" if mode == kind else "probes.tsv")
         with (stage / filename).open("w") as target, log.open("w") as errors:
             r = subprocess.run(
                 [compiler, mode, root], stdout=target, stderr=errors, check=False
@@ -44,7 +51,7 @@ with tempfile.TemporaryDirectory(dir=out.resolve()) as tmp:
     subprocess.run([blood, "check"], cwd=stage, check=True)
     subprocess.run([blood, "test"], cwd=stage, check=True)
     print(
-        f"{len(candidates)} of {len(rows)} file-level functions passed sample comparisons, {sum(s.startswith('    assert ') for s in suite)} assertions"
+        f"{len(candidates)} of {len(rows)} {label} passed sample comparisons, {sum(s.startswith('    assert ') for s in suite)} assertions"
     )
     for file in [
         "functions.tsv",

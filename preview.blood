@@ -3,38 +3,39 @@ namespace codex_infinity_blood
 // One Update File operation in memory. Never interpret a patch header as an OS path.
 priv struct SourceLines {
     text: Vec<str>
-    endings: Vec<str>
-    preferred: str
+    endings: Vec<LineEnding>
+    preferred: LineEnding
 }
 
 priv fn source_lines(input: str) -> SourceLines {
     let text = Vec.new<str>()
-    let endings = Vec.new<str>()
-    let preferred = "\n"
+    let endings = Vec.new<LineEnding>()
+    let preferred = LineEnding.VLf
     let start: u64 = 0
     let i: u64 = 0
     while i < input.len() {
         let byte = input.byte(i)
         if byte != 10 && byte != 13 { i += 1; continue }
         text.push(input[start..i].clone())
-        let j = i
-        i += 1
-        if byte == 13 && i < input.len() && input.byte(i) == 10 { i += 1 }
-        if endings.is_empty() { preferred = input[j..i].clone() }
-        endings.push(input[j..i].clone())
+        let ending = if byte == 10 { LineEnding.VLf }
+            else if i + 1 < input.len() && input.byte(i+1) == 10 { LineEnding.VCrLf }
+            else { LineEnding.VCr }
+        i += if ending == LineEnding.VCrLf { 2 } else { 1 }
+        if endings.is_empty() { preferred = ending }
+        endings.push(ending)
         start = i
     }
     if start < input.len() {
         text.push(input[start..input.len()].clone())
-        endings.push(preferred.clone())
+        endings.push(preferred)
     }
-    SourceLines { text: move text, endings: move endings, preferred: move preferred }
+    SourceLines { text: move text, endings: move endings, preferred: preferred }
 }
 
 priv fn copy_lines(mut out: str, source: SourceLines, start: u64, end: u64) {
     for i in start..end {
         out.push(source.text[i])
-        out.push(source.endings[i])
+        out.push(source.endings[i].as_str())
     }
 }
 
@@ -82,7 +83,7 @@ pub fn preview_update(input: str, patch: str) -> Option<str> {
         for k in first..end {
             if lines[k].starts_with("+") {
                 out.push(lines[k][1..lines[k].len()])
-                out.push(source.preferred)
+                out.push(source.preferred.as_str())
             } else {
                 if copied >= source.text.len() { return .None }
                 if !lines[k].starts_with("-") { copy_lines(mut out, source, copied, copied + 1) }

@@ -1,0 +1,13 @@
+namespace codex_infinity_blood
+
+@derive(Copy, std.Eq, std.Ord)
+pub enum LineEnding { VLf, VCrLf, VCr, }
+
+pub fn LineEnding.as_str(v_self: LineEnding) -> str {
+    match v_self {
+        .VLf => "\n",
+        .VCrLf => "\r\n",
+        .VCr => "\r",
+    }
+}
+

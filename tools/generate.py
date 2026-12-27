@@ -184,6 +184,18 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 stdout=sink,
                 check=True,
             )
+    endings = pathlib.Path(stage) / "endings.blood"
+    with endings.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2], "method",
+                pathlib.Path(sys.argv[1]) / "apply-patch/src/text_file.rs",
+                "codex_infinity_blood", "LineEnding", "as_str",
+            ],
+            stdout=sink,
+            check=True,
+        )
+    endings.replace("endings.blood")
     rpc.replace("rpc.blood")
     identity.replace("identity.blood")
     marker.replace("buffer_text.blood")

@@ -47,3 +47,7 @@ check-fold:
 .PHONY: wire-parity
 wire-parity:
 	python3 tools/wire_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: method-parity
+method-parity:
+	python3 tools/differential.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" methods
