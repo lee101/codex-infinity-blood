@@ -99,7 +99,7 @@ Apache-2.0. See LICENSE and NOTICE for attribution.
 
 ### Independent function checks
 
-Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 229 functions with their same-file dependencies and 1,129 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
+Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 234 functions with their same-file dependencies and 1,154 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
 
 ### Fuzzy matching
 
@@ -185,3 +185,9 @@ The inline tag scanner uses four generic record definitions generated
 from `inline_hidden_tag.rs`. Its Blood scanning methods specialize tag
 identifiers to u64. They support multiple Unicode delimiters, prioritize
 the earliest and longest match, and return unfinished content at EOF.
+
+The alternate-screen chat uses the Codex RectExt trait and Insets methods
+translated from tui/src/render/mod.rs, with an explicit four-field binding
+for Ratatui Rect. There are 58 Rust comparisons including u16 saturation.
+The terminal height bounds the number of history entries displayed, with
+a fallback of 12 when dimensions are unknown. Long entries can still wrap.

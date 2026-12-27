@@ -1,0 +1,119 @@
+namespace codex_infinity_blood.layout
+test "Rust RectExt handles narrow and saturated terminal dimensions" {
+    let area0 = Rect { x: 0, y: 0, width: 0, height: 0 }.inset(Insets.vh(0,0))
+    assert area0.x == 0 && area0.y == 0 && area0.width == 0 && area0.height == 0
+    let area1 = Rect { x: 1, y: 2, width: 80, height: 24 }.inset(Insets.vh(1,2))
+    assert area1.x == 3 && area1.y == 3 && area1.width == 76 && area1.height == 22
+    let area2 = Rect { x: 65534, y: 65535, width: 10, height: 1 }.inset(Insets.tlbr(2,3,4,5))
+    assert area2.x == 65535 && area2.y == 65535 && area2.width == 2 && area2.height == 0
+    let area3 = Rect { x: 65535, y: 65535, width: 65535, height: 65535 }.inset(Insets.vh(65535,65535))
+    assert area3.x == 65535 && area3.y == 65535 && area3.width == 0 && area3.height == 0
+    let area4 = Rect { x: 0, y: 0, width: 0, height: 0 }.inset(Insets.vh(0,0))
+    assert area4.x == 0 && area4.y == 0 && area4.width == 0 && area4.height == 0
+    let area5 = Rect { x: 0, y: 0, width: 0, height: 0 }.inset(Insets.vh(1,1))
+    assert area5.x == 1 && area5.y == 1 && area5.width == 0 && area5.height == 0
+    let area6 = Rect { x: 0, y: 0, width: 0, height: 0 }.inset(Insets.vh(2,2))
+    assert area6.x == 2 && area6.y == 2 && area6.width == 0 && area6.height == 0
+    let area7 = Rect { x: 0, y: 0, width: 0, height: 0 }.inset(Insets.vh(128,128))
+    assert area7.x == 128 && area7.y == 128 && area7.width == 0 && area7.height == 0
+    let area8 = Rect { x: 0, y: 0, width: 0, height: 0 }.inset(Insets.vh(32768,32768))
+    assert area8.x == 32768 && area8.y == 32768 && area8.width == 0 && area8.height == 0
+    let area9 = Rect { x: 0, y: 0, width: 0, height: 0 }.inset(Insets.vh(65535,65535))
+    assert area9.x == 65535 && area9.y == 65535 && area9.width == 0 && area9.height == 0
+    let area10 = Rect { x: 1, y: 1, width: 1, height: 1 }.inset(Insets.vh(0,0))
+    assert area10.x == 1 && area10.y == 1 && area10.width == 1 && area10.height == 1
+    let area11 = Rect { x: 1, y: 1, width: 1, height: 1 }.inset(Insets.vh(1,1))
+    assert area11.x == 2 && area11.y == 2 && area11.width == 0 && area11.height == 0
+    let area12 = Rect { x: 1, y: 1, width: 1, height: 1 }.inset(Insets.vh(2,2))
+    assert area12.x == 3 && area12.y == 3 && area12.width == 0 && area12.height == 0
+    let area13 = Rect { x: 1, y: 1, width: 1, height: 1 }.inset(Insets.vh(128,128))
+    assert area13.x == 129 && area13.y == 129 && area13.width == 0 && area13.height == 0
+    let area14 = Rect { x: 1, y: 1, width: 1, height: 1 }.inset(Insets.vh(32768,32768))
+    assert area14.x == 32769 && area14.y == 32769 && area14.width == 0 && area14.height == 0
+    let area15 = Rect { x: 1, y: 1, width: 1, height: 1 }.inset(Insets.vh(65535,65535))
+    assert area15.x == 65535 && area15.y == 65535 && area15.width == 0 && area15.height == 0
+    let area16 = Rect { x: 2, y: 2, width: 2, height: 2 }.inset(Insets.vh(0,0))
+    assert area16.x == 2 && area16.y == 2 && area16.width == 2 && area16.height == 2
+    let area17 = Rect { x: 2, y: 2, width: 2, height: 2 }.inset(Insets.vh(1,1))
+    assert area17.x == 3 && area17.y == 3 && area17.width == 0 && area17.height == 0
+    let area18 = Rect { x: 2, y: 2, width: 2, height: 2 }.inset(Insets.vh(2,2))
+    assert area18.x == 4 && area18.y == 4 && area18.width == 0 && area18.height == 0
+    let area19 = Rect { x: 2, y: 2, width: 2, height: 2 }.inset(Insets.vh(128,128))
+    assert area19.x == 130 && area19.y == 130 && area19.width == 0 && area19.height == 0
+    let area20 = Rect { x: 2, y: 2, width: 2, height: 2 }.inset(Insets.vh(32768,32768))
+    assert area20.x == 32770 && area20.y == 32770 && area20.width == 0 && area20.height == 0
+    let area21 = Rect { x: 2, y: 2, width: 2, height: 2 }.inset(Insets.vh(65535,65535))
+    assert area21.x == 65535 && area21.y == 65535 && area21.width == 0 && area21.height == 0
+    let area22 = Rect { x: 12, y: 12, width: 12, height: 12 }.inset(Insets.vh(0,0))
+    assert area22.x == 12 && area22.y == 12 && area22.width == 12 && area22.height == 12
+    let area23 = Rect { x: 12, y: 12, width: 12, height: 12 }.inset(Insets.vh(1,1))
+    assert area23.x == 13 && area23.y == 13 && area23.width == 10 && area23.height == 10
+    let area24 = Rect { x: 12, y: 12, width: 12, height: 12 }.inset(Insets.vh(2,2))
+    assert area24.x == 14 && area24.y == 14 && area24.width == 8 && area24.height == 8
+    let area25 = Rect { x: 12, y: 12, width: 12, height: 12 }.inset(Insets.vh(128,128))
+    assert area25.x == 140 && area25.y == 140 && area25.width == 0 && area25.height == 0
+    let area26 = Rect { x: 12, y: 12, width: 12, height: 12 }.inset(Insets.vh(32768,32768))
+    assert area26.x == 32780 && area26.y == 32780 && area26.width == 0 && area26.height == 0
+    let area27 = Rect { x: 12, y: 12, width: 12, height: 12 }.inset(Insets.vh(65535,65535))
+    assert area27.x == 65535 && area27.y == 65535 && area27.width == 0 && area27.height == 0
+    let area28 = Rect { x: 127, y: 127, width: 127, height: 127 }.inset(Insets.vh(0,0))
+    assert area28.x == 127 && area28.y == 127 && area28.width == 127 && area28.height == 127
+    let area29 = Rect { x: 127, y: 127, width: 127, height: 127 }.inset(Insets.vh(1,1))
+    assert area29.x == 128 && area29.y == 128 && area29.width == 125 && area29.height == 125
+    let area30 = Rect { x: 127, y: 127, width: 127, height: 127 }.inset(Insets.vh(2,2))
+    assert area30.x == 129 && area30.y == 129 && area30.width == 123 && area30.height == 123
+    let area31 = Rect { x: 127, y: 127, width: 127, height: 127 }.inset(Insets.vh(128,128))
+    assert area31.x == 255 && area31.y == 255 && area31.width == 0 && area31.height == 0
+    let area32 = Rect { x: 127, y: 127, width: 127, height: 127 }.inset(Insets.vh(32768,32768))
+    assert area32.x == 32895 && area32.y == 32895 && area32.width == 0 && area32.height == 0
+    let area33 = Rect { x: 127, y: 127, width: 127, height: 127 }.inset(Insets.vh(65535,65535))
+    assert area33.x == 65535 && area33.y == 65535 && area33.width == 0 && area33.height == 0
+    let area34 = Rect { x: 255, y: 255, width: 255, height: 255 }.inset(Insets.vh(0,0))
+    assert area34.x == 255 && area34.y == 255 && area34.width == 255 && area34.height == 255
+    let area35 = Rect { x: 255, y: 255, width: 255, height: 255 }.inset(Insets.vh(1,1))
+    assert area35.x == 256 && area35.y == 256 && area35.width == 253 && area35.height == 253
+    let area36 = Rect { x: 255, y: 255, width: 255, height: 255 }.inset(Insets.vh(2,2))
+    assert area36.x == 257 && area36.y == 257 && area36.width == 251 && area36.height == 251
+    let area37 = Rect { x: 255, y: 255, width: 255, height: 255 }.inset(Insets.vh(128,128))
+    assert area37.x == 383 && area37.y == 383 && area37.width == 0 && area37.height == 0
+    let area38 = Rect { x: 255, y: 255, width: 255, height: 255 }.inset(Insets.vh(32768,32768))
+    assert area38.x == 33023 && area38.y == 33023 && area38.width == 0 && area38.height == 0
+    let area39 = Rect { x: 255, y: 255, width: 255, height: 255 }.inset(Insets.vh(65535,65535))
+    assert area39.x == 65535 && area39.y == 65535 && area39.width == 0 && area39.height == 0
+    let area40 = Rect { x: 2048, y: 2048, width: 2048, height: 2048 }.inset(Insets.vh(0,0))
+    assert area40.x == 2048 && area40.y == 2048 && area40.width == 2048 && area40.height == 2048
+    let area41 = Rect { x: 2048, y: 2048, width: 2048, height: 2048 }.inset(Insets.vh(1,1))
+    assert area41.x == 2049 && area41.y == 2049 && area41.width == 2046 && area41.height == 2046
+    let area42 = Rect { x: 2048, y: 2048, width: 2048, height: 2048 }.inset(Insets.vh(2,2))
+    assert area42.x == 2050 && area42.y == 2050 && area42.width == 2044 && area42.height == 2044
+    let area43 = Rect { x: 2048, y: 2048, width: 2048, height: 2048 }.inset(Insets.vh(128,128))
+    assert area43.x == 2176 && area43.y == 2176 && area43.width == 1792 && area43.height == 1792
+    let area44 = Rect { x: 2048, y: 2048, width: 2048, height: 2048 }.inset(Insets.vh(32768,32768))
+    assert area44.x == 34816 && area44.y == 34816 && area44.width == 0 && area44.height == 0
+    let area45 = Rect { x: 2048, y: 2048, width: 2048, height: 2048 }.inset(Insets.vh(65535,65535))
+    assert area45.x == 65535 && area45.y == 65535 && area45.width == 0 && area45.height == 0
+    let area46 = Rect { x: 65534, y: 65534, width: 65534, height: 65534 }.inset(Insets.vh(0,0))
+    assert area46.x == 65534 && area46.y == 65534 && area46.width == 65534 && area46.height == 65534
+    let area47 = Rect { x: 65534, y: 65534, width: 65534, height: 65534 }.inset(Insets.vh(1,1))
+    assert area47.x == 65535 && area47.y == 65535 && area47.width == 65532 && area47.height == 65532
+    let area48 = Rect { x: 65534, y: 65534, width: 65534, height: 65534 }.inset(Insets.vh(2,2))
+    assert area48.x == 65535 && area48.y == 65535 && area48.width == 65530 && area48.height == 65530
+    let area49 = Rect { x: 65534, y: 65534, width: 65534, height: 65534 }.inset(Insets.vh(128,128))
+    assert area49.x == 65535 && area49.y == 65535 && area49.width == 65278 && area49.height == 65278
+    let area50 = Rect { x: 65534, y: 65534, width: 65534, height: 65534 }.inset(Insets.vh(32768,32768))
+    assert area50.x == 65535 && area50.y == 65535 && area50.width == 0 && area50.height == 0
+    let area51 = Rect { x: 65534, y: 65534, width: 65534, height: 65534 }.inset(Insets.vh(65535,65535))
+    assert area51.x == 65535 && area51.y == 65535 && area51.width == 0 && area51.height == 0
+    let area52 = Rect { x: 65535, y: 65535, width: 65535, height: 65535 }.inset(Insets.vh(0,0))
+    assert area52.x == 65535 && area52.y == 65535 && area52.width == 65535 && area52.height == 65535
+    let area53 = Rect { x: 65535, y: 65535, width: 65535, height: 65535 }.inset(Insets.vh(1,1))
+    assert area53.x == 65535 && area53.y == 65535 && area53.width == 65533 && area53.height == 65533
+    let area54 = Rect { x: 65535, y: 65535, width: 65535, height: 65535 }.inset(Insets.vh(2,2))
+    assert area54.x == 65535 && area54.y == 65535 && area54.width == 65531 && area54.height == 65531
+    let area55 = Rect { x: 65535, y: 65535, width: 65535, height: 65535 }.inset(Insets.vh(128,128))
+    assert area55.x == 65535 && area55.y == 65535 && area55.width == 65279 && area55.height == 65279
+    let area56 = Rect { x: 65535, y: 65535, width: 65535, height: 65535 }.inset(Insets.vh(32768,32768))
+    assert area56.x == 65535 && area56.y == 65535 && area56.width == 0 && area56.height == 0
+    let area57 = Rect { x: 65535, y: 65535, width: 65535, height: 65535 }.inset(Insets.vh(65535,65535))
+    assert area57.x == 65535 && area57.y == 65535 && area57.width == 0 && area57.height == 0
+}

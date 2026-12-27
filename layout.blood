@@ -1,0 +1,29 @@
+namespace codex_infinity_blood.layout
+
+pub struct Rect { pub x: u16, pub y: u16, pub width: u16, pub height: u16 }
+
+@derive(std.Eq)
+pub struct Insets { pub left: u16, pub top: u16, pub right: u16, pub bottom: u16 }
+
+pub fn Insets.tlbr(v_top: u16, v_left: u16, v_bottom: u16, v_right: u16) -> Insets {
+    Insets { top: v_top, left: v_left, bottom: v_bottom, right: v_right }
+}
+
+pub fn Insets.vh(v_v: u16, v_h: u16) -> Insets {
+    Insets { top: v_v, left: v_h, bottom: v_v, right: v_h }
+}
+
+pub trait RectExt {
+    fn inset(v_self: Self, v_insets: Insets) -> Rect from {}
+}
+
+impl RectExt for Rect {
+    fn inset(v_self: Self, v_insets: Insets) -> Rect {
+    let v_horizontal = std.u16.saturating_add(v_insets.left, v_insets.right)
+    let v_vertical = std.u16.saturating_add(v_insets.top, v_insets.bottom)
+    Rect { x: std.u16.saturating_add(v_self.x, v_insets.left), y: std.u16.saturating_add(v_self.y, v_insets.top), width: rust_sat_sub16(v_self.width, v_horizontal), height: rust_sat_sub16(v_self.height, v_vertical) }
+}
+}
+
+priv fn rust_sat_sub16(a: u16, b: u16) -> u16 { if a < b { 0 } else { a - b } }
+

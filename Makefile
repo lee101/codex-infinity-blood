@@ -14,6 +14,7 @@ generate:
 	python3 tools/parity.py "$(CODEX_RS)"
 	python3 tools/truncate_parity.py "$(CODEX_RS)"
 	python3 tools/elapsed_parity.py "$(CODEX_RS)"
+	python3 tools/layout_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/routes_parity.py "$(CODEX_RS)"
 	python3 tools/seek_parity.py "$(CODEX_RS)"
 	python3 tools/citation_parity.py "$(CODEX_RS)"

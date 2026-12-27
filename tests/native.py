@@ -1,10 +1,13 @@
 """Exercise the real Blood subprocess and JSON paths without network access."""
 
+import fcntl
 import json
 import os
 import pty
+import struct
 import subprocess
 import tempfile
+import termios
 import time
 import unittest
 from pathlib import Path
@@ -421,6 +424,7 @@ class Native(unittest.TestCase):
     def test_alternate_screen(self):
         master, slave = pty.openpty()
         try:
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 3, 100, 0, 0))
             with subprocess.Popen(
                 [BINARY, "chat", "--alt-screen", "-m", "turns"],
                 stdin=slave,
@@ -434,6 +438,7 @@ class Native(unittest.TestCase):
                     data = os.read(master, 8192)
                     self.assertIn(b"\x1b[?1049h", data)
                     self.assertIn(b"assistant  1 one", data)
+                    self.assertNotIn(b"user  one", data)
                     self.assertTrue(data.endswith(b"\x1b[?1049l"), data)
                 finally:
                     if child.poll() is None:
