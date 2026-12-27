@@ -86,3 +86,8 @@ dependencies:
 .PHONY: provider-parity
 provider-parity:
 	python3 ../rust2blood/runtime/rustls/check.py "$(CODEX_RS)/utils/rustls-provider/src/lib.rs" "$(RUST2BLOOD)"
+
+.PHONY: host-parity
+host-parity:
+	python3 tools/differential.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --host
+	python3 tools/differential.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --host methods

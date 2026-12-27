@@ -270,3 +270,8 @@ workspace members. The report does not measure what the linker retains.
 provider adapter from the sibling compiler repository. It builds a Rust
 static library and requires an AWS-LC build toolchain. It does not modify
 the native CLI's curl transport or count as an independent Blood package.
+
+Run `make host-parity` on a trusted checkout to compare isolated functions
+and methods after applying host release cfg conditions. Inspect
+`.migration/host` for the cfg, generated sources and exclusions. These
+samples overlap the unfiltered suites and do not count as linked packages.
