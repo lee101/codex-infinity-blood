@@ -40,10 +40,9 @@ pub fn Template.parse(source: str) -> Result<Template, TemplateParseError> {
 }
 
 priv fn validate(parsed: Template, args: Vec<(str, str)>) -> Result<Map<str, str>, TemplateRenderError> {
-    let variables = Map.new<str, str>()
-    for pair in args {
-        if variables.contains(pair.0) { return .Err(.VDuplicateValue { f_name: pair.0.clone() }) }
-        variables.insert(pair.0.clone(), pair.1.clone())
+    let variables = match build_variable_map(args) {
+        .Err(e) => { return .Err(move e) },
+        .Ok(values) => move values,
     }
     let expected = Map.new<str, bool>()
     for key in parsed.keys {

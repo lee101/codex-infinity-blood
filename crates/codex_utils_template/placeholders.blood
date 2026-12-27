@@ -31,6 +31,18 @@ pub fn parse_placeholder(v_source: str, v_start: u64) -> Result<(str, u64), Temp
     .Err(TemplateParseError.VUnterminatedPlaceholder { f_start: v_start })
 }
 
+pub fn build_variable_map(v_variables: Vec<(str, str)>) -> Result<Map<str, str>, TemplateRenderError> {
+    let v_map = Map.new<str, str>()
+    for rust_pair_2 in v_variables {
+        let v_name = rust_pair_2.0.clone()
+        let v_value = rust_pair_2.1.clone()
+        if rust_map_replace(mut v_map, v_name, v_value) {
+            return .Err(TemplateRenderError.VDuplicateValue { f_name: v_name })
+        }
+    }
+    .Ok(v_map)
+}
+
 pub fn TemplateParseError.display_text(v_self: TemplateParseError) -> str {
     match v_self {
         .VEmptyPlaceholder { f_start: v_start } => "template placeholder at byte ${v_start} is empty",
@@ -53,6 +65,12 @@ pub fn TemplateError.display_text(v_self: TemplateError) -> str {
         .VParse(v_err) => v_err.display_text(),
         .VRender(v_err) => v_err.display_text(),
     }
+}
+
+priv fn rust_map_replace(mut m: Map<str, str>, k: str, v: str) -> bool {
+    let existed = m.contains(k)
+    m.insert(k.clone(), v.clone())
+    existed
 }
 
 priv fn rust_first_scalar(s: str) -> Option<u32> {

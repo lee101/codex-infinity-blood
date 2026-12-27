@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory(dir=".") as tmp:
                 "Segment",
                 "TemplateError",
                 "parse_placeholder",
+                "build_variable_map",
                 "TemplateRenderError",
             ],
             stdout=sink,

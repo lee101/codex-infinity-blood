@@ -162,7 +162,7 @@ maximum). It supports repeated `{{ name }}` placeholders and escaped
 delimiters. It rejects duplicate, missing or unused variables and caps the
 rendered text at 32 MiB. The reusable codex_utils_template library provides
 Template.parse, placeholders, render and a bounded renderer. The compiler
-generates the segment and error enums, placeholder parser and all three
+generates the segment and error enums, placeholder parser, variable map construction and all three
 error formatters. The outer scanner and renderer are hand-ported Blood,
 so this library is counted separately from fully translated crates. The tests compare 87
 cases with codex-utils-template.
