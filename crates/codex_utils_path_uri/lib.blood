@@ -1,0 +1,897 @@
+namespace codex_utils_path_uri
+
+pub const FILE_SCHEME: str = "file"
+@derive(std.Eq, std.Hash, Copy, std.Json, std.JsonSchema)
+pub enum PathConvention {
+    @std.Json(rename: "posix") Posix,
+    @std.Json(rename: "windows") Windows
+}
+impl std.Show for PathConvention {
+    fn show(c: Self, mut out: str) { match c { .Posix => out.push("POSIX"), .Windows => out.push("Windows") } }
+}
+pub fn PathConvention.ts_decl() -> str { "type PathConvention = \"posix\" | \"windows\";" }
+pub fn PathUri.ts_decl() -> str { "type PathUri = string;" }
+pub fn EnvironmentPathUri.ts_decl() -> str { "type EnvironmentPathUri = string;" }
+pub fn RegisteredPath.ts_decl() -> str { "type RegisteredPath = { environment_id: string, path: PathUri, };" }
+pub struct PathUri { url: std.url.Url }
+pub struct PathUriParseError { pub reason: str }
+
+priv fn bad(reason: str) -> PathUriParseError { PathUriParseError { reason: reason.clone() } }
+
+priv fn hex_digit(b: u8) -> u8 {
+    if b >= 48 && b <= 57 { return b - 48 }
+    let c = std.text.ascii_lower(b)
+    if c >= 97 && c <= 102 { return c - 87 }
+    255
+}
+
+// PathUri can hold a literal percent. Only the env link grammar demands
+// a full escape at each percent sign.
+priv fn decode(text: str) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(text.len())
+    let i: u64 = 0
+    while i < text.len() {
+        let c = text.byte(i)
+        if c == 37 && i+2 < text.len() {
+            let a = hex_digit(text.byte(i+1))
+            let b = hex_digit(text.byte(i+2))
+            if a < 16 && b < 16 { out.push(a*16+b); i += 3; continue }
+        }
+        out.push(c)
+        i += 1
+    }
+    move out
+}
+
+priv fn drive(s: str) -> bool {
+    !s.is_empty() && std.text.is_ascii_alpha(s.byte(0)) &&
+        ((s.len() == 2 && s.byte(1) == 58) || (s.len() == 4 && (s.ends_with("%3A") || s.ends_with("%3a"))))
+}
+priv fn opaque(url: std.url.Url) -> Option<Vec<u8>> {
+    let prefix = "file:///%00/bad/path/"
+    if !url.text.starts_with(prefix) || url.text.len() == prefix.len() { return .None }
+    let b = std.enc.base64_decode_vec_with(url.text[prefix.len()..url.text.len()], .UrlNoPad, .Strict) catch { _ => { return .None } }
+    .Some(move b)
+}
+
+pub fn PathUri.parse(text: str) -> PathUri fails { PathUriParseError } {
+    let url = std.url.parse(text) catch { _ => { fail bad("invalid URI") } }
+    if url.scheme != "file" { fail bad("unsupported path URI scheme") }
+    if !url.userinfo.is_empty() || url.port is .Some(_) || url.query is .Some(_) || url.fragment is .Some(_) {
+        fail bad("invalid file URI metadata")
+    }
+    // Rust url removes leading empty file segments. For an explicit
+    // authority, a leading drive pipe stays a literal POSIX filename.
+    let source = text.trim()
+    let literal_pipe = false
+    if source.len() >= 8 && source.byte(5) == 47 && source.byte(6) == 47 {
+        let i: u64 = 7
+        while i < source.len() && !sep(source.byte(i)) { i += 1 }
+        let first = i
+        while i < source.len() && sep(source.byte(i)) { i += 1 }
+        if i > first + 1 {
+            url = std.url.parse("file://${url.host}/${source[i..source.len()]}") catch { _ => { fail bad("invalid file URI") } }
+        }
+        literal_pipe = i+1 < source.len() && std.text.is_ascii_alpha(source.byte(i)) && source.byte(i+1) == 124
+            && (i+2 == source.len() || sep(source.byte(i+2)))
+    }
+    let path = url.path.clone()
+    if !path.starts_with("/") { fail bad("invalid file URI path") }
+    if path.contains("%00") && opaque(url) is .None { fail bad("invalid file URI path") }
+    let i: u64 = 0
+    while i < path.len() && path.byte(i) == 47 { i += 1 }
+    if i+1 < path.len() && std.text.is_ascii_alpha(path.byte(i)) {
+        let rest = path[i..path.len()]
+        let end = rest.find("/") ?? rest.len()
+        if url.host.is_empty() && literal_pipe && end == 2 && rest.byte(1) == 58 {
+            let escaped = "${path[0..2]}%7C${path[3..path.len()]}"
+            url = std.url.parse("file://${url.host}$escaped") catch { _ => { fail bad("invalid drive") } }
+        } else if url.host.is_empty() && drive(rest[0..end]) && std.text.is_ascii_lower(path.byte(i)) {
+            let normalized = path[0..i].clone()
+            std.text.push_scalar(mut normalized, std.text.ascii_upper(path.byte(i)).to_u32())
+            normalized.push(rest[1..rest.len()])
+            url = std.url.parse("file://$normalized") catch { _ => { fail bad("invalid drive") } }
+        } else if i == 1 && end == 2 && rest.byte(1) == 124 {
+            let escaped = "${path[0..2]}%7C${path[3..path.len()]}"
+            url = std.url.parse("file://${url.host}$escaped") catch { _ => { fail bad("invalid drive") } }
+        }
+    }
+    PathUri { url: move url }
+}
+
+pub fn PathUri.to_url(p: PathUri) -> std.url.Url { p.url.clone() }
+pub fn PathUri.encoded_path(p: PathUri) -> view str { p.url.path }
+pub fn PathUri.decoded_path_bytes(p: PathUri) -> Vec<u8> { decode(p.url.path) }
+pub fn PathUri.is_opaque(p: PathUri) -> bool { opaque(p.url) is .Some(_) }
+impl std.Show for PathUri { fn show(p: Self, mut out: str) { out.push(p.url.text) } }
+
+priv fn sep(b: u8) -> bool { b == 47 || b == 92 }
+pub fn PathUri.infer_path_convention(p: PathUri) -> Option<PathConvention> {
+    if opaque(p.url) is .Some(b) {
+        if b.len() > 0 && b[0] == 47 && (b.len() == 1 || b[1] != 0) { return .Some(.Posix) }
+        if b.len() >= 4 && b.len()%2 == 0 && b[1] == 0 && b[3] == 0 &&
+            ((std.text.is_ascii_alpha(b[0]) && b[2] == 58) || (sep(b[0]) && sep(b[2]))) {
+            return .Some(.Windows)
+        }
+        return .None
+    }
+    if !p.url.host.is_empty() { return .Some(.Windows) }
+    for part in p.url.path.split("/") {
+        if part.is_empty() { continue }
+        if drive(part) { return .Some(.Windows) }
+        break
+    }
+    .Some(.Posix)
+}
+
+priv fn segments(p: PathUri) -> Option<Vec<str>> {
+    if p.is_opaque() { return .None }
+    let windows = p.infer_path_convention() is .Some(.Windows)
+    let parts = Vec.new<str>()
+    for part in p.url.path.split("/") {
+        if part.is_empty() { continue }
+        if part.contains("%") || part.contains("\\") {
+            for b in decode(part) { if b == 47 || (windows && b == 92) { return .None } }
+        }
+        parts.push(part.clone())
+    }
+    .Some(move parts)
+}
+
+priv fn windows_key(p: PathUri) -> Option<Vec<u8>> {
+    if !(p.infer_path_convention() is .Some(.Windows)) || segments(p) is .None { return .None }
+    let raw = p.decoded_path_bytes()
+    for i in 0..raw.len() { raw[i] = std.text.ascii_lower(raw[i]) }
+    .Some(move raw)
+}
+
+impl std.Eq for PathUri {
+    fn eq(a: Self, b: Self) -> bool {
+        if a.url.text == b.url.text { return true }
+        if a.url.host != b.url.host { return false }
+        let .Some(x) = windows_key(a) else { return false }
+        let .Some(y) = windows_key(b) else { return false }
+        x == y
+    }
+}
+impl std.Hash for PathUri {
+    fn hash(p: Self) -> u64 {
+        if windows_key(p) is .Some(key) { return std.Hash.hash(p.url.host) ^ std.Hash.hash(key) }
+        std.Hash.hash(p.url.text)
+    }
+}
+
+pub fn PathUri.lexical_depth(p: PathUri) -> Option<u64> {
+    let .Some(parts) = segments(p) else { return .None }
+    .Some(parts.len())
+}
+priv fn native_part(s: str) -> str { std.text.from_utf8_slice(decode(s)) ?? s.clone() }
+pub fn PathUri.basename(p: PathUri) -> Option<str> {
+    if p.is_opaque() { return .None }
+    let parts = p.url.path.split("/")
+    let i = parts.len()
+    while i > 0 {
+        i -= 1
+        if !parts[i].is_empty() { return .Some(native_part(parts[i])) }
+    }
+    .None
+}
+pub fn PathUri.parent(p: PathUri) -> Option<PathUri> {
+    if p.is_opaque() { return .None }
+    let path = p.url.path
+    let depth: u64 = 0
+    for part in path.split("/") { if !part.is_empty() { depth += 1 } }
+    if depth == 0 || (depth == 1 && p.infer_path_convention() is .Some(.Windows)) { return .None }
+    let i = path.len()
+    if path.ends_with("/") { i -= 1 }
+    while i > 1 && path.byte(i-1) != 47 { i -= 1 }
+    if i > 1 { i -= 1 }
+    let parent = PathUri.parse("file://${p.url.host}${path[0..i]}") catch { _ => { return .None } }
+    .Some(move parent)
+}
+pub fn PathUri.ancestors(p: PathUri) -> Vec<PathUri> {
+    let chain = Vec.new<PathUri>()
+    let current = p.clone()
+    loop {
+        let parent = current.parent()
+        chain.push(move current)
+        let .Some(next) = move parent else { break }
+        current = move next
+    }
+    move chain
+}
+
+pub fn PathUri.relative_path_from(p: PathUri, base: PathUri) -> Option<str> {
+    if p == base { return .Some("") }
+    if p.url.host != base.url.host || p.infer_path_convention() != base.infer_path_convention() { return .None }
+    let .Some(path) = segments(p) else { return .None }
+    let .Some(prefix) = segments(base) else { return .None }
+    if path.len() < prefix.len() { return .None }
+    let windows = p.infer_path_convention() is .Some(.Windows)
+    for i in 0..prefix.len() {
+        if windows {
+            if !std.text.eq_ignore_ascii_case(native_part(path[i]), native_part(prefix[i])) { return .None }
+        } else if decode(path[i]) != decode(prefix[i]) { return .None }
+    }
+    let result = ""
+    for i in prefix.len()..path.len() {
+        if i != prefix.len() { result.push(if windows { "\\" } else { "/" }) }
+        result.push(native_part(path[i]))
+    }
+    .Some(move result)
+}
+pub fn PathUri.starts_with(p: PathUri, base: PathUri) -> bool { p.relative_path_from(base) is .Some(_) }
+pub fn PathUri.overlaps(p: PathUri, other: PathUri) -> Option<bool> {
+    if p == other { return .Some(true) }
+    if p.lexical_depth() is .None || other.lexical_depth() is .None { return .None }
+    .Some(p.starts_with(other) || other.starts_with(p))
+}
+
+priv fn restricted_share(name: str) -> bool { std.text.eq_ignore_ascii_case(name, "pipe") || std.text.eq_ignore_ascii_case(name, "mailslot") || std.text.eq_ignore_ascii_case(name, "IPC$") }
+priv fn device(name: str) -> bool { std.text.eq_ignore_ascii_case(name, "CON") || std.text.eq_ignore_ascii_case(name, "PRN") || std.text.eq_ignore_ascii_case(name, "AUX") || std.text.eq_ignore_ascii_case(name, "NUL") || std.text.eq_ignore_ascii_case(name, "CONIN$") || std.text.eq_ignore_ascii_case(name, "CONOUT$") }
+priv fn port_device(name: str) -> bool { std.text.eq_ignore_ascii_case(name, "COM") || std.text.eq_ignore_ascii_case(name, "LPT") }
+
+pub fn is_windows_device_name(name: str) -> bool {
+    let end = name.find(".") ?? name.len()
+    while end > 0 && name.byte(end-1) == 32 { end -= 1 }
+    let stem = name[0..end]
+    if device(stem) { return true }
+    if end == 0 { return false }
+    let last = name.byte(end-1)
+    if last >= 49 && last <= 57 { return port_device(name[0..end-1]) }
+    if stem.ends_with("¹") || stem.ends_with("²") || stem.ends_with("³") {
+        return port_device(name[0..end-2])
+    }
+    false
+}
+
+priv fn invalid_chars(text: str) -> bool {
+    for c in text.chars() {
+        if c <= 31 || c == 60 || c == 62 || c == 58 || c == 34 || c == 124 || c == 63 || c == 42 { return true }
+    }
+    false
+}
+priv fn invalid_share(text: str) -> bool {
+    if invalid_chars(text) { return true }
+    for c in text.chars() { if c != 32 && c != 46 { return false } }
+    true
+}
+pub fn PathUri.check_file_link_target(p: PathUri) fails { PathUriParseError } {
+    if !(p.infer_path_convention() is .Some(.Windows)) { return }
+    if p.is_opaque() { fail bad("expected a Windows file path") }
+    let path = std.text.from_utf8_slice(p.decoded_path_bytes()) catch { _ => { fail bad("expected a UTF-8 Windows path") } }
+    let names = path[1..path.len()].clone().split("/")
+    let last = if names.len() > 1 { names[names.len()-1].clone() } else { "" }
+    if !p.url.host.is_empty() {
+        if invalid_share(p.url.host) || invalid_share(names[0]) || restricted_share(names[0]) {
+            fail bad("invalid UNC server or share")
+        }
+    } else if is_windows_device_name(last) { fail bad("invalid Windows filename") }
+    if last.ends_with(" ") { fail bad("invalid Windows filename") }
+    for i in 1..names.len() {
+        if names[i].ends_with(".") || invalid_chars(names[i]) { fail bad("invalid Windows filename") }
+    }
+}
+
+priv fn append_segment(mut out: str, part: [u8], first: bool) {
+    let hex = "0123456789ABCDEF"
+    let pipe = first && part.len == 2 && std.text.is_ascii_alpha(part[0]) && part[1] == 124
+    out.push("/")
+    for b in part {
+        if b <= 32 || b == 37 || b == 63 || b == 35 || b == 92 || b >= 127 || (pipe && b == 124) {
+            out.push("%")
+            std.text.push_scalar(mut out, hex.byte(b.to_u64()/16).to_u32())
+            std.text.push_scalar(mut out, hex.byte(b.to_u64()%16).to_u32())
+        } else { std.text.push_scalar(mut out, b.to_u32()) }
+    }
+}
+
+priv fn canonical_link(p: PathUri) -> PathUri fails { PathUriParseError } {
+    let .Some(parts) = segments(p) else { fail bad("ambiguous file path") }
+    let convention = p.infer_path_convention()
+    let windows = convention is .Some(.Windows)
+    let root = parts.len() == (if windows { 1u64 } else { 0u64 })
+    if p.url.path.starts_with("//") || (windows && parts.is_empty()) { fail bad("ambiguous UNC server") }
+    if p.url.path.ends_with("/") && (!root || p.url.path.ends_with("//")) { fail bad("unexpected trailing separator") }
+    let path = ""
+    for i in 0..parts.len() { append_segment(mut path, decode(parts[i]), i == 0) }
+    if root { path.push("/") }
+    let result = PathUri.parse("file://${p.url.host}$path")?
+    if result.infer_path_convention() != convention { fail bad("ambiguous drive letter") }
+    move result
+}
+
+priv fn parse_link_path(text: str) -> PathUri fails { PathUriParseError } {
+    let server = ""
+    let path = text.clone()
+    if text.starts_with("/") {
+        let pair = std.text.split_once(text[1..text.len()], "/") catch { _ => { fail bad("missing UNC share") } }
+        server = pair.before.clone()
+        path = pair.after.clone()
+        if server.is_empty() { fail bad("file URL would change the UNC server") }
+    }
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c == 37 && (i+2 >= text.len() || hex_digit(text.byte(i+1)) > 15 || hex_digit(text.byte(i+2)) > 15) {
+            fail bad("malformed percent escape")
+        }
+        if c <= 32 || c == 92 || c == 127 { fail bad("file URL would change the path") }
+    }
+    let raw = std.url.parse("file:/$text") catch { _ => { fail bad("invalid URI") } }
+    if raw.path.is_empty() || raw.path.starts_with("//") || decode(path) != decode(raw.path[1..raw.path.len()]) { fail bad("file URL would change the path") }
+    let uri = PathUri.parse(raw.text)?
+    if !std.text.eq_ignore_ascii_case(server, uri.url.host) { fail bad("file URL would change the UNC server") }
+    canonical_link(uri)?
+}
+
+@derive(std.Json, std.Eq, std.Hash)
+pub struct RegisteredPath { pub environment_id: codex_utils_model_facing_id.RegisteredEnvironmentId, pub path: PathUri }
+pub fn RegisteredPath.new(owner: str, move path: PathUri) -> RegisteredPath {
+    RegisteredPath { environment_id: codex_utils_model_facing_id.RegisteredEnvironmentId.new(owner), path: move path }
+}
+@derive(std.Eq, std.Hash)
+pub struct EnvironmentPathUri { saved: RegisteredPath }
+
+@derive(std.Eq)
+pub enum EnvironmentFileOwner {
+    Registered { id: codex_utils_model_facing_id.RegisteredEnvironmentId },
+    Alias { id: codex_utils_model_facing_id.ModelEnvironmentId },
+}
+pub struct FileReference { pub owner: EnvironmentFileOwner, pub path: PathUri }
+
+pub fn EnvironmentPathUri.supports_owner(id: str) -> bool {
+    if id.is_empty() || id == "r" || id.starts_with("-") || id.ends_with("-") { return false }
+    let prefix = codex_utils_model_facing_id.ModelEnvironmentId.prefix()
+    let alias = id.starts_with(prefix) && id.len() > prefix.len()
+    for i in 0..id.len() {
+        let b = id.byte(i)
+        if b >= 48 && b <= 57 { continue }
+        if i >= prefix.len() { alias = false }
+        if b != 45 && !std.text.is_ascii_lower(b) { return false }
+    }
+    !alias
+}
+pub fn EnvironmentPathUri.supports_remote_owner(id: str) -> bool { id != "local" && EnvironmentPathUri.supports_owner(id) }
+pub fn EnvironmentPathUri.new(id: str, path: PathUri) -> EnvironmentPathUri fails { PathUriParseError } {
+    if !EnvironmentPathUri.supports_owner(id) { fail bad("expected a lowercase environment ID") }
+    EnvironmentPathUri { saved: RegisteredPath.new(id, canonical_link(path)?) }
+}
+pub fn EnvironmentPathUri.environment_id(link: EnvironmentPathUri) -> view str { link.saved.environment_id.as_str() }
+pub fn EnvironmentPathUri.path(link: EnvironmentPathUri) -> view PathUri { link.saved.path }
+
+priv fn parse_reference(value: str) -> FileReference fails { PathUriParseError } {
+    let scheme = std.text.split_once(value, "://") catch { _ => { fail bad("expected env://") } }
+    if !std.text.eq_ignore_ascii_case(scheme.before, "env") { fail bad("expected env://") }
+    let pair = std.text.split_once(scheme.after, "/") catch { _ => { fail bad("missing absolute path") } }
+    let path = parse_link_path(pair.after)?
+    let owner = ""
+    for c in pair.before.chars() {
+        std.text.push_scalar(mut owner, if c >= 65 && c <= 90 { c+32 } else { c })
+    }
+    if EnvironmentPathUri.supports_owner(owner) {
+        return FileReference { owner: .Registered(codex_utils_model_facing_id.RegisteredEnvironmentId.new(owner)), path: move path }
+    }
+    let .Ok(alias) = codex_utils_model_facing_id.ModelEnvironmentId.from_str(owner) else { fail bad("expected a model environment name such as env731") }
+    std.text.from_utf8_slice(path.decoded_path_bytes()) catch { _ => { fail bad("Model file references require a UTF-8 path") } }
+    FileReference { owner: .Alias(alias), path: move path }
+}
+pub fn parse_environment_path(value: str) -> FileReference fails { PathUriParseError } {
+    let link = parse_reference(value)?
+    link.path.check_file_link_target()?
+    move link
+}
+pub fn EnvironmentPathUri.parse(value: str) -> EnvironmentPathUri fails { PathUriParseError } {
+    let ref_value = parse_reference(value)?
+    let .Registered(id) = ref_value.owner else { fail bad("expected a registered file owner") }
+    EnvironmentPathUri { saved: RegisteredPath { environment_id: id.clone(), path: move ref_value.path } }
+}
+impl std.Show for EnvironmentPathUri {
+    fn show(link: Self, mut out: str) {
+        out.push("env://")
+        out.push(link.environment_id())
+        let url = link.saved.path.url
+        if !url.host.is_empty() { out.push("//"); out.push(url.host) }
+        out.push(url.path)
+    }
+}
+@derive(std.Json)
+@std.Json(transparent)
+priv struct LinkWire { value: str }
+
+@derive(std.JsonSchema)
+priv struct RegisteredShape { environment_id: str, path: PathUri }
+impl std.JsonSchema for RegisteredPath {
+    fn json_schema() -> std.json.Value { std.JsonSchema.json_schema<RegisteredShape>() }
+}
+
+impl std.JsonSchema for PathUri {
+    fn json_schema() -> std.json.Value { std.JsonSchema.json_schema<str>() }
+}
+impl std.Json for PathUri {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) { std.Json.to_json<str>("$x", mut out, mut at) }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        PathUri.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let wire = LinkWire.from_json_at(bytes, mut at, depth)?
+        PathUri.parse(wire.value) catch { _ => { fail std.json.Bad { at, expected: "PathUri", found: .Str } } }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "PathUri", found: .Missing }
+    }
+}
+
+impl std.JsonSchema for EnvironmentPathUri {
+    fn json_schema() -> std.json.Value { std.JsonSchema.json_schema<str>() }
+}
+impl std.Json for EnvironmentPathUri {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) { std.Json.to_json<str>("$x", mut out, mut at) }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        EnvironmentPathUri.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let wire = LinkWire.from_json_at(bytes, mut at, depth)?
+        EnvironmentPathUri.parse(wire.value) catch { _ => { fail std.json.Bad { at, expected: "EnvironmentPathUri", found: .Str } } }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "EnvironmentPathUri", found: .Missing }
+    }
+}
+
+@derive(Copy, std.Eq, std.Show)
+pub enum Platform { Linux, Macos, Windows, Unknown }
+pub fn Platform.from_platform_os(os: Option<str>) -> Platform {
+    let .Some(name) = os else { return .Unknown }
+    match name { "linux" => .Linux, "macos" => .Macos, "windows" => .Windows, _ => .Unknown }
+}
+pub fn Platform.native() -> Platform {
+    match std.os.target() { .Linux => .Linux, .MacOs => .Macos, .Windows => .Windows, _ => .Unknown }
+}
+pub fn Platform.path_convention(p: Platform) -> Option<PathConvention> {
+    match p { .Linux | .Macos => .Some(.Posix), .Windows => .Some(.Windows), .Unknown => .None }
+}
+pub fn PathConvention.native() -> PathConvention { .Posix }
+pub fn PathConvention.home_relative_suffix(c: PathConvention, path: str) -> Option<str> {
+    if path == "~" || path.starts_with("~/") || (c == .Windows && path.starts_with("~\\")) {
+        return .Some(path[1..path.len()].clone())
+    }
+    .None
+}
+pub fn PathConvention.path_segments(c: PathConvention, path: str) -> Vec<str> {
+    if c == .Windows { return path.replace("\\", "/").split("/") }
+    path.split("/")
+}
+priv fn has_drive(path: str) -> bool {
+    path.len() >= 2 && std.text.is_ascii_alpha(path.byte(0)) && path.byte(1) == 58
+}
+priv fn unc(path: str) -> bool {
+    path.len() >= 2 && sep(path.byte(0)) && sep(path.byte(1))
+}
+priv fn drive_root(path: str) -> bool {
+    has_drive(path) && path.len() >= 3 && sep(path.byte(2))
+}
+priv fn opaque_uri(bytes: [u8]) -> PathUri fails { PathUriParseError } {
+    let encoded = std.enc.base64_str(bytes, .UrlNoPad)
+    PathUri.parse("file:///%00/bad/path/$encoded")?
+}
+priv fn wide_unit(mut bytes: Vec<u8>, value: u32) {
+    bytes.push((value & 255).to_u8())
+    bytes.push((value >> 8).to_u8())
+}
+priv fn windows_fallback(path: str) -> PathUri fails { PathUriParseError } {
+    let bytes = Vec.new<u8>()
+    for c in path.chars() {
+        if c < 65536 { wide_unit(mut bytes, c) }
+        else {
+            let code = c - 65536
+            wide_unit(mut bytes, 55296 + (code >> 10))
+            wide_unit(mut bytes, 56320 + (code & 1023))
+        }
+    }
+    opaque_uri(bytes)?
+}
+
+// Keep already encoded base segments separate from literal appended names.
+// A parent cancels an appended segment before touching the retained prefix.
+priv fn normalized(mut parts: Vec<str>, names: Vec<str>, win: bool) -> u64 {
+    let anchor = if win { 1u64 } else { 0u64 }
+    let retained = parts.len()
+    for name in names {
+        if name.is_empty() || name == "." { continue }
+        if name == ".." {
+            if parts.len() > anchor {
+                parts.pop() ?? ""
+                while !parts.is_empty() && parts[parts.len()-1].is_empty() { parts.pop() ?? "" }
+                if parts.len() < retained { retained = parts.len() }
+            }
+        } else { parts.push(name.clone()) }
+    }
+    retained
+}
+priv fn assemble(host: str, parts: Vec<str>, retained: u64, trailing: bool) -> PathUri fails { PathUriParseError } {
+    let out = "file://$host"
+    for i in 0..parts.len() {
+        if i < retained { out.push("/"); out.push(parts[i]) }
+        else { append_segment(mut out, parts[i], i == 0) }
+    }
+    if parts.is_empty() || trailing { out.push("/") }
+    PathUri.parse(out)?
+}
+priv fn absolute_native(path: str, c: PathConvention) -> Option<PathUri> {
+    let win = c == .Windows
+    if !win && !path.starts_with("/") { return .None }
+    let host = ""
+    let text = path.clone()
+    if win {
+        let normalized_device = codex_utils_absolute_path.normalize_windows_device_path(path)
+        if normalized_device is .Some(device_path) { text = device_path.clone() }
+        else if (unc(path) && path.len() >= 4 && (path.byte(2) == 46 || path.byte(2) == 63) && sep(path.byte(3))) || path.contains("\u{0}") {
+            return .Some(windows_fallback(path) catch { _ => { return .None } })
+        }
+        if unc(text) {
+            let fields = c.path_segments(text)
+            if fields.len() < 4 || fields[2].is_empty() || fields[3].is_empty() {
+                if normalized_device is .None { return .None }
+                return .Some(windows_fallback(path) catch { _ => { return .None } })
+            }
+            host = fields[2].clone()
+            if host == "." || host == ".." || fields[3] == "." || fields[3] == ".." {
+                return .Some(windows_fallback(path) catch { _ => { return .None } })
+            }
+            text = text[3+host.len()..text.len()].clone()
+        } else if !drive_root(text) { return .None }
+    } else if path.contains("\u{0}") {
+        return .Some(opaque_uri(path) catch { _ => { return .None } })
+    }
+    let names = c.path_segments(text)
+    let parts = Vec.new<str>()
+    normalized(mut parts, names, win)
+    let trailing = names[names.len()-1].is_empty() || (win && host.is_empty() && parts.len() == 1)
+    let uri = assemble(host, parts, 0, trailing) catch {
+        _ => {
+            if !win { return .None }
+            return .Some(windows_fallback(path) catch { _ => { return .None } })
+        }
+    }
+    if !std.text.eq_ignore_ascii_case(host, uri.url.host) || uri.infer_path_convention() != .Some(c) {
+        if win { return .Some(windows_fallback(path) catch { _ => { return .None } }) }
+        return .Some(opaque_uri(path) catch { _ => { return .None } })
+    }
+    .Some(move uri)
+}
+
+pub fn PathUri.join(base: PathUri, path: str) -> PathUri fails { PathUriParseError } {
+    if path.contains("\u{0}") { fail bad("invalid file URI path") }
+    if path.is_empty() { return base.clone() }
+    let .Some(c) = base.infer_path_convention() else { fail bad("unknown path convention") }
+    if absolute_native(path,c) is .Some(uri) { return uri.clone() }
+    if base.is_opaque() { fail bad("invalid opaque base") }
+    let win = c == .Windows
+    let end = base.url.path.len()
+    while end > 0 && base.url.path.byte(end-1) == 47 { end -= 1 }
+    let parts = Vec.new<str>()
+    if end > 1 { parts = base.url.path[1..end].clone().split("/") }
+    let start: u64 = 0
+    if win && has_drive(path) {
+        if parts.is_empty() || !drive(parts[0]) || std.text.ascii_lower(parts[0].byte(0)) != std.text.ascii_lower(path.byte(0)) {
+            fail bad("invalid relative drive")
+        }
+        start = 2
+    }
+    let tail = path[start..path.len()].clone()
+    if win && !tail.is_empty() && sep(tail.byte(0)) && !unc(tail) {
+        while parts.len() > 1 { parts.pop() ?? "" }
+    }
+    let retained = normalized(mut parts, c.path_segments(tail), win)
+    if retained == 0 && !win {
+        let raw = ""
+        for name in parts { raw.push("/"); raw.push(name) }
+        if raw.is_empty() { raw = "/" }
+        let .Some(uri) = absolute_native(raw,c) else { fail bad("invalid absolute path") }
+        return move uri
+    }
+    assemble(base.url.host, parts, retained, false)?
+}
+pub fn PathUri.join_descendant(base: PathUri, path: str) -> PathUri fails { PathUriParseError } {
+    let result = base.join(path)?
+    let win = base.infer_path_convention() is .Some(.Windows)
+    if path.starts_with("/") || (win && (path.starts_with("\\") || path.contains(":"))) || !result.starts_with(base) {
+        fail bad("path must resolve to a relative descendant")
+    }
+    move result
+}
+
+pub fn PathUri.join_native_bytes(base: PathUri, path: [u8]) -> PathUri fails { PathUriParseError } {
+    let decoded = std.text.from_utf8_slice(path) catch { _ => { "" } }
+    if !decoded.is_empty() || path.len == 0 { return base.join(decoded)? }
+    if !(base.infer_path_convention() is .Some(.Posix)) || base.is_opaque() { fail bad("invalid native bytes") }
+    let parts = Vec.new<str>()
+    if path[0] != 47 {
+        for part in base.url.path.split("/") { if !part.is_empty() { parts.push(part.clone()) } }
+    }
+    let start: u64 = 0
+    for i in 0..path.len+1 {
+        if i < path.len && path[i] == 0 { fail bad("invalid native bytes") }
+        if i < path.len && path[i] != 47 { continue }
+        if i == start+2 && path[start] == 46 && path[start+1] == 46 { parts.pop() ?? "" }
+        else if i > start && !(i == start+1 && path[start] == 46) {
+            let encoded = ""
+            std.enc.push_percent_bytes(mut encoded, path[start..i], .Component)
+            parts.push(move encoded)
+        }
+        start = i+1
+    }
+    let uri = assemble(base.url.host, parts, parts.len(), false)?
+    if !(uri.infer_path_convention() is .Some(.Posix)) { fail bad("invalid native convention") }
+    move uri
+}
+pub fn PathUri.join_native_no_dotdot(base: PathUri, path: [u8]) -> PathUri fails { PathUriParseError } {
+    let win = base.infer_path_convention() is .Some(.Windows)
+    let start: u64 = if win && path.len >= 2 && std.text.is_ascii_alpha(path[0]) && path[1] == 58 { 2 } else { 0 }
+    for i in start..path.len+1 {
+        if i < path.len && path[i] != 47 && !(win && path[i] == 92) { continue }
+        if i == start+2 && path[start] == 46 && path[start+1] == 46 { fail bad("path contains a parent component") }
+        start = i+1
+    }
+    base.join_native_bytes(path)?
+}
+pub fn RegisteredPath.resolve_uri(p: RegisteredPath, path: str) -> Option<EnvironmentPathUri> {
+    let .Some(c) = p.path.infer_path_convention() else { return .None }
+    let pieces = c.path_segments(path)
+    let last = pieces[pieces.len()-1]
+    if last == "" || last == "." || last == ".." { return .None }
+    let target = p.path.join(path) catch { _ => { return .None } }
+    target.check_file_link_target() catch { _ => { return .None } }
+    let owner = ""
+    owner.push(p.environment_id.as_str())
+    let link = EnvironmentPathUri.new(owner, target) catch { _ => { return .None } }
+    .Some(move link)
+}
+pub fn PathUri.relative_path_to(base: PathUri, path: PathUri) -> Option<str> {
+    if base.url.host != path.url.host { return .None }
+    let dirs = base.url.path.split("/")
+    if dirs[dirs.len()-1].is_empty() { dirs.pop() ?? "" }
+    let target = path.url.path.split("/")
+    let filename = target.pop() ?? ""
+    let common: u64 = 0
+    while common < dirs.len() && common < target.len() && dirs[common] == target[common] { common += 1 }
+    let raw = ""
+    for i in common..dirs.len() {
+        if dirs[i].is_empty() { break }
+        if !raw.is_empty() { raw.push("/") }
+        raw.push("..")
+    }
+    for i in common..target.len() {
+        if !raw.is_empty() { raw.push("/") }
+        raw.push(target[i])
+    }
+    if !raw.is_empty() { raw.push("/") }
+    raw.push(filename)
+    let candidate = std.text.from_utf8_slice(decode(raw)) catch { _ => { return .None } }
+    if candidate.is_empty() { return .None }
+    let joined = base.join(candidate) catch { _ => { return .None } }
+    if joined.url.text != path.url.text { return .None }
+    .Some(move candidate)
+}
+
+@derive(std.Eq, std.Hash, std.Json)
+@std.Json(transparent)
+pub struct LegacyAppPathString { value: str }
+impl std.Show for LegacyAppPathString { fn show(p: Self, mut out: str) { out.push(p.value) } }
+impl std.JsonSchema for LegacyAppPathString {
+    fn json_schema() -> std.json.Value { std.JsonSchema.json_schema<str>() }
+}
+pub fn LegacyAppPathString.from_string(path: str) -> LegacyAppPathString { LegacyAppPathString { value: path.clone() } }
+pub fn LegacyAppPathString.from_path(path: str) -> LegacyAppPathString { LegacyAppPathString.from_string(path) }
+pub fn LegacyAppPathString.as_path(p: LegacyAppPathString) -> view str { p.value }
+pub fn LegacyAppPathString.as_str(p: LegacyAppPathString) -> view str { p.value }
+pub fn LegacyAppPathString.into_string(p: LegacyAppPathString) -> str { p.value.clone() }
+pub fn LegacyAppPathString.to_path_buf(p: LegacyAppPathString) -> str { p.value.clone() }
+priv fn read_unit(bytes: [u8], i: u64) -> u32 { bytes[i].to_u32() + (bytes[i+1].to_u32() << 8) }
+priv fn render_wide(bytes: [u8]) -> str fails { PathUriParseError } {
+    if bytes.len % 2 != 0 { fail bad("odd Windows byte length") }
+    let out = ""
+    let i: u64 = 0
+    while i < bytes.len {
+        let scalar = read_unit(bytes,i)
+        i += 2
+        if scalar >= 55296 && scalar <= 56319 && i < bytes.len {
+            let low = read_unit(bytes,i)
+            if low >= 56320 && low <= 57343 {
+                scalar = 65536 + ((scalar - 55296) << 10) + (low - 56320)
+                i += 2
+            }
+        }
+        if scalar >= 55296 && scalar <= 57343 { scalar = 65533 }
+        std.text.push_scalar(mut out,scalar)
+    }
+    if !drive_root(out) && !unc(out) { fail bad("invalid Windows fallback") }
+    move out
+}
+priv fn render_native(p: PathUri, c: PathConvention) -> str fails { PathUriParseError } {
+    if opaque(p.url) is .Some(bytes) {
+        if c == .Windows { return render_wide(bytes)? }
+        if bytes.is_empty() || bytes[0] != 47 { fail bad("invalid POSIX fallback") }
+        return std.text.from_utf8_lossy(bytes)
+    }
+    if c == .Posix {
+        if !p.url.host.is_empty() { fail bad("UNC authority on POSIX") }
+        return std.text.from_utf8_lossy(decode(p.url.path))
+    }
+    let parts = p.url.path.split("/")
+    if parts.len() < 2 || parts[1].is_empty() { fail bad("missing Windows root") }
+    let out = ""
+    if p.url.host.is_empty() {
+        if !drive(parts[1]) { fail bad("missing Windows drive") }
+    } else { out.push("\\\\"); out.push(p.url.host); out.push("\\") }
+    for i in 1..parts.len() {
+        if i > 1 { out.push("\\") }
+        out.push(std.text.from_utf8_lossy(decode(parts[i])))
+    }
+    if out.len() == 2 { out.push("\\") }
+    move out
+}
+pub fn LegacyAppPathString.from_path_uri(p: PathUri, c: PathConvention) -> LegacyAppPathString fails { PathUriParseError } {
+    LegacyAppPathString.from_string(render_native(p,c)?)
+}
+pub fn LegacyAppPathString.from_path_uri_exact(p: PathUri, c: PathConvention) -> Option<LegacyAppPathString> {
+    let text = render_native(p,c) catch { _ => { return .None } }
+    let .Some(parsed) = absolute_native(text,c) else { return .None }
+    if parsed.relative_path_from(p) != .Some("") { return .None }
+    .Some(LegacyAppPathString.from_string(text))
+}
+pub fn LegacyAppPathString.from_inferred_path_uri_exact(p: PathUri) -> Option<LegacyAppPathString> {
+    let .Some(c) = p.infer_path_convention() else { return .None }
+    LegacyAppPathString.from_path_uri_exact(p,c)
+}
+pub fn PathUri.inferred_native_path_string(p: PathUri) -> str {
+    let .Some(c) = p.infer_path_convention() else { return p.url.text.clone() }
+    render_native(p,c) catch { _ => { p.url.text.clone() } }
+}
+pub fn PathUri.to_path_buf(p: PathUri) -> str { p.inferred_native_path_string() }
+pub fn LegacyAppPathString.infer_absolute_path_convention(p: LegacyAppPathString) -> Option<PathConvention> {
+    if drive_root(p.value) || unc(p.value) { return .Some(.Windows) }
+    if p.value.starts_with("/") { return .Some(.Posix) }
+    .None
+}
+pub fn LegacyAppPathString.to_path_uri(p: LegacyAppPathString, c: PathConvention) -> PathUri fails { PathUriParseError } {
+    let .Some(uri) = absolute_native(p.value,c) else { fail bad("invalid native path") }
+    uri.clone()
+}
+pub fn LegacyAppPathString.to_inferred_path_uri(p: LegacyAppPathString) -> Option<PathUri> {
+    let .Some(c) = p.infer_absolute_path_convention() else { return .None }
+    absolute_native(p.value,c)
+}
+pub fn LegacyAppPathString.render_for_ui(p: LegacyAppPathString) -> str {
+    let .Some(uri) = p.to_inferred_path_uri() else { return p.value.clone() }
+    uri.inferred_native_path_string()
+}
+pub fn LegacyAppPathString.resolve_against(p: LegacyAppPathString, cwd: PathUri, home: Option<PathUri>) -> PathUri fails { PathUriParseError } {
+    let .Some(c) = cwd.infer_path_convention() else { fail bad("missing base convention") }
+    if c.home_relative_suffix(p.value) is .Some(suffix) {
+        let .Some(dir) = home else { fail bad("missing home directory") }
+        let i: u64 = 0
+        while i < suffix.len() && (suffix.byte(i) == 47 || (c == .Windows && suffix.byte(i) == 92)) { i += 1 }
+        return dir.join(suffix[i..suffix.len()])?
+    }
+    if p.infer_absolute_path_convention() is .Some(kind) {
+        if kind == c { return p.to_path_uri(c)? }
+        if c != .Windows { fail bad("mismatched path convention") }
+    }
+    cwd.join(p.value)?
+}
+pub struct LabeledReference { pub label: LegacyAppPathString, pub link: Option<EnvironmentPathUri> }
+pub fn LegacyAppPathString.with_file_reference(p: PathUri, owner: Option<str>) -> LabeledReference {
+    let label = LegacyAppPathString.from_inferred_path_uri_exact(p) ?? LegacyAppPathString.from_string(p.url.text)
+    if owner is .Some(id) {
+        let link = make_link(id,p)
+        if link is .None && id != "local" { return LabeledReference { label: LegacyAppPathString.from_string("[remote] $label"), link: .None } }
+        return LabeledReference { label: move label, link: move link }
+    }
+    LabeledReference { label: move label, link: .None }
+}
+priv fn make_link(id: str, p: PathUri) -> Option<EnvironmentPathUri> {
+    let link = EnvironmentPathUri.new(id,p) catch { _ => { return .None } }
+    link.path().check_file_link_target() catch { _ => { return .None } }
+    .Some(move link)
+}
+pub fn LegacyAppPathString.ts_decl() -> str { "type LegacyAppPathString = string;" }
+
+priv fn glob_chars(path: str) -> bool {
+    for c in path.chars() {
+        if c == 42 || c == 63 || c == 91 || c == 93 || c == 123 || c == 125 { return true }
+    }
+    false
+}
+pub fn PathUri.validate_config_path_text(input: str, c: PathConvention) fails { PathUriParseError } {
+    if input.contains("\u{0}") { fail bad("NUL in config path") }
+    if c == .Posix { return }
+    let path = codex_utils_absolute_path.normalize_windows_device_path(input) ?? input.clone()
+    let start: u64 = if has_drive(path) { 2 } else { 0 }
+    if (start == 2 && path.len() == 2) || path[start..path.len()].contains(":") { fail bad("invalid Windows drive or stream") }
+    if c.home_relative_suffix(input) is .Some(suffix) && !suffix.is_empty() {
+        let i: u64 = 1
+        while i < suffix.len() && suffix.byte(i) == suffix.byte(0) { i += 1 }
+        if i < suffix.len() && sep(suffix.byte(i)) { fail bad("mixed home separators") }
+    }
+}
+pub fn PathUri.validate_config_path(p: PathUri, c: PathConvention) fails { PathUriParseError } {
+    if p.infer_path_convention() != .Some(c) || p.lexical_depth() is .None { fail bad("incompatible config path") }
+    let decoded = std.text.from_utf8_slice(p.decoded_path_bytes()) catch { _ => { fail bad("invalid UTF-8") } }
+    if decoded.contains("\u{0}") { fail bad("NUL in config path") }
+    PathUri.validate_config_path_text(render_native(p,c)?,c)?
+}
+pub fn PathUri.validate_glob_directory(p: PathUri, c: PathConvention) fails { PathUriParseError } {
+    p.validate_config_path(c)?
+    let text = render_native(p,c)?
+    if glob_chars(text) || (c == .Posix && text.contains("\\")) { fail bad("ambiguous glob directory") }
+}
+pub fn PathUri.to_config_path_string(p: PathUri, c: PathConvention) -> str fails { PathUriParseError } {
+    let out = render_native(p,c)?
+    if !p.url.host.is_empty() && p.parent() is .None { out.push("\\") }
+    move out
+}
+pub fn PathUri.resolve_config_path_uri(input: str, c: PathConvention, base: Option<PathUri>, home: Option<PathUri>) -> PathUri fails { PathUriParseError } {
+    PathUri.validate_config_path_text(input,c)?
+    let relative_home = c.home_relative_suffix(input) is .Some(_)
+    if !relative_home && absolute_native(input,c) is .Some(uri) {
+        uri.validate_config_path(c)?
+        return uri.join(".")?
+    }
+    let anchor = if relative_home { home.clone() } else { base.clone() }
+    let .Some(dir) = anchor else { fail bad("missing home or base directory") }
+    if glob_chars(input) { dir.validate_glob_directory(c)? } else { dir.validate_config_path(c)? }
+    let resolved = LegacyAppPathString.from_string(input).resolve_against(dir,home)?
+    resolved.validate_config_path(c)?
+    resolved.join(".")?
+}
+pub fn PathUri.resolve_config_path(input: str, c: PathConvention, base: Option<PathUri>, home: Option<PathUri>) -> str fails { PathUriParseError } {
+    PathUri.resolve_config_path_uri(input,c,base,home)?.to_config_path_string(c)?
+}
+
+// Unix host conversions. Keep bytes intact until the string-only AbsolutePathBuf boundary.
+pub fn PathUri.from_host_native_bytes(bytes: [u8]) -> PathUri fails { PathUriParseError } {
+    if bytes.len == 0 || bytes[0] != 47 { fail bad("expected absolute POSIX path") }
+    let root = PathUri.parse("file:///")?
+    let uri = root.join_native_bytes(bytes) catch { _ => { return opaque_uri(bytes)? } }
+    if uri.infer_path_convention() != .Some(.Posix) { return opaque_uri(bytes)? }
+    uri.clone()
+}
+pub fn PathUri.from_abs_path(path: codex_utils_absolute_path.AbsolutePathBuf) -> PathUri fails { PathUriParseError } {
+    PathUri.from_host_native_bytes(path.as_path())?
+}
+pub fn PathUri.from_host_native_path(path: str) -> PathUri needs { std.sys.Env } fails { PathUriParseError } {
+    let abs = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked(path) catch { _ => { fail bad("expected absolute path") } }
+    PathUri.from_abs_path(abs)?
+}
+pub fn PathUri.to_abs_bytes(p: PathUri) -> Vec<u8> fails { PathUriParseError } {
+    if p.infer_path_convention() != .Some(.Posix) { fail bad("incompatible host path") }
+    if opaque(p.url) is .Some(bytes) {
+        if PathUri.from_host_native_bytes(bytes)?.url.text != p.url.text { fail bad("invalid opaque fallback") }
+        return bytes.clone()
+    }
+    p.decoded_path_bytes()
+}
+pub fn PathUri.to_abs_path(p: PathUri) -> codex_utils_absolute_path.AbsolutePathBuf needs { std.sys.Env } fails { PathUriParseError } {
+    let text = std.text.from_utf8_slice(p.to_abs_bytes()?) catch { _ => { fail bad("host path requires byte API") } }
+    codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked(text) catch { _ => { fail bad("invalid absolute path") } }
+}
+pub fn PathUri.for_file_link(path: str) -> Option<PathUri> needs { std.sys.Env } {
+    let uri = PathUri.from_host_native_path(path) catch { _ => { return .None } }
+    let decoded = std.text.from_utf8_slice(uri.decoded_path_bytes()) catch { _ => { return .None } }
+    if decoded != path { return .None }
+    let link = canonical_link(uri) catch { _ => { return .None } }
+    .Some(move link)
+}
+pub fn LegacyAppPathString.from_abs_path(path: codex_utils_absolute_path.AbsolutePathBuf) -> LegacyAppPathString {
+    LegacyAppPathString.from_string(path.display())
+}
+pub fn LegacyAppPathString.from_abs_paths(paths: Vec<codex_utils_absolute_path.AbsolutePathBuf>) -> Vec<LegacyAppPathString> {
+    let out = Vec.new<LegacyAppPathString>()
+    for p in paths { out.push(LegacyAppPathString.from_abs_path(p)) }
+    move out
+}
+pub fn LegacyAppPathString.to_inferred_abs_path(p: LegacyAppPathString) -> Option<codex_utils_absolute_path.AbsolutePathBuf> needs { std.sys.Env } {
+    let path = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked(p.value) catch { _ => { return .None } }
+    .Some(move path)
+}

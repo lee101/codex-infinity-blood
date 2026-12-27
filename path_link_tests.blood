@@ -3,11 +3,11 @@ namespace codex_infinity_blood
 test "saved environment URIs round trip even when a reader would reject the target" {
     for text in ["env://build/C:/NUL.txt","env://build//server/pipe/a","env://local/C:/log:notes"] {
         let wire = std.json.encode(text)
-        let saved = std.json.decode<codex_infinity_blood.path_links.EnvironmentPathUri>(wire)?
+        let saved = std.json.decode<codex_utils_path_uri.EnvironmentPathUri>(wire)?
         assert std.json.encode(saved) == wire
         let denied = false
         try {
-            codex_infinity_blood.path_links.parse_environment_path(text)?
+            codex_utils_path_uri.parse_environment_path(text)?
             assert false
         } catch { _ => { denied = true } }
         assert denied
@@ -15,18 +15,45 @@ test "saved environment URIs round trip even when a reader would reject the targ
 }
 
 test "file link comparison respects byte paths, drive case and path roots" {
-    let a = codex_infinity_blood.path_links.PathUri.parse("file:///c:/Foo/%62ar")?
-    let b = codex_infinity_blood.path_links.PathUri.parse("file:///C:/foo/BAR")?
+    let a = codex_utils_path_uri.PathUri.parse("file:///c:/Foo/%62ar")?
+    let b = codex_utils_path_uri.PathUri.parse("file:///C:/foo/BAR")?
     assert a == b
     assert std.Hash.hash(a) == std.Hash.hash(b)
     let parents = a.ancestors()
     assert parents.len() == 3
     assert "${parents[2]}" == "file:///C:"
-    let root = codex_infinity_blood.path_links.PathUri.parse("file://server/share")?
+    let root = codex_utils_path_uri.PathUri.parse("file://server/share")?
     assert root.parent() is .None
-    let posix = codex_infinity_blood.path_links.PathUri.parse("file:///a/%ff")?
-    let escaped = codex_infinity_blood.path_links.PathUri.parse("file:///a/%FF")?
+    let posix = codex_utils_path_uri.PathUri.parse("file:///a/%ff")?
+    let escaped = codex_utils_path_uri.PathUri.parse("file:///a/%FF")?
     assert posix != escaped
     assert posix.starts_with(escaped)
     assert std.json.encode(posix) == "\"file:///a/%ff\""
+}
+
+test "configuration paths preserve roots and reject ambiguous anchors" {
+    let win = codex_utils_path_uri.PathUri.parse("file://server/share/dir")?
+    assert codex_utils_path_uri.PathUri.resolve_config_path("../../..", .Windows, .Some(win.clone()), .None)? == "\\\\server\\share\\"
+    assert codex_utils_path_uri.PathUri.resolve_config_path("~/a", .Windows, .None, .Some(win.clone()))? == "\\\\server\\share\\dir\\a"
+    assert std.json.encode(codex_utils_path_uri.PathConvention.Windows) == "\"windows\""
+    for text in ["C:", "file:stream", "~/\\other"] {
+        let rejected = false
+        try { codex_utils_path_uri.PathUri.validate_config_path_text(text,.Windows)? }
+        catch { _ => { rejected = true } }
+        assert rejected
+    }
+}
+
+test "native joins preserve invalid UTF-8 and reject traversal before cancellation" {
+    let root = codex_utils_path_uri.PathUri.parse("file:///a")?
+    let raw: [u8; 2] = [255, 97]
+    let name = root.join_native_bytes(raw)?
+    assert "$name" == "file:///a/%FFa"
+    assert name.to_abs_bytes()?[3] == 255
+    assert codex_utils_path_uri.LegacyAppPathString.from_inferred_path_uri_exact(name) is .None
+    let rejected = false
+    try { root.join_native_no_dotdot("b/../c")?; assert false }
+    catch { _ => { rejected = true } }
+    assert rejected
+    assert "${root.join_descendant("b/../c")?}" == "file:///a/c"
 }

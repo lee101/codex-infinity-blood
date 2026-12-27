@@ -286,15 +286,6 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
              "codex_infinity_blood.redirect"],
             stdout=sink, check=True,
         )
-    path_links = pathlib.Path(stage) / "path_links.blood"
-    with path_links.open("w") as sink:
-        subprocess.run(
-            [sys.argv[2], "path-links",
-             pathlib.Path(sys.argv[1]) / "utils/path-uri/src",
-             "codex_infinity_blood.path_links", "codex_utils_model_facing_id"],
-            stdout=sink, check=True,
-        )
-    path_links.replace("path_links.blood")
     redirect.replace("redirect.blood")
     limit.replace("response_limit.blood")
     request_body.replace("request_body.blood")

@@ -297,8 +297,8 @@ def main():
     if args.check:
         counts = [n for group in result["rust"].values() for n in group]
         budgets = {
-            "file recovery": (sum(result["file_tool"]["recovery"]), 1150),
-            "file eight requests": (sum(result["file_tool"]["multi"]), 3000),
+            "file recovery": (sum(result["file_tool"]["recovery"]), 1053),
+            "file eight requests": (sum(result["file_tool"]["multi"]), 2715),
             "MCP duplicate": (tokens(compact), tokens(message) // 2),
             "longest Rust prompt": (max(counts), 62),
             "all Rust prompts": (sum(counts), 2140),

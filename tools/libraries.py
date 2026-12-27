@@ -21,6 +21,7 @@ ROOTS = [
     "codex-utils-stream-parser",
     "codex-collaboration-mode-templates",
     "codex-utils-process",
+    "codex-utils-path-uri",
 ]
 EXPECTED = {
     *ROOTS,

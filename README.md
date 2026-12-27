@@ -78,6 +78,8 @@ filesystem operations use the generated POSIX path library.
 | `cib path existing PATH` | Preserve user symlinks and require an existing target. |
 | `cib path aliases PATH` | Resolve only a top-level alias such as macOS /tmp. |
 | `cib path link ENV_URI` | Inspect an environment file reference and report its owner kind, owner and canonical file URI as JSON. |
+| `cib path join-uri BASE_URI NATIVE_PATH` | Resolve a path using the base file URI’s POSIX or Windows grammar. |
+| `cib path descendant BASE_URI NATIVE_PATH` | Require relative input and check lexical containment after normalization. |
 
 For example, `cib path link 'env://ENV731/d:/code'` returns
 `{"kind":"alias","owner":"env731","path":"file:///D:/code"}`.
@@ -87,11 +89,12 @@ path grammar, including Windows device and UNC share restrictions. Saved
 registered links can preserve Unix bytes such as `%FF`. Chat aliases
 require a UTF-8 path.
 
-`make path-links-parity` compares 6,344 cases with the Rust crate, including
-every escaped byte in four contexts. It checks saved links separately from
-file reader acceptance, plus lexical containment and normalization. The
-compiler translates this subset of `codex-utils-path-uri`. Native joins,
-legacy path rendering and config path validation remain in Rust.
+`make path-links-parity` compares 10,313 cases with the Rust crate, including
+every escaped byte in four contexts, native joins, config paths and legacy
+rendering. The generated package checks saved links separately from file
+reader acceptance. For example, `cib path join-uri file://server/share/d ../../x`
+returns `file://server/share/x`. The share is the root. Lexical containment
+does not check symlinks.
 
 These commands report paths. They do not authorize file access. The file
 tool continues to reject symlinks at the selected file. The adapter uses
@@ -361,7 +364,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 69ef576db7c5a3a9e5d4d2a5e60c2160d8bb4c10
+git -C ../rust2blood checkout --detach 34ae888b1e18e0433773101d292f92466fa7610c
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -508,10 +511,16 @@ text, function arguments and tool outputs using o200k_base. Structural JSON
 and provider framing are excluded. The full question stays in the original
 user turn. The last request asks for an answer without quoting it again.
 
-| Offline file run | c9d92fa | Current | Reduction |
-| --- | ---: | ---: | ---: |
-| Repeated reads, 4 requests | 1,463 | 1,145 | 21.7% |
-| Two files, 8 requests | 3,401 | 2,995 | 11.9% |
+File lengths now appear once in the developer message, in argument order.
+The tool still returns file IDs for multiple files and labels each line.
+The schema specifies the 200-line limit. Compared with 03b7401, the shorter
+descriptions and removal of repeated lengths save 8.0% and 9.3% respectively
+on the two runs.
+
+| Offline file run | c9d92fa | 03b7401 | Current | Reduction from c9d92fa |
+| --- | ---: | ---: | ---: | ---: |
+| Repeated reads, 4 requests | 1,463 | 1,145 | 1,053 | 28.0% |
+| Two files, 8 requests | 3,401 | 2,995 | 2,715 | 20.2% |
 
 These fixture-specific measurements depend on the question length.
 `cib exec --usage --file input.txt "Summarize the evidence"` prints actual
@@ -523,15 +532,15 @@ goes to stdout.
 
 ### Library translation time
 
-`make library-bench` compares separate compiler invocations for 15 roots
+`make library-bench` compares separate compiler invocations for 16 roots
 against a single `rust2blood libraries` invocation. Both produce the same
-20 library sources and dependency lists. Build metadata pulls in installation
+21 library sources and dependency lists. Build metadata pulls in installation
 detection, home and absolute-path handling. Generation writes individual
 Blood package manifests and verifies them again in `make workspace`.
 
 On an Apple M4 with Cargo 1.100.0 and the release compiler, median elapsed
-time over five warm runs was **2.631 s separately and 0.199 s batched**
-(13.2× faster). The benchmark alternates run order and checks output
+time over five warm runs was **2.811 s separately and 0.215 s batched**
+(13.1× faster). The benchmark alternates run order and checks output
 equality. This measures Rust-to-Blood library generation, excluding the
 Blood build, linking, and CLI execution.
 
@@ -540,10 +549,10 @@ Blood build, linking, and CLI execution.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 25 of 182 packages pass, including the fuzzy matcher
+reference checkout, 26 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 24 local libraries are
-codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 25 local libraries are
+codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.

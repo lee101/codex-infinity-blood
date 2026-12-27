@@ -5,6 +5,7 @@ Package {
     deps: [
         Dep { name: "codex_environment_id", caps: [] }
         Dep { name: "codex_utils_model_facing_id", caps: [] }
+        Dep { name: "codex_utils_path_uri", caps: [] }
         Dep { name: "codex_build_info", caps: [] }
         Dep { name: "codex_backend_openapi_models", caps: [] }
         Dep { name: "codex_install_context", caps: [] }

@@ -25,6 +25,11 @@ with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         )
         assert result.returncode == status and result.stdout == expected, (args, result)
 
+    check("file:///C:/a%20b\n", "join-uri", "file:///C:/dir", r"..\..\a b")
+    check("file://server/share/x\n", "join-uri", "file://server/share/d", "../../x")
+    check("file:///a/x\n", "descendant", "file:///a", "b/../x")
+    check("", "descendant", "file:///a", "../x", status=1)
+    check("", "descendant", "file:///a", "/a/x", status=1)
     check(
         '{"kind":"registered","owner":"build","path":"file:///work/a%FF"}\n',
         "link",

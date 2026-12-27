@@ -59,10 +59,11 @@ if 'tools' in data:
   spec=data['tools'][0]['parameters']
   assert 'file' in spec['required'] and spec['properties']['file']['maximum']==2
   assert all(x not in str(history) for x in ('first-private.txt','second-private.txt'))
+  assert history[0]['content'].endswith('Line counts in argument order: 2, 3')
   assert n<=4
   outputs=[x['output'] for x in history if x.get('type')=='function_call_output']
-  if n>=1:assert outputs[0]=='File: 1\nTotal lines: 2\nL2: first\n'
-  if n>=2:assert outputs[1]=='File: 2\nTotal lines: 2\nL2: second\n'
+  if n>=1:assert outputs[0]=='File: 1\nL2: first\n'
+  if n>=2:assert outputs[1]=='File: 2\nL2: second\nL3: last\n'
   if n>=3:assert 'file 1, line 1' in outputs[2]
   if n==4:
    assert data['tool_choice']=='none'
@@ -95,7 +96,8 @@ if 'tools' in data:
   assert history[-3]['encrypted_content']=='opaque'
   assert history[-2]['call_id']==history[-1]['call_id']
   if n==1 and model!="file-recover":
-   assert history[-1]['output']=='Total lines: 3\nL2: 猫\n'
+   assert history[0]['content'].endswith('3 lines.')
+   assert history[-1]['output']=='L2: 猫\n'
    assert 'private-first-line' not in str(history)
   elif n==2:
    assert 'already returned' in history[-1]['output']
@@ -494,7 +496,7 @@ class Native(unittest.TestCase):
             a = Path(folder) / "first-private.txt"
             b = Path(folder) / "second-private.txt"
             a.write_text("private\nfirst\n")
-            b.write_text("private\nsecond\n")
+            b.write_text("private\nsecond\nlast\n")
             args = ["--file", a, "--file", b, "-m"]
             r = self.call(*args, "multi-success", "compare")
             self.assertEqual((r.returncode, r.stdout), (0, "reviewed both\n"), r.stderr)
