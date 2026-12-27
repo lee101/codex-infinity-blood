@@ -105,12 +105,21 @@ The default backend name is `codex-infinity`. Use `CIB_CODEX` for one trusted ex
 
 ## Regenerate from trusted source
 
-Use Python 3.10+, a 64-bit Rust 1.99+ toolchain and sibling directories named `rust2blood`, `codex-infinity` and `codex-infinity-blood`. The reference Codex revision is recorded in NOTICE.
+Use Python 3.10+, a 64-bit Rust 1.99+ toolchain and Blood 0.0.24. The
+[compiler](https://github.com/lee101/rust2blood) and
+[Codex Infinity](https://github.com/lee101/codex-infinity) are separate repositories.
+From a fresh checkout of this project, fetch the matching revisions into
+empty sibling directories. The Codex revision includes the Rust source for
+the 30 continuation prompts.
 
 ```sh
+git clone https://github.com/lee101/rust2blood.git ../rust2blood
+git -C ../rust2blood checkout --detach 96e36941ae47ab38edc0f245d0147982a48c31cc
+git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
+git -C ../codex-infinity checkout --detach b9ed713c7527d7ddeb03055400510acf799811a2
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
 make generate
-make check test
+make idea-parity check test
 blood lint
 ```
 
