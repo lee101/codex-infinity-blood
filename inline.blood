@@ -1,23 +1,5 @@
 namespace codex_infinity_blood
 
-priv fn inline_parser<T: std.Clone + std.Eq + std.Storable>(move specs: Vec<InlineTagSpec<T>>) -> Option<InlineHiddenTagParser<T>> {
-    if specs.is_empty() { return .None }
-    for spec in specs {
-        if spec.open.is_empty() || spec.close.is_empty() { return .None }
-    }
-    .Some(InlineHiddenTagParser { specs: move specs, pending: "", active: .None })
-}
-
-priv fn prefix_suffix(s: str, start: u64, tag: str) -> u64 {
-    let left = s.len() - start
-    let keep = if left < tag.len() { left } else { tag.len() - 1 }
-    while keep > 0 {
-        if tag.is_char_boundary(keep) && s.is_char_boundary(s.len()-keep) && s[s.len()-keep..s.len()] == tag[0..keep] { return keep }
-        keep -= 1
-    }
-    0
-}
-
 priv fn activate_tag<T: std.Clone + std.Eq + std.Storable>(move spec: InlineTagSpec<T>) -> ActiveTag<T> {
     ActiveTag { tag: move spec.tag, close: move spec.close, content: "" }
 }
@@ -37,7 +19,7 @@ impl<T: std.Clone + std.Eq + std.Storable> StreamTextParser<ExtractedInlineTag<T
                     out.extracted.push(ExtractedInlineTag { tag: move active.tag, content: move active.content })
                     continue
                 }
-                let end = p.pending.len() - prefix_suffix(p.pending, cursor, active.close)
+                let end = p.pending.len() - longest_suffix_prefix_len(p.pending[cursor..p.pending.len()], active.close)
                 active.content.push(p.pending[cursor..end])
                 p.active = .Some(move active)
                 cursor = end
@@ -57,7 +39,7 @@ impl<T: std.Clone + std.Eq + std.Storable> StreamTextParser<ExtractedInlineTag<T
                         pick = i
                     }
                 } else if width == 0 {
-                    let k = prefix_suffix(p.pending, cursor, spec.open)
+                    let k = longest_suffix_prefix_len(p.pending[cursor..p.pending.len()], spec.open)
                     if k > keep { keep = k }
                 }
             }
@@ -95,37 +77,30 @@ test "choose earliest then longest then first, and close partial tags at EOF" {
     specs.push(InlineTagSpec { tag: 2, open: "<b>", close: "</b>" })
     specs.push(InlineTagSpec { tag: 3, open: "<b>", close: "</c>" })
     specs.push(InlineTagSpec { tag: 4, open: "猫猫", close: "犬犬" })
-    let selected = inline_parser<u64>(move specs)
-    assert selected is .Some(_)
-    if selected is .Some(p) {
-        let a = p.push_str("a<b>one</b>b<c>猫")
-        assert a.visible_text == "ab"
-        assert a.extracted.len() == 2
-        assert a.extracted[0].tag == 2 && a.extracted[0].content == "one"
-        assert a.extracted[1].tag == 1 && a.extracted[1].content == "c"
-        let b = p.push_str("猫test犬")
-        assert b.is_empty()
-        let c = p.finish()
-        assert c.extracted.len() == 1
-        assert c.extracted[0].tag == 4 && c.extracted[0].content == "test犬"
-        assert p.finish().is_empty()
-    }
-    assert inline_parser<u64>([]) is .None
+    let p = InlineHiddenTagParser.new<u64>(move specs)
+    let a = p.push_str("a<b>one</b>b<c>猫")
+    assert a.visible_text == "ab"
+    assert a.extracted.len() == 2
+    assert a.extracted[0].tag == 2 && a.extracted[0].content == "one"
+    assert a.extracted[1].tag == 1 && a.extracted[1].content == "c"
+    let b = p.push_str("猫test犬")
+    assert b.is_empty()
+    let c = p.finish()
+    assert c.extracted.len() == 1
+    assert c.extracted[0].tag == 4 && c.extracted[0].content == "test犬"
+    assert p.finish().is_empty()
 }
 
 test "text tags survive a split delimiter and a second use" {
     let specs = Vec.new<InlineTagSpec<str>>()
     specs.push(InlineTagSpec { tag: "source", open: "<doc>", close: "</doc>" })
-    let selected = inline_parser<str>(move specs)
-    assert selected is .Some(_)
-    if selected is .Some(p) {
-        assert p.push_str("a<do").visible_text == "a"
-        assert p.push_str("c>one</d").is_empty()
-        let result = p.push_str("oc>b<doc>two</doc>")
-        assert result.visible_text == "b"
-        assert result.extracted.len() == 2
-        assert result.extracted[0].tag == "source" && result.extracted[0].content == "one"
-        assert result.extracted[1].tag == "source" && result.extracted[1].content == "two"
-        assert p.finish().is_empty()
-    }
+    let p = InlineHiddenTagParser.new<str>(move specs)
+    assert p.push_str("a<do").visible_text == "a"
+    assert p.push_str("c>one</d").is_empty()
+    let result = p.push_str("oc>b<doc>two</doc>")
+    assert result.visible_text == "b"
+    assert result.extracted.len() == 2
+    assert result.extracted[0].tag == "source" && result.extracted[0].content == "one"
+    assert result.extracted[1].tag == "source" && result.extracted[1].content == "two"
+    assert p.finish().is_empty()
 }

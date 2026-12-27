@@ -114,7 +114,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 423d890b445d87a6356ad2db9351dba209866674
+git -C ../rust2blood checkout --detach c6a60d134f4eec83cb5ba27926fdba25b4645c18
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 9b1ef4ffc4745ad805cbaca6fdcb6fdf8c4847e0
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -260,10 +260,12 @@ The citation and proposed-plan parsers implement the generated
 StreamTextParser trait and return StreamTextChunk values. In chat plan
 mode, standalone proposed_plan tags are displayed as a proposed plan.
 Inline examples remain literal. The compiler translates the production
-`stream_text.rs` and `assistant_text.rs` modules together. Generated code
-constructs the assistant parser, strips citations before processing plan
-tags, and flushes pending text at EOF. It calls the handwritten Blood
-implementations of CitationStreamParser and ProposedPlanParser. The line
+`stream_text.rs`, `assistant_text.rs` and `citation.rs` modules together.
+Generated code constructs the assistant and citation parsers, strips
+citations before processing plan tags, and flushes pending text at EOF.
+The compiler also translates the inline tag constructor and its UTF-8
+suffix check. The inline scanning loop and ProposedPlanParser still use
+handwritten Blood implementations. The line
 parser keeps byte offsets alongside the generated TaggedLineParser state
 so it can skip rescanning leading whitespace.
 
@@ -272,7 +274,9 @@ to compare both modes against the Rust implementation. The harness builds
 a temporary Blood executable and compares the visible text, ordered
 citations and plan segments from each push and flush. Each of 854 split
 cases has two pushes and two flushes, including a second flush that must
-produce no additional output.
+produce no additional output. The release probe also compares valid
+delimiters, an empty spec list, an empty opening tag and an empty closing
+tag with Rust. Invalid specs must trip an assertion even in release builds.
 
 The tests compare 390 citation and 358 proposed-plan split points. Another
 101 two-tag comparisons verify the exact segments produced on each push

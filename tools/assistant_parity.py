@@ -38,6 +38,19 @@ program = "".join(
 program += (
     """
 fn main(){
+    // Derive the constructor acceptance table from Rust, including errors
+    // in the second spec. Suppress diagnostics only for expected panics.
+    let original=std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_|{}));
+    for case in ["valid","empty","open","close"] {
+        let mut specs=vec![];
+        if case!="empty" {
+            specs.push(InlineTagSpec{tag:1u64,open:"<a>",close:"</a>"});
+            specs.push(InlineTagSpec{tag:2u64,open:if case=="open"{""}else{"<b>"},close:if case=="close"{""}else{"</b>"}});
+        }
+        println!("{}",std::panic::catch_unwind(||InlineHiddenTagParser::new(specs)).is_ok());
+    }
+    std::panic::set_hook(original);
 for source in """
     + quote(cases)
     + r"""{
@@ -96,6 +109,9 @@ with tempfile.TemporaryDirectory() as tmp:
         check=True,
     )
     rows = iter(subprocess.check_output([binary], text=True).splitlines())
+    outcomes = {
+        case: json.loads(next(rows)) for case in ("valid", "empty", "open", "close")
+    }
 
 
 def read():
@@ -151,7 +167,20 @@ fn record(mut trace: str, chunk: AssistantTextChunk) {
     }
     trace.push("/")
 }
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if !args.is_empty() {
+        let specs = Vec.new<InlineTagSpec<u64>>()
+        if args[0] != "empty" {
+            specs.push(InlineTagSpec { tag: 1, open: "<a>", close: "</a>" })
+            let left = if args[0] == "open" { "" } else { "<b>" }
+            let right = if args[0] == "close" { "" } else { "</b>" }
+            specs.push(InlineTagSpec { tag: 2, open: move left, close: move right })
+        }
+        let parser = InlineHiddenTagParser.new<u64>(move specs)
+        std.sys.Stdio.write_out("${parser.specs.len()}")?
+        return
+    }
     for text in CASES {
         for mode in [false,true] {
             for i in 0..=text.len() {
@@ -178,7 +207,6 @@ with tempfile.TemporaryDirectory() as tmp:
         "plans",
         "citations",
         "inline",
-        "inline_types",
         "tagged_lines",
         "terminal",
         "ui_types",
@@ -186,10 +214,31 @@ with tempfile.TemporaryDirectory() as tmp:
         shutil.copy(name + ".blood", stage)
     (stage / "main.blood").write_text(driver)
     subprocess.run(
-        [sys.argv[2] if len(sys.argv) > 2 else "blood", "build", "-o", "probe"],
+        [
+            sys.argv[2] if len(sys.argv) > 2 else "blood",
+            "build",
+            "--release",
+            "-o",
+            "probe",
+        ],
         cwd=stage,
         check=True,
     )
+    for case, accepted in outcomes.items():
+        result = subprocess.run(
+            [stage / "probe", case],
+            check=False,
+            capture_output=True,
+            timeout=10,
+            cwd=stage,
+        )
+        valid = result.returncode == 0 and result.stdout == b"2"
+        rejected = result.returncode != 0 and b"assert" in result.stderr.lower()
+        if not (valid if accepted else rejected):
+            raise SystemExit(
+                f"delimiter mismatch {case}: {result.returncode} {result.stderr[:200]!r}"
+            )
+    print(len(outcomes), "release constructor outcomes matched Rust")
     actual = subprocess.check_output([stage / "probe"])
     pos = 0
     for i, trace in enumerate(traces):

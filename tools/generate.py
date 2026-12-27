@@ -245,13 +245,19 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
         )
         stream_src = pathlib.Path(sys.argv[1]) / "utils/stream-parser/src"
         assistant = stream_src / "assistant_text.rs"
+        inline = stream_src / "inline_hidden_tag.rs"
         subprocess.run(
             [sys.argv[2], "types", "codex_infinity_blood",
-             "--native-default", "CitationStreamParser",
              "--native-default", "ProposedPlanParser",
              "--module", stream_src / "stream_text.rs",
              stream_src / "proposed_plan.rs", "ProposedPlanSegment",
-             "--module", assistant],
+             "--module", assistant,
+             inline, "InlineTagSpec",
+             inline, "ExtractedInlineTag",
+             inline, "ActiveTag",
+             inline, "InlineHiddenTagParser",
+             inline, "InlineHiddenTagParser::new",
+             "--module", stream_src / "citation.rs"],
             stdout=sink,
             check=True,
         )
@@ -263,9 +269,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             check=True,
         )
         subprocess.run(
-            [sys.argv[2], "slice",
-             pathlib.Path(sys.argv[1]) / "utils/stream-parser/src/citation.rs",
-             "codex_infinity_blood", "CitationTag", "CITATION_OPEN", "CITATION_CLOSE"],
+            [sys.argv[2], "slice", inline, "codex_infinity_blood", "longest_suffix_prefix_len"],
             stdout=sink,
             check=True,
         )
@@ -309,16 +313,6 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
-    inline = pathlib.Path(stage) / "inline_types.blood"
-    with inline.open("w") as sink:
-        subprocess.run(
-            [sys.argv[2], "slice",
-             pathlib.Path(sys.argv[1]) / "utils/stream-parser/src/inline_hidden_tag.rs",
-             "codex_infinity_blood", "ExtractedInlineTag", "InlineHiddenTagParser"],
-            stdout=sink,
-            check=True,
-        )
-    inline.replace("inline_types.blood")
     process.replace("crates/codex_utils_process/lib.blood")
     modes.replace("crates/codex_collaboration_mode_templates/lib.blood")
     compact.replace("compact.blood")

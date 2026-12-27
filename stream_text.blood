@@ -95,6 +95,63 @@ pub fn AssistantTextStreamParser.parse_visible_text(mut v_self: AssistantTextStr
     }
 }
 
+@derive(std.Eq)
+pub struct InlineTagSpec<T> { pub tag: T, pub open: str, pub close: str }
+
+@derive(std.Eq)
+pub struct ExtractedInlineTag<T> { pub tag: T, pub content: str }
+
+@derive(std.Eq)
+pub struct ActiveTag<T> { pub tag: T, pub close: str, pub content: str }
+
+pub struct InlineHiddenTagParser<T: std.Clone + std.Eq> { pub specs: Vec<InlineTagSpec<T>>, pub pending: str, pub active: Option<ActiveTag<T>> }
+
+pub fn InlineHiddenTagParser.new<T: std.Clone + std.Eq>(move v_specs: Vec<InlineTagSpec<T>>) -> InlineHiddenTagParser<T> {
+    assert !v_specs.is_empty()
+    for v_spec in v_specs {
+        assert !v_spec.open.is_empty()
+        assert !v_spec.close.is_empty()
+    }
+    InlineHiddenTagParser { specs: move v_specs, pending: "", active: .None }
+}
+
+@derive(std.Eq)
+pub enum CitationTag { VCitation, }
+
+pub fn rust_const_CITATION_OPEN() -> str { "<oai-mem-citation>" }
+
+pub fn rust_const_CITATION_CLOSE() -> str { "</oai-mem-citation>" }
+
+pub struct CitationStreamParser { pub inner: InlineHiddenTagParser<CitationTag> }
+
+pub fn CitationStreamParser.new() -> CitationStreamParser {
+    CitationStreamParser { inner: InlineHiddenTagParser.new([InlineTagSpec { tag: CitationTag.VCitation, open: "<oai-mem-citation>", close: "</oai-mem-citation>" }]) }
+}
+
+pub fn CitationStreamParser.default() -> CitationStreamParser {
+    CitationStreamParser.new()
+}
+
+impl StreamTextParser<str> for CitationStreamParser {
+    fn push_str(mut v_self: Self, v_chunk: str) -> StreamTextChunk<str> {
+        let v_inner = v_self.inner.push_str(v_chunk)
+        StreamTextChunk { visible_text: v_inner.visible_text, extracted: { let projected = []; for element in move v_inner.extracted { projected.push(move element.content) }; move projected } }
+    }
+    fn finish(mut v_self: Self) -> StreamTextChunk<str> {
+        let v_inner = v_self.inner.finish()
+        StreamTextChunk { visible_text: v_inner.visible_text, extracted: { let projected = []; for element in move v_inner.extracted { projected.push(move element.content) }; move projected } }
+    }
+}
+
+pub fn strip_citations(v_text: str) -> (str, Vec<str>) {
+    let v_parser = CitationStreamParser.new()
+    let v_out = v_parser.push_str(v_text)
+    let v_tail = v_parser.finish()
+    v_out.visible_text.push(v_tail.visible_text)
+    v_out.extracted.append_move(move v_tail.extracted)
+    (v_out.visible_text, v_out.extracted)
+}
+
 namespace codex_infinity_blood
 
 @derive(std.Eq)
@@ -111,10 +168,23 @@ pub fn TaggedLineParser.default<T: std.Copy + std.Eq>() -> TaggedLineParser<T> {
 
 namespace codex_infinity_blood
 
-@derive(Copy, std.Eq, std.Ord)
-pub enum CitationTag { VCitation, }
+pub fn longest_suffix_prefix_len(v_s: str, v_needle: str) -> u64 {
+    let v_max = rust_min(v_s.len(), std.u64.saturating_sub(v_needle.len(), 1))
+    {
+        let reverse_low: u64 = 1
+        let reverse_at: u64 = v_max
+        let reverse_more = reverse_at >= reverse_low
+        while reverse_more {
+            let v_k = reverse_at
+            reverse_more = reverse_at > reverse_low
+            if reverse_more { reverse_at -= 1 }
+            if (v_needle.is_char_boundary(v_k) && v_s.ends_with(v_needle[0..v_k])) {
+                return v_k
+            }
+        }
+    }
+    0
+}
 
-pub fn rust_const_CITATION_OPEN() -> str { "<oai-mem-citation>" }
-
-pub fn rust_const_CITATION_CLOSE() -> str { "</oai-mem-citation>" }
+priv fn rust_min(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
 
