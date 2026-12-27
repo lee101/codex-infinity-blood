@@ -85,3 +85,7 @@ Run `make coverage` to check all tracked Rust files. The local .migration direct
 ## License
 
 Apache-2.0. See LICENSE and NOTICE for attribution.
+
+### Independent function checks
+
+Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 140 independent functions with 630 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.

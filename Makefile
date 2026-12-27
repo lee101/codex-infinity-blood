@@ -30,3 +30,7 @@ bench:
 .PHONY: coverage
 coverage:
 	python3 tools/coverage.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: differential
+differential:
+	python3 tools/differential.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
