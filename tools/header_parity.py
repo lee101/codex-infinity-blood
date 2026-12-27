@@ -42,6 +42,8 @@ env = {"PATH": os.environ["PATH"]}
 for i, value in enumerate(values):
     env[f"R2B_HEADER_{i}"] = value
 rust = r"""
+#[allow(dead_code)]
+mod header_map;
 use std::collections::HashMap;
 use codex_utils_redacted_string::RedactedString;
 use http::{HeaderMap,header::{HeaderName,HeaderValue}};
@@ -63,6 +65,15 @@ fn run(key:String,value:String,variable:String) {
     println!("{}",serde_json::to_string(&output).unwrap());
 }
 fn main(){
+    for n in 0..=255u8 {
+        let mut map=HeaderMap::new();
+        let value=HeaderValue::from_str(&char::from(n).to_string()).unwrap_or_else(|_|HeaderValue::from_static(""));
+        map.append("x-request-id", value);
+        map.append("x-request-id", HeaderValue::from_static("duplicate"));
+        map.append("x-oai-request-id", HeaderValue::from_static("backup"));
+        let ids=header_map::CodexHeaderMap::from(map);
+        println!("{}",serde_json::to_string(&ids.preferred_request_id()).unwrap());
+    }
     for n in 0..=255u8 {
         let c=char::from(n);
         run(format!("x{c}key"),"ok".into(),"MISSING".into());
@@ -86,6 +97,15 @@ fn run(key:str, value:str, variable:str) needs { std.sys.Env, std.sys.Stdio } fa
 
 pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
     for n in 0..=255 {
+        let first = Map.new<str,str>()
+        let c = ""
+        std.text.push_scalar(mut c,n.to_u32())
+        first.insert("x-request-id", move c)
+        first.insert("x-oai-request-id","backup")
+        let .Some(id) = codex_infinity_blood.request_ids.preferred_request_id(first) else { return }
+        std.sys.Stdio.write_out("${std.json.encode(id)}\n")?
+    }
+    for n in 0..=255 {
         let c = ""
         std.text.push_scalar(mut c,n.to_u32())
         run("x${c}key","ok","MISSING")?
@@ -106,9 +126,11 @@ with tempfile.TemporaryDirectory() as tmp:
         '[package]\nname="header-oracle"\nversion="0.0.0"\nedition="2024"\n[dependencies]\n'
         + f'http="={versions[0]}"\nserde_json="1"\ncodex-utils-redacted-string={{path='
         + json.dumps(str(root / "utils/redacted-string"))
-        + "}\n"
+        + '}\nref-cast="1"\ntracing="0.1"\n'
     )
     (stage / "src").mkdir()
+    shutil.copyfile(root / "http-client/src/header_map.rs", stage / "src/header_map.rs")
+    shutil.copyfile("request_ids.blood", stage / "request_ids.blood")
     (stage / "src/main.rs").write_text(rust)
     target = stage / "target"
     subprocess.run(
@@ -134,7 +156,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     expected = results(target / "release/header-oracle")
     actual = results(stage / "probe")
-    if len(expected) != 512 + len(values) + 4:
+    if len(expected) != 768 + len(values) + 4:
         raise ValueError("unexpected fixture size")
     for i, (a, b) in enumerate(zip(expected, actual, strict=True)):
         if a != b:

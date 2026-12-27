@@ -15,6 +15,7 @@ curl = shutil.which("curl")
 if not curl:
     raise SystemExit("curl 8.3+ required")
 received = []
+errors = [("abc_123-4", "abc_123-4"), ("", "backup"), ("fixture-credential", ""), ("bad value", ""), ("a"*129, "")]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -29,6 +30,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.rfile.read(int(self.headers["Content-Length"])),
             )
         )
+        if len(received) > 3:
+            self.send_response(429)
+            self.send_header("Set-Cookie", "fixture-cookie")
+            self.send_header("X-Request-ID", errors[len(received)-4][0])
+            self.send_header("X-Request-ID", "fixture-duplicate")
+            self.send_header("X-OAI-Request-ID", "backup")
+            self.end_headers()
+            self.wfile.write(b"fixture-body")
+            return
         self.send_response(200)
         self.end_headers()
         self.wfile.write(
@@ -72,11 +82,22 @@ os.execv({curl!r},[{curl!r},*args])
             )
             if result.stdout.strip() != b"ok" or b"fixture-" in result.stderr:
                 raise SystemExit("unexpected native request output")
+        for _, expected in errors:
+            result = subprocess.run(
+                [binary, "exec", "hello"],
+                env={**env, "OPENAI_PROJECT": ""},
+                capture_output=True,
+                timeout=15,
+            )
+            if (result.returncode != 1 or result.stdout or b"fixture-" in result.stderr
+                or (b"request ID " in result.stderr) != bool(expected)
+                or expected.encode() not in result.stderr):
+                raise SystemExit(f"unexpected synthetic HTTP error output {result!r}")
     finally:
         server.shutdown()
         worker.join()
-if len(received) != 3:
-    raise SystemExit("expected exactly three local requests")
+if len(received) != 3 + len(errors):
+    raise SystemExit("missing local requests")
 for i, (path, headers, payload) in enumerate(received):
     if (
         path != "/v1/responses"
@@ -94,4 +115,4 @@ for i, (path, headers, payload) in enumerate(received):
         or "x-injected" in headers
     ):
         raise SystemExit("unexpected selector expansion")
-print("3 loopback curl requests matched expected headers and body")
+print(f"{len(received)} loopback curl requests matched expected headers and body")

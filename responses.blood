@@ -19,14 +19,18 @@ priv fn body(model: str, turns: Vec<Turn>) -> str {
     std.json.encode(Request { model: model.clone(), stream: false, input: turns.clone(), store: false })
 }
 
-priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+priv fn start_request(payload: str, buffered: bool) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     let args: Vec<str> = [
-        "curl", "--disable", "--no-buffer", "--silent", "--show-error", "--fail-with-body",
+        "curl", "--disable", "--no-buffer", "--silent", "--fail-with-body",
         "--proto", "=https", "--connect-timeout", "15", "--max-time", "300",
         "--max-filesize", "16777216", "--variable", "%OPENAI_API_KEY",
         "--expand-header", "Authorization: Bearer {{OPENAI_API_KEY}}",
         "--header", "Content-Type: application/json", "--data-binary", "@-",
     ]
+    if buffered {
+        args.push("--write-out")
+        args.push("%{onerror}%{stderr}%{header_json}")
+    }
     let variables = codex_infinity_blood.provider_headers.create_openai_provider_env_http_headers()
     let selectors = codex_infinity_blood.provider_headers.build_header_map(Map.new<str, str>(), variables)
     for name in selectors.keys_view() {
@@ -42,7 +46,7 @@ priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Env, std.
     args.push("https://api.openai.com/v1/responses")
     let cmd = std.sys.argv_command(args)
     let opts = std.sys.SpawnOptions {
-        stdin: .Pipe, stdout: .Capture, stderr: .Null,
+        stdin: .Pipe, stdout: .Capture, stderr: if buffered { .Capture } else { .Null },
         own_group: false, reset_sigpipe: true,
     }
     let child = std.sys.spawn_io(cmd, opts)?
@@ -56,8 +60,36 @@ priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Env, std.
     move child
 }
 
+// Only consume the first value per name. Never print curl diagnostics or bodies.
+priv fn error_request_id(raw: str) -> str needs { std.sys.Env } fails { std.json.Bad } {
+    if raw.is_empty() || raw.len() > 65536 { return "" }
+    let root = std.json.Cursor.new(raw)
+    let first = Map.new<str, str>()
+    let names: Vec<str> = ["x-request-id", "x-oai-request-id", "x-openai-request-id", "x-ms-request-id"]
+    for name in names {
+        let .Some(values) = root.opt_field(name)? else { continue }
+        let .Some(value) = values.next_elem()? else { continue }
+        first.insert(name.clone(), value.as_str()?)
+    }
+    let .Some(id) = codex_infinity_blood.request_ids.preferred_request_id(first) else { return "" }
+    if id.len() > 128 { return "" }
+    for c in id.chars() {
+        if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57)
+            || c == 45 || c == 46 || c == 95 { continue }
+        return ""
+    }
+    let key = std.os.env("OPENAI_API_KEY") ?? ""
+    if !key.is_empty() && id.contains(key) { return "" }
+    " (request ID $id)"
+}
+
+fn request_error_suffix(response: std.sys.Output) -> str needs { std.sys.Env } {
+    if response.status is .Code(22) { return error_request_id(response.stderr) ?? "" }
+    ""
+}
+
 fn send_request(payload: str) -> std.sys.Output needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
-    let child = start_request(payload)?
+    let child = start_request(payload, true)?
     std.sys.IoChild.close(move child)?
 }
 
@@ -88,7 +120,8 @@ priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.s
         }
     }
     if !(response.status is .Code(0)) {
-        std.sys.Stdio.eprintln("cib: request failed (${response.status})")
+        let suffix = request_error_suffix(response)
+        std.sys.Stdio.eprintln("cib: request failed (${response.status})$suffix")
         return ""
     }
     let text = response_text(response.stdout) ?? ""
@@ -173,7 +206,7 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.P
     if stream {
         if json { std.sys.Stdio.eprintln("cib: choose --stream or --raw-response"); return 2 }
         let payload = std.json.encode(Request { model: move model, stream: true, input: move turns, store: false })
-        let child = start_request(payload)?
+        let child = start_request(payload, false)?
         let ok = consume_sse(mut child, usage, planning) catch { err => { std.sys.IoChild.abort(move child); fail err } }
         if !ok { std.sys.IoChild.abort(move child); std.sys.Stdio.eprintln("cib: failed or incomplete response stream"); return 1 }
         let status = std.sys.IoChild.close_exit(move child)?

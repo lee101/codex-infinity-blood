@@ -21,10 +21,14 @@ selectors. A malformed API key stops the request before curl starts.
 Unset both selectors to use the API key's defaults.
 
 `make header-parity` checks the resolver against the Rust provider method
-and the locked HTTP crate. It then sends three synthetic requests through
+and the locked HTTP crate. It also compares the generated request ID
+accessors with Rust and sends eight synthetic requests through
 curl to a temporary loopback server. It uses no account credentials. The
-test requires curl 8.3+ and cached Rust dependencies. This covers request
-headers only. The complete HTTP client package remains untranslated.
+test requires curl 8.3+ and cached Rust dependencies. On HTTP errors,
+buffered requests can show a request ID of up to 128 ASCII letters, digits,
+dots, underscores or hyphens. The diagnostic omits IDs containing the API
+key. It never prints the raw header block or response body. Streamed
+requests omit IDs. The complete HTTP client package remains untranslated.
 
 Pass `--usage` to print the API's token counts on stderr for text, streamed or raw responses. The compiler generates selected JSON fields from Codex's event, function call and usage types.
 
@@ -127,7 +131,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 2beba66ca71905c8b160d3f27eb76e007317d31a
+git -C ../rust2blood checkout --detach 0ccb37a714ccc35c37d434b7bd86e2e2becc6329
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml

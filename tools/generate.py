@@ -234,6 +234,17 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    ids = pathlib.Path(stage) / "request_ids.blood"
+    with ids.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2], "request-ids",
+                pathlib.Path(sys.argv[1]) / "http-client/src/header_map.rs",
+                "codex_infinity_blood.request_ids",
+            ],
+            stdout=sink,
+            check=True,
+        )
     headers = pathlib.Path(stage) / "provider_headers.blood"
     with headers.open("w") as sink:
         subprocess.run(
@@ -282,6 +293,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    ids.replace("request_ids.blood")
     headers.replace("provider_headers.blood")
     provider.replace("bindings/codex_utils_rustls_provider/lib.blood")
     policy.replace("crates/codex_network_policy_types/lib.blood")
