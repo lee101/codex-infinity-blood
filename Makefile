@@ -78,3 +78,7 @@ async-parity:
 .PHONY: migration-check
 migration-check: check test
 	python3 tools/workspace.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --complete
+
+.PHONY: dependencies
+dependencies:
+	python3 tools/dependencies.py "$(CODEX_RS)" codex-cli

@@ -258,3 +258,10 @@ an unfinished block at EOF. It returns status 1 when no plan exists. Use
 `--visible` to keep prose outside plan blocks. Both modes remove hidden
 citations first. Input is UTF-8 with an 8 MiB limit. Output preserves the
 remaining text exactly and is intended for redirection.
+
+`make dependencies` writes host-specific dependency paths from codex-cli to
+`.migration/dependencies.json` using Cargo's locked offline metadata. Populate
+the Cargo cache for the host before running it. The traversal follows normal
+and build edges in the resolved workspace graph, excludes dev-only edges,
+and keeps separate versions distinct. Cargo can unify features across
+workspace members. The report does not measure what the linker retains.
