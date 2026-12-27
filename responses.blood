@@ -204,7 +204,7 @@ priv fn request_turns(mode: ChatMode, history: Vec<Turn>) -> Vec<Turn> {
     request
 }
 
-priv enum ChatAction { Next, Exit, Failed }
+@derive(Copy) priv enum ChatAction { Next, Exit, Failed }
 
 // Failed requests never enter history.
 priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_infinity_blood.session_header.SessionHeader, display: codex_infinity_blood.transcript_mode.TranscriptMode, line: str, limit: u64, path: str) -> ChatAction needs { std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {

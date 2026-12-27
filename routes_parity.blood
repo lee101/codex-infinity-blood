@@ -359,3 +359,17 @@ test "Rust parity for sanitize_terminal_text" {
     assert sanitize_terminal_text("${std.text.from_scalar(128105)}${std.text.from_scalar(8205)}${std.text.from_scalar(128187)}${std.text.from_scalar(127)}${std.text.from_scalar(128)}${std.text.from_scalar(29483)}") == "👩‍💻猫"
     assert sanitize_terminal_text("${std.text.from_scalar(27)}${std.text.from_scalar(93)}${std.text.from_scalar(56)}${std.text.from_scalar(59)}${std.text.from_scalar(59)}${std.text.from_scalar(102)}${std.text.from_scalar(111)}${std.text.from_scalar(111)}${std.text.from_scalar(27)}${std.text.from_scalar(92)}${std.text.from_scalar(111)}${std.text.from_scalar(107)}") == "ok"
 }
+
+test "Rust runtime authorization and resource header tables" {
+    assert codex_infinity_blood.headers.rust_const_CHATGPT_ACCOUNT_ID_HEADER() == "chatgpt-account-id"
+    assert codex_infinity_blood.headers.rust_const_OPENAI_AGENT_ASSERTION_HEADER() == "x-openai-agent-assertion"
+    assert codex_infinity_blood.headers.rust_const_OPENAI_FEDRAMP_HEADER() == "x-openai-fedramp"
+    assert codex_infinity_blood.headers.rust_const_OPENAI_ORGANIZATION_HEADER() == "openai-organization"
+    assert codex_infinity_blood.headers.rust_const_OPENAI_PROJECT_HEADER() == "openai-project"
+    let reserved = codex_infinity_blood.headers.rust_const_RUNTIME_AUTH_HEADERS()
+    assert reserved.len() == 4
+    assert reserved[0] == "authorization"
+    assert reserved[1] == "x-openai-agent-assertion"
+    assert reserved[2] == "chatgpt-account-id"
+    assert reserved[3] == "x-openai-fedramp"
+}

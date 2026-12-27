@@ -33,6 +33,20 @@ pub fn is_allowed_chatgpt_host(v_host: str) -> bool {
     ((((false || v_host == "chatgpt.com") || v_host == "chat.openai.com") || v_host == "chatgpt-staging.com") || ((false || v_host.ends_with(".chatgpt.com")) || v_host.ends_with(".chatgpt-staging.com")))
 }
 
+namespace codex_infinity_blood.headers
+
+pub fn rust_const_CHATGPT_ACCOUNT_ID_HEADER() -> str { "chatgpt-account-id" }
+
+pub fn rust_const_OPENAI_AGENT_ASSERTION_HEADER() -> str { "x-openai-agent-assertion" }
+
+pub fn rust_const_OPENAI_FEDRAMP_HEADER() -> str { "x-openai-fedramp" }
+
+pub fn rust_const_RUNTIME_AUTH_HEADERS() -> Vec<str> { ["authorization", "x-openai-agent-assertion", "chatgpt-account-id", "x-openai-fedramp"] }
+
+pub fn rust_const_OPENAI_ORGANIZATION_HEADER() -> str { "openai-organization" }
+
+pub fn rust_const_OPENAI_PROJECT_HEADER() -> str { "openai-project" }
+
 namespace codex_infinity_blood.patch
 
 pub fn normalise(v_s: str) -> str {

@@ -136,6 +136,14 @@ cases = [
     ),
 ]
 mods = {name: file for name, file, _, _ in cases}
+mods["headers"] = "http-client/src/openai_headers.rs"
+header_names = [
+    "CHATGPT_ACCOUNT_ID_HEADER",
+    "OPENAI_AGENT_ASSERTION_HEADER",
+    "OPENAI_FEDRAMP_HEADER",
+    "OPENAI_ORGANIZATION_HEADER",
+    "OPENAI_PROJECT_HEADER",
+]
 program = (
     "".join(
         f"#[path={json.dumps(str(src / file))}] mod {name};\n"
@@ -148,6 +156,8 @@ for name, _, fn, inputs in cases:
         arg = f"String::from_utf8(vec!{list(val.encode())}).unwrap()"
         arg = arg + ".into()" if name == "terminal" else "&" + arg
         program += f'println!("{{:?}}",{name}::{fn}({arg}).to_string().as_bytes());\n'
+for field in [*header_names, "RUNTIME_AUTH_HEADERS"]:
+    program += f'println!("{{:?}}",headers::{field});\n'
 with tempfile.TemporaryDirectory() as d:
     exe = Path(d) / "reference"
     subprocess.run(
@@ -179,4 +189,14 @@ for name, _, fn, inputs in cases:
             exp = literal(exp)
         lines.append(f"    assert {prefix}{fn}({literal(val)}) == {exp}")
     lines += ["}"]
+lines += ["", 'test "Rust runtime authorization and resource header tables" {']
+for field in header_names:
+    expected = literal(json.loads(next(results)))
+    lines.append(f"    assert codex_infinity_blood.headers.rust_const_{field}() == {expected}")
+headers = json.loads(next(results))
+lines.append("    let reserved = codex_infinity_blood.headers.rust_const_RUNTIME_AUTH_HEADERS()")
+lines.append(f"    assert reserved.len() == {len(headers)}")
+for index, name in enumerate(headers):
+    lines.append(f"    assert reserved[{index}] == {literal(name)}")
+lines.append("}")
 Path("routes_parity.blood").write_text("\n".join(lines) + "\n")
