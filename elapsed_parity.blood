@@ -1,0 +1,26 @@
+namespace codex_infinity_blood.elapsed
+
+test "Duration rounding matches Rust" {
+    assert format_duration(std.time.millis(0)) == "0ms"
+    assert format_duration(std.time.millis(1)) == "1ms"
+    assert format_duration(std.time.millis(250)) == "250ms"
+    assert format_duration(std.time.millis(999)) == "999ms"
+    assert format_duration(std.time.millis(1000)) == "1.00s"
+    assert format_duration(std.time.millis(1001)) == "1.00s"
+    assert format_duration(std.time.millis(1005)) == "1.00s"
+    assert format_duration(std.time.millis(1015)) == "1.01s"
+    assert format_duration(std.time.millis(1125)) == "1.12s"
+    assert format_duration(std.time.millis(1375)) == "1.38s"
+    assert format_duration(std.time.millis(1500)) == "1.50s"
+    assert format_duration(std.time.millis(2125)) == "2.12s"
+    assert format_duration(std.time.millis(59994)) == "59.99s"
+    assert format_duration(std.time.millis(59995)) == "59.99s"
+    assert format_duration(std.time.millis(59999)) == "60.00s"
+    assert format_duration(std.time.millis(60000)) == "1m 00s"
+    assert format_duration(std.time.millis(60999)) == "1m 00s"
+    assert format_duration(std.time.millis(61000)) == "1m 01s"
+    assert format_duration(std.time.millis(75000)) == "1m 15s"
+    assert format_duration(std.time.millis(3600000)) == "60m 00s"
+    assert format_duration(std.time.millis(3601000)) == "60m 01s"
+    assert format_duration(std.time.millis(9223372036854)) == "153722867m 16s"
+}

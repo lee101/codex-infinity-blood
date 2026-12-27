@@ -1,6 +1,12 @@
 # Codex Infinity Blood (cib)
 
-A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). The first version compiles 34 Rust functions to Blood. Native commands run offline. Interactive sessions, model inference, execution, authentication, sandboxing and autonomous continuation still use a separately installed Rust Codex Infinity executable.
+A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text requests, chat and offline helpers in Blood. The interactive coding agent, tool execution, sandboxing, account login and autonomous continuation still require Rust Codex Infinity.
+
+## Native requests
+
+Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY and curl 8.3+. These commands send text to the OpenAI Responses API and may incur charges. Chat keeps history in memory until /clear or /quit. Plain text output strips terminal controls. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
+
+Offline commands include `cib truncate bytes 16 "some long output here"`, `cib elapsed 61000`, `cib provider host chatgpt.com`, `cib provider ollama http://localhost:11434/v1` and `cib provider key-marker`. The marker check examines an environment variable locally and only reports whether a prefix is present. It cannot authenticate a key.
 
 ## Build speed and footprint
 
@@ -63,7 +69,7 @@ blood lint
 
 Override `CODEX_RS` and `RUST2BLOOD` for other layouts. `make generate` translates the selected functions in `port.tsv` into `generated.blood`. It also compiles and **executes** the original selected Rust functions with rustc to produce 116 reference cases in `parity.blood`. Only regenerate from trusted sources. The fixture extractor assumes the reviewed functions retain their source layout. Review diffs before refreshing expected results.
 
-The initial audit examined 38,511 file-level Rust function declarations, including tests. Only 34 passed the initial syntax filter, many of them defaults. Methods inside impls, macro expansions and nested modules are outside that count. This remains an experimental partial port. Blood is pre-alpha.
+Run `make coverage` to check all tracked Rust files. The local .migration directory contains inventory counts, generated data declarations, whole-file candidates and per-file diagnostics. On the reference checkout five files with functions translate completely out of 6,829 Rust files including tests. The 4,574 separate data declarations have passed type checking only. They exclude serialization and methods. Test fixtures additionally exercise UTF-8 truncation, elapsed time, routing and a hand-written Blood port of terminal sanitization against Rust. Blood is pre-alpha.
 
 ## License
 

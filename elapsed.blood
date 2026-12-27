@@ -1,0 +1,23 @@
+namespace codex_infinity_blood.elapsed
+
+pub fn format_duration(v_duration: std.time.Duration) -> str {
+    let v_millis = (v_duration.ns / 1000000)
+    format_elapsed_millis(v_millis)
+}
+
+pub fn format_elapsed_millis(v_millis: i64) -> str {
+    if (v_millis < 1000) {
+        "${v_millis}ms"
+    } else if (v_millis < 60000) {
+        "${std.text.fmt_f64_fixed_ties_even(((v_millis).to_f64() / 1000.0), 2)}s"
+    } else {
+        let v_minutes = (v_millis / 60000)
+        let v_seconds = ((v_millis % 60000) / 1000)
+        "${v_minutes}m ${rust_pad_two(v_seconds)}s"
+    }
+}
+
+priv fn rust_pad_two(n: i64) -> str {
+    if n >= 0 && n < 10 { "0$n" } else { "$n" }
+}
+

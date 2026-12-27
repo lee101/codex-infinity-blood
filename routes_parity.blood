@@ -1,0 +1,68 @@
+namespace codex_infinity_blood
+
+test "Rust parity for is_allowed_chatgpt_host" {
+    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("") == false
+    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("chatgpt.com") == true
+    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("a.chatgpt.com") == true
+    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("a.b.chatgpt.com") == true
+    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("evilchatgpt.com") == false
+    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("chatgpt.com.evil") == false
+    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("chatgpt.com.") == false
+    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("CHATGPT.COM") == false
+    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("chat.openai.com") == true
+    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("x.chat.openai.com") == false
+    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("chatgpt-staging.com") == true
+    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("a.chatgpt-staging.com") == true
+}
+
+test "Rust parity for is_fedramp_api_key" {
+    assert codex_infinity_blood.api_key.is_fedramp_api_key("") == false
+    assert codex_infinity_blood.api_key.is_fedramp_api_key("sk-proj-") == false
+    assert codex_infinity_blood.api_key.is_fedramp_api_key("sk-proj-fedramp-foo") == true
+    assert codex_infinity_blood.api_key.is_fedramp_api_key("sk-svcacct-fedramp-x") == true
+    assert codex_infinity_blood.api_key.is_fedramp_api_key(" sk-proj-fedramp-") == false
+    assert codex_infinity_blood.api_key.is_fedramp_api_key("sk-proj-fedramp") == false
+}
+
+test "Rust parity for is_openai_compatible_base_url" {
+    assert codex_infinity_blood.ollama.is_openai_compatible_base_url("") == false
+    assert codex_infinity_blood.ollama.is_openai_compatible_base_url("/v1") == true
+    assert codex_infinity_blood.ollama.is_openai_compatible_base_url("/v1///") == true
+    assert codex_infinity_blood.ollama.is_openai_compatible_base_url("http://localhost:11434/v1") == true
+    assert codex_infinity_blood.ollama.is_openai_compatible_base_url("/v11") == false
+    assert codex_infinity_blood.ollama.is_openai_compatible_base_url("/v1?foo") == false
+    assert codex_infinity_blood.ollama.is_openai_compatible_base_url("/v1/v1") == true
+    assert codex_infinity_blood.ollama.is_openai_compatible_base_url("猫/v1/") == true
+}
+
+test "Rust parity for base_url_to_host_root" {
+    assert codex_infinity_blood.ollama.base_url_to_host_root("") == ""
+    assert codex_infinity_blood.ollama.base_url_to_host_root("/") == ""
+    assert codex_infinity_blood.ollama.base_url_to_host_root("/v1") == ""
+    assert codex_infinity_blood.ollama.base_url_to_host_root("/v1///") == ""
+    assert codex_infinity_blood.ollama.base_url_to_host_root("http://localhost:11434/v1") == "http://localhost:11434"
+    assert codex_infinity_blood.ollama.base_url_to_host_root("/v11") == "/v11"
+    assert codex_infinity_blood.ollama.base_url_to_host_root("/v1?foo") == "/v1?foo"
+    assert codex_infinity_blood.ollama.base_url_to_host_root("/v1/v1") == ""
+    assert codex_infinity_blood.ollama.base_url_to_host_root("猫/v1/") == "猫"
+    assert codex_infinity_blood.ollama.base_url_to_host_root("http://localhost:11434////") == "http://localhost:11434"
+}
+
+test "Rust parity for sanitize_terminal_text" {
+    assert sanitize_terminal_text("") == ""
+    assert sanitize_terminal_text("${std.text.from_scalar(104)}${std.text.from_scalar(101)}${std.text.from_scalar(108)}${std.text.from_scalar(108)}${std.text.from_scalar(111)}${std.text.from_scalar(9)}${std.text.from_scalar(19990)}${std.text.from_scalar(30028)}${std.text.from_scalar(10)}") == "${std.text.from_scalar(104)}${std.text.from_scalar(101)}${std.text.from_scalar(108)}${std.text.from_scalar(108)}${std.text.from_scalar(111)}${std.text.from_scalar(9)}${std.text.from_scalar(19990)}${std.text.from_scalar(30028)}${std.text.from_scalar(10)}"
+    assert sanitize_terminal_text("${std.text.from_scalar(97)}${std.text.from_scalar(13)}${std.text.from_scalar(10)}${std.text.from_scalar(98)}") == "${std.text.from_scalar(97)}${std.text.from_scalar(10)}${std.text.from_scalar(98)}"
+    assert sanitize_terminal_text("${std.text.from_scalar(97)}${std.text.from_scalar(0)}${std.text.from_scalar(98)}") == "ab"
+    assert sanitize_terminal_text("${std.text.from_scalar(97)}${std.text.from_scalar(27)}${std.text.from_scalar(91)}${std.text.from_scalar(51)}${std.text.from_scalar(49)}${std.text.from_scalar(109)}${std.text.from_scalar(114)}${std.text.from_scalar(101)}${std.text.from_scalar(100)}${std.text.from_scalar(27)}${std.text.from_scalar(91)}${std.text.from_scalar(48)}${std.text.from_scalar(109)}") == "ared"
+    assert sanitize_terminal_text("${std.text.from_scalar(27)}${std.text.from_scalar(91)}${std.text.from_scalar(57)}${std.text.from_scalar(57)}${std.text.from_scalar(57)}") == ""
+    assert sanitize_terminal_text("${std.text.from_scalar(155)}${std.text.from_scalar(49)}${std.text.from_scalar(59)}${std.text.from_scalar(52)}${std.text.from_scalar(109)}${std.text.from_scalar(104)}${std.text.from_scalar(101)}${std.text.from_scalar(108)}${std.text.from_scalar(108)}${std.text.from_scalar(111)}") == "hello"
+    assert sanitize_terminal_text("${std.text.from_scalar(97)}${std.text.from_scalar(27)}${std.text.from_scalar(93)}${std.text.from_scalar(56)}${std.text.from_scalar(59)}${std.text.from_scalar(59)}${std.text.from_scalar(117)}${std.text.from_scalar(114)}${std.text.from_scalar(108)}${std.text.from_scalar(7)}${std.text.from_scalar(108)}${std.text.from_scalar(105)}${std.text.from_scalar(110)}${std.text.from_scalar(107)}${std.text.from_scalar(27)}${std.text.from_scalar(93)}${std.text.from_scalar(56)}${std.text.from_scalar(59)}${std.text.from_scalar(59)}${std.text.from_scalar(27)}${std.text.from_scalar(92)}${std.text.from_scalar(98)}") == "alinkb"
+    assert sanitize_terminal_text("${std.text.from_scalar(157)}${std.text.from_scalar(56)}${std.text.from_scalar(59)}${std.text.from_scalar(59)}${std.text.from_scalar(117)}${std.text.from_scalar(114)}${std.text.from_scalar(108)}${std.text.from_scalar(156)}${std.text.from_scalar(108)}${std.text.from_scalar(105)}${std.text.from_scalar(110)}${std.text.from_scalar(107)}${std.text.from_scalar(157)}${std.text.from_scalar(56)}${std.text.from_scalar(59)}${std.text.from_scalar(59)}${std.text.from_scalar(7)}") == "link"
+    assert sanitize_terminal_text("${std.text.from_scalar(27)}${std.text.from_scalar(93)}${std.text.from_scalar(56)}${std.text.from_scalar(59)}${std.text.from_scalar(117)}${std.text.from_scalar(110)}${std.text.from_scalar(116)}${std.text.from_scalar(101)}${std.text.from_scalar(114)}${std.text.from_scalar(109)}${std.text.from_scalar(105)}${std.text.from_scalar(110)}${std.text.from_scalar(97)}${std.text.from_scalar(116)}${std.text.from_scalar(101)}${std.text.from_scalar(100)}") == ""
+    assert sanitize_terminal_text("${std.text.from_scalar(97)}${std.text.from_scalar(27)}${std.text.from_scalar(93)}${std.text.from_scalar(48)}${std.text.from_scalar(59)}${std.text.from_scalar(116)}${std.text.from_scalar(105)}${std.text.from_scalar(116)}${std.text.from_scalar(108)}${std.text.from_scalar(101)}${std.text.from_scalar(7)}${std.text.from_scalar(98)}") == "a]0;titleb"
+    assert sanitize_terminal_text("${std.text.from_scalar(157)}${std.text.from_scalar(48)}${std.text.from_scalar(59)}${std.text.from_scalar(116)}${std.text.from_scalar(105)}${std.text.from_scalar(116)}${std.text.from_scalar(108)}${std.text.from_scalar(101)}${std.text.from_scalar(7)}") == "0;title"
+    assert sanitize_terminal_text("${std.text.from_scalar(27)}${std.text.from_scalar(93)}${std.text.from_scalar(56)}") == "]8"
+    assert sanitize_terminal_text("${std.text.from_scalar(157)}${std.text.from_scalar(56)}") == "8"
+    assert sanitize_terminal_text("${std.text.from_scalar(128105)}${std.text.from_scalar(8205)}${std.text.from_scalar(128187)}${std.text.from_scalar(127)}${std.text.from_scalar(128)}${std.text.from_scalar(29483)}") == "👩‍💻猫"
+    assert sanitize_terminal_text("${std.text.from_scalar(27)}${std.text.from_scalar(93)}${std.text.from_scalar(56)}${std.text.from_scalar(59)}${std.text.from_scalar(59)}${std.text.from_scalar(102)}${std.text.from_scalar(111)}${std.text.from_scalar(111)}${std.text.from_scalar(27)}${std.text.from_scalar(92)}${std.text.from_scalar(111)}${std.text.from_scalar(107)}") == "ok"
+}

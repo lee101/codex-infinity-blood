@@ -8,3 +8,5 @@
 *.obj
 /codex_infinity_blood
 /cib
+
+/.migration/

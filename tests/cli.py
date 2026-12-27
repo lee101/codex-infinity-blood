@@ -22,6 +22,24 @@ def cli(*args, backend="/nonexistent/cib-test-backend", stdin=""):
 
 
 class Cli(unittest.TestCase):
+    def test_provider(self):
+        self.assertEqual(
+            cli("provider", "host", "chatgpt.com.evil").stdout, "chatgpt_host=false\n"
+        )
+        self.assertEqual(
+            cli("provider", "ollama", "http://localhost:11434/v1/").stdout,
+            "openai_compatible=true host_root=http://localhost:11434\n",
+        )
+        result = subprocess.run(
+            [binary, "provider", "key-marker"],
+            env={"OPENAI_API_KEY": "sk-proj-fedramp-fake"},
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=10,
+        )
+        self.assertEqual((result.stdout, result.stderr), ("fedramp_marker=true\n", ""))
+
     def test_native(self):
         self.assertEqual(cli("tokens", "é猫").stdout, "2\n")
         self.assertEqual(cli("tokens", "").stdout, "0\n")
@@ -37,6 +55,15 @@ class Cli(unittest.TestCase):
         self.assertIn("2 lines", cli("inspect", "one\ntwo").stdout)
         self.assertIn("default_tty=false", cli("defaults", "--all").stdout)
         self.assertIn("cib 0.1.0", cli("--version").stdout)
+
+    def test_utilities(self):
+        self.assertEqual(cli("truncate", "bytes", "5", "ab猫xyz").stdout, "a…z\n")
+        self.assertEqual(
+            cli("truncate", "tokens", "2", "abc猫猫xyzabc").stdout,
+            "abc…2 tokens truncated…zabc\n",
+        )
+        self.assertEqual(cli("elapsed", "60000").stdout, "1m 00s\n")
+        self.assertEqual(cli("elapsed", "-1").returncode, 2)
 
     def test_errors(self):
         for bad in ("-1", "18446744073709551616", "xyz"):
@@ -55,7 +82,7 @@ class Cli(unittest.TestCase):
             for prefix in ([], ["agent"]):
                 r = cli(
                     *prefix,
-                    "exec",
+                    "exec" if prefix else "resume",
                     "a b",
                     "$(false)",
                     "",
@@ -63,7 +90,11 @@ class Cli(unittest.TestCase):
                     stdin="hello\n",
                 )
                 self.assertEqual(r.returncode, 17, r.stderr)
-                self.assertEqual(r.stdout, "<exec>\n<a b>\n<$(false)>\n<>\nhello\n")
+                self.assertEqual(
+                    r.stdout,
+                    ("<exec>" if prefix else "<resume>")
+                    + "\n<a b>\n<$(false)>\n<>\nhello\n",
+                )
                 self.assertEqual(r.stderr, "diagnostic\n")
 
 

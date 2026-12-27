@@ -1,0 +1,50 @@
+namespace codex_infinity_blood
+
+// Port of utils/cli/src/terminal_text.rs. Keep the state across adjacent
+// controls so malformed/unfinished CSI and hyperlink sequences are discarded.
+@derive(Copy) priv enum Escape { Text, Esc, Osc, Eight, Csi, Link, LinkEsc }
+
+pub fn sanitize_terminal_text(text: str) -> str {
+    let out = ""
+    let short_osc = false
+    let state = Escape.Text
+    for c in text.chars() {
+        if state is .Esc {
+            state = .Text
+            if c == 91 { state = .Csi; continue }
+            if c == 93 { short_osc = false; state = .Osc; continue }
+        }
+        if state is .Osc {
+            if c == 56 { state = .Eight; continue }
+            if !short_osc { out.push("]") }
+            state = .Text
+        }
+        if state is .Eight {
+            if c == 59 { state = .Link; continue }
+            if !short_osc { out.push("]") }
+            out.push("8")
+            state = .Text
+        }
+        if state is .Csi {
+            if c >= 64 && c <= 126 { state = .Text }
+            continue
+        }
+        if state is .LinkEsc && c == 92 { state = .Text; continue }
+        if state is .Link || state is .LinkEsc {
+            state = .Link
+            if c == 27 { state = .LinkEsc }
+            if c == 7 || c == 156 { state = .Text }
+            continue
+        }
+        if c == 27 { state = .Esc; continue }
+        if c == 155 { state = .Csi; continue }
+        if c == 157 { short_osc = true; state = .Osc; continue }
+        if c == 9 || c == 10 || (c >= 32 && (c < 127 || c > 159)) {
+            std.text.push_scalar(mut out, c)
+        }
+    }
+    if state is .Osc && !short_osc { out.push("]") }
+    if state is .Eight { if !short_osc { out.push("]") }
+            out.push("8") }
+    out
+}

@@ -1,0 +1,186 @@
+namespace codex_infinity_blood
+
+// Non-streaming Responses transport. Neither prompts nor tokens go on argv.
+@derive(std.Json)
+priv struct Turn {
+    role: str
+    content: str
+}
+
+@derive(std.Json)
+priv struct Request {
+    model: str
+    stream: bool
+    input: Vec<Turn>
+    store: bool
+}
+
+priv fn body(model: str, turns: Vec<Turn>) -> str {
+    std.json.encode(Request { model: model.clone(), stream: false, input: turns.clone(), store: false })
+}
+
+priv fn send_request(payload: str) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.argv_command([
+        "curl", "--disable", "--silent", "--show-error", "--fail-with-body",
+        "--proto", "=https", "--connect-timeout", "15", "--max-time", "300",
+        "--max-filesize", "16777216", "--variable", "%OPENAI_API_KEY",
+        "--expand-header", "Authorization: Bearer {{OPENAI_API_KEY}}",
+        "--header", "Content-Type: application/json", "--data-binary", "@-",
+        "https://api.openai.com/v1/responses",
+    ])
+    let opts = std.sys.SpawnOptions {
+        stdin: .Pipe, stdout: .Capture, stderr: .Capture,
+        own_group: false, reset_sigpipe: true,
+    }
+    let child = std.sys.spawn_io(cmd, opts)?
+    child.write_all(payload) catch {
+        err => {
+            std.sys.IoChild.abort(move child)
+            fail err
+        }
+    }
+    std.sys.IoChild.close(move child)?
+}
+
+priv fn response_text(raw: str) -> str fails { std.json.Bad } {
+    let root = std.json.Cursor.new(raw)
+    if root.str_or("status", "completed")? != "completed" { return "" }
+    let items = root.field("output")?
+    let answer = ""
+    loop {
+        let .Some(item) = items.next_elem()? else { break }
+        if item.str_or("type", "")? != "message" { continue }
+        let parts = item.field("content")?
+        loop {
+            let .Some(part) = parts.next_elem()? else { break }
+            let kind = part.str_or("type", "")?
+            if kind == "output_text" { answer.push(part.field("text")?.as_str()?) }
+            if kind == "refusal" { answer.push(part.field("refusal")?.as_str()?) }
+        }
+    }
+    answer
+}
+
+priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.sys.Process, std.sys.Stdio } {
+    let response = send_request(body(model, turns)) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("cib: could not run curl 8.3+")
+            return ""
+        }
+    }
+    if !(response.status is .Code(0)) {
+        std.sys.Stdio.eprintln("cib: request failed (${response.status})")
+        return ""
+    }
+    let text = response_text(response.stdout) ?? ""
+    if text.is_empty() {
+        std.sys.Stdio.eprintln("cib: incomplete response or missing output text")
+        return ""
+    }
+    if raw { return response.stdout.clone() }
+    sanitize_terminal_text(text)
+}
+
+pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
+    let json = false
+    let i: u64 = 1
+    while i < a.len() {
+        if a[i] == "--" { i += 1; break }
+        if a[i] == "--help" || a[i] == "-h" {
+            std.sys.Stdio.write_out("cib exec [-m MODEL] [--raw-response] PROMPT|-\nText only. Set OPENAI_API_KEY. Use cib agent exec for Codex tools.\n")?
+            return 0
+        }
+        if a[i] == "--raw-response" { json = true; i += 1; continue }
+        if (a[i] == "-m" || a[i] == "--model") && i + 1 < a.len() {
+            model = a[i + 1].clone()
+            i += 2
+            continue
+        }
+        if a[i] != "-" && a[i].starts_with("-") {
+            std.sys.Stdio.eprintln("cib: unsupported native flag. See cib exec --help")
+            return 2
+        }
+        break
+    }
+    if i + 1 != a.len() || model.is_empty() {
+        std.sys.Stdio.eprintln("cib: expected one prompt or - for stdin")
+        return 2
+    }
+    let prompt = if a[i] == "-" { std.sys.Stdio.read_all_bytes(8388608)?.to_str() ?? "" } else { a[i].clone() }
+    if prompt.trim().is_empty() {
+        std.sys.Stdio.eprintln("cib: empty or invalid UTF-8 prompt")
+        return 2
+    }
+    if (std.os.env("OPENAI_API_KEY") ?? "").trim().is_empty() {
+        std.sys.Stdio.eprintln("cib: native exec requires OPENAI_API_KEY")
+        return 1
+    }
+    let result = run_prompt(model, [Turn { role: "user", content: move prompt }], json)
+    if result.is_empty() { return 1 }
+    std.sys.Stdio.write_out("$result\n")?
+    0
+}
+
+test "extract output in order, skipping non-message items" {
+    let raw = r#"{"output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"hi "},{"type":"output_text","text":"there"}]}]}"#
+    assert response_text(raw)? == "hi there"
+    assert response_text(r#"{"status":"incomplete"}"#)? == ""
+}
+
+// Line-oriented chat with in-memory history only. A failed request never enters history.
+priv fn chat_line(mut history: Vec<Turn>, model: str, line: str) -> bool needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let prompt = line.trim()
+    if prompt == "/quit" || prompt == "/exit" { return false }
+    if prompt == "/clear" { history.clear(); return true }
+    if prompt.is_empty() { return true }
+    history.push(Turn { role: "user", content: prompt.clone() })
+    let answer = run_prompt(model, history, false)
+    if answer.is_empty() {
+        let _ = history.pop() ?? Turn { role: "", content: "" }
+    } else {
+        std.sys.Stdio.write_out("$answer\n")?
+        history.push(Turn { role: "assistant", content: move answer })
+    }
+    true
+}
+
+pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
+    if args.len() == 3 && (args[1] == "-m" || args[1] == "--model") {
+        model = args[2].clone()
+    } else if args.len() != 1 {
+        std.sys.Stdio.eprintln("Usage: cib chat [-m MODEL]   /clear resets the conversation, /quit exits.")
+        return if args.len() == 2 && args[1] == "--help" { 0 } else { 2 }
+    }
+    if (std.os.env("OPENAI_API_KEY") ?? "").trim().is_empty() {
+        std.sys.Stdio.eprintln("cib: native chat requires OPENAI_API_KEY")
+        return 1
+    }
+    let history = Vec.new<Turn>()
+    let chunk = std.bytes.Bytes.new()
+    let line = std.bytes.Bytes.new()
+    let tty = std.sys.Stdio.is_tty(0)
+    if tty { std.sys.Stdio.write_out("cib · $model · /clear or /quit\n> ")? }
+    loop {
+        chunk.clear()
+        let count = std.sys.Stdio.read_in(mut chunk)?
+        if count == 0 {
+            if line.len() != 0 {
+                let _ = chat_line(mut history, model, line.to_str() ?? "")?
+            }
+            break
+        }
+        for byte in chunk.view_of() {
+            if byte == 10 {
+                if !chat_line(mut history, model, line.to_str() ?? "")? { return 0 }
+                line.clear()
+                if tty { std.sys.Stdio.write_out("> ")? }
+            } else {
+                if line.len() >= 8388608 { std.sys.Stdio.eprintln("cib: input line exceeds 8 MiB"); return 2 }
+                line.push_byte(byte)
+            }
+        }
+    }
+    0
+}

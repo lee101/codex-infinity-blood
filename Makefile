@@ -4,19 +4,27 @@ RUST2BLOOD ?= ../rust2blood/target/release/rust2blood
 
 .PHONY: all generate check test bench clean
 all: cib
-cib: package.blood main.blood generated.blood
+cib: $(wildcard *.blood)
 	$(BLOOD) build -o cib
 
 generate:
 	python3 tools/generate.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/parity.py "$(CODEX_RS)"
+	python3 tools/truncate_parity.py "$(CODEX_RS)"
+	python3 tools/elapsed_parity.py "$(CODEX_RS)"
+	python3 tools/routes_parity.py "$(CODEX_RS)"
 check:
 	$(BLOOD) check
 test: cib
 	$(BLOOD) test
 	python3 tests/cli.py
+	python3 tests/native.py
 clean:
 	rm -f cib
 
 bench:
 	@BLOOD="$(BLOOD)" python3 tools/bench.py
+
+.PHONY: coverage
+coverage:
+	python3 tools/coverage.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

@@ -1,0 +1,586 @@
+// Rust reference vectors from utils/string/src/truncate.rs.
+namespace codex_infinity_blood.utils_string_src_truncate
+
+test "UTF-8 truncation fixture 0" {
+    assert truncate_middle_chars("", 0) == ""
+    assert truncate_middle_with_marker("", 0, "…") == ""
+    let t0 = truncate_middle_with_token_budget("", 0)
+    assert t0.0 == ""
+    assert t0.1 == .None
+    assert truncate_middle_chars("", 1) == ""
+    assert truncate_middle_with_marker("", 1, "…") == ""
+    let t1 = truncate_middle_with_token_budget("", 1)
+    assert t1.0 == ""
+    assert t1.1 == .None
+    assert truncate_middle_chars("", 2) == ""
+    assert truncate_middle_with_marker("", 2, "…") == ""
+    let t2 = truncate_middle_with_token_budget("", 2)
+    assert t2.0 == ""
+    assert t2.1 == .None
+    assert truncate_middle_chars("", 3) == ""
+    assert truncate_middle_with_marker("", 3, "…") == ""
+    let t3 = truncate_middle_with_token_budget("", 3)
+    assert t3.0 == ""
+    assert t3.1 == .None
+    assert truncate_middle_chars("", 4) == ""
+    assert truncate_middle_with_marker("", 4, "…") == ""
+    let t4 = truncate_middle_with_token_budget("", 4)
+    assert t4.0 == ""
+    assert t4.1 == .None
+    assert truncate_middle_chars("", 5) == ""
+    assert truncate_middle_with_marker("", 5, "…") == ""
+    let t5 = truncate_middle_with_token_budget("", 5)
+    assert t5.0 == ""
+    assert t5.1 == .None
+    assert truncate_middle_chars("", 7) == ""
+    assert truncate_middle_with_marker("", 7, "…") == ""
+    let t6 = truncate_middle_with_token_budget("", 7)
+    assert t6.0 == ""
+    assert t6.1 == .None
+    assert truncate_middle_chars("", 8) == ""
+    assert truncate_middle_with_marker("", 8, "…") == ""
+    let t7 = truncate_middle_with_token_budget("", 8)
+    assert t7.0 == ""
+    assert t7.1 == .None
+    assert truncate_middle_chars("", 9) == ""
+    assert truncate_middle_with_marker("", 9, "…") == ""
+    let t8 = truncate_middle_with_token_budget("", 9)
+    assert t8.0 == ""
+    assert t8.1 == .None
+    assert truncate_middle_chars("", 11) == ""
+    assert truncate_middle_with_marker("", 11, "…") == ""
+    let t9 = truncate_middle_with_token_budget("", 11)
+    assert t9.0 == ""
+    assert t9.1 == .None
+    assert truncate_middle_chars("", 14) == ""
+    assert truncate_middle_with_marker("", 14, "…") == ""
+    let t10 = truncate_middle_with_token_budget("", 14)
+    assert t10.0 == ""
+    assert t10.1 == .None
+    assert truncate_middle_chars("", 19) == ""
+    assert truncate_middle_with_marker("", 19, "…") == ""
+    let t11 = truncate_middle_with_token_budget("", 19)
+    assert t11.0 == ""
+    assert t11.1 == .None
+    assert truncate_middle_chars("", 100) == ""
+    assert truncate_middle_with_marker("", 100, "…") == ""
+    let t12 = truncate_middle_with_token_budget("", 100)
+    assert t12.0 == ""
+    assert t12.1 == .None
+    assert truncate_middle_chars("", 18446744073709551615) == ""
+    assert truncate_middle_with_marker("", 18446744073709551615, "…") == ""
+    let t13 = truncate_middle_with_token_budget("", 18446744073709551615)
+    assert t13.0 == ""
+    assert t13.1 == .None
+}
+
+test "UTF-8 truncation fixture 1" {
+    assert truncate_middle_chars("hello", 0) == "…5 chars truncated…"
+    assert truncate_middle_with_marker("hello", 0, "…") == ""
+    let t14 = truncate_middle_with_token_budget("hello", 0)
+    assert t14.0 == "…2 tokens truncated…"
+    assert t14.1 == .Some(2)
+    assert truncate_middle_chars("hello", 1) == "…4 chars truncated…o"
+    assert truncate_middle_with_marker("hello", 1, "…") == "h"
+    let t15 = truncate_middle_with_token_budget("hello", 1)
+    assert t15.0 == "he…1 tokens truncated…lo"
+    assert t15.1 == .Some(2)
+    assert truncate_middle_chars("hello", 2) == "h…3 chars truncated…o"
+    assert truncate_middle_with_marker("hello", 2, "…") == "he"
+    let t16 = truncate_middle_with_token_budget("hello", 2)
+    assert t16.0 == "hello"
+    assert t16.1 == .None
+    assert truncate_middle_chars("hello", 3) == "h…2 chars truncated…lo"
+    assert truncate_middle_with_marker("hello", 3, "…") == "…"
+    let t17 = truncate_middle_with_token_budget("hello", 3)
+    assert t17.0 == "hello"
+    assert t17.1 == .None
+    assert truncate_middle_chars("hello", 4) == "he…1 chars truncated…lo"
+    assert truncate_middle_with_marker("hello", 4, "…") == "…o"
+    let t18 = truncate_middle_with_token_budget("hello", 4)
+    assert t18.0 == "hello"
+    assert t18.1 == .None
+    assert truncate_middle_chars("hello", 5) == "hello"
+    assert truncate_middle_with_marker("hello", 5, "…") == "hello"
+    let t19 = truncate_middle_with_token_budget("hello", 5)
+    assert t19.0 == "hello"
+    assert t19.1 == .None
+    assert truncate_middle_chars("hello", 7) == "hello"
+    assert truncate_middle_with_marker("hello", 7, "…") == "hello"
+    let t20 = truncate_middle_with_token_budget("hello", 7)
+    assert t20.0 == "hello"
+    assert t20.1 == .None
+    assert truncate_middle_chars("hello", 8) == "hello"
+    assert truncate_middle_with_marker("hello", 8, "…") == "hello"
+    let t21 = truncate_middle_with_token_budget("hello", 8)
+    assert t21.0 == "hello"
+    assert t21.1 == .None
+    assert truncate_middle_chars("hello", 9) == "hello"
+    assert truncate_middle_with_marker("hello", 9, "…") == "hello"
+    let t22 = truncate_middle_with_token_budget("hello", 9)
+    assert t22.0 == "hello"
+    assert t22.1 == .None
+    assert truncate_middle_chars("hello", 11) == "hello"
+    assert truncate_middle_with_marker("hello", 11, "…") == "hello"
+    let t23 = truncate_middle_with_token_budget("hello", 11)
+    assert t23.0 == "hello"
+    assert t23.1 == .None
+    assert truncate_middle_chars("hello", 14) == "hello"
+    assert truncate_middle_with_marker("hello", 14, "…") == "hello"
+    let t24 = truncate_middle_with_token_budget("hello", 14)
+    assert t24.0 == "hello"
+    assert t24.1 == .None
+    assert truncate_middle_chars("hello", 19) == "hello"
+    assert truncate_middle_with_marker("hello", 19, "…") == "hello"
+    let t25 = truncate_middle_with_token_budget("hello", 19)
+    assert t25.0 == "hello"
+    assert t25.1 == .None
+    assert truncate_middle_chars("hello", 100) == "hello"
+    assert truncate_middle_with_marker("hello", 100, "…") == "hello"
+    let t26 = truncate_middle_with_token_budget("hello", 100)
+    assert t26.0 == "hello"
+    assert t26.1 == .None
+    assert truncate_middle_chars("hello", 18446744073709551615) == "hello"
+    assert truncate_middle_with_marker("hello", 18446744073709551615, "…") == "hello"
+    let t27 = truncate_middle_with_token_budget("hello", 18446744073709551615)
+    assert t27.0 == "hello"
+    assert t27.1 == .None
+}
+
+test "UTF-8 truncation fixture 2" {
+    assert truncate_middle_chars("abcdef0123456789", 0) == "…16 chars truncated…"
+    assert truncate_middle_with_marker("abcdef0123456789", 0, "…") == ""
+    let t28 = truncate_middle_with_token_budget("abcdef0123456789", 0)
+    assert t28.0 == "…4 tokens truncated…"
+    assert t28.1 == .Some(4)
+    assert truncate_middle_chars("abcdef0123456789", 1) == "…15 chars truncated…9"
+    assert truncate_middle_with_marker("abcdef0123456789", 1, "…") == "a"
+    let t29 = truncate_middle_with_token_budget("abcdef0123456789", 1)
+    assert t29.0 == "ab…3 tokens truncated…89"
+    assert t29.1 == .Some(4)
+    assert truncate_middle_chars("abcdef0123456789", 2) == "a…14 chars truncated…9"
+    assert truncate_middle_with_marker("abcdef0123456789", 2, "…") == "ab"
+    let t30 = truncate_middle_with_token_budget("abcdef0123456789", 2)
+    assert t30.0 == "abcd…2 tokens truncated…6789"
+    assert t30.1 == .Some(4)
+    assert truncate_middle_chars("abcdef0123456789", 3) == "a…13 chars truncated…89"
+    assert truncate_middle_with_marker("abcdef0123456789", 3, "…") == "…"
+    let t31 = truncate_middle_with_token_budget("abcdef0123456789", 3)
+    assert t31.0 == "abcdef…1 tokens truncated…456789"
+    assert t31.1 == .Some(4)
+    assert truncate_middle_chars("abcdef0123456789", 4) == "ab…12 chars truncated…89"
+    assert truncate_middle_with_marker("abcdef0123456789", 4, "…") == "…9"
+    let t32 = truncate_middle_with_token_budget("abcdef0123456789", 4)
+    assert t32.0 == "abcdef0123456789"
+    assert t32.1 == .None
+    assert truncate_middle_chars("abcdef0123456789", 5) == "ab…11 chars truncated…789"
+    assert truncate_middle_with_marker("abcdef0123456789", 5, "…") == "a…9"
+    let t33 = truncate_middle_with_token_budget("abcdef0123456789", 5)
+    assert t33.0 == "abcdef0123456789"
+    assert t33.1 == .None
+    assert truncate_middle_chars("abcdef0123456789", 7) == "abc…9 chars truncated…6789"
+    assert truncate_middle_with_marker("abcdef0123456789", 7, "…") == "ab…89"
+    let t34 = truncate_middle_with_token_budget("abcdef0123456789", 7)
+    assert t34.0 == "abcdef0123456789"
+    assert t34.1 == .None
+    assert truncate_middle_chars("abcdef0123456789", 8) == "abcd…8 chars truncated…6789"
+    assert truncate_middle_with_marker("abcdef0123456789", 8, "…") == "ab…789"
+    let t35 = truncate_middle_with_token_budget("abcdef0123456789", 8)
+    assert t35.0 == "abcdef0123456789"
+    assert t35.1 == .None
+    assert truncate_middle_chars("abcdef0123456789", 9) == "abcd…7 chars truncated…56789"
+    assert truncate_middle_with_marker("abcdef0123456789", 9, "…") == "abc…789"
+    let t36 = truncate_middle_with_token_budget("abcdef0123456789", 9)
+    assert t36.0 == "abcdef0123456789"
+    assert t36.1 == .None
+    assert truncate_middle_chars("abcdef0123456789", 11) == "abcde…5 chars truncated…456789"
+    assert truncate_middle_with_marker("abcdef0123456789", 11, "…") == "abcd…6789"
+    let t37 = truncate_middle_with_token_budget("abcdef0123456789", 11)
+    assert t37.0 == "abcdef0123456789"
+    assert t37.1 == .None
+    assert truncate_middle_chars("abcdef0123456789", 14) == "abcdef0…2 chars truncated…3456789"
+    assert truncate_middle_with_marker("abcdef0123456789", 14, "…") == "abcde…456789"
+    let t38 = truncate_middle_with_token_budget("abcdef0123456789", 14)
+    assert t38.0 == "abcdef0123456789"
+    assert t38.1 == .None
+    assert truncate_middle_chars("abcdef0123456789", 19) == "abcdef0123456789"
+    assert truncate_middle_with_marker("abcdef0123456789", 19, "…") == "abcdef0123456789"
+    let t39 = truncate_middle_with_token_budget("abcdef0123456789", 19)
+    assert t39.0 == "abcdef0123456789"
+    assert t39.1 == .None
+    assert truncate_middle_chars("abcdef0123456789", 100) == "abcdef0123456789"
+    assert truncate_middle_with_marker("abcdef0123456789", 100, "…") == "abcdef0123456789"
+    let t40 = truncate_middle_with_token_budget("abcdef0123456789", 100)
+    assert t40.0 == "abcdef0123456789"
+    assert t40.1 == .None
+    assert truncate_middle_chars("abcdef0123456789", 18446744073709551615) == "abcdef0123456789"
+    assert truncate_middle_with_marker("abcdef0123456789", 18446744073709551615, "…") == "abcdef0123456789"
+    let t41 = truncate_middle_with_token_budget("abcdef0123456789", 18446744073709551615)
+    assert t41.0 == "abcdef0123456789"
+    assert t41.1 == .None
+}
+
+test "UTF-8 truncation fixture 3" {
+    assert truncate_middle_chars("é", 0) == "…1 chars truncated…"
+    assert truncate_middle_with_marker("é", 0, "…") == ""
+    let t42 = truncate_middle_with_token_budget("é", 0)
+    assert t42.0 == "…1 tokens truncated…"
+    assert t42.1 == .Some(1)
+    assert truncate_middle_chars("é", 1) == "…1 chars truncated…"
+    assert truncate_middle_with_marker("é", 1, "…") == ""
+    let t43 = truncate_middle_with_token_budget("é", 1)
+    assert t43.0 == "é"
+    assert t43.1 == .None
+    assert truncate_middle_chars("é", 2) == "é"
+    assert truncate_middle_with_marker("é", 2, "…") == "é"
+    let t44 = truncate_middle_with_token_budget("é", 2)
+    assert t44.0 == "é"
+    assert t44.1 == .None
+    assert truncate_middle_chars("é", 3) == "é"
+    assert truncate_middle_with_marker("é", 3, "…") == "é"
+    let t45 = truncate_middle_with_token_budget("é", 3)
+    assert t45.0 == "é"
+    assert t45.1 == .None
+    assert truncate_middle_chars("é", 4) == "é"
+    assert truncate_middle_with_marker("é", 4, "…") == "é"
+    let t46 = truncate_middle_with_token_budget("é", 4)
+    assert t46.0 == "é"
+    assert t46.1 == .None
+    assert truncate_middle_chars("é", 5) == "é"
+    assert truncate_middle_with_marker("é", 5, "…") == "é"
+    let t47 = truncate_middle_with_token_budget("é", 5)
+    assert t47.0 == "é"
+    assert t47.1 == .None
+    assert truncate_middle_chars("é", 7) == "é"
+    assert truncate_middle_with_marker("é", 7, "…") == "é"
+    let t48 = truncate_middle_with_token_budget("é", 7)
+    assert t48.0 == "é"
+    assert t48.1 == .None
+    assert truncate_middle_chars("é", 8) == "é"
+    assert truncate_middle_with_marker("é", 8, "…") == "é"
+    let t49 = truncate_middle_with_token_budget("é", 8)
+    assert t49.0 == "é"
+    assert t49.1 == .None
+    assert truncate_middle_chars("é", 9) == "é"
+    assert truncate_middle_with_marker("é", 9, "…") == "é"
+    let t50 = truncate_middle_with_token_budget("é", 9)
+    assert t50.0 == "é"
+    assert t50.1 == .None
+    assert truncate_middle_chars("é", 11) == "é"
+    assert truncate_middle_with_marker("é", 11, "…") == "é"
+    let t51 = truncate_middle_with_token_budget("é", 11)
+    assert t51.0 == "é"
+    assert t51.1 == .None
+    assert truncate_middle_chars("é", 14) == "é"
+    assert truncate_middle_with_marker("é", 14, "…") == "é"
+    let t52 = truncate_middle_with_token_budget("é", 14)
+    assert t52.0 == "é"
+    assert t52.1 == .None
+    assert truncate_middle_chars("é", 19) == "é"
+    assert truncate_middle_with_marker("é", 19, "…") == "é"
+    let t53 = truncate_middle_with_token_budget("é", 19)
+    assert t53.0 == "é"
+    assert t53.1 == .None
+    assert truncate_middle_chars("é", 100) == "é"
+    assert truncate_middle_with_marker("é", 100, "…") == "é"
+    let t54 = truncate_middle_with_token_budget("é", 100)
+    assert t54.0 == "é"
+    assert t54.1 == .None
+    assert truncate_middle_chars("é", 18446744073709551615) == "é"
+    assert truncate_middle_with_marker("é", 18446744073709551615, "…") == "é"
+    let t55 = truncate_middle_with_token_budget("é", 18446744073709551615)
+    assert t55.0 == "é"
+    assert t55.1 == .None
+}
+
+test "UTF-8 truncation fixture 4" {
+    assert truncate_middle_chars("漢字🙂abc🤖é", 0) == "…8 chars truncated…"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 0, "…") == ""
+    let t56 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 0)
+    assert t56.0 == "…5 tokens truncated…"
+    assert t56.1 == .Some(5)
+    assert truncate_middle_chars("漢字🙂abc🤖é", 1) == "…8 chars truncated…"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 1, "…") == ""
+    let t57 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 1)
+    assert t57.0 == "…4 tokens truncated…é"
+    assert t57.1 == .Some(5)
+    assert truncate_middle_chars("漢字🙂abc🤖é", 2) == "…8 chars truncated…"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 2, "…") == ""
+    let t58 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 2)
+    assert t58.0 == "漢…3 tokens truncated…é"
+    assert t58.1 == .Some(5)
+    assert truncate_middle_chars("漢字🙂abc🤖é", 3) == "…7 chars truncated…é"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 3, "…") == "…"
+    let t59 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 3)
+    assert t59.0 == "漢字…2 tokens truncated…🤖é"
+    assert t59.1 == .Some(5)
+    assert truncate_middle_chars("漢字🙂abc🤖é", 4) == "…7 chars truncated…é"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 4, "…") == "…"
+    let t60 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 4)
+    assert t60.0 == "漢字…1 tokens truncated…bc🤖é"
+    assert t60.1 == .Some(5)
+    assert truncate_middle_chars("漢字🙂abc🤖é", 5) == "…7 chars truncated…é"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 5, "…") == "…"
+    let t61 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 5)
+    assert t61.0 == "漢字🙂abc🤖é"
+    assert t61.1 == .None
+    assert truncate_middle_chars("漢字🙂abc🤖é", 7) == "漢…6 chars truncated…é"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 7, "…") == "…é"
+    let t62 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 7)
+    assert t62.0 == "漢字🙂abc🤖é"
+    assert t62.1 == .None
+    assert truncate_middle_chars("漢字🙂abc🤖é", 8) == "漢…6 chars truncated…é"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 8, "…") == "…é"
+    let t63 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 8)
+    assert t63.0 == "漢字🙂abc🤖é"
+    assert t63.1 == .None
+    assert truncate_middle_chars("漢字🙂abc🤖é", 9) == "漢…6 chars truncated…é"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 9, "…") == "漢…é"
+    let t64 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 9)
+    assert t64.0 == "漢字🙂abc🤖é"
+    assert t64.1 == .None
+    assert truncate_middle_chars("漢字🙂abc🤖é", 11) == "漢…5 chars truncated…🤖é"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 11, "…") == "漢…é"
+    let t65 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 11)
+    assert t65.0 == "漢字🙂abc🤖é"
+    assert t65.1 == .None
+    assert truncate_middle_chars("漢字🙂abc🤖é", 14) == "漢字…3 chars truncated…c🤖é"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 14, "…") == "漢…🤖é"
+    let t66 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 14)
+    assert t66.0 == "漢字🙂abc🤖é"
+    assert t66.1 == .None
+    assert truncate_middle_chars("漢字🙂abc🤖é", 19) == "漢字🙂abc🤖é"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 19, "…") == "漢字🙂abc🤖é"
+    let t67 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 19)
+    assert t67.0 == "漢字🙂abc🤖é"
+    assert t67.1 == .None
+    assert truncate_middle_chars("漢字🙂abc🤖é", 100) == "漢字🙂abc🤖é"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 100, "…") == "漢字🙂abc🤖é"
+    let t68 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 100)
+    assert t68.0 == "漢字🙂abc🤖é"
+    assert t68.1 == .None
+    assert truncate_middle_chars("漢字🙂abc🤖é", 18446744073709551615) == "漢字🙂abc🤖é"
+    assert truncate_middle_with_marker("漢字🙂abc🤖é", 18446744073709551615, "…") == "漢字🙂abc🤖é"
+    let t69 = truncate_middle_with_token_budget("漢字🙂abc🤖é", 18446744073709551615)
+    assert t69.0 == "漢字🙂abc🤖é"
+    assert t69.1 == .None
+}
+
+test "UTF-8 truncation fixture 5" {
+    assert truncate_middle_chars("a\nb\r\nc", 0) == "…6 chars truncated…"
+    assert truncate_middle_with_marker("a\nb\r\nc", 0, "…") == ""
+    let t70 = truncate_middle_with_token_budget("a\nb\r\nc", 0)
+    assert t70.0 == "…2 tokens truncated…"
+    assert t70.1 == .Some(2)
+    assert truncate_middle_chars("a\nb\r\nc", 1) == "…5 chars truncated…c"
+    assert truncate_middle_with_marker("a\nb\r\nc", 1, "…") == "a"
+    let t71 = truncate_middle_with_token_budget("a\nb\r\nc", 1)
+    assert t71.0 == "a\n…1 tokens truncated…\nc"
+    assert t71.1 == .Some(2)
+    assert truncate_middle_chars("a\nb\r\nc", 2) == "a…4 chars truncated…c"
+    assert truncate_middle_with_marker("a\nb\r\nc", 2, "…") == "a\n"
+    let t72 = truncate_middle_with_token_budget("a\nb\r\nc", 2)
+    assert t72.0 == "a\nb\r\nc"
+    assert t72.1 == .None
+    assert truncate_middle_chars("a\nb\r\nc", 3) == "a…3 chars truncated…\nc"
+    assert truncate_middle_with_marker("a\nb\r\nc", 3, "…") == "…"
+    let t73 = truncate_middle_with_token_budget("a\nb\r\nc", 3)
+    assert t73.0 == "a\nb\r\nc"
+    assert t73.1 == .None
+    assert truncate_middle_chars("a\nb\r\nc", 4) == "a\n…2 chars truncated…\nc"
+    assert truncate_middle_with_marker("a\nb\r\nc", 4, "…") == "…c"
+    let t74 = truncate_middle_with_token_budget("a\nb\r\nc", 4)
+    assert t74.0 == "a\nb\r\nc"
+    assert t74.1 == .None
+    assert truncate_middle_chars("a\nb\r\nc", 5) == "a\n…1 chars truncated…\r\nc"
+    assert truncate_middle_with_marker("a\nb\r\nc", 5, "…") == "a…c"
+    let t75 = truncate_middle_with_token_budget("a\nb\r\nc", 5)
+    assert t75.0 == "a\nb\r\nc"
+    assert t75.1 == .None
+    assert truncate_middle_chars("a\nb\r\nc", 7) == "a\nb\r\nc"
+    assert truncate_middle_with_marker("a\nb\r\nc", 7, "…") == "a\nb\r\nc"
+    let t76 = truncate_middle_with_token_budget("a\nb\r\nc", 7)
+    assert t76.0 == "a\nb\r\nc"
+    assert t76.1 == .None
+    assert truncate_middle_chars("a\nb\r\nc", 8) == "a\nb\r\nc"
+    assert truncate_middle_with_marker("a\nb\r\nc", 8, "…") == "a\nb\r\nc"
+    let t77 = truncate_middle_with_token_budget("a\nb\r\nc", 8)
+    assert t77.0 == "a\nb\r\nc"
+    assert t77.1 == .None
+    assert truncate_middle_chars("a\nb\r\nc", 9) == "a\nb\r\nc"
+    assert truncate_middle_with_marker("a\nb\r\nc", 9, "…") == "a\nb\r\nc"
+    let t78 = truncate_middle_with_token_budget("a\nb\r\nc", 9)
+    assert t78.0 == "a\nb\r\nc"
+    assert t78.1 == .None
+    assert truncate_middle_chars("a\nb\r\nc", 11) == "a\nb\r\nc"
+    assert truncate_middle_with_marker("a\nb\r\nc", 11, "…") == "a\nb\r\nc"
+    let t79 = truncate_middle_with_token_budget("a\nb\r\nc", 11)
+    assert t79.0 == "a\nb\r\nc"
+    assert t79.1 == .None
+    assert truncate_middle_chars("a\nb\r\nc", 14) == "a\nb\r\nc"
+    assert truncate_middle_with_marker("a\nb\r\nc", 14, "…") == "a\nb\r\nc"
+    let t80 = truncate_middle_with_token_budget("a\nb\r\nc", 14)
+    assert t80.0 == "a\nb\r\nc"
+    assert t80.1 == .None
+    assert truncate_middle_chars("a\nb\r\nc", 19) == "a\nb\r\nc"
+    assert truncate_middle_with_marker("a\nb\r\nc", 19, "…") == "a\nb\r\nc"
+    let t81 = truncate_middle_with_token_budget("a\nb\r\nc", 19)
+    assert t81.0 == "a\nb\r\nc"
+    assert t81.1 == .None
+    assert truncate_middle_chars("a\nb\r\nc", 100) == "a\nb\r\nc"
+    assert truncate_middle_with_marker("a\nb\r\nc", 100, "…") == "a\nb\r\nc"
+    let t82 = truncate_middle_with_token_budget("a\nb\r\nc", 100)
+    assert t82.0 == "a\nb\r\nc"
+    assert t82.1 == .None
+    assert truncate_middle_chars("a\nb\r\nc", 18446744073709551615) == "a\nb\r\nc"
+    assert truncate_middle_with_marker("a\nb\r\nc", 18446744073709551615, "…") == "a\nb\r\nc"
+    let t83 = truncate_middle_with_token_budget("a\nb\r\nc", 18446744073709551615)
+    assert t83.0 == "a\nb\r\nc"
+    assert t83.1 == .None
+}
+
+test "UTF-8 truncation fixture 6" {
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 0) == "…8 chars truncated…"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 0, "…") == ""
+    let t84 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 0)
+    assert t84.0 == "…7 tokens truncated…"
+    assert t84.1 == .Some(7)
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 1) == "…8 chars truncated…"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 1, "…") == ""
+    let t85 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 1)
+    assert t85.0 == "…6 tokens truncated…"
+    assert t85.1 == .Some(7)
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 2) == "…8 chars truncated…"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 2, "…") == ""
+    let t86 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 2)
+    assert t86.0 == "🥼…5 tokens truncated…😄"
+    assert t86.1 == .Some(7)
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 3) == "…8 chars truncated…"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 3, "…") == "…"
+    let t87 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 3)
+    assert t87.0 == "🥼e…4 tokens truncated…😄"
+    assert t87.1 == .Some(7)
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 4) == "…8 chars truncated…"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 4, "…") == "…"
+    let t88 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 4)
+    assert t88.0 == "🥼é…3 tokens truncated…🙂😄"
+    assert t88.1 == .Some(7)
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 5) == "…8 chars truncated…"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 5, "…") == "…"
+    let t89 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 5)
+    assert t89.0 == "🥼é…2 tokens truncated…🙂😄"
+    assert t89.1 == .Some(7)
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 7) == "…7 chars truncated…😄"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 7, "…") == "…"
+    let t90 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 7)
+    assert t90.0 == "🥼é👩‍💻🙂😄"
+    assert t90.1 == .None
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 8) == "🥼…6 chars truncated…😄"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 8, "…") == "…"
+    let t91 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 8)
+    assert t91.0 == "🥼é👩‍💻🙂😄"
+    assert t91.1 == .None
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 9) == "🥼…6 chars truncated…😄"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 9, "…") == "…"
+    let t92 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 9)
+    assert t92.0 == "🥼é👩‍💻🙂😄"
+    assert t92.1 == .None
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 11) == "🥼e…5 chars truncated…😄"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 11, "…") == "🥼…😄"
+    let t93 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 11)
+    assert t93.0 == "🥼é👩‍💻🙂😄"
+    assert t93.1 == .None
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 14) == "🥼é…4 chars truncated…😄"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 14, "…") == "🥼e…😄"
+    let t94 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 14)
+    assert t94.0 == "🥼é👩‍💻🙂😄"
+    assert t94.1 == .None
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 19) == "🥼é…3 chars truncated…🙂😄"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 19, "…") == "🥼é…🙂😄"
+    let t95 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 19)
+    assert t95.0 == "🥼é👩‍💻🙂😄"
+    assert t95.1 == .None
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 100) == "🥼é👩‍💻🙂😄"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 100, "…") == "🥼é👩‍💻🙂😄"
+    let t96 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 100)
+    assert t96.0 == "🥼é👩‍💻🙂😄"
+    assert t96.1 == .None
+    assert truncate_middle_chars("🥼é👩‍💻🙂😄", 18446744073709551615) == "🥼é👩‍💻🙂😄"
+    assert truncate_middle_with_marker("🥼é👩‍💻🙂😄", 18446744073709551615, "…") == "🥼é👩‍💻🙂😄"
+    let t97 = truncate_middle_with_token_budget("🥼é👩‍💻🙂😄", 18446744073709551615)
+    assert t97.0 == "🥼é👩‍💻🙂😄"
+    assert t97.1 == .None
+}
+
+test "UTF-8 truncation fixture 7" {
+    assert truncate_middle_chars("price $$9.50", 0) == "…11 chars truncated…"
+    assert truncate_middle_with_marker("price $$9.50", 0, "…") == ""
+    let t98 = truncate_middle_with_token_budget("price $$9.50", 0)
+    assert t98.0 == "…3 tokens truncated…"
+    assert t98.1 == .Some(3)
+    assert truncate_middle_chars("price $$9.50", 1) == "…10 chars truncated…0"
+    assert truncate_middle_with_marker("price $$9.50", 1, "…") == "p"
+    let t99 = truncate_middle_with_token_budget("price $$9.50", 1)
+    assert t99.0 == "pr…2 tokens truncated…50"
+    assert t99.1 == .Some(3)
+    assert truncate_middle_chars("price $$9.50", 2) == "p…9 chars truncated…0"
+    assert truncate_middle_with_marker("price $$9.50", 2, "…") == "pr"
+    let t100 = truncate_middle_with_token_budget("price $$9.50", 2)
+    assert t100.0 == "pric…1 tokens truncated…9.50"
+    assert t100.1 == .Some(3)
+    assert truncate_middle_chars("price $$9.50", 3) == "p…8 chars truncated…50"
+    assert truncate_middle_with_marker("price $$9.50", 3, "…") == "…"
+    let t101 = truncate_middle_with_token_budget("price $$9.50", 3)
+    assert t101.0 == "price $$9.50"
+    assert t101.1 == .None
+    assert truncate_middle_chars("price $$9.50", 4) == "pr…7 chars truncated…50"
+    assert truncate_middle_with_marker("price $$9.50", 4, "…") == "…0"
+    let t102 = truncate_middle_with_token_budget("price $$9.50", 4)
+    assert t102.0 == "price $$9.50"
+    assert t102.1 == .None
+    assert truncate_middle_chars("price $$9.50", 5) == "pr…6 chars truncated….50"
+    assert truncate_middle_with_marker("price $$9.50", 5, "…") == "p…0"
+    let t103 = truncate_middle_with_token_budget("price $$9.50", 5)
+    assert t103.0 == "price $$9.50"
+    assert t103.1 == .None
+    assert truncate_middle_chars("price $$9.50", 7) == "pri…4 chars truncated…9.50"
+    assert truncate_middle_with_marker("price $$9.50", 7, "…") == "pr…50"
+    let t104 = truncate_middle_with_token_budget("price $$9.50", 7)
+    assert t104.0 == "price $$9.50"
+    assert t104.1 == .None
+    assert truncate_middle_chars("price $$9.50", 8) == "pric…3 chars truncated…9.50"
+    assert truncate_middle_with_marker("price $$9.50", 8, "…") == "pr….50"
+    let t105 = truncate_middle_with_token_budget("price $$9.50", 8)
+    assert t105.0 == "price $$9.50"
+    assert t105.1 == .None
+    assert truncate_middle_chars("price $$9.50", 9) == "pric…2 chars truncated…$$9.50"
+    assert truncate_middle_with_marker("price $$9.50", 9, "…") == "pri….50"
+    let t106 = truncate_middle_with_token_budget("price $$9.50", 9)
+    assert t106.0 == "price $$9.50"
+    assert t106.1 == .None
+    assert truncate_middle_chars("price $$9.50", 11) == "price $$9.50"
+    assert truncate_middle_with_marker("price $$9.50", 11, "…") == "price $$9.50"
+    let t107 = truncate_middle_with_token_budget("price $$9.50", 11)
+    assert t107.0 == "price $$9.50"
+    assert t107.1 == .None
+    assert truncate_middle_chars("price $$9.50", 14) == "price $$9.50"
+    assert truncate_middle_with_marker("price $$9.50", 14, "…") == "price $$9.50"
+    let t108 = truncate_middle_with_token_budget("price $$9.50", 14)
+    assert t108.0 == "price $$9.50"
+    assert t108.1 == .None
+    assert truncate_middle_chars("price $$9.50", 19) == "price $$9.50"
+    assert truncate_middle_with_marker("price $$9.50", 19, "…") == "price $$9.50"
+    let t109 = truncate_middle_with_token_budget("price $$9.50", 19)
+    assert t109.0 == "price $$9.50"
+    assert t109.1 == .None
+    assert truncate_middle_chars("price $$9.50", 100) == "price $$9.50"
+    assert truncate_middle_with_marker("price $$9.50", 100, "…") == "price $$9.50"
+    let t110 = truncate_middle_with_token_budget("price $$9.50", 100)
+    assert t110.0 == "price $$9.50"
+    assert t110.1 == .None
+    assert truncate_middle_chars("price $$9.50", 18446744073709551615) == "price $$9.50"
+    assert truncate_middle_with_marker("price $$9.50", 18446744073709551615, "…") == "price $$9.50"
+    let t111 = truncate_middle_with_token_budget("price $$9.50", 18446744073709551615)
+    assert t111.0 == "price $$9.50"
+    assert t111.1 == .None
+}

@@ -1,0 +1,35 @@
+namespace codex_infinity_blood.api_key
+
+pub fn is_fedramp_api_key(v_api_key: str) -> bool {
+    (v_api_key.starts_with("sk-proj-fedramp-") || v_api_key.starts_with("sk-svcacct-fedramp-"))
+}
+
+namespace codex_infinity_blood.ollama
+
+pub fn is_openai_compatible_base_url(v_base_url: str) -> bool {
+    rust_trim_end(v_base_url, "/").ends_with("/v1")
+}
+
+pub fn base_url_to_host_root(v_base_url: str) -> str {
+    let v_trimmed = rust_trim_end(v_base_url, "/")
+    if v_trimmed.ends_with("/v1") {
+        rust_trim_end(rust_trim_end(v_trimmed, "/v1"), "/").clone()
+    } else {
+        v_trimmed.clone()
+    }
+}
+
+priv fn rust_trim_end(s: str, suffix: str) -> str {
+    let end = s.len()
+    while !suffix.is_empty() && s[0..end].ends_with(suffix) {
+        end -= suffix.len()
+    }
+    s[0..end].clone()
+}
+
+namespace codex_infinity_blood.hosts
+
+pub fn is_allowed_chatgpt_host(v_host: str) -> bool {
+    ((((false || v_host == "chatgpt.com") || v_host == "chat.openai.com") || v_host == "chatgpt-staging.com") || ((false || v_host.ends_with(".chatgpt.com")) || v_host.ends_with(".chatgpt-staging.com")))
+}
+

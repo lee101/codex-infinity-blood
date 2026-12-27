@@ -1,7 +1,7 @@
 namespace codex_infinity_blood
 
 priv fn usage() -> str {
-    "cib 0.1.0 | Codex Infinity Blood\n\nNative commands\n  cib tokens TEXT     Estimate tokens in UTF-8 text\n  cib budget N        Show byte and split budgets for N tokens\n  cib estimate N      Estimate context sizes from N bytes\n  cib defaults [--all]  Show compiled Codex defaults\n  cib inspect TEXT    Report token and syntax highlighting limits\n\nAgent commands (requires Codex Infinity)\n  cib agent [ARGS...] Forward arguments and terminal to Codex Infinity\n  cib [PROMPT|FLAGS]  Shorthand for cib agent\n\nSet CIB_CODEX to the backend executable.\n"
+    "cib 0.1.0 | Codex Infinity Blood\n\nNative commands\n  cib provider host NAME | ollama URL | key-marker   Offline routing diagnostics\n  cib chat            Text chat with in-memory history\n  cib exec PROMPT|-   Text response using OPENAI_API_KEY\n  cib elapsed MS      Format an elapsed time\n  cib truncate MODE N TEXT   Trim UTF-8 using a byte or token budget\n  cib tokens TEXT     Estimate tokens in UTF-8 text\n  cib budget N        Show byte and split budgets for N tokens\n  cib estimate N      Estimate context sizes from N bytes\n  cib defaults [--all]  Show compiled Codex defaults\n  cib inspect TEXT    Report token and syntax highlighting limits\n\nAgent commands (requires Codex Infinity)\n  cib agent [ARGS...] Forward arguments and terminal to Codex Infinity\n  cib [PROMPT|FLAGS]  Shorthand for cib agent\n\nSet CIB_CODEX to the backend executable.\n"
 }
 
 priv fn word(s: str) -> std.bytes.Bytes {
@@ -88,6 +88,54 @@ priv fn inspect(text: str) -> str {
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let a = std.os.args()
+    if !a.is_empty() && a[0] == "provider" {
+        if a.len() == 2 && a[1] == "key-marker" {
+            let key = std.os.env("OPENAI_API_KEY") ?? ""
+            if key.is_empty() { std.sys.Stdio.eprintln("cib: OPENAI_API_KEY is unset"); return 1 }
+            let marked = codex_infinity_blood.api_key.is_fedramp_api_key(key)
+            std.sys.Stdio.write_out("fedramp_marker=$marked\n")?
+        } else if a.len() == 3 && a[1] == "host" {
+            let allowed = codex_infinity_blood.hosts.is_allowed_chatgpt_host(a[2])
+            std.sys.Stdio.write_out("chatgpt_host=$allowed\n")?
+        } else if a.len() == 3 && a[1] == "ollama" {
+            let compatible = codex_infinity_blood.ollama.is_openai_compatible_base_url(a[2])
+            let root = sanitize_terminal_text(codex_infinity_blood.ollama.base_url_to_host_root(a[2]))
+            std.sys.Stdio.write_out("openai_compatible=$compatible host_root=$root\n")?
+        } else {
+            std.sys.Stdio.eprintln("Usage: cib provider host NAME | ollama URL | key-marker")
+            return 2
+        }
+        return 0
+    }
+    if !a.is_empty() && a[0] == "chat" { return native_chat(a)? }
+    if !a.is_empty() && a[0] == "elapsed" {
+        if a.len() != 2 { std.sys.Stdio.eprintln("Usage: cib elapsed MILLISECONDS"); return 2 }
+        let ms = std.num.parse_u64(a[1]) ?? std.u64.MAX
+        if ms > 9223372036854 { std.sys.Stdio.eprintln("cib: milliseconds outside duration range"); return 2 }
+        let result = codex_infinity_blood.elapsed.format_duration(std.time.millis(ms.to_i64()))
+        std.sys.Stdio.write_out("$result\n")?
+        return 0
+    }
+    if !a.is_empty() && a[0] == "truncate" {
+        if a.len() != 4 {
+            std.sys.Stdio.eprintln("Usage: cib truncate bytes|chars|tokens N TEXT")
+            return 2
+        }
+        let n = std.num.parse_u64(a[2]) catch { _ => { std.sys.Stdio.eprintln("cib: invalid limit"); return 2 } }
+        let text = if a[1] == "tokens" {
+            codex_infinity_blood.utils_string_src_truncate.truncate_middle_with_token_budget(a[3], n).0
+        } else if a[1] == "bytes" {
+            codex_infinity_blood.utils_string_src_truncate.truncate_middle_with_marker(a[3], n, "…")
+        } else if a[1] == "chars" {
+            codex_infinity_blood.utils_string_src_truncate.truncate_middle_chars(a[3], n)
+        } else {
+            std.sys.Stdio.eprintln("cib: mode must be bytes, chars or tokens")
+            return 2
+        }
+        std.sys.Stdio.write_out("$text\n")?
+        return 0
+    }
+    if !a.is_empty() && a[0] == "exec" { return native_exec(a)? }
     if a.is_empty() || a[0] == "--help" || a[0] == "-h" {
         std.sys.Stdio.write_out(usage())?
         return 0
