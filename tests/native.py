@@ -327,6 +327,11 @@ class Native(unittest.TestCase):
             result = self.call(*flags, "--image", f"{small},{jpg}", "-i", wide, "inspect")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, "accepted\n")
+        copy = root / "same-content.png"
+        copy.write_bytes(small.read_bytes())
+        self.env["EXPECTED_IMAGES"] = "3,jpeg,3,2048,jpeg"
+        result = self.call("-i", f"{small},{jpg},{copy},{wide},{jpg}", "inspect")
+        self.assertEqual(result.stdout, "accepted\n", result.stderr)
         self.env["EXPECTED_IMAGES"] = "3"
         result = self.call("-i", small, "-", stdin="inspect")
         self.assertEqual(result.stdout, "accepted\n", result.stderr)

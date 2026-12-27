@@ -226,3 +226,7 @@ network-parity:
 .PHONY: attachment-parity
 attachment-parity:
 	python3 tools/attachment_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: cache-parity
+cache-parity:
+	python3 tools/cache_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

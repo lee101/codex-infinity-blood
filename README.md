@@ -340,6 +340,20 @@ metadata stay local. Visible content is sent. JPEG re-encoding is lossy
 and EXIF orientation is not applied. The native implementation uses
 Blood's image codecs and can produce different pixels from the Rust CLI.
 
+Multi-image requests use the translated `codex-utils-cache` package.
+The client hashes the bytes it actually reads with BLAKE3. Identical inputs
+reuse a prepared URL within that request. Every occurrence still counts
+against both limits and appears in the same position on the wire. The
+single-image path skips hashing and cache allocation. The cache is discarded
+after preparation, so changing a file between calls cannot return a stale URL.
+
+`make cache-parity` runs the original Rust cache tests and compares 32,768
+operations across four capacities inside and outside a Tokio runtime, plus
+ten content digests. Native Blood tests also cover same-key contention,
+eviction during initialization, lifetime after removal, and negative results.
+The Blood package uses an explicit runtime argument at each call. It does
+not require the Tokio library.
+
 The generated `codex-attachment-store` provides inline uploads, opaque
 reference retention, metadata and redacted diagnostic output.
 `make attachment-parity` runs five original Rust tests and compares 393
@@ -458,7 +472,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 931092d0b88fdfbedf21d8c2b128dae8c37ff2c0
+git -C ../rust2blood checkout --detach 52f578bfd0540cfc68d5418d3065da16c6582cee
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -644,10 +658,10 @@ Blood build, linking, and CLI execution.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 28 of 182 packages pass, including the fuzzy matcher
+reference checkout, 29 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 27 local libraries are
-codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 28 local libraries are
+codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-cache, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.

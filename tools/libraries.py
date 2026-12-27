@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 ROOTS = [
+    "codex-utils-cache",
     "codex-attachment-store",
     "codex-build-info",
     "codex-environment-id",

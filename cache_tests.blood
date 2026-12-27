@@ -1,0 +1,151 @@
+namespace codex_infinity_blood
+test "cache hits promote and fallible factories do not evict" {
+    let c = codex_utils_cache.BlockingLruCache.new<str,u64>(2)
+    defer codex_utils_cache.BlockingLruCache.close(move c)
+    assert c.insert(.Active,"first",1) == .None
+    assert c.get(.Active,"first") == .Some(1)
+    assert c.insert(.Active,"b",2) is .None
+    assert c.get(.Active,"first") == .Some(1)
+    assert c.insert(.Active,"c",3) is .None
+    assert c.get(.Active,"b") is .None
+    let old = c.get_or_insert_with(.Active,"first") { => 999 }
+    assert old == 1
+    let result: Result<u64,str> = c.get_or_try_insert_with(.Active,"a") { => .Err("error") }
+    assert result is .Err(_)
+    assert c.get(.Active,"a") is .None
+    assert c.get(.Active,"c") == .Some(3)
+    assert c.remove(.Active,"first") == .Some(1)
+    assert c.get(.Active,"c") == .Some(3)
+}
+test "initialization leaves other keys available through eviction" {
+    provide { std.tasks.PoolTasks } {
+        let c = codex_utils_cache.BlockingLruCache.new<str,codex_utils_cache.OnceCell<u64>>(2)
+        defer codex_utils_cache.BlockingLruCache.close_once(move c)
+        let started = std.sync.WaitFlag.new()
+        defer std.sync.WaitFlag.close(move started)
+        let release = std.sync.WaitFlag.new()
+        defer std.sync.WaitFlag.close(move release)
+        let v = c.get_or_init(.Active,"hot") { => 3 }
+        assert v == 3
+        scope {
+            let worker = fork {
+                c.get_or_init(.Active,"busy") { =>
+                    started.notify_all()
+                    if release.wait_timeout(3000000000) { 7u64 } else { 0u64 }
+                }
+            }
+            assert started.wait_timeout(1000000000)
+            let cached = c.get_or_init(.Active,"hot") { => 999 }
+            assert cached == 3
+            let other = c.get_or_init(.Active,"other") { => 5 }
+            assert other == 5
+            let busy = c.get_cell(.Active,"busy")
+            if move busy is .Some(cell) { codex_utils_cache.OnceCell.close(move cell); assert false }
+            let renewed = c.get_or_init(.Active,"busy") { => 7 }
+            assert renewed == 7
+            release.notify_all()
+            assert std.tasks.Task.join_ok(move worker) == 7
+            let order = c.blocking_lock(.Active) { mut lru =>
+                let values = Vec.new<str>()
+                lru.for_each { key, entry =>
+                    if entry.get() is .Some(value) { values.push("$key=$value") }
+                }
+                move values
+            }
+            assert order == .Some(["busy=7","other=5"])
+        }
+    }
+}
+
+test "outside the runtime the cache is bypassed and callbacks use scratch storage" {
+    let zero = codex_utils_cache.BlockingLruCache.try_with_capacity<str,u64>(0)
+    if move zero is .Some(unexpected) { codex_utils_cache.BlockingLruCache.close(move unexpected); assert false }
+    let c = codex_utils_cache.BlockingLruCache.new<str,u64>(1)
+    defer codex_utils_cache.BlockingLruCache.close(move c)
+    assert c.insert(.Active,"prior",9) is .None
+    assert c.insert(.Outside,"prior",3) is .None
+    assert c.get(.Outside,"prior") is .None
+    let bypass = c.get_or_insert_with(.Outside,"prior") { => 2 }
+    assert bypass == 2
+    let scratch = c.with_mut(.Outside) { mut lru =>
+        let _ = lru.put("one",1)
+        let _ = lru.put("two",2)
+        lru.get("one")
+    }
+    assert scratch == .Some(1)
+    let direct = c.blocking_lock(.Outside) { mut lru => lru.len() }
+    assert direct is .None
+    c.clear(.Outside)
+    assert c.remove(.Outside,"prior") is .None
+    assert c.get(.Active,"prior") == .Some(9)
+    assert c.get(.Active,"one") is .None
+}
+
+test "same-key callers share one factory and cache an absent value" {
+    provide { std.tasks.PoolTasks } {
+        let c = codex_utils_cache.BlockingLruCache.new<str,codex_utils_cache.OnceCell<Option<u64>>>(1)
+        defer codex_utils_cache.BlockingLruCache.close_once(move c)
+        let started = std.sync.WaitFlag.new()
+        defer std.sync.WaitFlag.close(move started)
+        let release = std.sync.WaitFlag.new()
+        defer std.sync.WaitFlag.close(move release)
+        scope {
+            let first = fork {
+                c.get_or_init(.Active,"key") { =>
+                    started.notify_all()
+                    if release.wait_timeout(3000000000) { .None } else { .Some(42) }
+                }
+            }
+            assert started.wait_timeout(1000000000)
+            let .Some(cell) = c.get_cell(.Active,"key") else { release.notify_all(); let _ = std.tasks.Task.join_ok(move first); assert false; return }
+            let during = cell.get()
+            let second = fork { c.get_or_init(.Active,"key") { => .Some(5) } }
+            release.notify_all()
+            let a = std.tasks.Task.join_ok(move first)
+            let b = std.tasks.Task.join_ok(move second)
+            let after = cell.get()
+            codex_utils_cache.OnceCell.close(move cell)
+            assert during is .None
+            assert a is .None && b is .None
+            assert after is .Some(.None)
+        }
+    }
+}
+
+test "a removed initialization cell remains valid independently of a new entry" {
+    let c = codex_utils_cache.BlockingLruCache.new<codex_utils_cache.DigestKey,codex_utils_cache.OnceCell<Option<i64>>>(2)
+    defer codex_utils_cache.BlockingLruCache.close_once(move c)
+    let key = codex_utils_cache.digest_key([1u8,2,3])
+    let x = c.get_or_init(.Active,key) { => .Some(1) }
+    assert x == .Some(1)
+    let .Some(cell) = c.remove_cell(.Active,key) else { assert false; return }
+    defer codex_utils_cache.OnceCell.close(move cell)
+    let y = c.get_or_init(.Active,key) { => .Some(2) }
+    assert y == .Some(2)
+    c.clear_once(.Active)
+    assert cell.get() == .Some(.Some(1))
+    let z = c.get_or_init(.Active,key) { => .None }
+    assert z is .None
+}
+
+test "image preparation deduplicates by content without losing positions" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("cib-images")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let a = std.path.join(dir.path(),"a.png")
+        let b = std.path.join(dir.path(),"b.png")
+        let c = std.path.join(dir.path(),"c.png")
+        let red = image.png_encode(image.Image { w: 1, h: 1, pixels: [255,0,0,255] })?
+        let blue = image.png_encode(image.Image { w: 1, h: 1, pixels: [0,0,255,255] })?
+        std.sys.Fs.write(a,red)?
+        std.sys.Fs.write(b,blue)?
+        std.sys.Fs.write(c,red)?
+        let urls = image_urls([a.clone(),b.clone(),c.clone(),a.clone(),b.clone()])?
+        assert urls.values.len() == 2
+        assert urls.order == [0,1,0,0,1]
+        assert urls.values[0] != urls.values[1]
+        std.sys.Fs.write(a,blue)?
+        let later = image_urls([a.clone(),b.clone()])?
+        assert later.values.len() == 1 && later.values[0] == urls.values[1]
+    }
+}

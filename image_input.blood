@@ -43,29 +43,58 @@ priv fn inline_image(bytes: [u8], budget: u64) -> str fails { image.Error, Image
     "data:$mime;base64,${std.enc.base64_str(payload,.Standard)}"
 }
 
-fn image_urls(paths: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, image.Error, ImageInputError } {
+// Scope media to a single request. The cache stores only indices, so
+// repeated images never clone an encoded URL or retain an extra raster.
+@derive(Copy, std.Eq)
+priv struct ImageKey { digest: [u8; 32] }
+impl std.Hash for ImageKey {
+    fn hash(key: Self) -> u64 { std.hash.fnv1a(key.digest) }
+}
+struct ImageUrls { values: Vec<str>, order: Vec<u64> }
+
+fn image_urls(paths: Vec<str>) -> ImageUrls needs { std.sys.Fs } fails { std.sys.IoError, image.Error, ImageInputError } {
+    let result = ImageUrls { values: [], order: [] }
+    if paths.is_empty() { return move result }
     let source_budget: u64 = 16777216
     let budget: u64 = 16777216
-    let urls = Vec.new<str>()
+    if paths.len() == 1 {
+        let data = codex_utils_path.read_bounded_nofollow(paths[0],source_budget)?
+        result.values.push(inline_image(data.view_of(),budget)?)
+        result.order.push(0)
+        return move result
+    }
+    let cache = codex_utils_cache.BlockingLruCache.new<ImageKey,u64>(32)
+    defer codex_utils_cache.BlockingLruCache.close(move cache)
     for path in paths {
         let data = codex_utils_path.read_bounded_nofollow(path,source_budget)?
         source_budget -= data.len()
+        let key = ImageKey { digest: std.hash.blake3(data.view_of()) }
+        if cache.get(.Active,key) is .Some(index) {
+            let cost = result.values[index].len()
+            if cost > budget { fail ImageInputError.EncodedLimit }
+            budget -= cost
+            result.order.push(index)
+            continue
+        }
         let url = inline_image(data.view_of(),budget)?
         budget -= url.len()
-        urls.push(move url)
+        let index = result.values.len()
+        let _ = cache.insert(.Active,key,index)
+        result.order.push(index)
+        result.values.push(move url)
     }
-    move urls
+    move result
 }
 
-fn image_turn(mut w: std.json.Writer, urls: Vec<str>, prompt: str) {
+fn image_turn(mut w: std.json.Writer, urls: ImageUrls, prompt: str) {
     w.begin_object()
     w.field_str("role","user")
     w.key("content")
     w.begin_array()
-    for url in urls {
+    for index in urls.order {
         w.begin_object()
         w.field_str("type","input_image")
-        w.field_str("image_url",url)
+        w.field_str("image_url",urls.values[index])
         w.end_object()
     }
     w.begin_object()

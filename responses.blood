@@ -8,10 +8,10 @@ struct Turn {
 }
 
 priv fn body(model: str, mode: ChatMode, history: Vec<Turn>, stream: bool, auto: bool, extra: Option<Turn>) -> std.bytes.Bytes {
-    request_body(model,mode,history,stream,auto,extra,[])
+    request_body(model,mode,history,stream,auto,extra,ImageUrls { values: [], order: [] })
 }
 
-priv fn request_body(model: str, mode: ChatMode, history: Vec<Turn>, stream: bool, auto: bool, extra: Option<Turn>, urls: Vec<str>) -> std.bytes.Bytes {
+priv fn request_body(model: str, mode: ChatMode, history: Vec<Turn>, stream: bool, auto: bool, extra: Option<Turn>, urls: ImageUrls) -> std.bytes.Bytes {
     let w = std.json.Writer.new()
     w.begin_object()
     w.field_str("model", model)
@@ -20,7 +20,7 @@ priv fn request_body(model: str, mode: ChatMode, history: Vec<Turn>, stream: boo
     w.begin_array()
     if !(mode is .Plain) { w.value(developer_turn(mode)) }
     for i in 0..history.len() {
-        if !urls.is_empty() && i+1 == history.len() {
+        if !urls.order.is_empty() && i+1 == history.len() {
             image_turn(mut w,urls,history[i].content)
         } else if auto && i+1 == history.len() {
             let turn = history[i].clone()
