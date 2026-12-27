@@ -208,6 +208,18 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 stdout=sink,
                 check=True,
             )
+    guard = pathlib.Path(stage) / "prompt_guard.blood"
+    with guard.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2], "slice",
+                pathlib.Path(sys.argv[1]) / "tui/src/dynamic_tools.rs",
+                "codex_infinity_blood.guard", "validate_prompt",
+            ],
+            stdout=sink,
+            check=True,
+        )
+    guard.replace("prompt_guard.blood")
     ui.replace("ui_types.blood")
     endings.replace("endings.blood")
     rpc.replace("rpc.blood")

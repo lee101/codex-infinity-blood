@@ -92,7 +92,7 @@ Apache-2.0. See LICENSE and NOTICE for attribution.
 
 ### Independent function checks
 
-Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 182 functions with their same-file dependencies and 847 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
+Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 227 functions with their same-file dependencies and 1,117 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
 
 ### Fuzzy matching
 
@@ -136,6 +136,6 @@ previous screen. Abrupt termination may leave the alternate screen active.
 `cib plugin-id remote FILE` reads a version-1 remote installation metadata
 record and prints its trimmed ID as JSON. The file must be a regular file
 up to 16 KiB and the ID must fit in 1024 UTF-8 bytes. `cib plugin-id local KEY`
-returns the supplied local identity as JSON without validating a cache path.
+checks the plugin and marketplace segments using Codex’s validator before returning the local identity as JSON.
 The compiler translates the identity enum, as_str and two fixture constructors.
 Blood handles the bounded file read and checks the metadata version.

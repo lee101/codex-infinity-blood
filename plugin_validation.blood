@@ -1,0 +1,48 @@
+namespace codex_infinity_blood.plugin
+
+pub fn validate_plugin_segment(v_segment: str, v_kind: str) -> Result<(), str> {
+    if v_segment.is_empty() {
+        return .Err("invalid ${v_kind}: must not be empty")
+    }
+    let v_allow_dots = (v_kind.clone() == "plugin name")
+    if (v_allow_dots && (v_segment.clone() == "." || v_segment.clone() == "..")) {
+        return .Err("invalid ${v_kind}: path traversal is not allowed")
+    }
+    if (v_allow_dots && ((v_segment.starts_with(".") || v_segment.ends_with(".")) || v_segment.contains(".."))) {
+        return .Err("invalid ${v_kind}: dots must separate non-empty name segments")
+    }
+    if !(for scalar in v_segment.clone().chars() { if !(((rust_ascii_alphanumeric(scalar) || (scalar == 45 || scalar == 95)) || (v_allow_dots && (scalar == 46)))) { break false } } else { true }) {
+        let v_allowed_characters = if v_allow_dots {
+            "ASCII letters, digits, `.`, `_`, and `-`"
+        } else {
+            "ASCII letters, digits, `_`, and `-`"
+        }
+        return .Err("invalid ${v_kind}: only ${v_allowed_characters} are allowed")
+    }
+    .Ok(())
+}
+
+pub fn validate_key(v_plugin: str, v_market: str) -> Result<(), str> {
+    match validate_plugin_segment(v_plugin, "plugin name") { .Ok(_) => {}, .Err(error) => { return .Err(error) } }
+    match validate_plugin_segment(v_market, "marketplace name") { .Ok(_) => {}, .Err(error) => { return .Err(error) } }
+    .Ok(())
+}
+
+priv fn rust_ascii_alphanumeric(c: u32) -> bool { (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
+
+
+test "plugin validation matches Rust" {
+    assert validate_key("acme.tools", "marketplace") == .Ok(())
+    assert validate_key("acme", "market.place") == .Err("invalid marketplace name: only ASCII letters, digits, `_`, and `-` are allowed")
+    assert validate_key("acme", "marketplace_name-1") == .Ok(())
+    assert validate_key("", "market") == .Err("invalid plugin name: must not be empty")
+    assert validate_key("a", "") == .Err("invalid marketplace name: must not be empty")
+    assert validate_key(".", "market") == .Err("invalid plugin name: path traversal is not allowed")
+    assert validate_key("a", "..") == .Err("invalid marketplace name: only ASCII letters, digits, `_`, and `-` are allowed")
+    assert validate_key("a/b", "market") == .Err("invalid plugin name: only ASCII letters, digits, `.`, `_`, and `-` are allowed")
+    assert validate_key("a@b", "market") == .Err("invalid plugin name: only ASCII letters, digits, `.`, `_`, and `-` are allowed")
+    assert validate_key("a.", "market") == .Err("invalid plugin name: dots must separate non-empty name segments")
+    assert validate_key(".a", "market") == .Err("invalid plugin name: dots must separate non-empty name segments")
+    assert validate_key("a..b", "market") == .Err("invalid plugin name: dots must separate non-empty name segments")
+    assert validate_key("猫", "market") == .Err("invalid plugin name: only ASCII letters, digits, `.`, `_`, and `-` are allowed")
+}

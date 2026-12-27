@@ -18,6 +18,15 @@ fn plugin_id(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { s
         std.sys.Stdio.eprintln("Usage: cib plugin-id remote METADATA_FILE | local KEY")
         return 2
     }
+    if args[1] == "local" {
+        let pair = std.text.rsplit_once(args[2], "@") catch {
+            std.NotFound { .. } => { std.sys.Stdio.eprintln("cib: expected plugin@marketplace"); return 2 }
+        }
+        if codex_infinity_blood.plugin.validate_key(pair.before, pair.after) is .Err(message) {
+            std.sys.Stdio.eprintln("cib: $message")
+            return 2
+        }
+    }
     let key: Option<codex_infinity_blood.plugin.PluginIdentity> = if args[1] == "remote" { remote_identity(args[2]) } else { .Some(codex_infinity_blood.plugin.local(args[2])) }
     let .Some(identity) = key else {
         std.sys.Stdio.eprintln("cib: unreadable or invalid remote plugin metadata")

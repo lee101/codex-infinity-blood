@@ -23,6 +23,13 @@ def cli(*args, backend="/nonexistent/cib-test-backend", stdin=""):
 
 
 class Cli(unittest.TestCase):
+    def test_local_plugins(self):
+        for key in ("plugin", "acme@a.b", "a..b@market", "a@b@c", "../a@b", "@b"):
+            result = cli("plugin-id", "local", key)
+            self.assertEqual((result.returncode, result.stdout), (2, ""))
+        key = "acme.tools@marketplace-1"
+        self.assertEqual(json.loads(cli("plugin-id", "local", key).stdout), key)
+
     def test_plugin_identity(self):
         self.assertEqual(json.loads(cli("plugin-id", "local", "a@b").stdout), "a@b")
         with tempfile.TemporaryDirectory() as tmp:

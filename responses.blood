@@ -125,8 +125,8 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.P
         return 2
     }
     let prompt = if a[i] == "-" { std.sys.Stdio.read_all_bytes(8388608)?.to_str() ?? "" } else { a[i].clone() }
-    if prompt.trim().is_empty() {
-        std.sys.Stdio.eprintln("cib: empty or invalid UTF-8 prompt")
+    if codex_infinity_blood.guard.validate_prompt(prompt, 8388608) is .Err(message) {
+        std.sys.Stdio.eprintln("cib: $message")
         return 2
     }
     if (std.os.env("OPENAI_API_KEY") ?? "").trim().is_empty() {
@@ -410,4 +410,11 @@ pub fn native_edit(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Process, s
     }
     std.sys.Stdio.eprintln("cib: no valid edit after two attempts")
     1
+}
+
+
+test "prompt guard measures UTF-8 bytes" {
+    assert codex_infinity_blood.guard.validate_prompt("猫💡", 7) == .Ok(())
+    assert codex_infinity_blood.guard.validate_prompt("猫💡", 6) == .Err("prompt exceeded the maximum context budget")
+    assert codex_infinity_blood.guard.validate_prompt("  ", 12) == .Err("prompt must not be empty")
 }
