@@ -1,0 +1,6 @@
+Package {
+    name: "codex_infinity_blood"
+    version: "0.1.0"
+    entry: "codex_infinity_blood.main"
+    toolchain: "0.0.24"
+}

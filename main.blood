@@ -1,0 +1,141 @@
+namespace codex_infinity_blood
+
+priv fn usage() -> str {
+    "cib 0.1.0 | Codex Infinity Blood\n\nNative commands\n  cib tokens TEXT     Estimate tokens in UTF-8 text\n  cib budget N        Show byte and split budgets for N tokens\n  cib estimate N      Estimate context sizes from N bytes\n  cib defaults [--all]  Show compiled Codex defaults\n  cib inspect TEXT    Report token and syntax highlighting limits\n\nAgent commands (requires Codex Infinity)\n  cib agent [ARGS...] Forward arguments and terminal to Codex Infinity\n  cib [PROMPT|FLAGS]  Shorthand for cib agent\n\nSet CIB_CODEX to the backend executable.\n"
+}
+
+priv fn word(s: str) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    b.push_str(s)
+    b
+}
+
+priv fn agent(args: Vec<str>, offset: u64) -> u8 needs { std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    let backend = std.os.env("CIB_CODEX") ?? "codex-infinity"
+    if backend == "cib" || backend.ends_with("/cib") || backend.is_empty() {
+        std.sys.Stdio.eprintln("cib: CIB_CODEX must point to a separate Codex executable")
+        return 2
+    }
+    let argv = Vec.new<std.bytes.Bytes>()
+    argv.push(word(backend))
+    for i in offset..args.len() { argv.push(word(args[i])) }
+    let cmd = std.sys.RawCommand { argv: move argv, cwd: "" }
+    let opts = std.sys.SpawnOptions {
+        stdin: .Inherit, stdout: .Inherit, stderr: .Inherit,
+        own_group: false, reset_sigpipe: true,
+    }
+    let status = std.sys.run_raw_inherit(cmd, opts) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("cib: cannot start $backend. Set CIB_CODEX to a Codex Infinity executable.")
+            return 127
+        }
+    }
+    match status {
+        .Code(code) => code,
+        .Signal(n) => 128 + n,
+        .Unknown => 1,
+    }
+}
+
+priv fn report(kind: str, n: u64) -> str {
+    if kind == "budget" {
+        let bytes = codex_infinity_blood.utils_string_src_truncate.approx_bytes_for_tokens(n)
+        let halves = codex_infinity_blood.utils_string_src_truncate.split_budget(n)
+        return "bytes=$bytes left_tokens=${halves.0} right_tokens=${halves.1}\n"
+    }
+    let tokens = codex_infinity_blood.utils_string_src_truncate.approx_tokens_from_byte_count(n)
+    let compact = codex_infinity_blood.protocol_src_protocol.estimate_compaction_content_length(n)
+    let encrypted = codex_infinity_blood.core_src_context_manager_history.estimate_encrypted_function_output_length(n)
+    "tokens=$tokens compaction_length=$compact encrypted_output_length=$encrypted\n"
+}
+
+priv fn all_defaults() -> str {
+    let out = ""
+    out.push("app-server-daemon/src/settings.rs default_auto_update_enabled=${codex_infinity_blood.app_server_daemon_src_settings.default_auto_update_enabled()}\n")
+    out.push("app-server-protocol/src/protocol/v2/shared.rs default_enabled=${codex_infinity_blood.app_server_protocol_src_protocol_v2_shared.default_enabled()}\n")
+    out.push("backend-client/src/client/plan_history.rs approximate_by_default=${codex_infinity_blood.backend_client_src_client_plan_history.approximate_by_default()}\n")
+    out.push("config/src/config_toml.rs default_true=${codex_infinity_blood.config_src_config_toml.default_true()}\n")
+    out.push("config/src/mcp_types.rs default_enabled=${codex_infinity_blood.config_src_mcp_types.default_enabled()}\n")
+    out.push("config/src/skills_config.rs default_enabled=${codex_infinity_blood.config_src_skills_config.default_enabled()}\n")
+    out.push("config/src/types.rs default_enabled=${codex_infinity_blood.config_src_types.default_enabled()}\n")
+    out.push("config/src/types.rs default_true=${codex_infinity_blood.config_src_types.default_true()}\n")
+    out.push("connectors/src/app_info.rs default_enabled=${codex_infinity_blood.connectors_src_app_info.default_enabled()}\n")
+    out.push("core/src/tools/handlers/list_dir.rs default_offset=${codex_infinity_blood.core_src_tools_handlers_list_dir.default_offset()}\n")
+    out.push("core/src/tools/handlers/list_dir.rs default_limit=${codex_infinity_blood.core_src_tools_handlers_list_dir.default_limit()}\n")
+    out.push("core/src/tools/handlers/list_dir.rs default_depth=${codex_infinity_blood.core_src_tools_handlers_list_dir.default_depth()}\n")
+    out.push("core/src/tools/handlers/search_tool_bm25.rs default_limit=${codex_infinity_blood.core_src_tools_handlers_search_tool_bm25.default_limit()}\n")
+    out.push("core/src/tools/handlers/test_sync.rs default_timeout_ms=${codex_infinity_blood.core_src_tools_handlers_test_sync.default_timeout_ms()}\n")
+    out.push("core/src/tools/handlers/unified_exec.rs default_exec_yield_time_ms=${codex_infinity_blood.core_src_tools_handlers_unified_exec.default_exec_yield_time_ms()}\n")
+    out.push("core/src/tools/handlers/unified_exec.rs default_tty=${codex_infinity_blood.core_src_tools_handlers_unified_exec.default_tty()}\n")
+    out.push("ext/skills/src/provider/frozen_cloud.rs default_prompt_visible=${codex_infinity_blood.ext_skills_src_provider_frozen_cloud.default_prompt_visible()}\n")
+    out.push("history/src/retained_context.rs missing_message_history=${codex_infinity_blood.history_src_retained_context.missing_message_history()}\n")
+    out.push("hooks/src/schema.rs default_continue=${codex_infinity_blood.hooks_src_schema.default_continue()}\n")
+    out.push("network-proxy/src/aws_sigv4.rs default_max_body_bytes=${codex_infinity_blood.network_proxy_src_aws_sigv4.default_max_body_bytes()}\n")
+    out.push("network-proxy/src/secret_substitution.rs default_max_body_bytes=${codex_infinity_blood.network_proxy_src_secret_substitution.default_max_body_bytes()}\n")
+    out.push("protocol/src/config_types.rs default_enabled=${codex_infinity_blood.protocol_src_config_types.default_enabled()}\n")
+    out.push("protocol/src/config_types.rs default_provider_auth_refresh_interval_ms=${codex_infinity_blood.protocol_src_config_types.default_provider_auth_refresh_interval_ms()}\n")
+    out.push("protocol/src/openai_models.rs default_true=${codex_infinity_blood.protocol_src_openai_models.default_true()}\n")
+    out.push("rmcp-client/src/bin/test_stdio_server.rs default_sync_timeout_ms=${codex_infinity_blood.rmcp_client_src_bin_test_stdio_server.default_sync_timeout_ms()}\n")
+    out
+}
+priv fn inspect(text: str) -> str {
+    let lines = text.lines().len()
+    let unit = codex_infinity_blood.tui_src_history_cell_separators.pluralize(lines, "line", "lines")
+    let tokens = codex_infinity_blood.core_src_realtime_context.approx_token_count(text)
+    let over = codex_infinity_blood.tui_src_render_highlight.exceeds_highlight_limits(text.len(), lines)
+    "$lines $unit, ${text.len()} bytes, ~$tokens tokens, exceeds_highlight_limits=$over\n"
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let a = std.os.args()
+    if a.is_empty() || a[0] == "--help" || a[0] == "-h" {
+        std.sys.Stdio.write_out(usage())?
+        return 0
+    }
+    if a[0] == "--version" {
+        std.sys.Stdio.write_out("cib 0.1.0\n")?
+        return 0
+    }
+    if a[0] == "defaults" && a.len() == 2 && a[1] == "--all" {
+        std.sys.Stdio.write_out(all_defaults())?
+        return 0
+    }
+    if a[0] == "inspect" && a.len() == 2 {
+        std.sys.Stdio.write_out(inspect(a[1]))?
+        return 0
+    }
+    if a[0] == "defaults" && a.len() == 1 {
+        let limit = codex_infinity_blood.core_src_tools_handlers_list_dir.default_limit()
+        let depth = codex_infinity_blood.core_src_tools_handlers_list_dir.default_depth()
+        let delay = codex_infinity_blood.core_src_tools_handlers_unified_exec.default_exec_yield_time_ms()
+        std.sys.Stdio.write_out("list_limit=$limit list_depth=$depth exec_yield_ms=$delay\n")?
+        return 0
+    }
+    if a[0] == "tokens" && a.len() == 2 {
+        let count = codex_infinity_blood.utils_string_src_truncate.approx_token_count(a[1])
+        std.sys.Stdio.write_out("$count\n")?
+        return 0
+    }
+    if (a[0] == "estimate" || a[0] == "budget") && a.len() == 2 {
+        let n = std.num.parse_u64(a[1]) catch {
+            std.Malformed { .. } | std.Overflow { .. } => {
+                std.sys.Stdio.eprintln("cib: expected a nonnegative 64-bit integer")
+                return 2
+            }
+        }
+        std.sys.Stdio.write_out(report(a[0], n))?
+        return 0
+    }
+    if a[0] == "inspect" || a[0] == "tokens" || a[0] == "budget" || a[0] == "estimate" || a[0] == "defaults" {
+        std.sys.Stdio.eprintln("cib: wrong number of arguments. See cib --help")
+        return 2
+    }
+    agent(a, if a[0] == "agent" { 1 } else { 0 })
+}
+
+test "rounding and saturation" {
+    assert report("estimate", 5) == "tokens=2 compaction_length=2 encrypted_output_length=3\n"
+    assert report("budget", 7) == "bytes=28 left_tokens=3 right_tokens=4\n"
+    assert codex_infinity_blood.utils_string_src_truncate.approx_bytes_for_tokens(std.u64.MAX) == std.u64.MAX
+    assert codex_infinity_blood.utils_string_src_truncate.approx_token_count("é猫") == 2
+}

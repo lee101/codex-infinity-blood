@@ -1,0 +1,12 @@
+OpenAI Codex
+Copyright 2025 OpenAI
+
+This project includes code derived from [Ratatui](https://github.com/ratatui/ratatui), licensed under the MIT license.
+Copyright (c) 2016-2022 Florian Dehau
+Copyright (c) 2023-2025 The Ratatui Developers
+
+Codex Infinity Blood
+The generated Blood source and reference tests adapt functions from
+lee101/codex-infinity, revision f1a40d6deb1c34dbd6c1516f9d5f61b0c49613f2.
+See port.tsv for source files and selected symbols. The translation changes
+namespaces, argument names, string ownership and integer operations.

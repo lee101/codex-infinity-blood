@@ -1,0 +1,71 @@
+"""Offline CLI checks. No real agent or API credentials needed."""
+
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+binary = Path(__file__).resolve().parents[1] / "cib"
+
+
+def cli(*args, backend="/nonexistent/cib-test-backend", stdin=""):
+    return subprocess.run(
+        [binary, *args],
+        check=False,
+        env={**os.environ, "CIB_CODEX": str(backend)},
+        text=True,
+        input=stdin,
+        capture_output=True,
+        timeout=10,
+    )
+
+
+class Cli(unittest.TestCase):
+    def test_native(self):
+        self.assertEqual(cli("tokens", "é猫").stdout, "2\n")
+        self.assertEqual(cli("tokens", "").stdout, "0\n")
+        self.assertEqual(
+            cli("budget", "7").stdout, "bytes=28 left_tokens=3 right_tokens=4\n"
+        )
+        self.assertEqual(
+            cli("estimate", "5").stdout,
+            "tokens=2 compaction_length=2 encrypted_output_length=3\n",
+        )
+        self.assertIn("exec_yield_ms=10000", cli("defaults").stdout)
+        self.assertIn("1 line, 3 bytes", cli("inspect", "abc").stdout)
+        self.assertIn("2 lines", cli("inspect", "one\ntwo").stdout)
+        self.assertIn("default_tty=false", cli("defaults", "--all").stdout)
+        self.assertIn("cib 0.1.0", cli("--version").stdout)
+
+    def test_errors(self):
+        for bad in ("-1", "18446744073709551616", "xyz"):
+            self.assertEqual(cli("estimate", bad).returncode, 2)
+        self.assertEqual(cli("budget").returncode, 2)
+        self.assertEqual(cli("agent").returncode, 127)
+        self.assertEqual(cli("agent", backend=binary).returncode, 2)
+
+    def test_agent(self):
+        with tempfile.TemporaryDirectory() as d:
+            backend = Path(d) / "fake backend"
+            backend.write_text(
+                '#!/bin/sh\nprintf "<%s>\\n" "$@"\ncat\necho diagnostic >&2\nexit 17\n'
+            )
+            backend.chmod(0o700)
+            for prefix in ([], ["agent"]):
+                r = cli(
+                    *prefix,
+                    "exec",
+                    "a b",
+                    "$(false)",
+                    "",
+                    backend=backend,
+                    stdin="hello\n",
+                )
+                self.assertEqual(r.returncode, 17, r.stderr)
+                self.assertEqual(r.stdout, "<exec>\n<a b>\n<$(false)>\n<>\nhello\n")
+                self.assertEqual(r.stderr, "diagnostic\n")
+
+
+if __name__ == "__main__":
+    unittest.main()
