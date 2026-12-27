@@ -1,0 +1,121 @@
+namespace codex_infinity_blood.account
+
+pub enum PlanType {
+    VFree,
+    VGo,
+    VPlus,
+    VPro,
+    VProLite,
+    VProMax,
+    VTeam,
+    VSelfServeBusinessProLite,
+    VSelfServeBusinessUsageBased,
+    VBusiness,
+    VEnt26,
+    VHcConsumption,
+    VLaw,
+    VFinServ,
+    VEnterpriseCbpAutomation,
+    VEnterpriseCbpUsageBased,
+    VEnterprise,
+    VEdu,
+    VEduPlus,
+    VEduPro,
+    VSci,
+    VSciPlus,
+    VUnknown,
+}
+@derive(std.Json)
+@std.Json(transparent)
+priv struct WireKey_PlanType { value: str }
+impl std.Json for PlanType {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let text = match x {
+            .VFree => "free",
+            .VGo => "go",
+            .VPlus => "plus",
+            .VPro => "pro",
+            .VProLite => "prolite",
+            .VProMax => "promax",
+            .VTeam => "team",
+            .VSelfServeBusinessProLite => "self_serve_business_prolite",
+            .VSelfServeBusinessUsageBased => "self_serve_business_usage_based",
+            .VBusiness => "business",
+            .VEnt26 => "ent26",
+            .VHcConsumption => "hc_consumption",
+            .VLaw => "law",
+            .VFinServ => "finserv",
+            .VEnterpriseCbpAutomation => "enterprise_cbp_automation",
+            .VEnterpriseCbpUsageBased => "enterprise_cbp_usage_based",
+            .VEnterprise => "enterprise",
+            .VEdu => "edu",
+            .VEduPlus => "edu_plus",
+            .VEduPro => "edu_pro",
+            .VSci => "sci",
+            .VSciPlus => "sci_plus",
+            .VUnknown => "unknown",
+        }
+        text.to_json(mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        PlanType.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let key = WireKey_PlanType.from_json_at(bytes, mut at, depth)?
+        match key.value {
+            "free" => .VFree,
+            "go" => .VGo,
+            "plus" => .VPlus,
+            "pro" => .VPro,
+            "prolite" => .VProLite,
+            "promax" => .VProMax,
+            "team" => .VTeam,
+            "self_serve_business_prolite" => .VSelfServeBusinessProLite,
+            "self_serve_business_usage_based" => .VSelfServeBusinessUsageBased,
+            "business" => .VBusiness,
+            "ent26" => .VEnt26,
+            "hc_consumption" => .VHcConsumption,
+            "law" => .VLaw,
+            "finserv" => .VFinServ,
+            "enterprise_cbp_automation" => .VEnterpriseCbpAutomation,
+            "enterprise_cbp_usage_based" => .VEnterpriseCbpUsageBased,
+            "enterprise" => .VEnterprise,
+            "edu" => .VEdu,
+            "edu_plus" => .VEduPlus,
+            "edu_pro" => .VEduPro,
+            "sci" => .VSci,
+            "sci_plus" => .VSciPlus,
+            _ => .VUnknown,
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "string", found: .Missing }
+    }
+}
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum Account {
+    @std.Json(rename: "apiKey") VApiKey,
+    @std.Json(rename: "chatgpt") VChatgpt { @std.Json(rename: "email") f_email: Option<str>, @std.Json(rename: "planType") f_plan_type: PlanType, @std.Json(rename: "workspaceName") f_workspace_name: Option<str> },
+    @std.Json(rename: "amazonBedrock") VAmazonBedrock { @std.Json(rename: "usesCodexManagedCredentials", default: true) f_uses_codex_managed_credentials: bool },
+    @std.Json(rename: "gcp") VGcp,
+}
+@derive(std.Json)
+pub enum AccountRoutingOverride {
+    @std.Json(rename: "NO_CONSTRAINT") VNoConstraint,
+    @std.Json(rename: "us") VUs,
+    @std.Json(rename: "us_cr") VUsCr,
+}
+@derive(std.Json)
+pub struct WorkspaceRouting {
+    @std.Json(rename: "chatgptAccountId") pub f_chatgpt_account_id: str
+    @std.Json(rename: "backendOrigin") pub f_backend_origin: str
+    @std.Json(rename: "accountRoutingOverride") pub f_account_routing_override: AccountRoutingOverride
+}
+@derive(std.Json)
+pub struct GetAccountResponse {
+    @std.Json(rename: "account") pub f_account: Option<Account>
+    @std.Json(rename: "userId") pub f_user_id: Option<str>
+    @std.Json(rename: "requiresOpenaiAuth") pub f_requires_openai_auth: bool
+    @std.Json(rename: "workspaceRouting") pub f_workspace_routing: Option<WorkspaceRouting>
+}

@@ -1,0 +1,21 @@
+namespace codex_infinity_blood.account
+
+priv fn accepts_account(raw: str) -> bool {
+    let _ = std.json.decode<Account>(raw) catch { std.json.Bad { .. } => { return false } }
+    true
+}
+
+test "unknown subscription has a stable wire fallback" {
+    let raw = r#"{"type":"chatgpt","email":null,"planType":"future","workspaceName":null}"#
+    let decoded = std.json.decode<Account>(raw)?
+    assert std.json.encode(decoded) == r#"{"type":"chatgpt","email":null,"planType":"unknown","workspaceName":null}"#
+    assert !accepts_account(r#"{"type":"chatgpt","planType":true}"#)
+    assert !accepts_account(r#"{"type":"chatgpt"}"#)
+    assert !accepts_account(r#"{"type":"future"}"#)
+}
+
+test "workspace routing and named variant defaults" {
+    let raw = r#"{"account":{"type":"amazonBedrock"},"requiresOpenaiAuth":false,"workspaceRouting":{"chatgptAccountId":"a","backendOrigin":"test","accountRoutingOverride":"NO_CONSTRAINT"}}"#
+    let response = std.json.decode<GetAccountResponse>(raw)?
+    assert std.json.encode(response) == r#"{"account":{"type":"amazonBedrock","usesCodexManagedCredentials":false},"userId":null,"requiresOpenaiAuth":false,"workspaceRouting":{"chatgptAccountId":"a","backendOrigin":"test","accountRoutingOverride":"NO_CONSTRAINT"}}"#
+}

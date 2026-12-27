@@ -111,7 +111,7 @@ Regeneration needs Python 3.10+, Cargo and the pinned Nucleo dependency in tools
 
 `cib truncate stream N` reads binary stdin in chunks. It retains at most N input bytes divided between the beginning and end. When bytes are dropped it inserts the original Codex omission notice outside that budget. Retained ranges can split UTF-8. Use the text-oriented truncation modes when valid UTF-8 is required.
 
-`make wire-parity` compiles Serde reference declarations from the trusted source checkout and compares JSON round trips in a separate Blood package. On the reference checkout 1,064 records and enums passed 2,559 sample comparisons. These are a separate check from the shape inventory and can overlap it. The inbound server uses generated InitializeParams, InitializeCapabilities and GetAccountParams decoders. The file tool uses the generated transparent ToolCallId wrapper to track calls.
+`make wire-parity` compiles Serde reference declarations from the trusted source checkout and compares JSON round trips in a separate Blood package. On the reference checkout 1,136 records and enums passed 2,878 sample comparisons. These are a separate check from the shape inventory and can overlap it. The inbound server uses generated InitializeParams, InitializeCapabilities and GetAccountParams decoders. The file tool uses the generated transparent ToolCallId wrapper to track calls.
 
 ### Experimental app-server transport
 
@@ -246,3 +246,9 @@ derives. These become Blood marker traits and emit no schema code.
 remain unsupported, generated libraries are missing, or main.blood references
 CIB_CODEX. It currently fails by design. Passing these checks is only a
 prerequisite for full command and runtime equivalence testing.
+
+Account responses use the generated tagged Account enum and the PlanType
+import from codex-protocol. The account fixture covers 38 examples from
+the Rust declarations, including all currently named plans. Unknown plan
+names map to the upstream fallback. This checks the response format only.
+The native server still reports only the presence of an environment API key.

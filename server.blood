@@ -41,8 +41,13 @@ priv fn handle_rpc(mut ready: bool, id: str, method: codex_infinity_blood.rpc.Me
         .VGetAccount => {
             let p = root.field("params")?.decode<codex_infinity_blood.rpc.GetAccountParams>()?
             if p.f_refresh_token { return rpc_error(id, -32602, "Refresh unavailable") }
-            if keyed { return rpc_result(id, r#"{"account":{"type":"apiKey"},"userId":null,"requiresOpenaiAuth":true,"workspaceRouting":null}"#) }
-            rpc_result(id, r#"{"account":null,"userId":null,"requiresOpenaiAuth":true,"workspaceRouting":null}"#)
+            let response = codex_infinity_blood.account.GetAccountResponse {
+                f_account: if keyed { .Some(.VApiKey) } else { .None },
+                f_user_id: .None,
+                f_requires_openai_auth: true,
+                f_workspace_routing: .None,
+            }
+            rpc_result(id, std.json.encode(response))
         }
         .VGetAuthStatus => {
             let p = root.field("params")?.decode<codex_infinity_blood.rpc.GetAuthStatusParams>()?

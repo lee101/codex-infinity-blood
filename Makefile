@@ -9,6 +9,7 @@ cib: $(wildcard *.blood crates/*/*.blood)
 
 generate:
 	python3 tools/generate.py "$(CODEX_RS)" "$(RUST2BLOOD)"
+	python3 tools/account_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/plugin_identity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/template_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/redacted_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
