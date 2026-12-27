@@ -378,6 +378,28 @@ Use `cib config-fields agents` to list legacy config keys and `cib connector "Gi
 
 ## Apple Silicon release measurements
 
+### Repeated image preparation
+
+The [image cache benchmark](benchmarks/macos-arm64-image-cache.json)
+compared arm64 release builds 4a66519 and 0a15a75 on an Apple M4. Each
+scenario used one warmup and five timed runs per binary in alternating
+order. The CLI processed 1536 × 1024 synthetic PNGs and sent each request
+to a local curl substitute. Every request body matched byte for byte
+between builds. Times include startup, file reads, image processing,
+serialization and the local substitute. They exclude network and model time.
+
+| Images per request | Before, median | With cache, median |
+| --- | ---: | ---: |
+| One | 23.04 ms | 23.03 ms |
+| Four different | 39.29 ms | 38.98 ms |
+| Four identical | 38.77 ms | 22.33 ms |
+
+Four copies of the same image took 42.4% less time in this fixture. The
+differences for one or four distinct images were small relative to run
+variation. The optimization preserves the number of images sent, so it
+does not reduce model input tokens. Reproduce with
+`python3 tools/image_cache_bench.py /path/to/before/cib /path/to/after/cib`.
+
 With native image input, a single M4 release run produced a 2,587,360-byte
 binary. A clean build took 9.43 s with 1,044 MiB peak RSS. An unchanged
 build took 112 ms and changing the help text took 1.27 s. Dependency

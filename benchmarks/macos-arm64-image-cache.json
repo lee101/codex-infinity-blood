@@ -1,0 +1,75 @@
+{
+  "architecture": "arm64",
+  "system": "Darwin",
+  "binaries": [
+    {
+      "version": "0.0.0",
+      "build_commit": "4a6651934400810e8f2f641bd1c3b190012ee72d",
+      "target": "aarch64-apple-darwin"
+    },
+    {
+      "version": "0.0.0",
+      "build_commit": "0a15a758040897f8ad7c130a87a6f49d92f0975d",
+      "target": "aarch64-apple-darwin"
+    }
+  ],
+  "samples": {
+    "one": {
+      "before_ms": [
+        23.756,
+        23.147,
+        22.152,
+        22.972,
+        23.042
+      ],
+      "after_ms": [
+        24.906,
+        23.027,
+        22.874,
+        22.938,
+        23.102
+      ],
+      "median_before_ms": 23.042,
+      "median_after_ms": 23.027,
+      "body_sha256": "90ab6be5d59e3ed43a9c846ca87b6429f7815f5a2437e07071a85c43d413cb81"
+    },
+    "four_distinct": {
+      "before_ms": [
+        40.274,
+        39.341,
+        39.293,
+        39.135,
+        38.716
+      ],
+      "after_ms": [
+        39.245,
+        38.633,
+        39.763,
+        38.985,
+        38.888
+      ],
+      "median_before_ms": 39.293,
+      "median_after_ms": 38.985,
+      "body_sha256": "6eb28fccc62e63a1b64e62e87f4ab106728f05919b15d4e5428a017e46b7ce07"
+    },
+    "four_equal": {
+      "before_ms": [
+        38.767,
+        38.615,
+        38.659,
+        39.209,
+        38.807
+      ],
+      "after_ms": [
+        22.328,
+        22.867,
+        22.136,
+        22.57,
+        22.064
+      ],
+      "median_before_ms": 38.767,
+      "median_after_ms": 22.328,
+      "body_sha256": "7c36a73c101b895f1b83315fe6b735ee5f80ba316d65b0b93bec5ad2a916de5c"
+    }
+  }
+}
