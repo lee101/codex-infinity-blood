@@ -62,6 +62,9 @@ fn main(){
     std::panic::set_hook(original);
 for source in INLINE_INPUTS {
     for (i,_) in source.char_indices().chain([(source.len(),' ')]) {
+      // Include the two-way split and every possible third chunk, even empty ones.
+      let ends=source.char_indices().map(|(j,_)|j).chain([source.len()]).filter(|&j|j>=i);
+      for end in [None].into_iter().chain(ends.map(Some)) {
         let mut parser=InlineHiddenTagParser::new(vec![
             InlineTagSpec{tag:1u64,open:"<",close:">"},
             InlineTagSpec{tag:2,open:"<b>",close:"</b>"},
@@ -69,7 +72,11 @@ for source in INLINE_INPUTS {
             InlineTagSpec{tag:4,open:"猫猫",close:"犬犬"},
         ]);
         let mut trace=String::new();
-        for chunk in [parser.push_str(&source[..i]),parser.push_str(&source[i..]),parser.finish(),parser.finish()] {
+        let j=end.unwrap_or(source.len());
+        let mut chunks=vec![parser.push_str(&source[..i]),parser.push_str(&source[i..j])];
+        if end.is_some() {chunks.push(parser.push_str(&source[j..]));}
+        chunks.extend([parser.finish(),parser.finish()]);
+        for chunk in chunks {
             trace.push_str(&format!("V{}:{}",chunk.visible_text.len(),chunk.visible_text));
             for hidden in chunk.extracted {
                 trace.push_str(&format!("T{}:{}:{}",hidden.tag,hidden.content.len(),hidden.content));
@@ -77,6 +84,7 @@ for source in INLINE_INPUTS {
             trace.push('/');
         }
         println!("{:?}",trace.as_bytes());
+      }
     }
 }
 for source in """.replace("INLINE_INPUTS", quote(inline_cases))
@@ -147,7 +155,9 @@ def read():
 
 
 suite = ["namespace codex_infinity_blood"]
-inline_count = sum(len(s) + 1 for s in inline_cases)
+two_chunks = sum(len(s) + 1 for s in inline_cases)
+three_chunks = sum((len(s) + 1) * (len(s) + 2) // 2 for s in inline_cases)
+inline_count = two_chunks + three_chunks
 traces = [bytes(json.loads(next(rows))).decode() for _ in range(inline_count)]
 for i, s in enumerate(cases):
     for mode in ("false", "true"):
@@ -213,22 +223,28 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     for text in INLINE_INPUTS {
         for i in 0..=text.len() {
             if !text.is_char_boundary(i) { continue }
-            let specs = Vec.new<InlineTagSpec<u64>>()
-            specs.push(InlineTagSpec { tag: 1, open: "<", close: ">" })
-            specs.push(InlineTagSpec { tag: 2, open: "<b>", close: "</b>" })
-            specs.push(InlineTagSpec { tag: 3, open: "<b>", close: "</c>" })
-            specs.push(InlineTagSpec { tag: 4, open: "猫猫", close: "犬犬" })
-            let parser = InlineHiddenTagParser.new<u64>(move specs)
-            let trace = ""
-            for n in 0..4 {
-                let chunk = if n == 0 { parser.push_str(text[0..i].clone()) } else if n == 1 { parser.push_str(text[i..text.len()].clone()) } else { parser.finish() }
-                trace.push("V${chunk.visible_text.len()}:${chunk.visible_text}")
-                for h in chunk.extracted {
-                    trace.push("T${h.tag}:${h.content.len()}:${h.content}")
+            for split in i..=(text.len()+1) {
+                let extra = split != i
+                let j = if extra { split-1 } else { text.len() }
+                if !text.is_char_boundary(j) { continue }
+                let specs = Vec.new<InlineTagSpec<u64>>()
+                specs.push(InlineTagSpec { tag: 1, open: "<", close: ">" })
+                specs.push(InlineTagSpec { tag: 2, open: "<b>", close: "</b>" })
+                specs.push(InlineTagSpec { tag: 3, open: "<b>", close: "</c>" })
+                specs.push(InlineTagSpec { tag: 4, open: "猫猫", close: "犬犬" })
+                let parser = InlineHiddenTagParser.new<u64>(move specs)
+                let trace = ""
+                let calls: u64 = if extra { 5 } else { 4 }
+                for n in 0..calls {
+                    let chunk = if n == 0 { parser.push_str(text[0..i].clone()) } else if n == 1 { parser.push_str(text[i..j].clone()) } else if n == 2 && extra { parser.push_str(text[j..text.len()].clone()) } else { parser.finish() }
+                    trace.push("V${chunk.visible_text.len()}:${chunk.visible_text}")
+                    for h in chunk.extracted {
+                        trace.push("T${h.tag}:${h.content.len()}:${h.content}")
+                    }
+                    trace.push("/")
                 }
-                trace.push("/")
+                std.sys.Stdio.write_out("${trace.len()}:$trace")?
             }
-            std.sys.Stdio.write_out("${trace.len()}:$trace")?
         }
     }
     for text in CASES {
@@ -256,7 +272,6 @@ with tempfile.TemporaryDirectory() as tmp:
         "stream_text",
         "plans",
         "citations",
-        "inline",
         "tagged_lines",
         "terminal",
         "ui_types",
@@ -301,7 +316,10 @@ with tempfile.TemporaryDirectory() as tmp:
         pos += len(want)
     if pos != len(actual):
         raise SystemExit("unexpected extra assistant chunks")
-print(inline_count * 4, "competing tag push/flush results matched Rust")
+print(two_chunks, "two-way and", three_chunks, "three-way inline splits")
+print(
+    two_chunks * 4 + three_chunks * 5, "competing tag push/flush results matched Rust"
+)
 print(
     (len(traces) - inline_count) * 4,
     "individual assistant push/flush results matched Rust",

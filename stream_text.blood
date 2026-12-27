@@ -96,10 +96,10 @@ pub fn AssistantTextStreamParser.parse_visible_text(mut v_self: AssistantTextStr
 }
 
 @derive(std.Eq)
-pub struct InlineTagSpec<T> { pub tag: T, pub open: str, pub close: str }
+pub struct ExtractedInlineTag<T> { pub tag: T, pub content: str }
 
 @derive(std.Eq)
-pub struct ExtractedInlineTag<T> { pub tag: T, pub content: str }
+pub struct InlineTagSpec<T> { pub tag: T, pub open: str, pub close: str }
 
 @derive(std.Eq)
 pub struct ActiveTag<T> { pub tag: T, pub close: str, pub content: str }
@@ -115,18 +115,77 @@ pub fn InlineHiddenTagParser.new<T: std.Clone + std.Eq>(move v_specs: Vec<Inline
     InlineHiddenTagParser { specs: move v_specs, pending: "", active: .None }
 }
 
-pub fn InlineHiddenTagParser.push_visible_prefix<T: std.Clone + std.Eq>(mut v_out: StreamTextChunk<ExtractedInlineTag<T>>, v_pending: str) {
-    if !v_pending.is_empty() {
-        v_out.visible_text.push(v_pending)
-    }
-}
-
 pub fn InlineHiddenTagParser.find_next_open<T: std.Clone + std.Eq>(v_self: InlineHiddenTagParser<T>, v_pending: str) -> Option<(u64, u64)> {
     { let matched = false; let ordinal: u64 = 0; let best0: u64 = 0; let best1: u64 = 0; let best2: u64 = 0; for element in v_self.specs { let position = std.text.find_from(v_pending, element.open, 0) ?? (v_pending.len() + 1); if position <= v_pending.len() { let candidate0: u64 = position; let candidate1: u64 = element.open.len(); let candidate2: u64 = ordinal; if !matched || (candidate0 < best0 || (candidate0 == best0 && (candidate1 > best1 || (candidate1 == best1 && (candidate2 < best2))))) { best0 = candidate0; best1 = candidate1; best2 = candidate2; matched = true } }; ordinal += 1 }; if matched { .Some((best0, best2)) } else { .None } }
 }
 
 pub fn InlineHiddenTagParser.max_open_prefix_suffix_len<T: std.Clone + std.Eq>(v_self: InlineHiddenTagParser<T>, v_pending: str) -> u64 {
     { let maximum: u64 = 0; for element in v_self.specs { let mapped: u64 = longest_suffix_prefix_len(v_pending, element.open); if mapped > maximum { maximum = mapped } }; maximum }
+}
+
+pub fn InlineHiddenTagParser.push_visible_prefix<T: std.Clone + std.Eq>(mut v_out: StreamTextChunk<ExtractedInlineTag<T>>, v_pending: str) {
+    if !v_pending.is_empty() {
+        v_out.visible_text.push(v_pending)
+    }
+}
+
+impl<T: std.Clone + std.Eq + std.Storable> StreamTextParser<ExtractedInlineTag<T>> for InlineHiddenTagParser<T> {
+    fn push_str(mut v_self: Self, v_chunk: str) -> StreamTextChunk<ExtractedInlineTag<T>> {
+        v_self.pending.push(v_chunk)
+        let v_out = StreamTextChunk.default<ExtractedInlineTag<T>>()
+        let v_consumed = 0
+        loop {
+            let v_pending = v_self.pending[v_consumed..v_self.pending.len()]
+            if v_self.active is .Some(mapped) { let v_close = mapped.close.clone(); {
+                { let v_close_idx = std.text.find_from(v_pending, v_close, 0) ?? (v_pending.len()+1); if v_close_idx <= v_pending.len() {
+                    let .Some(v_active) = std.mem.take(mut v_self.active) else {
+                        continue
+                    }
+                    v_active.content.push(v_pending[0..v_close_idx])
+                    v_out.extracted.push(ExtractedInlineTag { tag: move v_active.tag, content: move v_active.content })
+                    v_consumed += (v_close_idx + v_close.len())
+                    continue
+                } }
+                let v_keep = longest_suffix_prefix_len(v_pending, v_close)
+                let v_take = std.u64.saturating_sub(v_pending.len(), v_keep)
+                if (v_take > 0) {
+                    if std.mem.take(mut v_self.active) is .Some(v_active) { v_active.content.push(v_pending[0..v_take]); v_self.active = .Some(move v_active) }
+                    v_consumed += v_take
+                }
+                break
+            } }
+            if v_self.find_next_open(v_pending) is .Some((v_open_idx, v_spec_idx)) {
+                InlineHiddenTagParser.push_visible_prefix(mut v_out, v_pending[0..v_open_idx])
+                let .Some(v_spec) = v_self.specs.get_cloned(v_spec_idx) else { assert false; break }
+                v_consumed += (v_open_idx + v_spec.open.len())
+                v_self.active = .Some(ActiveTag { tag: v_spec.tag.clone(), close: v_spec.close.clone(), content: "" })
+                continue
+            }
+            let v_keep = v_self.max_open_prefix_suffix_len(v_pending)
+            let v_take = std.u64.saturating_sub(v_pending.len(), v_keep)
+            InlineHiddenTagParser.push_visible_prefix(mut v_out, v_pending[0..v_take])
+            v_consumed += v_take
+            break
+        }
+        { let offset: u64 = v_consumed; if offset > 0 { v_self.pending = v_self.pending[offset..v_self.pending.len()].clone() } }
+        v_out
+    }
+    fn finish(mut v_self: Self) -> StreamTextChunk<ExtractedInlineTag<T>> {
+        let v_out = StreamTextChunk.default<ExtractedInlineTag<T>>()
+        if std.mem.take(mut v_self.active) is .Some(v_active) {
+            if !v_self.pending.is_empty() {
+                v_active.content.push(v_self.pending)
+                v_self.pending.clear()
+            }
+            v_out.extracted.push(ExtractedInlineTag { tag: move v_active.tag, content: move v_active.content })
+            return v_out
+        }
+        if !v_self.pending.is_empty() {
+            v_out.visible_text.push(v_self.pending)
+            v_self.pending.clear()
+        }
+        v_out
+    }
 }
 
 pub fn longest_suffix_prefix_len(v_s: str, v_needle: str) -> u64 {
@@ -145,6 +204,35 @@ pub fn longest_suffix_prefix_len(v_s: str, v_needle: str) -> u64 {
         }
     }
     0
+}
+
+@derive(std.Eq)
+pub struct TagSpec<T> { pub open: str, pub close: str, pub tag: T }
+
+@derive(std.Eq)
+pub enum TaggedLineSegment<T> { VNormal(str), VTagStart(T), VTagDelta(T, str), VTagEnd(T), }
+
+pub struct TaggedLineParser<T: std.Copy + std.Eq> { pub specs: Vec<TagSpec<T>>, pub active_tag: Option<T>, pub detect_tag: bool, pub line_buffer: str }
+
+pub fn TaggedLineParser.default<T: std.Copy + std.Eq>() -> TaggedLineParser<T> {
+    TaggedLineParser { specs: [], active_tag: .None, detect_tag: false, line_buffer: "" }
+}
+
+pub fn TaggedLineParser.new<T: std.Copy + std.Eq>(move v_specs: Vec<TagSpec<T>>) -> TaggedLineParser<T> {
+    TaggedLineParser { specs: move v_specs, active_tag: .None, detect_tag: true, line_buffer: "" }
+}
+
+pub fn TaggedLineParser.match_open<T: std.Copy + std.Eq>(v_self: TaggedLineParser<T>, v_slug: str) -> Option<T> {
+    (for element in v_self.specs { if (element.open == v_slug) { break .Some(element.tag.clone()) } } else { .None })
+}
+
+pub fn TaggedLineParser.match_close<T: std.Copy + std.Eq>(v_self: TaggedLineParser<T>, v_slug: str) -> Option<T> {
+    (for element in v_self.specs { if (element.close == v_slug) { break .Some(element.tag.clone()) } } else { .None })
+}
+
+pub fn TaggedLineParser.is_tag_prefix<T: std.Copy + std.Eq>(v_self: TaggedLineParser<T>, v_slug: str) -> bool {
+    let trimmed_slug = rust_trim_space(v_slug, false)
+    (for element in v_self.specs { if (element.open.starts_with(trimmed_slug) || element.close.starts_with(trimmed_slug)) { break true } } else { false })
 }
 
 @derive(std.Eq)
@@ -184,19 +272,22 @@ pub fn strip_citations(v_text: str) -> (str, Vec<str>) {
     (v_out.visible_text, v_out.extracted)
 }
 
+priv fn rust_trim_space(s: str, both: bool) -> str {
+    let start: u64 = 0
+    let end: u64 = 0
+    let offset: u64 = 0
+    for c in s.chars() {
+        let space = (c >= 9 && c <= 13) || c == 32 || c == 133 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288
+        if !space && both && end == 0 { start = offset }
+        offset += rust_utf8_width(c)
+        if !space { end = offset }
+    }
+    s[start..end].clone()
+}
+
 priv fn rust_min(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
 
-namespace codex_infinity_blood
-
-@derive(std.Eq)
-pub struct TagSpec<T> { pub open: str, pub close: str, pub tag: T }
-
-@derive(std.Eq)
-pub enum TaggedLineSegment<T> { VNormal(str), VTagStart(T), VTagDelta(T, str), VTagEnd(T), }
-
-pub struct TaggedLineParser<T: std.Copy + std.Eq> { pub specs: Vec<TagSpec<T>>, pub active_tag: Option<T>, pub detect_tag: bool, pub line_buffer: str }
-
-pub fn TaggedLineParser.default<T: std.Copy + std.Eq>() -> TaggedLineParser<T> {
-    TaggedLineParser { specs: [], active_tag: .None, detect_tag: false, line_buffer: "" }
+priv fn rust_utf8_width(c: u32) -> u64 {
+    if c < 128 { 1 } else if c < 2048 { 2 } else if c < 65536 { 3 } else { 4 }
 }
 

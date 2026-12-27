@@ -246,29 +246,22 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
         stream_src = pathlib.Path(sys.argv[1]) / "utils/stream-parser/src"
         assistant = stream_src / "assistant_text.rs"
         inline = stream_src / "inline_hidden_tag.rs"
+        tagged = stream_src / "tagged_line_parser.rs"
         subprocess.run(
             [sys.argv[2], "types", "codex_infinity_blood",
              "--native-default", "ProposedPlanParser",
              "--module", stream_src / "stream_text.rs",
              stream_src / "proposed_plan.rs", "ProposedPlanSegment",
              "--module", assistant,
-             inline, "InlineTagSpec",
-             inline, "ExtractedInlineTag",
-             inline, "ActiveTag",
-             inline, "InlineHiddenTagParser",
-             inline, "InlineHiddenTagParser::new",
-             inline, "InlineHiddenTagParser::push_visible_prefix",
-             inline, "InlineHiddenTagParser::find_next_open",
-             inline, "InlineHiddenTagParser::max_open_prefix_suffix_len",
-             inline, "longest_suffix_prefix_len",
+             "--module", inline,
+             tagged, "TagSpec",
+             tagged, "TaggedLineSegment",
+             tagged, "TaggedLineParser",
+             tagged, "TaggedLineParser::new",
+             tagged, "TaggedLineParser::match_open",
+             tagged, "TaggedLineParser::match_close",
+             tagged, "TaggedLineParser::is_tag_prefix",
              "--module", stream_src / "citation.rs"],
-            stdout=sink,
-            check=True,
-        )
-        subprocess.run(
-            [sys.argv[2], "slice",
-             pathlib.Path(sys.argv[1]) / "utils/stream-parser/src/tagged_line_parser.rs",
-             "codex_infinity_blood", "TagSpec", "TaggedLineSegment", "TaggedLineParser"],
             stdout=sink,
             check=True,
         )

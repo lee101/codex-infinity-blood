@@ -114,7 +114,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 621748b4b4503704d69ae90d2f68041e5c18308a
+git -C ../rust2blood checkout --detach c6ad2f9f92fbbc86d709f4543a8de3d4e91d9523
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 9b1ef4ffc4745ad805cbaca6fdcb6fdf8c4847e0
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -272,24 +272,26 @@ The citation and proposed-plan parsers implement the generated
 StreamTextParser trait and return StreamTextChunk values. In chat plan
 mode, standalone proposed_plan tags are displayed as a proposed plan.
 Inline examples remain literal. The compiler translates the production
-`stream_text.rs`, `assistant_text.rs` and `citation.rs` modules together.
+`stream_text.rs`, `assistant_text.rs`, `inline_hidden_tag.rs` and
+`citation.rs` modules together.
 Generated code constructs the assistant and citation parsers, strips
 citations before processing plan tags, and flushes pending text at EOF.
-The compiler also translates the inline tag constructor, opening tag
-selection, visible prefix writer and UTF-8 suffix checks. The loop that
-consumes chunks, its EOF handler and ProposedPlanParser still use
-handwritten Blood implementations. The line
-parser keeps byte offsets alongside the generated TaggedLineParser state
-so it can skip rescanning leading whitespace.
+The complete inline tag parser, including its chunk loop and EOF handler,
+comes from Rust. The line parser uses the generated constructor, opening
+and closing tag lookups, and prefix check. Its handwritten Blood loop
+tracks byte offsets to avoid rescanning leading whitespace. The proposed
+plan wrapper and line segment handling still use handwritten Blood.
 
 Run `python3 tools/assistant_parity.py ../codex-infinity/codex-rs blood`
 to compare both modes against the Rust implementation. The harness builds
 a temporary Blood executable and compares the visible text, ordered
 citations and plan segments from each push and flush. Each of 854 split
 cases has two pushes and two flushes, including a second flush that must
-produce no additional output. A second set of 92 splits compares 368
-individual calls with competing tags, including identical openings,
-different closing tags, split Unicode delimiters and empty input.
+produce no additional output. The standalone probe builds without
+`inline.blood`, which now contains only tests. It compares 4,718 calls
+across 92 two-way and 870 three-way splits of competing tags. These
+include identical openings, different closing tags, split Unicode
+delimiters, empty chunks and a repeated flush.
 The release probe also compares valid
 delimiters, an empty spec list, an empty opening tag and an empty closing
 tag with Rust. Invalid specs must trip an assertion even in release builds.

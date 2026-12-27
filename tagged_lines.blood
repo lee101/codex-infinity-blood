@@ -11,9 +11,7 @@ struct TaggedLines<T: std.Copy + std.Eq> {
 }
 
 fn new_tagged_lines<T: std.Copy + std.Eq + std.Storable>(move specs: Vec<TagSpec<T>>) -> TaggedLines<T> {
-    let state = TaggedLineParser.default<T>()
-    state.specs = move specs
-    state.detect_tag = true
+    let state = TaggedLineParser.new<T>(move specs)
     TaggedLines { state: move state }
 }
 
@@ -29,24 +27,20 @@ priv fn tag_flush<T: std.Copy + std.Eq + std.Storable>(mut out: Vec<TaggedLineSe
 priv fn tag_line<T: std.Copy + std.Eq + std.Storable>(mut parser: TaggedLines<T>, mut out: Vec<TaggedLineSegment<T>>, mut run: str) {
     let slug = parser.state.line_buffer[parser.first..parser.last]
     let matched = false
-    for spec in parser.state.specs {
-        if parser.state.active_tag is .Some(tag) {
-            if slug == spec.close {
-                if spec.tag == tag {
-                    tag_flush(mut out, mut run, parser.state.active_tag)
-                    out.push(.VTagEnd(tag.clone()))
-                    parser.state.active_tag = .None
-                    matched = true
-                }
-                break
+    if parser.state.active_tag is .Some(tag) {
+        if parser.state.match_close(slug) is .Some(closing) {
+            if closing == tag {
+                tag_flush(mut out, mut run, parser.state.active_tag)
+                out.push(.VTagEnd(tag.clone()))
+                parser.state.active_tag = .None
+                matched = true
             }
-        } else if slug == spec.open {
-            tag_flush(mut out, mut run, parser.state.active_tag)
-            out.push(.VTagStart(spec.tag.clone()))
-            parser.state.active_tag = .Some(spec.tag.clone())
-            matched = true
-            break
         }
+    } else if parser.state.match_open(slug) is .Some(opening) {
+        tag_flush(mut out, mut run, parser.state.active_tag)
+        out.push(.VTagStart(opening.clone()))
+        parser.state.active_tag = .Some(opening.clone())
+        matched = true
     }
     if !matched { run.push(parser.state.line_buffer) }
     parser.state.line_buffer.clear()
@@ -67,11 +61,7 @@ priv fn tag_parse<T: std.Copy + std.Eq + std.Storable>(mut parser: TaggedLines<T
             if parser.last == 0 { parser.first = offset }
             parser.last = parser.state.line_buffer.len()
             let slug = parser.state.line_buffer[parser.first..parser.last]
-            let possible = false
-            for spec in parser.state.specs {
-                if spec.open.starts_with(slug) || spec.close.starts_with(slug) { possible = true; break }
-            }
-            if possible { continue }
+            if parser.state.is_tag_prefix(slug) { continue }
             run.push(parser.state.line_buffer)
             parser.state.line_buffer.clear()
             parser.first = 0
