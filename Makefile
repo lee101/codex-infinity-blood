@@ -116,3 +116,8 @@ prompt-tokens: cib idea-parity
 .PHONY: domain-parity
 domain-parity:
 	python3 tools/domain_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+.PHONY: header-parity
+header-parity: cib
+	python3 tools/header_parity.py "$(CODEX_RS)" "$(BLOOD)"
+	python3 tools/header_transport.py ./cib

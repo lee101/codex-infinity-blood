@@ -1,0 +1,97 @@
+"""Send only synthetic credentials through real curl to an ephemeral loopback server."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+binary = Path(sys.argv[1]).resolve()
+curl = shutil.which("curl")
+if not curl:
+    raise SystemExit("curl 8.3+ required")
+received = []
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+    def do_POST(self):
+        received.append(
+            (
+                self.path,
+                self.headers,
+                self.rfile.read(int(self.headers["Content-Length"])),
+            )
+        )
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(
+            b'{"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]}'
+        )
+
+
+with (
+    tempfile.TemporaryDirectory() as tmp,
+    HTTPServer(("127.0.0.1", 0), Handler) as server,
+):
+    launcher = Path(tmp) / "curl"
+    launcher.write_text(f"""#!/usr/bin/env python3
+import os,sys
+args=sys.argv[1:]
+if args[-1]!='https://api.openai.com/v1/responses' or args[0]!='--disable':
+    sys.exit(2)
+args[-1]='http://127.0.0.1:{server.server_port}/v1/responses'
+args[args.index('--proto')+1]='=http'
+os.execv({curl!r},[{curl!r},*args])
+""")
+    launcher.chmod(0o700)
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    try:
+        env = {
+            "OPENAI_API_KEY": "fixture-credential",
+            "OPENAI_ORGANIZATION": "fixture-org",
+            "OPENAI_PROJECT": "fixture-{{OPENAI_API_KEY}}",
+            "PATH": tmp + os.pathsep + os.environ["PATH"],
+            "HOME": tmp,
+            "NO_PROXY": "*",
+        }
+        for value in [env["OPENAI_PROJECT"], "bad\r\nx-injected: value", " \t"]:
+            result = subprocess.run(
+                [binary, "exec", "hello"],
+                env={**env, "OPENAI_PROJECT": value},
+                capture_output=True,
+                check=True,
+                timeout=15,
+            )
+            if result.stdout.strip() != b"ok" or b"fixture-" in result.stderr:
+                raise SystemExit("unexpected native request output")
+    finally:
+        server.shutdown()
+        worker.join()
+if len(received) != 3:
+    raise SystemExit("expected exactly three local requests")
+for i, (path, headers, payload) in enumerate(received):
+    if (
+        path != "/v1/responses"
+        or json.loads(payload)["input"][-1]["content"] != "hello"
+        or b"fixture-" in payload
+    ):
+        raise SystemExit("unexpected request target or body")
+    if headers.get_all("authorization") != ["Bearer " + env["OPENAI_API_KEY"]]:
+        raise SystemExit("incorrect authorization header")
+    if headers.get_all("openai-organization") != [env["OPENAI_ORGANIZATION"]]:
+        raise SystemExit("incorrect organization")
+    if (
+        headers.get_all("openai-project")
+        != ([env["OPENAI_PROJECT"]] if i == 0 else None)
+        or "x-injected" in headers
+    ):
+        raise SystemExit("unexpected selector expansion")
+print("3 loopback curl requests matched expected headers and body")

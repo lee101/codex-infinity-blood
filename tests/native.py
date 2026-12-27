@@ -23,6 +23,15 @@ assert '--expand-header' in argv
 assert os.environ["OPENAI_API_KEY"] not in " ".join(argv)
 data=json.load(sys.stdin)
 assert data['store'] is False
+for key,header in [('OPENAI_ORGANIZATION','openai-organization'),('OPENAI_PROJECT','openai-project')]:
+ value=os.environ.get(key,'')
+ enabled=bool(value.strip()) and all(c=='\t' or (ord(c)>=32 and ord(c)!=127) for c in value)
+ assert argv.count('%'+key)==int(enabled)
+ assert argv.count(header+': {{'+key+'}}')==int(enabled)
+ if enabled:
+  assert argv[argv.index('%'+key)-1]=='--variable'
+  assert argv[argv.index(header+': {{'+key+'}}')-1]=='--expand-header'
+  assert value not in ' '.join(argv) and value not in json.dumps(data,ensure_ascii=False)
 if 'tools' in data:
  assert data['tools'][0]['name']=='read_file'
  assert data['parallel_tool_calls'] is False
@@ -299,6 +308,23 @@ class Native(unittest.TestCase):
             check=True,
         )
         self.assertEqual(result.stdout, "default-test hello\n")
+
+    def test_provider_selectors(self):
+        self.env["OPENAI_ORGANIZATION"] = "synthetic-org-123"
+        self.env["OPENAI_PROJECT"] = "synthetic-project-123"
+        for args in [("hello",), ("--stream", "-m", "response.completed", "hello")]:
+            result = self.call(*args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("synthetic-", result.stdout + result.stderr)
+        for value in ["", " \t", "\u2003", "one\r\nX-Other: bad", "two\x7f"]:
+            self.env["OPENAI_PROJECT"] = value
+            result = self.call("hello")
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.env["OPENAI_API_KEY"] = "synthetic-key\r\nX-Other: bad"
+        result = self.call("hello")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("OPENAI_API_KEY", result.stderr)
+        self.assertNotIn("synthetic-", result.stdout + result.stderr)
 
     def test_stdin_prompt(self):
         result = self.call(stdin="piped")

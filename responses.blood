@@ -19,15 +19,28 @@ priv fn body(model: str, turns: Vec<Turn>) -> str {
     std.json.encode(Request { model: model.clone(), stream: false, input: turns.clone(), store: false })
 }
 
-priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
-    let cmd = std.sys.argv_command([
+priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    let args: Vec<str> = [
         "curl", "--disable", "--no-buffer", "--silent", "--show-error", "--fail-with-body",
         "--proto", "=https", "--connect-timeout", "15", "--max-time", "300",
         "--max-filesize", "16777216", "--variable", "%OPENAI_API_KEY",
         "--expand-header", "Authorization: Bearer {{OPENAI_API_KEY}}",
         "--header", "Content-Type: application/json", "--data-binary", "@-",
-        "https://api.openai.com/v1/responses",
-    ])
+    ]
+    let variables = codex_infinity_blood.provider_headers.create_openai_provider_env_http_headers()
+    let selectors = codex_infinity_blood.provider_headers.build_header_map(Map.new<str, str>(), variables)
+    for name in selectors.keys_view() {
+        let .Some(variable) = variables.get_view(name) else { continue }
+        // Only these two resource selectors may be expanded by curl.
+        if !(name == "openai-organization" && variable == "OPENAI_ORGANIZATION")
+            && !(name == "openai-project" && variable == "OPENAI_PROJECT") { continue }
+        args.push("--variable")
+        args.push("%$variable")
+        args.push("--expand-header")
+        args.push("$name: {{$variable}}")
+    }
+    args.push("https://api.openai.com/v1/responses")
+    let cmd = std.sys.argv_command(args)
     let opts = std.sys.SpawnOptions {
         stdin: .Pipe, stdout: .Capture, stderr: .Null,
         own_group: false, reset_sigpipe: true,
@@ -43,7 +56,7 @@ priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Process }
     move child
 }
 
-fn send_request(payload: str) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+fn send_request(payload: str) -> std.sys.Output needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     let child = start_request(payload)?
     std.sys.IoChild.close(move child)?
 }
@@ -67,7 +80,7 @@ fn response_text(raw: str) -> str fails { std.json.Bad } {
     answer
 }
 
-priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.sys.Process, std.sys.Stdio } {
+priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.sys.Env, std.sys.Process, std.sys.Stdio } {
     let response = send_request(body(model, turns)) catch {
         std.sys.IoError { .. } => {
             std.sys.Stdio.eprintln("cib: could not run curl 8.3+")
@@ -148,8 +161,8 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.P
         std.sys.Stdio.eprintln("cib: $message")
         return 2
     }
-    if !key_configured() {
-        std.sys.Stdio.eprintln("cib: native exec requires OPENAI_API_KEY")
+    if !check_request_key() {
+        std.sys.Stdio.eprintln("cib: native exec requires a nonblank OPENAI_API_KEY without invalid header characters")
         return 1
     }
     if !files.is_empty() {
@@ -207,7 +220,7 @@ priv fn request_turns(mode: ChatMode, history: Vec<Turn>) -> Vec<Turn> {
 @derive(Copy) priv enum ChatAction { Next, Exit, Failed }
 
 // Failed requests never enter history.
-priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_infinity_blood.session_header.SessionHeader, display: codex_infinity_blood.transcript_mode.TranscriptMode, line: str, limit: u64, path: str) -> ChatAction needs { std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_infinity_blood.session_header.SessionHeader, display: codex_infinity_blood.transcript_mode.TranscriptMode, line: str, limit: u64, path: str) -> ChatAction needs { std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let prompt = line.trim()
     if prompt == "/quit" || prompt == "/exit" { return .Exit }
     if prompt == "/model" || prompt.starts_with("/model ") {
@@ -299,8 +312,8 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Tty, std.sys.Fs, std.sy
     }
     if limit > 0 && !ideas { std.sys.Stdio.eprintln("cib: --auto-next-limit requires --auto-next-idea"); return 2 }
     if ideas && limit == 0 { limit = 7 }
-    if !key_configured() {
-        std.sys.Stdio.eprintln("cib: native chat requires OPENAI_API_KEY")
+    if !check_request_key() {
+        std.sys.Stdio.eprintln("cib: native chat requires a nonblank OPENAI_API_KEY without invalid header characters")
         return 1
     }
     let allowed = std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1) && (std.os.env("TERM") ?? "dumb") != "dumb"
@@ -323,7 +336,7 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Tty, std.sys.Fs, std.sy
     code
 }
 
-priv fn resume_chat(model: str, explicit: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn resume_chat(model: str, explicit: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if !std.sys.Fs.exists(path)? { return chat_loop(model, path, [], display, limit)? }
     let data = std.sys.Fs.read_regular_bounded_nofollow(path, 33554432)?
     let saved = std.json.decode_bytes<Transcript>(data.view_of()) catch {
@@ -349,7 +362,7 @@ priv fn save_history(model: str, path: str, history: Vec<Turn>) -> bool needs { 
     true
 }
 
-priv fn chat_loop(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_loop(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if !display.is_owned() { return chat_input(model, path, saved, display, limit)? }
     std.sys.Stdio.write_out("\u{1b}[?1049h")?
     let code = chat_input(model, path, saved, display, limit) catch {
@@ -384,7 +397,7 @@ priv fn draw_chat(model: str, history: Vec<Turn>) needs { std.sys.Tty, std.sys.F
     }
 }
 
-priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let header = codex_infinity_blood.session_header.SessionHeader.new(model)
     let history = saved.clone()
     let mode = ChatMode.Plain
@@ -434,8 +447,8 @@ pub fn native_edit(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Process, s
         std.sys.Stdio.eprintln("Usage: cib edit INSTRUCTION < original > candidate\nSends stdin to the model. May retry one invalid patch. Write to a separate output file.")
         return if args.len() == 2 && args[1] == "--help" { 0 } else { 2 }
     }
-    if !key_configured() {
-        std.sys.Stdio.eprintln("cib: native edit requires OPENAI_API_KEY")
+    if !check_request_key() {
+        std.sys.Stdio.eprintln("cib: native edit requires a nonblank OPENAI_API_KEY without invalid header characters")
         return 1
     }
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"

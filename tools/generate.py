@@ -234,6 +234,19 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    headers = pathlib.Path(stage) / "provider_headers.blood"
+    with headers.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2], "headers",
+                pathlib.Path(sys.argv[1]) / "model-provider-info/src/lib.rs",
+                pathlib.Path(sys.argv[1]) / "http-client/src/openai_headers.rs",
+                "codex_infinity_blood.provider_headers",
+                "ModelProviderInfo", "create_openai_provider",
+            ],
+            stdout=sink,
+            check=True,
+        )
     provider = pathlib.Path(stage) / "provider.blood"
     with provider.open("w") as sink:
         subprocess.run(
@@ -269,6 +282,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    headers.replace("provider_headers.blood")
     provider.replace("bindings/codex_utils_rustls_provider/lib.blood")
     policy.replace("crates/codex_network_policy_types/lib.blood")
     chunks.replace("crates/codex_utils_stream_parser/lib.blood")

@@ -13,6 +13,19 @@ checked against Rust at 854 split points in plain and plan modes.
 
 Use `cib exec --stream` to print text as it arrives. A missing completion event returns a failure status even after partial output. Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY and curl 8.3+. These commands send text to the OpenAI Responses API and may incur charges. Use `/plan` and `/default` to switch collaboration modes for the current chat process. The built-in templates are loaded independently of saved turns. Use `/compact` in chat to summarize prior turns while retaining the initial prompt. A failed summary leaves history unchanged. By default, chat keeps history in memory. To save and resume a native conversation, use `cib chat --session DIR` with a dedicated private directory. The CLI creates it with mode 0700 and writes plaintext JSON after each turn. Reopen with the same directory to resume. One process can use a session at a time. /clear resets saved turns. This format is separate from Rust Codex rollouts. Plain text output strips terminal controls and Codex memory citation tags, including across streamed chunks. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
 
+Native requests honor `OPENAI_ORGANIZATION` and `OPENAI_PROJECT` when
+set. They can change which organization or project receives usage.
+CIB passes only the variable names to curl, which expands the values into
+HTTP headers. The generated provider resolver skips blank and malformed
+selectors. A malformed API key stops the request before curl starts.
+Unset both selectors to use the API key's defaults.
+
+`make header-parity` checks the resolver against the Rust provider method
+and the locked HTTP crate. It then sends three synthetic requests through
+curl to a temporary loopback server. It uses no account credentials. The
+test requires curl 8.3+ and cached Rust dependencies. This covers request
+headers only. The complete HTTP client package remains untranslated.
+
 Pass `--usage` to print the API's token counts on stderr for text, streamed or raw responses. The compiler generates selected JSON fields from Codex's event, function call and usage types.
 
 `cib exec --file path/to/source.rs "Explain the error handling"` lets the model request lines from a UTF-8 file. Repeat `--file` to select up to 16 files totaling at most 1 MiB. The client snapshots the files before any API request. It sends line counts and requested ranges using file numbers in argument order. Local paths stay out of the tool catalog. The model can read all supplied contents over multiple calls. Only use files you can share. This mode makes up to eight API requests and accepts plain output. Reads that add no new lines get corrective feedback. After two such reads the final request disables tools. No shell or write tool is exposed.
@@ -114,7 +127,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 27f78578496b8f783b766c4102661aaa3656913b
+git -C ../rust2blood checkout --detach 2beba66ca71905c8b160d3f27eb76e007317d31a
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 9b1ef4ffc4745ad805cbaca6fdcb6fdf8c4847e0
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
