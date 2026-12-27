@@ -36,6 +36,7 @@ test: cib
 	python3 tests/cli.py
 	python3 tests/mcp.py
 	python3 tests/path.py
+	python3 tests/extension_item.py
 	python3 tests/home.py
 	python3 tests/config_toml.py
 	python3 tests/native.py
@@ -212,3 +213,7 @@ model-id-tokens:
 .PHONY: path-links-parity
 path-links-parity:
 	python3 tools/path_links_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: extension-parity
+extension-parity:
+	python3 tools/extension_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

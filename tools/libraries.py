@@ -22,6 +22,7 @@ ROOTS = [
     "codex-collaboration-mode-templates",
     "codex-utils-process",
     "codex-utils-path-uri",
+    "codex-extension-items",
 ]
 EXPECTED = {
     *ROOTS,

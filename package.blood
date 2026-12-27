@@ -4,6 +4,7 @@ Package {
     entry: "codex_infinity_blood.main"
     deps: [
         Dep { name: "codex_environment_id", caps: [] }
+        Dep { name: "codex_extension_items", caps: [] }
         Dep { name: "codex_utils_model_facing_id", caps: [] }
         Dep { name: "codex_utils_path_uri", caps: [] }
         Dep { name: "codex_build_info", caps: [] }

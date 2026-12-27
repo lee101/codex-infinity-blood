@@ -1,0 +1,35 @@
+namespace codex_infinity_blood
+
+// Decode the same typed envelope that core uses when replaying a turn.
+// Display paths belong to the producing machine. Never open or resolve them.
+fn extension_item_cli(args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if args.len() != 1 { std.sys.Stdio.eprintln("Usage: cib extension-item"); return 2 }
+    let bytes = std.sys.Stdio.read_all_bytes(16777216)?
+    let text = bytes.to_str() catch { _ => { std.sys.Stdio.eprintln("cib: expected UTF-8"); return 2 } }
+    let item = std.json.decode<codex_extension_items.ExtensionItem>(text) catch {
+        _ => { std.sys.Stdio.eprintln("cib: invalid extension item"); return 2 }
+    }
+    std.sys.Stdio.write_out("${std.json.encode(item)}\n")?
+    0
+}
+
+test "extension items keep the typed wire envelope inside lists" {
+    let input = r##"[{"kind":"clock.sleep","id":"s","durationMs":4},{"kind":"web.search","id":"w","query":"x","action":{"type":"future"}},{"kind":"image_gen.generation","id":"g","status":"completed","result":"data","imagegenRequestId":"secret"}]"##
+    let items = std.json.decode<Vec<codex_extension_items.ExtensionItem>>(input)?
+    assert items.len() == 3
+    assert items[0].id() == "s"
+    assert items[1].id() == "w"
+    assert items[2].id() == "g"
+    let saved = std.json.encode(items)
+    assert !saved.contains("secret")
+    assert saved.contains("\"type\":\"other\"")
+    let replay = std.json.decode<Vec<codex_extension_items.ExtensionItem>>(saved)?
+    assert items == replay
+}
+
+test "generated image refs prefer a valid file identifier over inline results" {
+    let item = std.json.decode<codex_extension_items.GeneratedImageRef>(r##"{"result":"base64","fileId":"file-a"}"##)?
+    assert std.json.encode(item) == r##"{"fileId":"file-a"}"##
+    let input = std.json.decode<codex_extension_items.GeneratedImageRef>(r##"{"result":"inline","fileId":null}"##)?
+    assert std.json.encode(input) == r##"{"result":"inline"}"##
+}

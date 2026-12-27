@@ -1,0 +1,577 @@
+namespace codex_extension_items
+
+priv fn missing(at: u64, expected: str) -> std.json.Bad {
+    std.json.Bad { at, expected: expected.clone(), found: .Missing }
+}
+priv fn metadata(value: Option<std.json.Value>) -> Map<str, std.json.Value> {
+    let out = Map.new<str,std.json.Value>()
+    if value is .Some(.Object { keys: keys, values: values }) {
+        for i in 0..keys.len() { out.insert(keys[i].clone(), values[i].clone()) }
+    }
+    move out
+}
+pub fn deserialize_saved_image_path(path: Option<codex_utils_path_uri.LegacyAppPathString>) -> Option<codex_utils_path_uri.LegacyAppPathString> fails { std.json.Bad } {
+    if path is .Some(p) {
+        if p.as_str().contains("\u{0}") || (!p.as_str().starts_with("/") && p.to_inferred_path_uri() is .None) {
+            fail missing(0, "absolute saved image path")
+        }
+    }
+    path.clone()
+}
+
+@derive(std.Json)
+@std.Json(transparent)
+priv struct Row { values: Vec<std.json.Value> }
+
+priv fn variant(value: std.json.Value, names: [str], numeric: bool) -> str fails { std.json.Bad } {
+    if value is .Str { value: label } { return label.clone() }
+    if numeric && value is .Number { value: n } {
+        let index = std.json.decode<u64>(n.text)?
+        if index < names.len { return names[index].clone() }
+        // An unknown label selects serde(other) only where declared.
+        return ""
+    }
+    fail missing(0,"variant name")
+}
+priv fn object_row(values: Vec<std.json.Value>, keys: [str], required: u64, tag: str, label: str) -> str fails { std.json.Bad } {
+    let start: u64 = if tag.is_empty() { 0 } else { 1 }
+    if values.len() < start + required || values.len() > start + keys.len { fail missing(0,"positional fields") }
+    let out = "{"
+    if start > 0 { out.push(std.json.encode(tag)); out.push(":"); out.push(std.json.encode(label)) }
+    for i in start..values.len() {
+        if i > 0 { out.push(",") }
+        out.push(std.json.encode(keys[i-start]))
+        out.push(":")
+        out.push(std.json.encode(values[i]))
+    }
+    out.push("}")
+    move out
+}
+@derive(std.Json)
+priv struct TagExtensionItem { @std.Json(rename: "kind") label: std.json.Value }
+@derive(std.Eq)
+pub enum ExtensionItem {
+    ImageGeneration(ImageGenerationItem),
+    Sleep(SleepItem),
+    WebSearch(WebSearchItem),
+}
+priv fn ExtensionItem.write_fields(x: ExtensionItem, mut out: [u8], mut at: u64) {
+    match x {
+            .ImageGeneration(payload) => {
+                std.json.put(mut out, mut at, "\"kind\":")
+                "image_gen.generation".to_json(mut out, mut at)
+                std.json.put(mut out, mut at, ",")
+                payload.write_fields(mut out, mut at)
+            },
+            .Sleep(payload) => {
+                std.json.put(mut out, mut at, "\"kind\":")
+                "clock.sleep".to_json(mut out, mut at)
+                std.json.put(mut out, mut at, ",")
+                payload.write_fields(mut out, mut at)
+            },
+            .WebSearch(payload) => {
+                std.json.put(mut out, mut at, "\"kind\":")
+                "web.search".to_json(mut out, mut at)
+                std.json.put(mut out, mut at, ",")
+                payload.write_fields(mut out, mut at)
+            },
+    }
+}
+pub fn ExtensionItem.id(x: ExtensionItem) -> str {
+    match x {
+        .ImageGeneration(item) => item.id.clone(),
+        .Sleep(item) => item.id.clone(),
+        .WebSearch(item) => item.id.clone(),
+    }
+}
+impl std.Json for ExtensionItem {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        x.write_fields(mut out, mut at)
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        ExtensionItem.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let first = std.json.skip_ws(bytes, at)
+        if first < bytes.len && bytes[first] == 91 {
+            let row = Row.from_json_at(bytes, mut at, depth)?
+            if row.values.is_empty() { fail missing(at,"tag") }
+            let label = variant(row.values[0], ["image_gen.generation", "clock.sleep", "web.search"], false)?
+            if label == "clock.sleep" { return std.json.decode<ExtensionItem>(object_row(row.values,["id", "durationMs"],2,"kind",label)?)? }
+            if label == "web.search" { return std.json.decode<ExtensionItem>(object_row(row.values,["id", "query", "action", "results"],3,"kind",label)?)? }
+            fail missing(at,"known positional variant")
+        }
+        let start = at
+        let header = TagExtensionItem.from_json_at(bytes, mut at, depth)?
+        let label = variant(header.label,["image_gen.generation", "clock.sleep", "web.search"],false)?
+        if label == "image_gen.generation" {
+            let pos = start
+            return .ImageGeneration(ImageGenerationItem.from_json_at(bytes, mut pos, depth)?)
+        }
+        if label == "clock.sleep" {
+            let pos = start
+            return .Sleep(SleepItem.from_json_at(bytes, mut pos, depth)?)
+        }
+        if label == "web.search" {
+            let pos = start
+            return .WebSearch(WebSearchItem.from_json_at(bytes, mut pos, depth)?)
+        }
+        fail missing(at, "ExtensionItem")
+    }
+    fn absent() -> Self fails { std.json.Bad } { fail missing(0, "ExtensionItem") }
+}
+pub fn ExtensionItem.ts_decl() -> str { "type ExtensionItem = { \"kind\": \"image_gen.generation\" } & ImageGenerationItem | { \"kind\": \"clock.sleep\" } & SleepItem | { \"kind\": \"web.search\" } & WebSearchItem;" }
+pub fn ExtensionItem.ts_inline() -> str { "{ \"kind\": \"image_gen.generation\" } & ImageGenerationItem | { \"kind\": \"clock.sleep\" } & SleepItem | { \"kind\": \"web.search\" } & WebSearchItem" }
+pub fn ExtensionItem.json_schema() -> str { r####"{"$schema":"http://json-schema.org/draft-07/schema#","definitions":{"AbsolutePathBuf":{"description":"A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.","type":"string"},"EnvironmentPathUri":{"description":"A registered environment and absolute file path, serialized as `env://<registered-id>/<path>`. The host is the full, lowercase ID. A second leading slash in the path introduces a UNC server and share. Chat aliases are not stable enough to store here.","type":"string"},"ImageGenerationFailure":{"oneOf":[{"properties":{"limitId":{"type":"string"},"resetsAt":{"format":"int64","type":["integer","null"]},"type":{"enum":["usageLimitExceeded"],"type":"string"}},"required":["limitId","type"],"type":"object"}]},"ImageGenerationInputImage":{"description":"An image file read for this request, with the path as it appears on the source computer.","properties":{"path":{"$ref":"#/definitions/LegacyAppPathString"},"pathUri":{"anyOf":[{"$ref":"#/definitions/EnvironmentPathUri"},{"type":"null"}]},"sha256":{"description":"Lowercase SHA-256 of the file bytes read before image normalization.","type":"string"}},"required":["path","sha256"],"type":"object"},"LegacyAppPathString":{"type":"string"},"WebSearchAction":{"oneOf":[{"properties":{"queries":{"items":{"type":"string"},"type":["array","null"]},"query":{"type":["string","null"]},"type":{"enum":["search"],"type":"string"}},"required":["type"],"type":"object"},{"properties":{"type":{"enum":["openPage"],"type":"string"},"url":{"type":["string","null"]}},"required":["type"],"type":"object"},{"properties":{"pattern":{"type":["string","null"]},"type":{"enum":["findInPage"],"type":"string"},"url":{"type":["string","null"]}},"required":["type"],"type":"object"},{"properties":{"type":{"enum":["other"],"type":"string"}},"required":["type"],"type":"object"}]}},"description":"Canonical extension-owned turn item carried through core lifecycle events.\n\nThe item is serialized as a flattened, namespaced envelope:\n\n```json { \"kind\": \"image_gen.generation\", \"id\": \"call-id\", \"status\": \"completed\", \"revisedPrompt\": \"A blue square\", \"result\": \"cG5n\", \"savedPath\": \"/tmp/image.png\" } ```\n\n`kind` values follow `<extension_namespace>.<item_kind>`. Adding a variant also requires app-server to add its typed public wrapper.","oneOf":[{"anyOf":[{"properties":{"fileId":{"type":"string"}},"required":["fileId"],"type":"object"},{"properties":{"result":{"type":"string"}},"required":["result"],"type":"object"}],"description":"Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty `result` and a `fileId`, retain the file reference when deserialized.","properties":{"failure":{"anyOf":[{"$ref":"#/definitions/ImageGenerationFailure"},{"type":"null"}],"default":null},"generationId":{"default":null,"description":"Image generation identifier for the generated image, when provided by the image backend.","type":["string","null"]},"id":{"type":"string"},"imageMetadata":{"additionalProperties":true,"description":"Per-image metadata selected by the backend for the receiving surface.","type":"object"},"inputImages":{"description":"Observed file inputs for a completed generation, absent on older items.","items":{"$ref":"#/definitions/ImageGenerationInputImage"},"type":"array"},"kind":{"enum":["image_gen.generation"],"type":"string"},"revisedPrompt":{"type":["string","null"]},"savedPath":{"anyOf":[{"$ref":"#/definitions/AbsolutePathBuf"},{"type":"null"}],"description":"Absolute spelling on the producing machine, which can run another OS."},"savedPathDisplay":{"description":"Original spelling for display only when the file's machine is unknown and the legacy savedPath field cannot represent the path on this OS.","type":["string","null"]},"savedPathUri":{"anyOf":[{"$ref":"#/definitions/EnvironmentPathUri"},{"type":"null"}]},"status":{"type":"string"},"transparentBackground":{"default":null,"type":["boolean","null"]}},"required":["id","kind","status"],"type":"object"},{"description":"Display item emitted by the interruptible `clock.sleep` tool.","properties":{"durationMs":{"format":"uint64","minimum":0.0,"type":"integer"},"id":{"type":"string"},"kind":{"enum":["clock.sleep"],"type":"string"}},"required":["durationMs","id","kind"],"type":"object"},{"properties":{"action":{"anyOf":[{"$ref":"#/definitions/WebSearchAction"},{"type":"null"}]},"id":{"type":"string"},"kind":{"enum":["web.search"],"type":"string"},"query":{"type":"string"},"results":{"default":null,"description":"Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new result fields and result types can pass through without a Codex release.","items":true,"type":["array","null"]}},"required":["id","kind","query"],"type":"object"}],"title":"ExtensionItem"}"#### }
+@derive(std.Json)
+priv struct TagImageGenerationFailure { @std.Json(rename: "type") label: std.json.Value }
+@derive(std.Json)
+priv struct ReadImageGenerationFailureUsageLimitExceeded {
+    @std.Json(rename: "limitId") limit_id: str
+    @std.Json(rename: "resetsAt") resets_at: Option<i64>
+}
+@derive(std.Eq)
+pub enum ImageGenerationFailure {
+    UsageLimitExceeded { limit_id: str, resets_at: Option<i64> },
+}
+priv fn ImageGenerationFailure.write_fields(x: ImageGenerationFailure, mut out: [u8], mut at: u64) {
+    match x {
+            .UsageLimitExceeded { limit_id: v_limit_id, resets_at: v_resets_at } => {
+                std.json.put(mut out, mut at, "\"type\":")
+                "usageLimitExceeded".to_json(mut out, mut at)
+                std.json.put(mut out, mut at, ",\"limitId\":")
+                v_limit_id.to_json(mut out, mut at)
+                std.json.put(mut out, mut at, ",\"resetsAt\":")
+                v_resets_at.to_json(mut out, mut at)
+            },
+    }
+}
+impl std.Json for ImageGenerationFailure {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        x.write_fields(mut out, mut at)
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        ImageGenerationFailure.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let first = std.json.skip_ws(bytes, at)
+        if first < bytes.len && bytes[first] == 91 {
+            let row = Row.from_json_at(bytes, mut at, depth)?
+            if row.values.is_empty() { fail missing(at,"tag") }
+            let label = variant(row.values[0], ["usageLimitExceeded"], true)?
+            if label == "usageLimitExceeded" { return std.json.decode<ImageGenerationFailure>(object_row(row.values,["limitId", "resetsAt"],2,"type",label)?)? }
+            fail missing(at,"known positional variant")
+        }
+        let start = at
+        let header = TagImageGenerationFailure.from_json_at(bytes, mut at, depth)?
+        let label = variant(header.label,["usageLimitExceeded"],true)?
+        if label == "usageLimitExceeded" {
+            let pos = start
+            let data = ReadImageGenerationFailureUsageLimitExceeded.from_json_at(bytes, mut pos, depth)?
+            return .UsageLimitExceeded { limit_id: move data.limit_id, resets_at: move data.resets_at }
+        }
+        fail missing(at, "ImageGenerationFailure")
+    }
+    fn absent() -> Self fails { std.json.Bad } { fail missing(0, "ImageGenerationFailure") }
+}
+pub fn ImageGenerationFailure.ts_decl() -> str { "type ImageGenerationFailure = { \"type\": \"usageLimitExceeded\", limitId: string, resetsAt: number | null, };" }
+pub fn ImageGenerationFailure.ts_inline() -> str { "{ \"type\": \"usageLimitExceeded\", limitId: string, resetsAt: number | null, }" }
+pub fn ImageGenerationFailure.json_schema() -> str { r####"{"$schema":"http://json-schema.org/draft-07/schema#","oneOf":[{"properties":{"limitId":{"type":"string"},"resetsAt":{"format":"int64","type":["integer","null"]},"type":{"enum":["usageLimitExceeded"],"type":"string"}},"required":["limitId","type"],"type":"object"}],"title":"ImageGenerationFailure"}"#### }
+@derive(std.Eq)
+pub struct ImageGenerationInputImage {
+    pub path: codex_utils_path_uri.LegacyAppPathString
+    pub path_uri: Option<codex_utils_path_uri.EnvironmentPathUri>
+    pub sha256: str
+}
+@derive(std.Json)
+priv struct ReadImageGenerationInputImage {
+    @std.Json(rename: "path") path: codex_utils_path_uri.LegacyAppPathString
+    @std.Json(rename: "pathUri") path_uri: Option<codex_utils_path_uri.EnvironmentPathUri>
+    @std.Json(rename: "sha256") sha256: str
+}
+priv fn ImageGenerationInputImage.write_fields(x: ImageGenerationInputImage, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "\"path\":")
+        x.path.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, ",\"pathUri\":")
+        x.path_uri.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, ",\"sha256\":")
+        x.sha256.to_json(mut out, mut at)
+}
+impl std.Json for ImageGenerationInputImage {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        x.write_fields(mut out, mut at)
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        ImageGenerationInputImage.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let first = std.json.skip_ws(bytes, at)
+        if first < bytes.len && bytes[first] == 91 {
+            let row = Row.from_json_at(bytes, mut at, depth)?
+            let label = ""
+            return std.json.decode<ImageGenerationInputImage>(object_row(row.values,["path", "pathUri", "sha256"],3,"",label)?)?
+        }
+        let input = ReadImageGenerationInputImage.from_json_at(bytes, mut at, depth)?
+        ImageGenerationInputImage {
+            path: move input.path,
+            path_uri: move input.path_uri,
+            sha256: move input.sha256,
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } { fail missing(0, "ImageGenerationInputImage") }
+}
+pub fn ImageGenerationInputImage.ts_decl() -> str { "type ImageGenerationInputImage = { path: LegacyAppPathString, pathUri?: EnvironmentPathUri | null, \n/**\n * Lowercase SHA-256 of the file bytes read before image normalization.\n */\nsha256: string, };" }
+pub fn ImageGenerationInputImage.ts_inline() -> str { "{ path: LegacyAppPathString, pathUri?: EnvironmentPathUri | null, \n/**\n * Lowercase SHA-256 of the file bytes read before image normalization.\n */\nsha256: string, }" }
+pub fn ImageGenerationInputImage.json_schema() -> str { r####"{"$schema":"http://json-schema.org/draft-07/schema#","definitions":{"EnvironmentPathUri":{"description":"A registered environment and absolute file path, serialized as `env://<registered-id>/<path>`. The host is the full, lowercase ID. A second leading slash in the path introduces a UNC server and share. Chat aliases are not stable enough to store here.","type":"string"},"LegacyAppPathString":{"type":"string"}},"description":"An image file read for this request, with the path as it appears on the source computer.","properties":{"path":{"$ref":"#/definitions/LegacyAppPathString"},"pathUri":{"anyOf":[{"$ref":"#/definitions/EnvironmentPathUri"},{"type":"null"}]},"sha256":{"description":"Lowercase SHA-256 of the file bytes read before image normalization.","type":"string"}},"required":["path","sha256"],"title":"ImageGenerationInputImage","type":"object"}"#### }
+@derive(std.Eq)
+pub struct ImageGenerationItem {
+    pub id: str
+    pub status: str
+    pub revised_prompt: Option<str>
+    pub image: GeneratedImageRef
+    pub transparent_background: Option<bool>
+    pub failure: Option<ImageGenerationFailure>
+    pub saved_path: Option<codex_utils_path_uri.LegacyAppPathString>
+    pub saved_path_uri: Option<codex_utils_path_uri.EnvironmentPathUri>
+    pub saved_path_display: Option<str>
+    pub input_images: Vec<ImageGenerationInputImage>
+    pub imagegen_request_id: Option<str>
+    pub generation_id: Option<str>
+    pub image_metadata: Map<str,std.json.Value>
+}
+@derive(std.Json)
+priv struct ReadImageGenerationItem {
+    @std.Json(rename: "id") id: str
+    @std.Json(rename: "status") status: str
+    @std.Json(rename: "revisedPrompt") revised_prompt: Option<str>
+    @std.Json(rename: "transparentBackground") transparent_background: Option<bool>
+    @std.Json(rename: "failure") failure: Option<ImageGenerationFailure>
+    @std.Json(rename: "savedPath") saved_path: Option<codex_utils_path_uri.LegacyAppPathString>
+    @std.Json(rename: "savedPathUri") saved_path_uri: Option<codex_utils_path_uri.EnvironmentPathUri>
+    @std.Json(rename: "savedPathDisplay") saved_path_display: Option<str>
+    @std.Json(rename: "inputImages", default: true) input_images: Vec<ImageGenerationInputImage>
+    @std.Json(rename: "generationId") generation_id: Option<str>
+    @std.Json(rename: "imageMetadata") image_metadata: Option<std.json.Value>
+}
+priv fn ImageGenerationItem.write_fields(x: ImageGenerationItem, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "\"id\":")
+        x.id.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, ",\"status\":")
+        x.status.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, ",\"revisedPrompt\":")
+        x.revised_prompt.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, ",")
+        x.image.write_fields(mut out, mut at)
+        std.json.put(mut out, mut at, ",\"transparentBackground\":")
+        x.transparent_background.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, ",\"failure\":")
+        x.failure.to_json(mut out, mut at)
+        if x.saved_path is .Some(_) {
+        std.json.put(mut out, mut at, ",\"savedPath\":")
+        x.saved_path.to_json(mut out, mut at)
+        }
+        std.json.put(mut out, mut at, ",\"savedPathUri\":")
+        x.saved_path_uri.to_json(mut out, mut at)
+        if x.saved_path_display is .Some(_) {
+        std.json.put(mut out, mut at, ",\"savedPathDisplay\":")
+        x.saved_path_display.to_json(mut out, mut at)
+        }
+        if !x.input_images.is_empty() {
+        std.json.put(mut out, mut at, ",\"inputImages\":")
+        x.input_images.to_json(mut out, mut at)
+        }
+        std.json.put(mut out, mut at, ",\"generationId\":")
+        x.generation_id.to_json(mut out, mut at)
+        if !x.image_metadata.is_empty() {
+        std.json.put(mut out, mut at, ",\"imageMetadata\":")
+        x.image_metadata.to_json(mut out, mut at)
+        }
+}
+impl std.Json for ImageGenerationItem {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        x.write_fields(mut out, mut at)
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        ImageGenerationItem.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let mut_image = at
+        let image = GeneratedImageRef.from_json_at(bytes, mut mut_image, depth)?
+        let input = ReadImageGenerationItem.from_json_at(bytes, mut at, depth)?
+        ImageGenerationItem {
+            id: move input.id,
+            status: move input.status,
+            revised_prompt: move input.revised_prompt,
+            image: move image,
+            transparent_background: move input.transparent_background,
+            failure: move input.failure,
+            saved_path: deserialize_saved_image_path(input.saved_path)?,
+            saved_path_uri: move input.saved_path_uri,
+            saved_path_display: move input.saved_path_display,
+            input_images: move input.input_images,
+            imagegen_request_id: .None,
+            generation_id: move input.generation_id,
+            image_metadata: metadata(input.image_metadata),
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } { fail missing(0, "ImageGenerationItem") }
+}
+pub fn ImageGenerationItem.ts_decl() -> str { "type ImageGenerationItem = { id: string, status: string, revisedPrompt: string | null, transparentBackground?: boolean, failure: ImageGenerationFailure | null, \n/**\n * Absolute spelling on the producing machine, which can run another OS.\n */\nsavedPath?: AbsolutePathBuf, savedPathUri?: EnvironmentPathUri | null, \n/**\n * Original spelling for display only when the file's machine is unknown\n * and the legacy savedPath field cannot represent the path on this OS.\n */\nsavedPathDisplay?: string, \n/**\n * Observed file inputs for a completed generation, absent on older items.\n */\ninputImages?: Array<ImageGenerationInputImage>, \n/**\n * Image generation identifier for the generated image, when provided by the image backend.\n */\ngenerationId: string | null, \n/**\n * Per-image metadata selected by the backend for the receiving surface.\n */\nimageMetadata?: { [key in string]?: JsonValue }, } & ({ fileId: string, } | { result: string, });" }
+pub fn ImageGenerationItem.ts_inline() -> str { "{ id: string, status: string, revisedPrompt: string | null, transparentBackground?: boolean, failure: ImageGenerationFailure | null, \n/**\n * Absolute spelling on the producing machine, which can run another OS.\n */\nsavedPath?: AbsolutePathBuf, savedPathUri?: EnvironmentPathUri | null, \n/**\n * Original spelling for display only when the file's machine is unknown\n * and the legacy savedPath field cannot represent the path on this OS.\n */\nsavedPathDisplay?: string, \n/**\n * Observed file inputs for a completed generation, absent on older items.\n */\ninputImages?: Array<ImageGenerationInputImage>, \n/**\n * Image generation identifier for the generated image, when provided by the image backend.\n */\ngenerationId: string | null, \n/**\n * Per-image metadata selected by the backend for the receiving surface.\n */\nimageMetadata?: { [key in string]?: JsonValue }, } & ({ fileId: string, } | { result: string, })" }
+pub fn ImageGenerationItem.json_schema() -> str { r####"{"$schema":"http://json-schema.org/draft-07/schema#","anyOf":[{"properties":{"fileId":{"type":"string"}},"required":["fileId"],"type":"object"},{"properties":{"result":{"type":"string"}},"required":["result"],"type":"object"}],"definitions":{"AbsolutePathBuf":{"description":"A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.","type":"string"},"EnvironmentPathUri":{"description":"A registered environment and absolute file path, serialized as `env://<registered-id>/<path>`. The host is the full, lowercase ID. A second leading slash in the path introduces a UNC server and share. Chat aliases are not stable enough to store here.","type":"string"},"ImageGenerationFailure":{"oneOf":[{"properties":{"limitId":{"type":"string"},"resetsAt":{"format":"int64","type":["integer","null"]},"type":{"enum":["usageLimitExceeded"],"type":"string"}},"required":["limitId","type"],"type":"object"}]},"ImageGenerationInputImage":{"description":"An image file read for this request, with the path as it appears on the source computer.","properties":{"path":{"$ref":"#/definitions/LegacyAppPathString"},"pathUri":{"anyOf":[{"$ref":"#/definitions/EnvironmentPathUri"},{"type":"null"}]},"sha256":{"description":"Lowercase SHA-256 of the file bytes read before image normalization.","type":"string"}},"required":["path","sha256"],"type":"object"},"LegacyAppPathString":{"type":"string"}},"description":"Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty `result` and a `fileId`, retain the file reference when deserialized.","properties":{"failure":{"anyOf":[{"$ref":"#/definitions/ImageGenerationFailure"},{"type":"null"}],"default":null},"generationId":{"default":null,"description":"Image generation identifier for the generated image, when provided by the image backend.","type":["string","null"]},"id":{"type":"string"},"imageMetadata":{"additionalProperties":true,"description":"Per-image metadata selected by the backend for the receiving surface.","type":"object"},"inputImages":{"description":"Observed file inputs for a completed generation, absent on older items.","items":{"$ref":"#/definitions/ImageGenerationInputImage"},"type":"array"},"revisedPrompt":{"type":["string","null"]},"savedPath":{"anyOf":[{"$ref":"#/definitions/AbsolutePathBuf"},{"type":"null"}],"description":"Absolute spelling on the producing machine, which can run another OS."},"savedPathDisplay":{"description":"Original spelling for display only when the file's machine is unknown and the legacy savedPath field cannot represent the path on this OS.","type":["string","null"]},"savedPathUri":{"anyOf":[{"$ref":"#/definitions/EnvironmentPathUri"},{"type":"null"}]},"status":{"type":"string"},"transparentBackground":{"default":null,"type":["boolean","null"]}},"required":["id","status"],"title":"ImageGenerationItem","type":"object"}"#### }
+@derive(std.Json)
+priv struct ReadGeneratedImageRefFile {
+    @std.Json(rename: "fileId") file_id: str
+}
+@derive(std.Json)
+priv struct ReadGeneratedImageRefInline {
+    @std.Json(rename: "result") result: str
+}
+@derive(std.Eq)
+pub enum GeneratedImageRef {
+    File { file_id: str },
+    Inline { result: str },
+}
+priv fn GeneratedImageRef.write_fields(x: GeneratedImageRef, mut out: [u8], mut at: u64) {
+    match x {
+            .File { file_id: v_file_id } => {
+                                std.json.put(mut out, mut at, "\"fileId\":")
+                v_file_id.to_json(mut out, mut at)
+            },
+            .Inline { result: v_result } => {
+                                std.json.put(mut out, mut at, "\"result\":")
+                v_result.to_json(mut out, mut at)
+            },
+    }
+}
+impl std.Json for GeneratedImageRef {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        x.write_fields(mut out, mut at)
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        GeneratedImageRef.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        try {
+            let pos = at
+            let data = ReadGeneratedImageRefFile.from_json_at(bytes, mut pos, depth)?
+            at = pos
+            return .File { file_id: move data.file_id }
+        } catch { _ => {} }
+        try {
+            let pos = at
+            let data = ReadGeneratedImageRefInline.from_json_at(bytes, mut pos, depth)?
+            at = pos
+            return .Inline { result: move data.result }
+        } catch { _ => {} }
+        fail missing(at, "GeneratedImageRef")
+    }
+    fn absent() -> Self fails { std.json.Bad } { fail missing(0, "GeneratedImageRef") }
+}
+pub fn GeneratedImageRef.ts_decl() -> str { "type GeneratedImageRef = { fileId: string, } | { result: string, };" }
+pub fn GeneratedImageRef.ts_inline() -> str { "{ fileId: string, } | { result: string, }" }
+pub fn GeneratedImageRef.json_schema() -> str { r####"{"$schema":"http://json-schema.org/draft-07/schema#","anyOf":[{"properties":{"fileId":{"type":"string"}},"required":["fileId"],"type":"object"},{"properties":{"result":{"type":"string"}},"required":["result"],"type":"object"}],"description":"Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty `result` and a `fileId`, retain the file reference when deserialized.","title":"GeneratedImageRef"}"#### }
+@derive(std.Eq)
+pub struct SleepItem {
+    pub id: str
+    pub duration_ms: u64
+}
+@derive(std.Json)
+priv struct ReadSleepItem {
+    @std.Json(rename: "id") id: str
+    @std.Json(rename: "durationMs") duration_ms: u64
+}
+priv fn SleepItem.write_fields(x: SleepItem, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "\"id\":")
+        x.id.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, ",\"durationMs\":")
+        x.duration_ms.to_json(mut out, mut at)
+}
+impl std.Json for SleepItem {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        x.write_fields(mut out, mut at)
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        SleepItem.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let first = std.json.skip_ws(bytes, at)
+        if first < bytes.len && bytes[first] == 91 {
+            let row = Row.from_json_at(bytes, mut at, depth)?
+            let label = ""
+            return std.json.decode<SleepItem>(object_row(row.values,["id", "durationMs"],2,"",label)?)?
+        }
+        let input = ReadSleepItem.from_json_at(bytes, mut at, depth)?
+        SleepItem {
+            id: move input.id,
+            duration_ms: move input.duration_ms,
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } { fail missing(0, "SleepItem") }
+}
+pub fn SleepItem.ts_decl() -> str { "type SleepItem = { id: string, durationMs: number, };" }
+pub fn SleepItem.ts_inline() -> str { "{ id: string, durationMs: number, }" }
+pub fn SleepItem.json_schema() -> str { r####"{"$schema":"http://json-schema.org/draft-07/schema#","description":"Display item emitted by the interruptible `clock.sleep` tool.","properties":{"durationMs":{"format":"uint64","minimum":0.0,"type":"integer"},"id":{"type":"string"}},"required":["durationMs","id"],"title":"SleepItem","type":"object"}"#### }
+@derive(std.Eq)
+pub struct WebSearchItem {
+    pub id: str
+    pub query: str
+    pub action: Option<WebSearchAction>
+    pub results: Option<Vec<std.json.Value>>
+}
+@derive(std.Json)
+priv struct ReadWebSearchItem {
+    @std.Json(rename: "id") id: str
+    @std.Json(rename: "query") query: str
+    @std.Json(rename: "action") action: Option<WebSearchAction>
+    @std.Json(rename: "results") results: Option<Vec<std.json.Value>>
+}
+priv fn WebSearchItem.write_fields(x: WebSearchItem, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "\"id\":")
+        x.id.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, ",\"query\":")
+        x.query.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, ",\"action\":")
+        x.action.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, ",\"results\":")
+        x.results.to_json(mut out, mut at)
+}
+impl std.Json for WebSearchItem {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        x.write_fields(mut out, mut at)
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        WebSearchItem.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let first = std.json.skip_ws(bytes, at)
+        if first < bytes.len && bytes[first] == 91 {
+            let row = Row.from_json_at(bytes, mut at, depth)?
+            let label = ""
+            return std.json.decode<WebSearchItem>(object_row(row.values,["id", "query", "action", "results"],3,"",label)?)?
+        }
+        let input = ReadWebSearchItem.from_json_at(bytes, mut at, depth)?
+        WebSearchItem {
+            id: move input.id,
+            query: move input.query,
+            action: move input.action,
+            results: move input.results,
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } { fail missing(0, "WebSearchItem") }
+}
+pub fn WebSearchItem.ts_decl() -> str { "type WebSearchItem = { id: string, query: string, action: WebSearchAction | null, \n/**\n * Structured search results returned out-of-band by standalone web search.\n *\n * These stay as opaque JSON at the extension/app-server boundary so new\n * result fields and result types can pass through without a Codex release.\n */\nresults: Array<JsonValue> | null, };" }
+pub fn WebSearchItem.ts_inline() -> str { "{ id: string, query: string, action: WebSearchAction | null, \n/**\n * Structured search results returned out-of-band by standalone web search.\n *\n * These stay as opaque JSON at the extension/app-server boundary so new\n * result fields and result types can pass through without a Codex release.\n */\nresults: Array<JsonValue> | null, }" }
+pub fn WebSearchItem.json_schema() -> str { r####"{"$schema":"http://json-schema.org/draft-07/schema#","definitions":{"WebSearchAction":{"oneOf":[{"properties":{"queries":{"items":{"type":"string"},"type":["array","null"]},"query":{"type":["string","null"]},"type":{"enum":["search"],"type":"string"}},"required":["type"],"type":"object"},{"properties":{"type":{"enum":["openPage"],"type":"string"},"url":{"type":["string","null"]}},"required":["type"],"type":"object"},{"properties":{"pattern":{"type":["string","null"]},"type":{"enum":["findInPage"],"type":"string"},"url":{"type":["string","null"]}},"required":["type"],"type":"object"},{"properties":{"type":{"enum":["other"],"type":"string"}},"required":["type"],"type":"object"}]}},"properties":{"action":{"anyOf":[{"$ref":"#/definitions/WebSearchAction"},{"type":"null"}]},"id":{"type":"string"},"query":{"type":"string"},"results":{"default":null,"description":"Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new result fields and result types can pass through without a Codex release.","items":true,"type":["array","null"]}},"required":["id","query"],"title":"WebSearchItem","type":"object"}"#### }
+@derive(std.Json)
+priv struct TagWebSearchAction { @std.Json(rename: "type") label: std.json.Value }
+@derive(std.Json)
+priv struct ReadWebSearchActionSearch {
+    @std.Json(rename: "query") query: Option<str>
+    @std.Json(rename: "queries") queries: Option<Vec<str>>
+}
+@derive(std.Json)
+priv struct ReadWebSearchActionOpenPage {
+    @std.Json(rename: "url") url: Option<str>
+}
+@derive(std.Json)
+priv struct ReadWebSearchActionFindInPage {
+    @std.Json(rename: "url") url: Option<str>
+    @std.Json(rename: "pattern") pattern: Option<str>
+}
+@derive(std.Eq)
+pub enum WebSearchAction {
+    Search { query: Option<str>, queries: Option<Vec<str>> },
+    OpenPage { url: Option<str> },
+    FindInPage { url: Option<str>, pattern: Option<str> },
+    Other,
+}
+priv fn WebSearchAction.write_fields(x: WebSearchAction, mut out: [u8], mut at: u64) {
+    match x {
+            .Search { query: v_query, queries: v_queries } => {
+                std.json.put(mut out, mut at, "\"type\":")
+                "search".to_json(mut out, mut at)
+                std.json.put(mut out, mut at, ",\"query\":")
+                v_query.to_json(mut out, mut at)
+                std.json.put(mut out, mut at, ",\"queries\":")
+                v_queries.to_json(mut out, mut at)
+            },
+            .OpenPage { url: v_url } => {
+                std.json.put(mut out, mut at, "\"type\":")
+                "openPage".to_json(mut out, mut at)
+                std.json.put(mut out, mut at, ",\"url\":")
+                v_url.to_json(mut out, mut at)
+            },
+            .FindInPage { url: v_url, pattern: v_pattern } => {
+                std.json.put(mut out, mut at, "\"type\":")
+                "findInPage".to_json(mut out, mut at)
+                std.json.put(mut out, mut at, ",\"url\":")
+                v_url.to_json(mut out, mut at)
+                std.json.put(mut out, mut at, ",\"pattern\":")
+                v_pattern.to_json(mut out, mut at)
+            },
+            .Other => {
+                std.json.put(mut out, mut at, "\"type\":")
+                "other".to_json(mut out, mut at)
+            },
+    }
+}
+impl std.Json for WebSearchAction {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        x.write_fields(mut out, mut at)
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        WebSearchAction.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let first = std.json.skip_ws(bytes, at)
+        if first < bytes.len && bytes[first] == 91 {
+            let row = Row.from_json_at(bytes, mut at, depth)?
+            if row.values.is_empty() { fail missing(at,"tag") }
+            let label = variant(row.values[0], ["search", "openPage", "findInPage", "other"], true)?
+            if label == "search" { return std.json.decode<WebSearchAction>(object_row(row.values,["query", "queries"],2,"type",label)?)? }
+            if label == "openPage" { return std.json.decode<WebSearchAction>(object_row(row.values,["url"],1,"type",label)?)? }
+            if label == "findInPage" { return std.json.decode<WebSearchAction>(object_row(row.values,["url", "pattern"],2,"type",label)?)? }
+            return std.json.decode<WebSearchAction>(object_row(row.values,[],0,"type",label)?)?
+        }
+        let start = at
+        let header = TagWebSearchAction.from_json_at(bytes, mut at, depth)?
+        let label = variant(header.label,["search", "openPage", "findInPage", "other"],true)?
+        if label == "search" {
+            let pos = start
+            let data = ReadWebSearchActionSearch.from_json_at(bytes, mut pos, depth)?
+            return .Search { query: move data.query, queries: move data.queries }
+        }
+        if label == "openPage" {
+            let pos = start
+            let data = ReadWebSearchActionOpenPage.from_json_at(bytes, mut pos, depth)?
+            return .OpenPage { url: move data.url }
+        }
+        if label == "findInPage" {
+            let pos = start
+            let data = ReadWebSearchActionFindInPage.from_json_at(bytes, mut pos, depth)?
+            return .FindInPage { url: move data.url, pattern: move data.pattern }
+        }
+        .Other
+    }
+    fn absent() -> Self fails { std.json.Bad } { fail missing(0, "WebSearchAction") }
+}
+pub fn WebSearchAction.ts_decl() -> str { "type WebSearchAction = { \"type\": \"search\", query: string | null, queries: Array<string> | null, } | { \"type\": \"openPage\", url: string | null, } | { \"type\": \"findInPage\", url: string | null, pattern: string | null, } | { \"type\": \"other\" };" }
+pub fn WebSearchAction.ts_inline() -> str { "{ \"type\": \"search\", query: string | null, queries: Array<string> | null, } | { \"type\": \"openPage\", url: string | null, } | { \"type\": \"findInPage\", url: string | null, pattern: string | null, } | { \"type\": \"other\" }" }
+pub fn WebSearchAction.json_schema() -> str { r####"{"$schema":"http://json-schema.org/draft-07/schema#","oneOf":[{"properties":{"queries":{"items":{"type":"string"},"type":["array","null"]},"query":{"type":["string","null"]},"type":{"enum":["search"],"type":"string"}},"required":["type"],"type":"object"},{"properties":{"type":{"enum":["openPage"],"type":"string"},"url":{"type":["string","null"]}},"required":["type"],"type":"object"},{"properties":{"pattern":{"type":["string","null"]},"type":{"enum":["findInPage"],"type":"string"},"url":{"type":["string","null"]}},"required":["type"],"type":"object"},{"properties":{"type":{"enum":["other"],"type":"string"}},"required":["type"],"type":"object"}],"title":"WebSearchAction"}"#### }

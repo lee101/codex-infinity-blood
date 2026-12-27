@@ -1,0 +1,11 @@
+namespace probe
+priv fn item_row(text: str) -> str {
+    let item = std.json.decode<codex_extension_items.ExtensionItem>(text) catch { _ => { return "null" } }
+    "[${std.json.encode(item.id())},${std.json.encode(item)}]"
+}
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(16777216)?.to_str()?
+    for line in std.text.lines(input) {
+        std.sys.Stdio.write_out("${item_row(line)}\n")?
+    }
+}
