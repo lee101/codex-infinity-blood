@@ -33,8 +33,9 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
         subprocess.run(
             [
                 sys.argv[2],
-                "module",
-                pathlib.Path(sys.argv[1]) / "utils/elapsed/src/lib.rs",
+                "package",
+                sys.argv[1],
+                "codex-utils-elapsed",
                 "codex_infinity_blood.elapsed",
             ],
             stdout=sink,
@@ -226,20 +227,28 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     identity.replace("identity.blood")
     marker.replace("buffer_text.blood")
     continuation.replace("continuation.blood")
-    templates = pathlib.Path(sys.argv[1]) / "collaboration-mode-templates"
     modes = pathlib.Path(stage) / "modes.blood"
     with modes.open("w") as sink:
         subprocess.run(
             [
                 sys.argv[2],
-                "resources",
-                templates,
-                templates / "src/lib.rs",
+                "package",
+                sys.argv[1],
+                "codex-collaboration-mode-templates",
                 "codex_infinity_blood.modes",
             ],
             stdout=sink,
             check=True,
         )
+    process = pathlib.Path(stage) / "process.blood"
+    with process.open("w") as sink:
+        subprocess.run(
+            [sys.argv[2], "package", sys.argv[1], "codex-utils-process",
+             "codex_infinity_blood.process"],
+            stdout=sink,
+            check=True,
+        )
+    process.replace("process.blood")
     modes.replace("modes.blood")
     compact.replace("compact.blood")
     prompts.replace("prompts.blood")

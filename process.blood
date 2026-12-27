@@ -1,0 +1,13 @@
+namespace codex_infinity_blood.process
+
+pub fn background_command(v_program: [u8]) -> std.sys.RawCommand {
+    rust_command(v_program)
+}
+
+priv fn rust_command(program: [u8]) -> std.sys.RawCommand {
+    let name = std.bytes.Bytes.new()
+    name.push_bytes(program)
+    let argv = Vec.new<std.bytes.Bytes>()
+    argv.push(move name)
+    std.sys.RawCommand.new(move argv)
+}

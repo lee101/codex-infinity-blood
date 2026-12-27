@@ -16,10 +16,8 @@ priv fn agent(args: Vec<str>, offset: u64) -> u8 needs { std.sys.Env, std.sys.Pr
         std.sys.Stdio.eprintln("cib: CIB_CODEX must point to a separate Codex executable")
         return 2
     }
-    let argv = Vec.new<std.bytes.Bytes>()
-    argv.push(word(backend))
-    for i in offset..args.len() { argv.push(word(args[i])) }
-    let cmd = std.sys.RawCommand { argv: move argv, cwd: "" }
+    let cmd = codex_infinity_blood.process.background_command(backend)
+    for i in offset..args.len() { cmd.argv.push(word(args[i])) }
     let opts = std.sys.SpawnOptions {
         stdin: .Inherit, stdout: .Inherit, stderr: .Inherit,
         own_group: false, reset_sigpipe: true,
@@ -233,4 +231,16 @@ test "rounding and saturation" {
     assert report("budget", 7) == "bytes=28 left_tokens=3 right_tokens=4\n"
     assert codex_infinity_blood.utils_string_src_truncate.approx_bytes_for_tokens(std.u64.MAX) == std.u64.MAX
     assert codex_infinity_blood.utils_string_src_truncate.approx_token_count("é猫") == 2
+}
+
+
+test "command preserves non UTF-8 Unix path bytes" {
+    let raw = std.bytes.Bytes.new()
+    raw.push_byte(255)
+    raw.push_byte(42)
+    let cmd = codex_infinity_blood.process.background_command(raw.view_of())
+    assert cmd.argv.len() == 1
+    assert cmd.argv[0].view_of()[0] == 255
+    assert cmd.argv[0].view_of()[1] == 42
+    assert cmd.cwd.is_empty()
 }

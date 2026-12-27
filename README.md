@@ -139,3 +139,13 @@ up to 16 KiB and the ID must fit in 1024 UTF-8 bytes. `cib plugin-id local KEY`
 checks the plugin and marketplace segments using Codex’s validator before returning the local identity as JSON.
 The compiler translates the identity enum, as_str and two fixture constructors.
 Blood handles the bounded file read and checks the metadata version.
+
+### Production package coverage
+
+`make workspace` uses Cargo metadata and the host release settings to
+translate whole library packages into a separate check package. See
+`.migration/packages.tsv` for reasons a package was skipped. On the
+reference checkout, 3 of 182 packages pass this check. The CLI consumes
+codex-utils-elapsed, codex-utils-process and codex-collaboration-mode-templates
+via the package command. This count excludes partial ports and treats
+development-only targets separately. The main agent still requires Rust.
