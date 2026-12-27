@@ -253,3 +253,7 @@ tls-parity:
 .PHONY: preview-parity
 preview-parity: cib
 	python3 tools/preview_parity.py "$(CODEX_RS)" ./cib
+
+.PHONY: async-utils-parity
+async-utils-parity:
+	python3 tools/async_utils_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

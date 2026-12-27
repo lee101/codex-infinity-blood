@@ -1,0 +1,90 @@
+namespace codex_infinity_blood
+
+test "operation completes before cancellation" {
+    provide { std.tasks.PoolTasks } {
+        let source = std.tasks.CancelSource.new()
+        let r = codex_async_utils.or_cancel<u64>(source.token()) { 42 }
+        std.tasks.CancelSource.close(move source)
+        assert r == .Ok(42)
+    }
+}
+test "cancellation interrupts active operation and leaves outer scope usable" {
+    provide { std.tasks.PoolTasks } {
+        let source = std.tasks.CancelSource.new()
+        let started = std.sync.WaitFlag.new()
+        defer std.sync.WaitFlag.close(move started)
+        scope {
+            let interrupted = std.sync.Atomic.new(false)
+            let task = fork {
+                let _ = started.wait_timeout(2000000000)
+                source.cancel()
+            }
+            let r = codex_async_utils.or_cancel<u64>(source.token()) {
+                started.notify_all()
+                std.tasks.sleep(std.time.millis(3000)) catch { _ => { interrupted.store(true,.Release) } }
+                7
+            }
+            std.tasks.Task.join_ok(move task)
+            assert r == .Err(.Cancelled)
+            assert interrupted.load(.Acquire)
+            assert !std.tasks.scope_token().is_cancelled()
+        }
+        std.tasks.CancelSource.close(move source)
+    }
+}
+test "pending completion lasts until the last sender closes" {
+    let ch = std.sync.Channel.new<u8>(1)
+    let sender = ch.sink()
+    let other = sender.share()
+    ch.with_receiver { receiver =>
+        let waiting: Option<std.sync.Receiver<u8>> = .Some(receiver.share())
+        std.sync.Sink.release(move sender)
+        let check = codex_async_utils.pending_completion(waiting)
+        match move check {
+            .Some(copy) => std.sync.Receiver.release(move copy),
+            .None => { assert false },
+        }
+        std.sync.Sink.release(move other)
+        let closed = codex_async_utils.pending_completion(waiting)
+        match move closed {
+            .Some(copy) => { std.sync.Receiver.release(move copy); assert false },
+            .None => {},
+        }
+        match move waiting { .Some(rx) => std.sync.Receiver.release(move rx), .None => {} }
+    }
+    std.sync.Channel.release(move ch)
+}
+
+test "pre-cancelled token never invokes work" {
+    provide { std.tasks.PoolTasks } {
+        let source = std.tasks.CancelSource.new()
+        source.cancel()
+        let ran = std.sync.Atomic.new(false)
+        let r = codex_async_utils.or_cancel<u64>(source.token()) { ran.store(true,.Release); 0 }
+        assert !ran.load(.Acquire)
+        std.tasks.CancelSource.close(move source)
+        assert r == .Err(.Cancelled)
+    }
+}
+
+test "backoff samples jitter in range and stack budget follows Rust" {
+    assert codex_async_utils.THREAD_STACK_SIZE_BYTES == 16777216
+    provide { std.sys.Random.Fixed } {
+        let initial = codex_async_utils.backoff(0) ?? 0
+        assert initial >= 180 && initial < 220
+        assert initial == (codex_async_utils.backoff(1) ?? 0)
+        let second = codex_async_utils.backoff(2) ?? 0
+        assert second >= 360 && second < 440
+    }
+}
+
+test "completion returns owned output and leaves the caller token open" {
+    provide { std.tasks.PoolTasks } {
+        let source = std.tasks.CancelSource.new()
+        let seed = "value"
+        let r = codex_async_utils.or_cancel<str>(source.token()) { "$seed-猫" }
+        assert !source.is_cancelled()
+        std.tasks.CancelSource.close(move source)
+        assert r == .Ok("value-猫")
+    }
+}

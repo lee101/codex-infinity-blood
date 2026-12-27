@@ -630,7 +630,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach b5d3aed72e7f0ab20e1444ad40dafbc6bbbd530f
+git -C ../rust2blood checkout --detach 16b1550abe3cb15b9c95ad21b5b9e942bd7beae4
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -836,14 +836,27 @@ Blood build, linking, and CLI execution.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 30 of 182 packages pass, including the fuzzy matcher
+reference checkout, 31 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 29 local libraries are
-codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-cache, codex-utils-cached-str, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 30 local libraries are
+codex-async-utils, codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-cache, codex-utils-cached-str, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.
 The main agent still requires Rust.
+
+`make async-utils-parity` compares 510 exponential retry delays with
+the original Rust arithmetic, supplying the same jitter values to both
+implementations. It covers attempt zero, exponent wraparound, fractional
+delays and saturation. The production Blood function draws fresh jitter
+from the random service. This port does not automatically retry HTTP POSTs.
+
+The async tests cover completion, cancellation before and during work,
+owned results, last-sender closure and isolation from the parent task.
+The Blood monitor polls the token at 1 ms intervals while the operation
+runs. Work must cooperate with cancellation. Blocking foreign calls can
+delay completion, and a pre-cancelled token takes precedence over work
+that is also ready. Migrating the remaining Tokio call sites is separate.
 
 `make model-id-parity` checks the generated model ID and environment
 libraries against the original Rust crates. The 16,442 comparisons cover
