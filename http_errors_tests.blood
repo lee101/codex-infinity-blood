@@ -1,0 +1,53 @@
+namespace codex_infinity_blood.http_errors
+
+priv fn failure(connect: bool, timeout: bool) -> RouteAwareRequestError {
+    .Request(RequestFailure {
+        url: .Some("https://example.invalid/?token=secret"),
+        reason: "sensitive diagnostic", connect: connect, timeout: timeout,
+    })
+}
+
+test "connection takes precedence over timeout and drops URL before returning" {
+    for routed in [true, false] {
+        for timeout in [true, false] {
+            let e = if routed { map_route_aware_error(failure(true, timeout)) } else { map_error(failure(true, timeout)) }
+            assert e.summary() == "connection failed"
+            assert e.retry_after() is .None
+            let .Connection(c) = e else { assert false; continue }
+            assert c.is_connect()
+            assert c.is_timeout() == timeout
+            let .Request(r) = c else { assert false; continue }
+            assert r.url is .None
+            assert r.reason == "sensitive diagnostic"
+        }
+    }
+    assert map_route_aware_error(failure(false,true)) is .Timeout
+    assert map_error(failure(false,false)).summary() == "network error"
+}
+
+test "route construction and network failures remain distinct" {
+    assert map_route_aware_error(.Policy(.Revoked)) is .Policy(.Revoked)
+    assert map_route_aware_error(.Route("secret")) is .Build("secret")
+    assert map_route_aware_error(.Build("secret")).summary() == "request build error"
+    assert map_route_aware_error(.Timeout).summary() == "timeout"
+    assert map_route_aware_error(.UnsupportedRedirectScheme("secret")).summary() == "network error"
+    assert map_route_aware_error(.TooManyRedirects) is .Network("too many redirects")
+    let limit: TransportError = .RetryLimit
+    assert limit.retry_after() is .None
+}
+
+test "HTTP summary excludes URL, headers and body while advice keeps its deadline" {
+    let h = codex_infinity_blood.request_ids.CodexHeaderMap.default()
+    h.append(codex_infinity_blood.request_ids.Header {
+        name: "authorization", bytes: std.bytes.of_str("secret"), sensitive: true,
+    })
+    let e: TransportError = .Http {
+        status: 429, url: .Some("secret"), headers: .Some(move h), body: .Some("secret"),
+        retry_after: codex_infinity_blood.retry_after.from_header_at("5", 0, 2000000000),
+    }
+    assert e.summary() == "HTTP 429"
+    let .Some(first) = e.retry_after() else { assert false; return }
+    assert codex_infinity_blood.retry_after.remaining_at(first,4000000000).seconds == 3
+    let .Some(second) = e.retry_after() else { assert false; return }
+    assert codex_infinity_blood.retry_after.remaining_at(second,8000000000).seconds == 0
+}

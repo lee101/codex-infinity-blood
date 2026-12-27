@@ -398,8 +398,17 @@ preferred ID from response headers. The parity suite runs the Rust
 header map tests, compares 1,299 cases including each possible byte with
 both sensitivity settings, and sends 32 synthetic requests per transport
 to temporary loopback servers. It uses no account credentials. The
-test requires curl 8.3+ and cached Rust dependencies. On HTTP errors,
-buffered and streamed requests can show a request ID of up to 128 ASCII letters, digits,
+test requires curl 8.3+ and cached Rust dependencies. It checks 401, 403,
+429, 500 and 503 in both buffered and streaming modes.
+
+On HTTP errors, both transports supply the final status code separately
+from the header JSON. For example, a rate limit can display `(HTTP 429)`
+alongside the curl exit code. The generated `http_errors.blood` types
+preserve retry advice and distinguish connection failures, timeouts and
+other network failures. The CLI maps curl codes to these categories and
+omits raw diagnostics, URLs and response bodies. This mapping cannot
+reconstruct a reqwest error chain. Buffered and streamed requests can
+show a request ID of up to 128 ASCII letters, digits,
 dots, underscores or hyphens. The diagnostic omits IDs containing the API
 key. libcurl suppresses HTTP error bodies before the event decoder sees them.
 
@@ -410,8 +419,9 @@ An expired deadline displays zero. A missing or malformed value produces
 no hint. CIB does not extract delays from free-form error messages.
 
 `make retry-parity` compares the checked-in generated parser with
-`http-client/src/retry_after.rs` using the locked http, httpdate and Tokio
-versions. It fixes the Rust wall-clock sample, pauses Tokio time and advances
+`http-client/src/retry_after.rs` and passes each result through the
+`TransportError::retry_after` accessor from `http-client/src/error.rs`.
+The test uses the locked http, httpdate, thiserror and Tokio versions. It fixes the Rust wall-clock sample, pauses Tokio time and advances
 it by 2.75 seconds. The 1,082 cases compare both original and remaining
 delays with Blood, including all three HTTP date formats and invalid input.
 The complete HTTP client package remains untranslated.
@@ -646,7 +656,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 07aeaa42752bde9ded05c2fa89c925b9dd81fcb7
+git -C ../rust2blood checkout --detach 94f60374f73c7f3d9b4b4a83ff613792c1f2f8e3
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml

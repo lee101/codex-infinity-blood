@@ -38,7 +38,9 @@ priv fn request_body(model: str, mode: ChatMode, history: Vec<Turn>, stream: boo
 fn response_limit_bytes() -> u64 { 16777216 }
 
 fn report_response_limit() needs { std.sys.Stdio } {
-    std.sys.Stdio.eprintln("cib: response exceeds the ${response_limit_bytes()/1048576} MiB byte limit")
+    let limit = response_limit_bytes()
+    let err: codex_infinity_blood.http_errors.TransportError = .ResponseTooLarge { max_bytes: limit }
+    std.sys.Stdio.eprintln("cib: ${err.summary()} (${limit/1048576} MiB)")
 }
 
 priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: AuthorizedEndpoint) -> codex_infinity_blood.transport.Transfer needs { codex_infinity_blood.transport.Driver, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
@@ -71,7 +73,7 @@ priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: Authoriz
     let .Some(timeout) = built.request.timeout_ns else { fail std.sys.io(.Invalid,"missing timeout") }
     let args: Vec<str> = [
         "curl", "--disable", "--no-buffer", "--silent", "--fail", "--include", "--suppress-connect-headers",
-        "--write-out", "%{onerror}%{stderr}%{header_json}",
+        "--write-out", "%{onerror}%{stderr}%{response_code}\n%{header_json}",
         "--proto", "=https", "--connect-timeout", "15", "--max-time", "${timeout/1000000000}",
         "--max-filesize", "${response_limit_bytes()}", "--variable", "%OPENAI_API_KEY",
         "--expand-header", "Authorization: Bearer {{OPENAI_API_KEY}}",
@@ -142,27 +144,49 @@ priv fn error_request_id(raw: str) -> str needs { std.sys.Env } fails { std.json
 }
 
 // Server advice is informational. Never replay a POST on an HTTP error.
-priv fn retry_suffix(raw: str) -> str needs { std.sys.Clock } fails { std.json.Bad } {
+priv fn retry_header(raw: str) -> Option<codex_infinity_blood.retry_after.RetryAfter> needs { std.sys.Clock } fails { std.json.Bad } {
     let root = std.json.Cursor.new(raw)
-    let .Some(values) = root.opt_field("retry-after")? else { return "" }
-    let .Some(value) = values.next_elem()? else { return "" }
-    let first = Map.new<str, str>()
-    first.insert("retry-after", value.as_str()?)
-    retry_message(first)
+    let .Some(values) = root.opt_field("retry-after")? else { return .None }
+    let .Some(value) = values.next_elem()? else { return .None }
+    codex_infinity_blood.retry_after.from_header(value.as_str()?)
 }
 
 fn retry_message(first: Map<str, str>) -> str needs { std.sys.Clock } {
-    let .Some(advice) = codex_infinity_blood.retry_after.from_headers(first) else { return "" }
+    remaining_message(codex_infinity_blood.retry_after.from_headers(first))
+}
+
+priv fn remaining_message(value: Option<codex_infinity_blood.retry_after.RetryAfter>) -> str needs { std.sys.Clock } {
+    let .Some(advice) = value else { return "" }
     let delay = codex_infinity_blood.retry_after.remaining_delay(advice)
     let seconds = if delay.nanos > 0 { delay.seconds + 1 } else { delay.seconds }
     " (Retry-After: ${seconds}s)"
 }
 
+// Both adapters prefix the JSON metadata with curl's final response code.
+// Never parse an arbitrary diagnostic as a status or expose stderr verbatim.
 fn request_error_suffix(response: std.sys.Output) -> str needs { std.sys.Clock, std.sys.Env } {
-    if !(response.status is .Code(22)) || response.stderr.is_empty() || response.stderr.len() > 65536 { return "" }
-    let retry = retry_suffix(response.stderr) ?? ""
-    let id = error_request_id(response.stderr) ?? ""
-    "$id$retry"
+    let .Code(code) = response.status else { return "" }
+    if code == 0 { return "" }
+    if code != 22 {
+        let error = codex_infinity_blood.http_errors.map_error(.Request(codex_infinity_blood.http_errors.RequestFailure {
+            url: .None, reason: "", connect: code == 5 || code == 6 || code == 7 || code == 35 || code == 60,
+            timeout: code == 28,
+        }))
+        return " (${error.summary()})"
+    }
+    let text = response.stderr
+    if text.len() < 4 || text.byte(3) != 10 { return "" }
+    for i in 0..3 { if text.byte(i) < 48 || text.byte(i) > 57 { return "" } }
+    let status = std.num.parse_u64(text[0..3]) ?? 0
+    if status < 400 { return "" }
+    let raw = if text.len() <= 65540 { text[4..text.len()].clone() } else { "" }
+    let error: codex_infinity_blood.http_errors.TransportError = .Http {
+        status: status, url: .None, headers: .None, body: .None,
+        retry_after: retry_header(raw) ?? .None,
+    }
+    let id = error_request_id(raw) ?? ""
+    let retry = remaining_message(error.retry_after())
+    " (${error.summary()})$id$retry"
 }
 
 priv struct StreamOptions { usage: bool, planning: bool }
@@ -226,7 +250,11 @@ priv fn exchange(move payload: std.bytes.Bytes, ca: str, endpoint: AuthorizedEnd
         let response = codex_infinity_blood.response_limit.PolicyBody.close(move child)?
         let status = response.status
         if status is .Code(63) { report_response_limit(); return .Streamed(1) }
-        if !(status is .Code(0)) { std.sys.Stdio.eprintln("cib: stream transport failed"); return .Streamed(1) }
+        if !(status is .Code(0)) {
+            let suffix = request_error_suffix(response)
+            std.sys.Stdio.eprintln("cib: stream transport failed$suffix")
+            return .Streamed(1)
+        }
         return .Streamed(0)
     }
     let result = codex_infinity_blood.response_limit.bounded_response_tail(mut child, .None, response_limit_bytes(), move prefix) catch {
@@ -698,4 +726,17 @@ test "prompt guard measures UTF-8 bytes" {
     assert codex_infinity_blood.guard.validate_prompt("猫💡", 7) == .Ok(())
     assert codex_infinity_blood.guard.validate_prompt("猫💡", 6) == .Err("prompt exceeded the maximum context budget")
     assert codex_infinity_blood.guard.validate_prompt("  ", 12) == .Err("prompt must not be empty")
+}
+
+test "curl diagnostics reject malformed status prefixes and ignore unrelated stderr" {
+    provide { std.sys.Clock.Test, std.sys.SystemEnv } {
+        for invalid in ["", "22", "200\n{}", "40x\n{}", "4\r0\n{}", "500 secret", "猫\n{}", "4010\n{}"] {
+            let output = std.sys.Output { status: .Code(22), stdout: "", stderr: invalid.clone() }
+            assert request_error_suffix(output).is_empty()
+        }
+        let output = std.sys.Output { status: .Code(28), stdout: "", stderr: "401\nsecret" }
+        assert request_error_suffix(output) == " (timeout)"
+        let failed = std.sys.Output { status: .Code(22), stdout: "", stderr: "503\nmalformed secret" }
+        assert request_error_suffix(failed) == " (HTTP 503)"
+    }
 }

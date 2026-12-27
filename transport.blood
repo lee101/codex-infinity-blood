@@ -7,6 +7,7 @@ pub extern service Driver {
     fn header(h: Handle, line: [u8]) -> u8 = "cib_http_header"
     fn poll(h: Handle, data: [u8], mut out: [u8]) -> i64 = "cib_http_poll"
     fn first(h: Handle, key: [u8], mut out: [u8]) -> u64 = "cib_http_first"
+    fn response_code(h: Handle) -> u64 = "cib_http_response_code"
     fn status(h: Handle) -> u8 = "cib_http_status"
     fn recycle(h: Handle) = "cib_http_recycle"
     fn free(h: Handle) = "cib_http_free"
@@ -100,7 +101,8 @@ priv fn diagnostics(h: Handle, mut scratch: Vec<u8>) -> str needs { Driver } {
         w.end_array()
     }
     w.end_object()
-    std.json.Writer.finish(move w)
+    let fields = std.json.Writer.finish(move w)
+    "${Driver.response_code(h)}\n$fields"
 }
 pub fn Transfer.close(move t: Transfer) -> std.sys.Output needs { Driver, std.sys.Process } fails { std.sys.IoError } {
     if move t.child is .Some(child) { return std.sys.IoChild.close(move child)? }

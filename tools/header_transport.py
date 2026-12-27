@@ -27,6 +27,7 @@ errors = [
 ]
 
 
+statuses = (429, 401, 403, 500, 503)
 advice = [
     ("12", b"(Retry-After: 12s)"),
     ("Thu, 01 Jan 1970 00:00:00 GMT", b"(Retry-After: 0s)"),
@@ -82,8 +83,8 @@ class Handler(Tunnel, BaseHTTPRequestHandler):
                 pass  # curl may close before the last chunk terminator.
             return
         if len(received) > 3:
-            self.send_response(429)
             case = (len(received) - 4) % len(errors)
+            self.send_response(statuses[case])
             self.send_header("Set-Cookie", "fixture-cookie")
             self.send_header("Retry-After", advice[case][0])
             self.send_header("Retry-After", "999")
@@ -149,7 +150,9 @@ os.execv({curl!r},[{curl!r},*args])
             if result.stdout.strip() != b"ok" or b"fixture-" in result.stderr:
                 raise SystemExit("unexpected native request output")
         for flags in ([], ["--stream"]):
-            for (_, expected), (_, wait) in zip(errors, advice, strict=True):
+            for status, (_, expected), (_, wait) in zip(
+                statuses, errors, advice, strict=True
+            ):
                 result = subprocess.run(
                     [binary, "exec", *flags, "hello"],
                     check=False,
@@ -161,6 +164,7 @@ os.execv({curl!r},[{curl!r},*args])
                     result.returncode != 1
                     or result.stdout
                     or b"fixture-" in result.stderr
+                    or f"(HTTP {status})".encode() not in result.stderr
                     or (b"request ID " in result.stderr) != bool(expected)
                     or expected.encode() not in result.stderr
                     or (b"Retry-After" in result.stderr) != bool(wait)
@@ -228,4 +232,6 @@ for i, (path, headers, payload) in enumerate(received):
         or "x-injected" in headers
     ):
         raise SystemExit("unexpected selector expansion")
-print(f"{len(received)} loopback {'libcurl' if native else 'curl'} requests matched expected headers and body")
+print(
+    f"{len(received)} loopback {'libcurl' if native else 'curl'} requests matched expected headers and body"
+)

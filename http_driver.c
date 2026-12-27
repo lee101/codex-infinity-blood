@@ -246,6 +246,13 @@ error:
     return -2;
 }
 
+uint64_t cib_http_response_code(Transfer *t) {
+    long code = 0;
+    if (!t->done || curl_easy_getinfo(t->easy,CURLINFO_RESPONSE_CODE,&code) ||
+        code < 100 || code > 999) return 0;
+    return (uint64_t)code;
+}
+
 uint8_t cib_http_status(Transfer *t) { return t->done ? (uint8_t)t->status : 1; }
 
 uint64_t cib_http_first(Transfer *t, const char *key, size_t len, unsigned char *out, size_t cap) {

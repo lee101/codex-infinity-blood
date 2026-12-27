@@ -17,14 +17,19 @@ generated = subprocess.check_output(
 )
 if generated != Path("retry_after.blood").read_bytes():
     raise SystemExit("Stale retry_after.blood")
+errors = subprocess.check_output(
+    [compiler, "http-errors", source.parent, "codex_infinity_blood.http_errors"]
+)
+if errors != Path("http_errors.blood").read_bytes():
+    raise SystemExit("Stale http_errors.blood")
 packages = tomllib.loads((root / "Cargo.lock").read_text())["package"]
 
 
-def version(name):
+def version(name, major="1."):
     [result] = [
         p["version"]
         for p in packages
-        if p["name"] == name and p["version"].startswith("1.")
+        if p["name"] == name and p["version"].startswith(major)
     ]
     return result
 
@@ -89,16 +94,26 @@ reference = reference.replace(
     "SystemTime::now()",
     "SystemTime::UNIX_EPOCH + Duration::new(1704067200, 875000000)",
 )
+# The oracle exercises actual error.rs and retry_after.rs. No requests or
+# policy errors are constructed. Model the two unrelated error owners locally.
 oracle = r"""
+mod client { pub type HttpError = std::io::Error; }
+mod retry_after { pub use super::RetryAfter; }
+type NetworkPolicyDenied = std::fmt::Error;
+#[allow(dead_code)]
+mod error;
 fn main(){
     let runtime=tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap();
     runtime.block_on(async {
         let values:Vec<String>=serde_json::from_reader(std::io::stdin()).unwrap();
         let base=Instant::now();
-        let advice=values.iter().map(|v|RetryAfter::from_header(v)).collect::<Vec<_>>();
+        let advice=values.iter().map(|v|error::TransportError::Http {
+            status: http::StatusCode::TOO_MANY_REQUESTS, url: None, headers: None, body: None,
+            retry_after: RetryAfter::from_header(v),
+        }).collect::<Vec<_>>();
         tokio::time::advance(Duration::from_millis(2750)).await;
         for item in advice {
-            if let Some(t)=item {
+            if let Some(t)=item.retry_after() {
                 let d=t.deadline().duration_since(base);
                 let r=t.remaining_delay();
                 println!("{} {} {} {}",d.as_secs(),d.subsec_nanos(),r.as_secs(),r.subsec_nanos());
@@ -115,7 +130,11 @@ pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let cases = std.json.decode<Vec<str>>(raw) catch { _ => { return 2 } }
     let base: u64 = 9800000000
     for value in cases {
-        if from_header_at(value, 1704067200875000000i64, base) is .Some(t) {
+        let failure: codex_infinity_blood.http_errors.TransportError = .Http {
+            status: 429, url: .None, headers: .None, body: .None,
+            retry_after: from_header_at(value, 1704067200875000000i64, base),
+        }
+        if failure.retry_after() is .Some(t) {
             let d = remaining_at(t, base)
             let r = remaining_at(t, base+2750000000)
             std.sys.Stdio.write_out("${d.seconds} ${d.nanos} ${r.seconds} ${r.nanos}\n")?
@@ -136,8 +155,10 @@ edition="2024"
 tokio={{version="={version("tokio")}",features=["time","test-util","rt"]}}
 http="={version("http")}"
 httpdate="={version("httpdate")}"
+thiserror="={version("thiserror", "2.")}"
 serde_json="1"
 """)
+    (stage / "src/error.rs").write_bytes((source.parent / "error.rs").read_bytes())
     (stage / "src/main.rs").write_text(reference + "\n" + oracle)
     subprocess.run(
         ["cargo", "build", "--offline", "--target-dir", "target"], cwd=stage, check=True
@@ -146,6 +167,9 @@ serde_json="1"
         'Package { name: "codex_infinity_blood", version: "0.1.0", entry: "codex_infinity_blood.retry_after.main" }\n'
     )
     (stage / "library.blood").write_bytes(generated)
+    (stage / "errors.blood").write_bytes(errors)
+    for name in ("network_policy.blood", "request_ids.blood"):
+        (stage / name).write_bytes(Path(name).read_bytes())
     (stage / "main.blood").write_text(driver)
     subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)
 

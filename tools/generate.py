@@ -274,6 +274,17 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    errors = pathlib.Path(stage) / "http_errors.blood"
+    with errors.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2], "http-errors",
+                pathlib.Path(sys.argv[1]) / "http-client/src",
+                "codex_infinity_blood.http_errors",
+            ],
+            stdout=sink,
+            check=True,
+        )
     retry = pathlib.Path(stage) / "retry_after.blood"
     with retry.open("w") as sink:
         subprocess.run(
@@ -358,6 +369,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     draft.replace("request_draft.blood")
     request_body.replace("request_body.blood")
     ca.replace("custom_ca.blood")
+    errors.replace("http_errors.blood")
     retry.replace("retry_after.blood")
     ids.replace("request_ids.blood")
     headers.replace("provider_headers.blood")
