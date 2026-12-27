@@ -1,0 +1,54 @@
+namespace codex_infinity_blood
+
+test "two independent decodes share storage and release the final reference" {
+    let p = codex_utils_cached_str.StringPool.new()
+    defer codex_utils_cached_str.StringPool.close(move p)
+    let a = codex_utils_cached_str.CodexCachedStr.decode(p,"\"abcdefgh\"") catch { _ => { assert false; return } }
+    let b = codex_utils_cached_str.CodexCachedStr.decode(p,a.encode()) catch { _ => { codex_utils_cached_str.CodexCachedStr.close(move a); assert false; return } }
+    let c = a.share()
+    assert a.shares_storage(b) && a.shares_storage(c)
+    assert a == b && "$a" == "abcdefgh"
+    assert p.len() == 1 && p.text_bytes() == 8
+    codex_utils_cached_str.CodexCachedStr.close(move a)
+    codex_utils_cached_str.CodexCachedStr.close(move b)
+    assert p.len() == 1
+    codex_utils_cached_str.CodexCachedStr.close(move c)
+    assert p.len() == 0 && p.text_bytes() == 0
+}
+
+test "concurrent readers share storage through other releases" {
+    provide { std.tasks.PoolTasks } {
+        let p = codex_utils_cached_str.StringPool.new()
+        let a = codex_utils_cached_str.CodexCachedStr.from_str(p,"a shared template")
+        scope {
+            let worker = fork {
+                for i in 0..1000 {
+                    let b = codex_utils_cached_str.CodexCachedStr.from_str(p,"a shared template")
+                    assert a.shares_storage(b)
+                    codex_utils_cached_str.CodexCachedStr.close(move b)
+                }
+                true
+            }
+            for i in 0..1000 {
+                let b = codex_utils_cached_str.CodexCachedStr.from_str(p,"other template $i")
+                assert a < b
+                codex_utils_cached_str.CodexCachedStr.close(move b)
+            }
+            assert std.tasks.Task.join_ok(move worker)
+        }
+        assert p.len() == 1
+        codex_utils_cached_str.StringPool.close(move p)
+        assert "$a" == "a shared template"
+        codex_utils_cached_str.CodexCachedStr.close(move a)
+    }
+}
+
+test "a rejected catalog frees earlier rows" {
+    let p = codex_utils_cached_str.StringPool.new()
+    defer codex_utils_cached_str.StringPool.close(move p)
+    let c = codex_infinity_blood.model_instructions.Catalog.decode(p,r#"{"models":[{"slug":"a","base_instructions":"long template"},{"slug":"b"}]}"#) catch {
+        _ => { assert p.len() == 0; return }
+    }
+    codex_infinity_blood.model_instructions.Catalog.close(move c)
+    assert false
+}

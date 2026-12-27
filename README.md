@@ -2,6 +2,36 @@
 
 A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text and image requests, chat and offline helpers in Blood. The interactive coding agent, shell execution, sandboxing, account login and autonomous continuation still require Rust Codex Infinity.
 
+## Inspect model instructions offline
+
+```sh
+git -C ../codex-infinity show HEAD:codex-rs/models-manager/models.json |
+  ./cib model-instructions --stats gpt-6.3-astra
+make cached-str-parity
+make model-tokens
+```
+
+The command reads a UTF-8 catalog from stdin (16 MiB limit). It writes the
+literal template to stdout and optional storage counts to stderr. An empty
+canonical template wins over legacy `base_instructions`. A missing or null
+template falls back to the legacy value. Every row needs a slug and a
+template. Unrelated model fields are ignored. Exit 1 means no matching slug,
+and exit 2 indicates invalid arguments or catalog data. This command neither
+sends a request nor changes the instructions used by the agent.
+
+The [pinned catalog measurements](benchmarks/model-tokens.json) use
+tiktoken 0.14.0 with `o200k_base`. Counting one copy of each of the 16
+models' templates gives 13,997 tokens. Opting out with `--no-personality`
+reduces three templates from 3,552 to 3,169 tokens each, for 12,848 total.
+Astra 6.3 stays at 257 tokens. `--without-update-plan` has no effect on
+this catalog. These totals exclude request framing and conversation history.
+Removing sections changes the instructions a model receives.
+
+Three distinct long strings retain 36,706 UTF-8 bytes in the pool versus
+68,572 bytes summed over the individual templates. This measures text
+payload only. It excludes table overhead, input buffers and temporary copies.
+The Rust reference already interns these strings.
+
 ## Configuration directory
 
 `cib home` prints the configuration path without creating it. It checks
@@ -494,7 +524,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 52f578bfd0540cfc68d5418d3065da16c6582cee
+git -C ../rust2blood checkout --detach 5b8d78ff46fc00c4de07c9d050de6fe0adc3661f
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -680,10 +710,10 @@ Blood build, linking, and CLI execution.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 29 of 182 packages pass, including the fuzzy matcher
+reference checkout, 30 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 28 local libraries are
-codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-cache, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 29 local libraries are
+codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-cache, codex-utils-cached-str, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.

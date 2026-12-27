@@ -1,0 +1,5 @@
+Package {
+    name: "codex_utils_cached_str"
+    version: "0.1.0"
+    caps: []
+}

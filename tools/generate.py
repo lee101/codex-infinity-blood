@@ -20,6 +20,12 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    model_code = pathlib.Path(stage) / "model_instructions.blood"
+    with model_code.open("w") as sink:
+        subprocess.run(
+            [sys.argv[2], "model-instructions", sys.argv[1], "codex_infinity_blood.model_instructions"],
+            stdout=sink, check=True,
+        )
     libraries = stage_libraries(sys.argv[1], sys.argv[2], stage)
     routes = pathlib.Path(stage) / "routes.blood"
     with routes.open("w") as sink:
@@ -319,6 +325,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     ideas.replace("ideas.blood")
     continuation.replace("continuation.blood")
     compact.replace("compact.blood")
+    model_code.replace("model_instructions.blood")
     prompts.replace("prompts.blood")
     protocol.replace("wire.blood")
     routes.replace("routes.blood")

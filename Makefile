@@ -34,6 +34,7 @@ check:
 test: cib
 	$(BLOOD) test
 	python3 tests/cli.py
+	python3 tests/catalog.py
 	python3 tests/mcp.py
 	python3 tests/path.py
 	python3 tests/extension_item.py
@@ -230,3 +231,9 @@ attachment-parity:
 .PHONY: cache-parity
 cache-parity:
 	python3 tools/cache_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: cached-str-parity model-tokens
+cached-str-parity: cib
+	python3 tools/cached_str_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+model-tokens: cib
+	uv run --script tools/model_tokens.py "$(CODEX_RS)"

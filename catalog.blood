@@ -1,0 +1,36 @@
+namespace codex_infinity_blood
+
+fn catalog_cli(a: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let no_personality = false
+    let no_plan = false
+    let stats = false
+    let slug = ""
+    for i in 1..a.len() {
+        if a[i] == "--no-personality" { no_personality = true }
+        else if a[i] == "--without-update-plan" { no_plan = true }
+        else if a[i] == "--stats" { stats = true }
+        else if !a[i].starts_with("-") && slug.is_empty() { slug = a[i].clone() }
+        else { std.sys.Stdio.eprintln("cib: unexpected model-instructions argument"); return 2 }
+    }
+    if slug.is_empty() { std.sys.Stdio.eprintln("cib: expected a model slug"); return 2 }
+    let bytes = std.sys.Stdio.read_all_bytes(16777216)?
+    let input = bytes.to_str() catch { _ => { std.sys.Stdio.eprintln("cib: expected UTF-8"); return 2 } }
+    let pool = codex_utils_cached_str.StringPool.new()
+    defer codex_utils_cached_str.StringPool.close(move pool)
+    let catalog = codex_infinity_blood.model_instructions.Catalog.decode(pool,input) catch {
+        _ => { std.sys.Stdio.eprintln("cib: invalid model instruction catalog"); return 2 }
+    }
+    defer codex_infinity_blood.model_instructions.Catalog.close(move catalog)
+    if stats {
+        std.sys.Stdio.eprintln("models=${catalog.len()} distinct_long_templates=${pool.len()} pooled_utf8_bytes=${pool.text_bytes()}")
+    }
+    let .Some(s) = catalog.by_slug(slug) else { std.sys.Stdio.eprintln("cib: unknown model slug"); return 1 }
+    defer codex_utils_cached_str.CodexCachedStr.close(move s)
+    let text = s.as_str { literal =>
+        if no_personality { codex_infinity_blood.model_instructions.strip_personality_section(literal) }
+        else { literal.clone() }
+    }
+    if no_plan { std.sys.Stdio.write_out(codex_infinity_blood.prompts.without_update_plan_instructions(text))? }
+    else { std.sys.Stdio.write_out(text)? }
+    return 0
+}
