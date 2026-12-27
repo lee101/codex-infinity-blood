@@ -1,0 +1,94 @@
+namespace codex_infinity_blood.hooks
+
+pub struct HookToolName { pub name: str, pub matcher_aliases: Vec<str> }
+
+pub fn HookToolName.new(v_name: str) -> HookToolName {
+    HookToolName { name: v_name.clone(), matcher_aliases: [] }
+}
+
+pub fn HookToolName.apply_patch() -> HookToolName {
+    HookToolName { name: "apply_patch", matcher_aliases: ["Write", "Edit"] }
+}
+
+pub fn HookToolName.spawn_agent() -> HookToolName {
+    HookToolName { name: "spawn_agent", matcher_aliases: ["Agent"] }
+}
+
+pub fn HookToolName.bash() -> HookToolName {
+    HookToolName.new("Bash")
+}
+
+pub fn HookToolName.name(v_self: HookToolName) -> str {
+    v_self.name.clone()
+}
+
+pub fn HookToolName.matcher_aliases(v_self: HookToolName) -> Vec<str> {
+    v_self.matcher_aliases.clone()
+}
+
+
+test "hook identity 0" {
+    let tool = HookToolName.apply_patch()
+    assert tool.name() == "apply_patch"
+    let aliases = tool.matcher_aliases()
+    assert aliases.len() == 2
+    assert aliases[0] == "Write"
+    assert aliases[1] == "Edit"
+}
+
+test "hook identity 1" {
+    let tool = HookToolName.spawn_agent()
+    assert tool.name() == "spawn_agent"
+    let aliases = tool.matcher_aliases()
+    assert aliases.len() == 1
+    assert aliases[0] == "Agent"
+}
+
+test "hook identity 2" {
+    let tool = HookToolName.bash()
+    assert tool.name() == "Bash"
+    let aliases = tool.matcher_aliases()
+    assert aliases.len() == 0
+}
+
+test "hook identity 3" {
+    let tool = HookToolName.new("")
+    assert tool.name() == ""
+    let aliases = tool.matcher_aliases()
+    assert aliases.len() == 0
+}
+
+test "hook identity 4" {
+    let tool = HookToolName.new("read_file")
+    assert tool.name() == "read_file"
+    let aliases = tool.matcher_aliases()
+    assert aliases.len() == 0
+}
+
+test "hook identity 5" {
+    let tool = HookToolName.new("Write")
+    assert tool.name() == "Write"
+    let aliases = tool.matcher_aliases()
+    assert aliases.len() == 0
+}
+
+test "hook identity 6" {
+    let tool = HookToolName.new("$$tool")
+    assert tool.name() == "$$tool"
+    let aliases = tool.matcher_aliases()
+    assert aliases.len() == 0
+}
+
+test "hook identity 7" {
+    let tool = HookToolName.new("a.b")
+    assert tool.name() == "a.b"
+    let aliases = tool.matcher_aliases()
+    assert aliases.len() == 0
+}
+
+test "hook identity 8" {
+    let tool = HookToolName.new("猫")
+    assert tool.name() == "猫"
+    let aliases = tool.matcher_aliases()
+    assert aliases.len() == 0
+}
