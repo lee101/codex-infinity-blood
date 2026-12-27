@@ -4,7 +4,7 @@ RUST2BLOOD ?= ../rust2blood/target/release/rust2blood
 
 .PHONY: all generate check test bench clean
 all: cib
-cib: package.lock $(wildcard *.blood crates/*/*.blood)
+cib: package.lock http_driver.c $(wildcard *.blood crates/*/*.blood)
 	$(BLOOD) build -o cib
 
 generate:
@@ -42,6 +42,7 @@ test: cib
 	python3 tests/config_toml.py
 	python3 tests/native.py
 	python3 tests/network_live.py
+	python3 tools/native_transport.py ./cib
 	python3 tests/preview.py
 	python3 tests/server.py
 clean:
@@ -142,6 +143,7 @@ retry-parity:
 header-parity: cib
 	python3 tools/header_parity.py "$(CODEX_RS)" "$(BLOOD)"
 	python3 tools/header_transport.py ./cib
+	python3 tools/header_transport.py ./cib --native
 
 .PHONY: string-parity
 string-parity:

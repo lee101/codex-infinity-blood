@@ -122,7 +122,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
     if !a.is_empty() && a[0] == "plugin-id" { return plugin_id(a)? }
     if !a.is_empty() {
         match codex_infinity_blood.commands.lookup(a[0]) {
-            .Some(.VExec) => { provide { std.tasks.PoolTasks } { return native_exec(a)? } },
+            .Some(.VExec) => { provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver } { return native_exec(a)? } },
             .Some(.VAppServer) => {
                 if a.len() == 2 && a[1] == "--native" { return rpc_server()? }
             },
@@ -157,7 +157,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
         std.sys.Stdio.write_out("slug=$slug name=$name\n")?
         return 0
     }
-    if !a.is_empty() && a[0] == "edit" { provide { std.tasks.PoolTasks } { return native_edit(a)? } }
+    if !a.is_empty() && a[0] == "edit" { provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver } { return native_edit(a)? } }
     if !a.is_empty() && a[0] == "patch-preview" {
         if a.len() != 2 { std.sys.Stdio.eprintln("Usage: cib patch-preview PATCH < original"); return 2 }
         let input = std.sys.Stdio.read_all_bytes(8388608)?
@@ -192,7 +192,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
         }
         return 0
     }
-    if !a.is_empty() && a[0] == "chat" { provide { std.tasks.PoolTasks } { return native_chat(a)? } }
+    if !a.is_empty() && a[0] == "chat" { provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver } { return native_chat(a)? } }
     if !a.is_empty() && a[0] == "elapsed" {
         if a.len() != 2 { std.sys.Stdio.eprintln("Usage: cib elapsed MILLISECONDS"); return 2 }
         let ms = std.num.parse_u64(a[1]) ?? std.u64.MAX

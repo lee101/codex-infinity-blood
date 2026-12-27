@@ -1,0 +1,20 @@
+{
+  "machine": "arm64",
+  "system": "Darwin",
+  "samples": 9,
+  "unit": "milliseconds",
+  "workloads": {
+    "exec": {
+      "native": 16.1,
+      "curl": 19.25
+    },
+    "exec_2MiB": {
+      "native": 42.78,
+      "curl": 46.9
+    },
+    "chat_8_turns": {
+      "native": 88.2,
+      "curl": 129.03
+    }
+  }
+}

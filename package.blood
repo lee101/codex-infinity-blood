@@ -2,6 +2,10 @@ Package {
     name: "codex_infinity_blood"
     version: "0.1.0"
     entry: "codex_infinity_blood.main"
+    ffi: Ffi {
+        symbols: ["cib_http_*"]
+        common: Link { c_sources: ["http_driver.c"], libs: ["curl"] }
+    }
     deps: [
         Dep { name: "codex_utils_cached_str", caps: [] }
         Dep { name: "codex_utils_cache", caps: [] }

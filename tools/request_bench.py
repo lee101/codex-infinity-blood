@@ -19,7 +19,7 @@ case " $* " in *" --include "*) printf 'HTTP/2 200\\r\\n\\r\\n';; esac
 echo '{"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]}'
 """)
     curl.chmod(0o700)
-    env = {"PATH": f"{tmp}:/usr/bin:/bin", "HOME": tmp, "OPENAI_API_KEY": "fixture"}
+    env = {"PATH": f"{tmp}:/usr/bin:/bin", "HOME": tmp, "CIB_HTTP_TRANSPORT": "curl", "OPENAI_API_KEY": "fixture"}
     wire = root / "wire"
     fixture = root / "input"
     for args, payload, turns in [

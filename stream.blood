@@ -40,7 +40,7 @@ priv fn stream_retry(event: std.json.Cursor, kind: str) -> str needs { std.sys.C
 }
 
 // Decode each transport read atomically and keep partial scalars across reads.
-fn consume_sse(mut child: codex_infinity_blood.response_limit.PolicyBody, endpoint: AuthorizedEndpoint, move bytes: std.bytes.Bytes, usage: bool, planning: bool) -> StreamResult needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+fn consume_sse(mut child: codex_infinity_blood.response_limit.PolicyBody, endpoint: AuthorizedEndpoint, move bytes: std.bytes.Bytes, usage: bool, planning: bool) -> StreamResult needs { codex_infinity_blood.transport.Driver, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let first = true
     let line = ""
     let decoder = new_utf8()

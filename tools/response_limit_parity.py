@@ -14,7 +14,10 @@ transport = root / "http-client/src/transport.rs"
 ns = "codex_infinity_blood.response_limit"
 code = subprocess.check_output([compiler, "response-limit", transport, ns,
                                 transport.with_name("response.rs"), "codex_infinity_blood.network_policy"])
-if code != Path("response_limit.blood").read_bytes():
+integrated = subprocess.check_output([compiler, "response-limit", transport, ns,
+    transport.with_name("response.rs"), "codex_infinity_blood.network_policy",
+    "--transport", "codex_infinity_blood.transport"])
+if integrated != Path("response_limit.blood").read_bytes():
     raise SystemExit("Stale response_limit.blood")
 source = transport.read_text()
 start = source.index("fn bounded_response_stream(")

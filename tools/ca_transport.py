@@ -181,6 +181,7 @@ os.execv({curl!r},[{curl!r},*args])
                         "TMPDIR": str(scratch),
                         "NO_PROXY": "*",
                         "PATH": str(root) + os.pathsep + os.environ["PATH"],
+                        "CIB_HTTP_TRANSPORT": "curl",
                         "OPENAI_API_KEY": "fixture-only",
                     }
                     for key, item in [

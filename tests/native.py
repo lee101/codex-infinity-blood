@@ -281,6 +281,7 @@ class Native(unittest.TestCase):
         fake.chmod(0o700)
         self.env = {
             "PATH": temp.name + os.pathsep + os.environ["PATH"],
+            "CIB_HTTP_TRANSPORT": "curl",
             "OPENAI_API_KEY": "test-secret",
             "CIB_CODEX": "/missing/backend",
             "OPENAI_MODEL": "default-test",

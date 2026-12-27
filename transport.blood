@@ -1,0 +1,110 @@
+namespace codex_infinity_blood.transport
+
+@repr(transparent)
+priv struct Handle { priv raw: u64 }
+pub extern service Driver {
+    fn open(url: [u8], ca: [u8], length: u64, maximum: u64, seconds: u64) -> Option<Handle> = "cib_http_new"
+    fn header(h: Handle, line: [u8]) -> u8 = "cib_http_header"
+    fn poll(h: Handle, data: [u8], mut out: [u8]) -> i64 = "cib_http_poll"
+    fn first(h: Handle, key: [u8], mut out: [u8]) -> u64 = "cib_http_first"
+    fn status(h: Handle) -> u8 = "cib_http_status"
+    fn free(h: Handle) = "cib_http_free"
+}
+
+pub struct Transfer {
+    priv child: Option<std.sys.IoChild>,
+    priv handle: Option<Handle>,
+    priv upload: Vec<u8>,
+    priv scratch: Vec<u8>,
+}
+pub fn process(move child: std.sys.IoChild) -> Transfer {
+    Transfer { child: .Some(move child), handle: .None, upload: [], scratch: [] }
+}
+priv fn problem() -> std.sys.IoError { std.sys.io(.Invalid,"native HTTPS transport failed") }
+priv fn add(h: Handle, name: str, value: str) needs { Driver } fails { std.sys.IoError } {
+    if !codex_infinity_blood.provider_headers.valid_header_value(value)
+        || Driver.header(h,std.bytes.of_str("$name: $value")) == 0 { fail problem() }
+}
+pub fn native(move built: codex_infinity_blood.request_draft.Built, ca: str, selectors: Map<str,str>, maximum: u64) -> Transfer needs { Driver, std.sys.Env } fails { std.sys.IoError } {
+    let .Some(key) = std.sys.Env.var("OPENAI_API_KEY") else { fail problem() }
+    let .Some(timeout) = built.request.timeout_ns else { fail problem() }
+    let .Some(data) = move built.request.body else { fail problem() }
+    let .Some(h) = Driver.open(std.bytes.of_str(built.request.url.text),std.bytes.of_str(ca),data.len(),maximum,timeout/1000000000) else { fail problem() }
+    errdefer Driver.free(h)
+    add(h,"Authorization","Bearer $key")?
+    for field in built.request.headers {
+        if field.sensitive || (field.name != "content-type" && field.name != "content-encoding") { fail problem() }
+        let value = std.text.from_utf8_slice(field.value) catch { _ => { fail problem() } }
+        add(h,field.name,value)?
+    }
+    for name in ["openai-organization","openai-project"] {
+        if selectors.get_view(name) is .Some(value) { add(h,name,value)? }
+    }
+    Transfer { child: .None, handle: .Some(h), upload: move data, scratch: Vec.filled<u8>(65536,0) }
+}
+
+pub fn Transfer.read_stdout_some(mut t: Transfer, mut bytes: std.bytes.Bytes, permit: codex_infinity_blood.network_policy.NetworkPermit) -> u64 needs { Driver, std.sys.Process } fails { std.sys.IoError } {
+    match move t.child {
+        .Some(child) => {
+            let result = try child.read_stdout_some(mut bytes)
+            t.child = .Some(move child)
+            return (move result)?
+        },
+        .None => t.child = .None,
+    }
+    let .Some(h) = t.handle else { fail problem() }
+    loop {
+        permit.check() catch { _ => { fail std.sys.io(.Invalid,"application network policy revoked") } }
+        let n = Driver.poll(h,t.upload,mut t.scratch)
+        if n == -1 { continue }
+        if n < 0 { fail problem() }
+        bytes.push_bytes(t.scratch[0..n.to_u64()])
+        return n.to_u64()
+    }
+}
+
+pub fn Transfer.wait_within(mut t: Transfer, timeout: u64) -> Option<bool> needs { std.sys.Process } fails { std.sys.IoError } {
+    match move t.child {
+        .Some(child) => {
+            let result = try child.wait_within(timeout)
+            t.child = .Some(move child)
+            let status = (move result)?
+            if status is .None { return .None }
+        },
+        .None => t.child = .None,
+    }
+    .Some(true)
+}
+
+pub fn Transfer.abort(move t: Transfer) needs { Driver, std.sys.Process } {
+    if t.handle is .Some(h) { Driver.free(h) }
+    if move t.child is .Some(child) { std.sys.IoChild.abort(move child) }
+}
+
+// Match the first-value JSON metadata expected by the generated request ID
+// and Retry-After accessors. Never expose the body or unrelated fields.
+priv fn diagnostics(h: Handle, mut scratch: Vec<u8>) -> str needs { Driver } {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    let names = codex_infinity_blood.request_ids.preferred_header_names()
+    names.push("retry-after")
+    for key in names {
+        let n = Driver.first(h,std.bytes.of_str(key),mut scratch)
+        if n == 0 || n > 1024 { continue }
+        let text = std.text.from_utf8_slice(scratch[0..n]) catch { _ => { continue } }
+        w.key(key)
+        w.begin_array()
+        w.value(text)
+        w.end_array()
+    }
+    w.end_object()
+    std.json.Writer.finish(move w)
+}
+pub fn Transfer.close(move t: Transfer) -> std.sys.Output needs { Driver, std.sys.Process } fails { std.sys.IoError } {
+    if move t.child is .Some(child) { return std.sys.IoChild.close(move child)? }
+    let .Some(h) = t.handle else { fail problem() }
+    defer Driver.free(h)
+    let status = Driver.status(h)
+    let metadata = if status == 22 { diagnostics(h,mut t.scratch) } else { "" }
+    std.sys.Output { status: .Code(status), stdout: "", stderr: move metadata }
+}

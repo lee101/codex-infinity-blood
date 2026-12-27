@@ -43,6 +43,7 @@ with tempfile.TemporaryDirectory(dir=root, prefix=".release-") as tmp:
     shutil.copyfile(root / "package.lock", stage / "package.lock")
     for path in root.glob("*.blood"):
         shutil.copyfile(path, stage / path.name)
+    shutil.copyfile(root / "http_driver.c", stage / "http_driver.c")
     shutil.copytree(root / "crates", stage / "crates")
     (stage / "stamp.blood").write_text(
         f'namespace codex_infinity_blood\nfn stamped_commit() -> str {{ "{stamp}" }}\n'

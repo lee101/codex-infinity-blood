@@ -125,7 +125,7 @@ priv fn file_step(raw: str, lines: Vec<str>, mut history: Vec<str>, mut progress
     .Answer(visible_answer(answer))
 }
 
-fn run_file_agent(paths: Vec<str>, prompt: str, model: str, usage: bool) -> u8 needs { std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+fn run_file_agent(paths: Vec<str>, prompt: str, model: str, usage: bool) -> u8 needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let lines = Vec.new<str>()
     let files = Vec.new<Snapshot>()
     let remaining: u64 = 1048576

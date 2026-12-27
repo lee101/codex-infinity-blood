@@ -188,6 +188,28 @@ in both directions, including signed zero, large decimals and deep arrays.
 
 ## Native requests
 
+CIB uses the system libcurl library in-process by default. A C adapter
+drives the multi interface in polls of up to 50 ms. Blood owns the request
+bytes, authorization checks, body limits and streaming parser. Each
+transfer has its own connection context. Credentials and prompts stay out
+of process arguments. The default path works with an empty executable
+search path. Set `CIB_HTTP_TRANSPORT=curl` to use the curl 8.3+ executable
+instead, or `CIB_HTTP_TRANSPORT=native` to select the default explicitly.
+CIB does not switch transports or resend a POST after an error.
+
+Run `python3 tools/transport_bench.py ./cib` with Python 3.11+, OpenSSL
+and curl 8.3+ to compare both modes. The [Apple Silicon release measurements](benchmarks/macos-arm64-transport.json)
+are medians of nine alternating runs per mode after one warm-up. The
+loopback HTTPS fixture used synthetic input and compared request body
+hashes across every run. Timings include process startup, TLS and local
+response handling. They exclude model inference and internet latency.
+
+| Workload | In-process libcurl | curl executable |
+| --- | ---: | ---: |
+| Short exec | 16.10 ms | 19.25 ms |
+| 2 MiB exec | 42.78 ms | 46.90 ms |
+| Eight chat turns | 88.20 ms | 129.03 ms |
+
 Use `cib exec --plan --stream "Plan the migration"` to request a text-only
 plan using the compiled collaboration template. Omit `--stream` for a
 buffered response. The display strips hidden citations before interpreting
@@ -195,14 +217,14 @@ standalone plan tags. Raw responses preserve the original payload. Plan
 mode cannot be combined with `--file`. The combined assistant parser is
 checked against Rust at 854 split points in plain and plan modes.
 
-Use `cib exec --stream` to print text as it arrives. A missing completion event returns a failure status even after partial output. Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY and curl 8.3+. These commands send text to the OpenAI Responses API and may incur charges. Use `/plan` and `/default` to switch collaboration modes for the current chat process. The built-in templates are loaded independently of saved turns. Use `/compact` in chat to summarize prior turns while retaining the initial prompt. A failed summary leaves history unchanged. By default, chat keeps history in memory. To save and resume a native conversation, use `cib chat --session DIR` with a dedicated private directory. The CLI creates it with mode 0700 and writes plaintext JSON after each turn. Reopen with the same directory to resume. One process can use a session at a time. /clear resets saved turns. This format is separate from Rust Codex rollouts. Plain text output strips terminal controls and Codex memory citation tags, including across streamed chunks. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
+Use `cib exec --stream` to print text as it arrives. A missing completion event returns a failure status even after partial output. Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY. These commands send text to the OpenAI Responses API and may incur charges. Use `/plan` and `/default` to switch collaboration modes for the current chat process. The built-in templates are loaded independently of saved turns. Use `/compact` in chat to summarize prior turns while retaining the initial prompt. A failed summary leaves history unchanged. By default, chat keeps history in memory. To save and resume a native conversation, use `cib chat --session DIR` with a dedicated private directory. The CLI creates it with mode 0700 and writes plaintext JSON after each turn. Reopen with the same directory to resume. One process can use a session at a time. /clear resets saved turns. This format is separate from Rust Codex rollouts. Plain text output strips terminal controls and Codex memory citation tags, including across streamed chunks. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
 
 Native requests default to `https://api.openai.com/v1/responses`. To select
 a regional API host, set `CIB_OPENAI_REGION` to one of `ae`, `au`, `ca`,
 `eu`, `gb`, `in`, `jp`, `kr`, `sg` or `us`. For example, `eu` selects
 `https://eu.api.openai.com/v1/responses`. An empty value restores the
 default. CIB checks the selected host against the generated Rust allowlist
-before launching curl. Unknown codes and arbitrary URLs stop the request.
+before opening a connection. Unknown codes and arbitrary URLs stop the request.
 This setting affects native exec, chat and edit. Availability depends on the
 account and deployment. Tests use a mock transport and a loopback server.
 
@@ -228,7 +250,7 @@ or the Rust agent.
 CIB checks the file before sending, before displaying each stream chunk and
 after the exchange. While a request is running, a watcher checks for changes
 every 50 ms. An observed denial or unreadable file revokes the permit,
-interrupts blocked pipe operations, and aborts and reaps curl. A later
+stops the native transfer or terminates the compatibility subprocess. A later
 allow cannot revive that request. A transient change between samples can go
 unobserved. Bytes already sent or displayed cannot be recalled. CIB does
 not yet subscribe to live account or app-server changes.
@@ -236,6 +258,10 @@ not yet subscribe to live account or app-server changes.
 `python3 tests/network_live.py` exercises stalled uploads, headers, bodies,
 event streams, shutdown after stdout closes, revocation before the first
 delta and an equivalent policy update. It uses a local curl substitute.
+`python3 tools/native_transport.py ./cib` checks the default transport
+through a loopback HTTPS tunnel with no executable on PATH. It tests
+revocation during upload, headers, body and SSE delivery, plus a large
+response, a split UTF-8 scalar, trailers and an untrusted certificate.
 
 `make network-parity` runs the six Rust policy tests and compares 3,960
 sequences covering 104,280 transitions. These include permission changes,
@@ -271,10 +297,10 @@ resolution, body replay, HTTP method changes, timeout and version retention,
 sensitive duplicate headers and referrers across origins. The helpers
 support building a subsequent request for the route-aware client. The native
 API-key transport only uses the status classification and refuses that hop.
-`make header-parity` exercises all five redirect statuses with real curl
+`make header-parity` exercises all five redirect statuses with both transports
 and checks for extra requests and leaked response bodies.
 
-Native requests cap each response body at 16 MiB. curl checks the declared
+Native requests cap each response body at 16 MiB. libcurl checks the declared
 length and the Blood reader counts received bytes before buffering or
 decoding a chunk. Streamed text already displayed can remain visible if
 later bytes exceed the limit, including bytes after a completion event.
@@ -284,7 +310,7 @@ Check the exit status before treating a stream as successful.
 against deterministic chunks. It checks the generated Blood budget for
 3,900 combinations of declared lengths, per-request limits and chunk sizes.
 The CLI tests also exercise the 16 MiB boundary with a transport that ignores
-curl's limit. The loopback tests exercise real curl on oversized responses
+curl's limit. The loopback tests exercise both transports on oversized responses
 with both Content-Length and chunked encoding.
 
 ### Custom certificate authorities
@@ -295,12 +321,12 @@ regular file of at most 16 MiB. Symlinks to regular files are allowed.
 A read or parse error stops the request. Use only trusted CA files.
 CIB extracts certificate blocks and removes auxiliary metadata from
 OpenSSL trusted certificates. Other sections, including CRLs, are omitted.
-The generated parser checks framing and lengths. curl handles X.509
+The generated parser checks framing and lengths. libcurl handles X.509
 validation and hostname verification.
 
 CIB stages the normalized roots in a private directory for the lifetime
-of each request and removes it on normal completion or error. It passes
-`--ca-native` and `--cacert` to curl. The underlying curl TLS backend
+of each request and removes it on normal completion or error. It sets
+`CURLSSLOPT_NATIVE_CA` and `CURLOPT_CAINFO` or the equivalent curl flags. The underlying curl TLS backend
 determines how native roots and environment settings are combined.
 With neither variable set, curl retains its default trust configuration.
 
@@ -336,30 +362,30 @@ message cases in Blood and starts a temporary server on 127.0.0.1 with
 an in-memory certificate. The server rejects the first native handshake.
 Blood decides whether to replay and which client to reuse. The test's
 Rust harness performs both TLS transports and checks the received bodies
-and the private request's 307 response. Live CIB API requests still use
-curl and have no automatic TLS retry.
+and the private request's 307 response. Live CIB API requests use
+libcurl by default and have no automatic TLS retry.
 
 ### Request headers
 
 Native requests honor `OPENAI_ORGANIZATION` and `OPENAI_PROJECT` when
 set. They can change which organization or project receives usage.
-CIB passes only the variable names to curl, which expands the values into
-HTTP headers. The generated provider resolver skips blank and malformed
-selectors. A malformed API key stops the request before curl starts.
+Blood supplies the validated values directly to libcurl. In compatibility
+mode the executable expands environment variables into HTTP headers. The generated provider resolver skips blank and malformed
+selectors. A malformed API key stops the request before network I/O.
 Unset both selectors to use the API key's defaults.
 
 `make header-parity` checks the resolver against the Rust provider method
 and the locked HTTP crate. The generated response header map preserves
 duplicate and binary values for forwarding. Its diagnostic summary omits
 unreadable, empty and sensitive IDs. The CLI reads the first value of each
-preferred ID from curl's error metadata. The parity suite runs the Rust
+preferred ID from response headers. The parity suite runs the Rust
 header map tests, compares 1,299 cases including each possible byte with
-both sensitivity settings, and sends 32 synthetic requests through
-curl to a temporary loopback server. It uses no account credentials. The
+both sensitivity settings, and sends 32 synthetic requests per transport
+to temporary loopback servers. It uses no account credentials. The
 test requires curl 8.3+ and cached Rust dependencies. On HTTP errors,
 buffered and streamed requests can show a request ID of up to 128 ASCII letters, digits,
 dots, underscores or hyphens. The diagnostic omits IDs containing the API
-key. curl suppresses HTTP error bodies before the event decoder sees them.
+key. libcurl suppresses HTTP error bodies before the event decoder sees them.
 
 CIB prints valid `Retry-After` advice on HTTP failures and reads header
 objects on failed Responses events and overload notifications. The wait
@@ -501,6 +527,11 @@ Times include process launch. Peak resident memory comes from the OS via `wait4`
 
 ## Build
 
+Install a C compiler and libcurl development headers and library (7.85+
+with HTTPS and asynchronous DNS). The macOS build uses the system SDK.
+On Linux, install your distribution's libcurl development package.
+The test fixtures also use OpenSSL and Python.
+
 On Apple Silicon, `make apple-release` builds an arm64 executable at optimization
 level 3 with thin LTO. The target checks the new binary before replacing `cib`.
 Run `python3 tools/bench.py --apple-release` for isolated clean, unchanged and
@@ -546,7 +577,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach e3533fc480d48420361694e4d0038d367ddd7eb8
+git -C ../rust2blood checkout --detach 4cdcce8b15a2893ce9d2132d7c9df76f52a5c31b
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -952,7 +983,7 @@ provider adapter from the sibling compiler repository. It checks
 conditional calls through a renamed library and a receiver method.
 Two test-only archives verify the exit codes for a missing provider
 and an unsupported signature scheme. The real adapter uses AWS-LC.
-Native CIB requests still use curl.
+Native CIB requests use system libcurl by default.
 
 `make openssl-check OPENSSL_PREFIX=/path/to/openssl3` tests a separate
 standalone Blood executable with a C adapter and static OpenSSL 3 libraries.
@@ -997,11 +1028,10 @@ Each call contributes its length and a sampled byte to a checksum.
 
 CIB serializes borrowed conversation turns directly into a byte buffer.
 The generated request adapter supplies JSON headers and keeps wire data
-out of diagnostics. API key calls still use curl and send uncompressed JSON.
-The prepared bytes move into the translated request draft. The curl
+out of diagnostics. API key calls send uncompressed JSON.
+The prepared bytes move into the translated request draft. The transport
 adapter requires the original authorized destination and POST method. It
-only accepts content type and encoding from the draft. API keys and the
-two optional account selectors still use curl environment expansion.
+only accepts content type and encoding from the draft. The two optional account selectors and API key are supplied separately.
 
 Run `make request-draft-parity` for 96 offline comparisons with the Rust
 builder and reqwest, covering URL credentials, repeated headers, query

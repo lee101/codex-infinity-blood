@@ -47,7 +47,7 @@ class LivePolicy(unittest.TestCase):
             curl.write_text(CURL)
             curl.chmod(0o700)
             env = dict(PATH=tmp + os.pathsep + os.environ["PATH"], HOME=tmp,
-                       OPENAI_API_KEY="test-private-key", STAGE=stage,
+                       CIB_HTTP_TRANSPORT="curl", OPENAI_API_KEY="test-private-key", STAGE=stage,
                        CIB_CONFIG_REQUIREMENTS_FILE=str(policy), CIB_CODEX="/missing")
             args = [CIB, "exec"]
             if stage in ("early", "stream"):

@@ -1,6 +1,6 @@
 namespace codex_infinity_blood
 
-// curl --include writes decoded response headers and the body to one pipe.
+// Both transports return decoded headers followed by response data.
 // Only buffer the status line. Skip binary header values without UTF-8 decoding.
 priv struct HttpHead {
     total: u64,
@@ -60,7 +60,7 @@ priv fn scan_head(mut h: HttpHead, chunk: [u8]) -> HeadResult {
     .More
 }
 
-fn response_prefix(mut child: codex_infinity_blood.response_limit.PolicyBody) -> std.bytes.Bytes needs { std.sys.Process } fails { std.sys.IoError } {
+fn response_prefix(mut child: codex_infinity_blood.response_limit.PolicyBody) -> std.bytes.Bytes needs { codex_infinity_blood.transport.Driver, std.sys.Process } fails { std.sys.IoError } {
     let h = http_head()
     let chunk = std.bytes.Bytes.new()
     let prefix = std.bytes.Bytes.new()

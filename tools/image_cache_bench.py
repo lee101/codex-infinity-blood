@@ -39,6 +39,7 @@ def trial(binary, paths, work):
     env = {
         "HOME": str(work),
         "PATH": str(work),
+        "CIB_HTTP_TRANSPORT": "curl",
         "OPENAI_API_KEY": "offline-test",
         "CIB_CODEX": "/missing",
     }

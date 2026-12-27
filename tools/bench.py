@@ -33,6 +33,7 @@ def trial(blood, flags):
     with tempfile.TemporaryDirectory(prefix="cib-bench-") as base:
         work = Path(base) / "src"
         work.mkdir()
+        shutil.copyfile(ROOT / "http_driver.c", work / "http_driver.c")
         shutil.copytree(ROOT / "crates", work / "crates")
         shutil.copyfile(ROOT / "package.lock", work / "package.lock")
         for src in ROOT.glob("*.blood"):

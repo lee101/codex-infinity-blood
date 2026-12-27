@@ -116,6 +116,7 @@ print(json.dumps({"output":[{"type":"message","content":[{"type":"output_text","
             ],
             env={
                 "PATH": tmp + os.pathsep + str(Path(sys.executable).parent),
+                "CIB_HTTP_TRANSPORT": "curl",
                 "OPENAI_API_KEY": "offline-test",
             },
             input="work\n/quit\n",
@@ -206,6 +207,7 @@ print(json.dumps({"status":"completed","output":output}))
             cwd=tmp,
             env={
                 "PATH": tmp + os.pathsep + str(Path(sys.executable).parent),
+                "CIB_HTTP_TRANSPORT": "curl",
                 "OPENAI_API_KEY": "offline-test",
             },
             capture_output=True,

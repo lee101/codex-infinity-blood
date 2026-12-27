@@ -10,9 +10,12 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from https_fixture import Tunnel, configure
+
+native = sys.argv[2:] == ["--native"]
 binary = Path(sys.argv[1]).resolve()
 curl = shutil.which("curl")
-if not curl:
+if not native and not curl:
     raise SystemExit("curl 8.3+ required")
 received = []
 errors = [
@@ -33,7 +36,7 @@ advice = [
 ]
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(Tunnel, BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
@@ -119,6 +122,7 @@ os.execv({curl!r},[{curl!r},*args])
     worker.start()
     try:
         env = {
+            "CIB_HTTP_TRANSPORT": "curl",
             "OPENAI_API_KEY": "fixture-credential",
             "OPENAI_ORGANIZATION": "fixture-org",
             "OPENAI_PROJECT": "fixture-{{OPENAI_API_KEY}}",
@@ -126,6 +130,10 @@ os.execv({curl!r},[{curl!r},*args])
             "HOME": tmp,
             "NO_PROXY": "*",
         }
+        if native:
+            launcher.unlink()
+            env.pop("CIB_HTTP_TRANSPORT")
+            env.update(configure(tmp, server))
         for value in [env["OPENAI_PROJECT"], "bad\r\nx-injected: value", " \t"]:
             result = subprocess.run(
                 [binary, "exec", "hello"],
@@ -220,4 +228,4 @@ for i, (path, headers, payload) in enumerate(received):
         or "x-injected" in headers
     ):
         raise SystemExit("unexpected selector expansion")
-print(f"{len(received)} loopback curl requests matched expected headers and body")
+print(f"{len(received)} loopback {'libcurl' if native else 'curl'} requests matched expected headers and body")

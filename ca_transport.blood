@@ -1,7 +1,7 @@
 namespace codex_infinity_blood
 
-// curl reads its CA file after spawn. Keep the private directory until the
-// response is consumed or the child is aborted, including on stream failure.
+// Both transports load the CA file lazily. Keep the private directory until
+// the transfer is consumed or aborted, including on stream failure.
 priv fn prepare_bundle(bundle: codex_infinity_blood.custom_ca.ConfiguredCaBundle) -> std.r#test.TempDir needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     let raw = std.sys.Fs.read_regular_bounded(bundle.path, 16777216)?
     let .Some(pem) = codex_infinity_blood.custom_ca.normalize(raw) else {
