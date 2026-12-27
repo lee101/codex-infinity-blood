@@ -21,6 +21,7 @@ generate:
 	python3 tools/seek_parity.py "$(CODEX_RS)"
 	python3 tools/citation_parity.py "$(CODEX_RS)"
 	python3 tools/utf8_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
+	python3 tools/prompt_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/plan_parity.py "$(CODEX_RS)"
 	python3 tools/assistant_parity.py "$(CODEX_RS)"
 	python3 tools/buffer_parity.py "$(CODEX_RS)"

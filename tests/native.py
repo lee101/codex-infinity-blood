@@ -208,6 +208,21 @@ class Native(unittest.TestCase):
         )
         self.assertEqual(result.stdout, "default-test hello\n")
 
+    def test_stdin_prompt(self):
+        result = self.call(stdin="piped")
+        self.assertEqual((result.returncode, result.stdout), (0, "default-test piped\n"))
+        for text in ["context", "context\n"]:
+            result = self.call("--stdin-context", "hello", stdin=text)
+            self.assertEqual(result.stdout, "default-test hello\n\n<stdin>\ncontext\n</stdin>\n")
+        self.assertEqual(self.call("--stdin-context", "hello", stdin=" ").stdout, "default-test hello\n")
+        self.assertEqual(self.call("--stdin-context", "-").returncode, 2)
+        for data in ["猫🙂".encode("utf-16"), "猫🙂".encode("utf-8-sig")]:
+            result = subprocess.run(
+                [BINARY, "exec", "-"], input=data, env=self.env,
+                timeout=10, capture_output=True, check=True,
+            )
+            self.assertEqual(result.stdout.decode(), "default-test 猫🙂\n")
+
     def test_input(self):
         prompt = 'line "one"\n猫💡'
         for args in [(prompt,), ("-",)]:

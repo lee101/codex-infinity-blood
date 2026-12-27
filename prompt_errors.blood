@@ -1,0 +1,12 @@
+namespace codex_infinity_blood
+
+pub enum PromptDecodeError { VInvalidUtf8 { f_valid_up_to: u64 }, VInvalidUtf16 { f_encoding: str }, VUnsupportedBom { f_encoding: str }, }
+
+pub fn PromptDecodeError.display_text(v_self: PromptDecodeError) -> str {
+    match v_self {
+        .VInvalidUtf8 { f_valid_up_to: v_valid_up_to } => "input is not valid UTF-8 (invalid byte at offset ${v_valid_up_to}). Convert it to UTF-8 and retry (e.g., `iconv -f <ENC> -t UTF-8 prompt.txt`).",
+        .VInvalidUtf16 { f_encoding: v_encoding } => "input looked like ${v_encoding} but could not be decoded. Convert it to UTF-8 and retry.",
+        .VUnsupportedBom { f_encoding: v_encoding } => "input appears to be ${v_encoding}. Convert it to UTF-8 and retry.",
+    }
+}
+

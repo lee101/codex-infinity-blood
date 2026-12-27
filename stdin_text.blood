@@ -1,0 +1,11 @@
+namespace codex_infinity_blood.stdin_text
+
+pub fn prompt_with_stdin_context(v_prompt: str, v_stdin_text: str) -> str {
+    let v_combined = "${v_prompt}\n\n<stdin>\n${v_stdin_text}"
+    if !v_stdin_text.ends_with("\n") {
+        std.text.push_scalar(mut v_combined, 10)
+    }
+    v_combined.push("</stdin>")
+    v_combined
+}
+

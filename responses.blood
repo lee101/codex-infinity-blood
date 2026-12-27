@@ -89,6 +89,7 @@ priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.s
 
 pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
+    let append_stdin = false
     let usage = false
     let files = Vec.new<str>()
     let stream = false
@@ -98,7 +99,7 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.P
     while i < a.len() {
         if a[i] == "--" { i += 1; break }
         if a[i] == "--help" || a[i] == "-h" {
-            std.sys.Stdio.write_out("cib exec [-m MODEL] [--stream | --raw-response] [--usage] [--plan | --file PATH] PROMPT|-\nSet OPENAI_API_KEY. Repeat --file for up to 16 snapshots (1 MiB combined, eight requests). Use cib agent exec for shell tools.\n")?
+            std.sys.Stdio.write_out("cib exec [--stdin-context] [-m MODEL] [--stream | --raw-response] [--usage] [--plan | --file PATH] PROMPT|-\nSet OPENAI_API_KEY. Repeat --file for up to 16 snapshots (1 MiB combined, eight requests). Use cib agent exec for shell tools.\n")?
             return 0
         }
         if a[i] == "--file" {
@@ -108,6 +109,7 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.P
             i += 2
             continue
         }
+        if a[i] == "--stdin-context" { append_stdin = true; i += 1; continue }
         if a[i] == "--usage" { usage = true; i += 1; continue }
         if a[i] == "--plan" { planning = true; i += 1; continue }
         if a[i] == "--stream" { stream = true; i += 1; continue }
@@ -123,11 +125,25 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.P
         }
         break
     }
-    if i + 1 != a.len() || model.is_empty() {
+    let omitted = i == a.len()
+    let from_stdin = omitted || a[i] == "-"
+    if i + 1 < a.len() || model.is_empty() || (from_stdin && append_stdin) || (omitted && std.sys.Stdio.is_tty(0)) {
         std.sys.Stdio.eprintln("cib: expected one prompt or - for stdin")
         return 2
     }
-    let prompt = if a[i] == "-" { std.sys.Stdio.read_all_bytes(8388608)?.to_str() ?? "" } else { a[i].clone() }
+    let prompt = if from_stdin { "" } else { a[i].clone() }
+    if from_stdin || append_stdin {
+        let input = std.sys.Stdio.read_all_bytes(8388608)?
+        match decode_prompt(input) {
+            .Err(e) => { std.sys.Stdio.eprintln(e.display_text()); return 1 },
+            .Ok(text) => {
+                if from_stdin { prompt = move text }
+                else if codex_infinity_blood.guard.validate_prompt(text, std.u64.MAX) is .Ok(_) {
+                    prompt = codex_infinity_blood.stdin_text.prompt_with_stdin_context(prompt, text)
+                }
+            },
+        }
+    }
     if codex_infinity_blood.guard.validate_prompt(prompt, 8388608) is .Err(message) {
         std.sys.Stdio.eprintln("cib: $message")
         return 2

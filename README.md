@@ -223,3 +223,14 @@ The command table comes from the Rust CLI Subcommand enum. Native exec
 also accepts its upstream alias `cib e`. The `cib agent` section of help
 lists visible upstream names for the target OS. It requires a separate
 Codex Infinity installation. Recognition alone does not port a handler.
+
+### Prompt input
+
+Pipe a prompt to `cib exec` or pass `-` to force reading stdin. The
+decoder accepts UTF-8 with or without a BOM and BOM-marked UTF-16 in
+either byte order. It rejects UTF-32 and malformed input. Raw input and
+the final prompt each have an 8 MiB limit. With a positional prompt,
+`--stdin-context` opts into including stdin as extra model context.
+Native CIB leaves that stream untouched by default. Rust provides the
+error messages and context formatter. The Blood byte decoder is handwritten
+and compared with the Rust implementation during generation.

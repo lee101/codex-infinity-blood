@@ -1,0 +1,463 @@
+namespace codex_infinity_blood
+
+priv fn prompt_trace(input: std.bytes.Bytes) -> str {
+    match decode_prompt(input) {
+        .Ok(s) => {
+            let body = codex_infinity_blood.stdin_text.prompt_with_stdin_context("prompt", s)
+            "+$body"
+        },
+        .Err(e) => "-${e.display_text()}",
+    }
+}
+
+test "stdin prompt 0" {
+    let b = std.bytes.Bytes.new()
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\n\n</stdin>"
+}
+
+test "stdin prompt 1" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(97)
+    b.push_byte(98)
+    b.push_byte(99)
+    b.push_byte(255)
+    assert prompt_trace(b) == "-input is not valid UTF-8 (invalid byte at offset 3). Convert it to UTF-8 and retry (e.g., `iconv -f <ENC> -t UTF-8 prompt.txt`)."
+}
+
+test "stdin prompt 2" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(128)
+    assert prompt_trace(b) == "-input is not valid UTF-8 (invalid byte at offset 0). Convert it to UTF-8 and retry (e.g., `iconv -f <ENC> -t UTF-8 prompt.txt`)."
+}
+
+test "stdin prompt 3" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(240)
+    b.push_byte(159)
+    assert prompt_trace(b) == "-input is not valid UTF-8 (invalid byte at offset 0). Convert it to UTF-8 and retry (e.g., `iconv -f <ENC> -t UTF-8 prompt.txt`)."
+}
+
+test "stdin prompt 4" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(192)
+    b.push_byte(175)
+    assert prompt_trace(b) == "-input is not valid UTF-8 (invalid byte at offset 0). Convert it to UTF-8 and retry (e.g., `iconv -f <ENC> -t UTF-8 prompt.txt`)."
+}
+
+test "stdin prompt 5" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(0)
+    b.push_byte(0)
+    b.push_byte(254)
+    b.push_byte(255)
+    assert prompt_trace(b) == "-input appears to be UTF-32BE. Convert it to UTF-8 and retry."
+}
+
+test "stdin prompt 6" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(0)
+    b.push_byte(0)
+    assert prompt_trace(b) == "-input appears to be UTF-32LE. Convert it to UTF-8 and retry."
+}
+
+test "stdin prompt 7" {
+    let b = std.bytes.Bytes.new()
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\n\n</stdin>"
+}
+
+test "stdin prompt 8" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(97)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\na\n</stdin>"
+}
+
+test "stdin prompt 9" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(231)
+    b.push_byte(140)
+    b.push_byte(171)
+    b.push_byte(240)
+    b.push_byte(159)
+    b.push_byte(153)
+    b.push_byte(130)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\n猫🙂\n</stdin>"
+}
+
+test "stdin prompt 10" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(108)
+    b.push_byte(105)
+    b.push_byte(110)
+    b.push_byte(101)
+    b.push_byte(10)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\nline\n</stdin>"
+}
+
+test "stdin prompt 11" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(108)
+    b.push_byte(105)
+    b.push_byte(110)
+    b.push_byte(101)
+    b.push_byte(13)
+    b.push_byte(10)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\nline\r\n</stdin>"
+}
+
+test "stdin prompt 12" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(239)
+    b.push_byte(187)
+    b.push_byte(191)
+    b.push_byte(97)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\na\n</stdin>"
+}
+
+test "stdin prompt 13" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(239)
+    b.push_byte(187)
+    b.push_byte(191)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\n\n</stdin>"
+}
+
+test "stdin prompt 14" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(239)
+    b.push_byte(187)
+    b.push_byte(191)
+    b.push_byte(97)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\na\n</stdin>"
+}
+
+test "stdin prompt 15" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(239)
+    b.push_byte(187)
+    b.push_byte(191)
+    b.push_byte(231)
+    b.push_byte(140)
+    b.push_byte(171)
+    b.push_byte(240)
+    b.push_byte(159)
+    b.push_byte(153)
+    b.push_byte(130)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\n猫🙂\n</stdin>"
+}
+
+test "stdin prompt 16" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(239)
+    b.push_byte(187)
+    b.push_byte(191)
+    b.push_byte(108)
+    b.push_byte(105)
+    b.push_byte(110)
+    b.push_byte(101)
+    b.push_byte(10)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\nline\n</stdin>"
+}
+
+test "stdin prompt 17" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(239)
+    b.push_byte(187)
+    b.push_byte(191)
+    b.push_byte(108)
+    b.push_byte(105)
+    b.push_byte(110)
+    b.push_byte(101)
+    b.push_byte(13)
+    b.push_byte(10)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\nline\r\n</stdin>"
+}
+
+test "stdin prompt 18" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(239)
+    b.push_byte(187)
+    b.push_byte(191)
+    b.push_byte(239)
+    b.push_byte(187)
+    b.push_byte(191)
+    b.push_byte(97)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\n﻿a\n</stdin>"
+}
+
+test "stdin prompt 19" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(255)
+    b.push_byte(254)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\n\n</stdin>"
+}
+
+test "stdin prompt 20" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(97)
+    b.push_byte(0)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\na\n</stdin>"
+}
+
+test "stdin prompt 21" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(43)
+    b.push_byte(115)
+    b.push_byte(61)
+    b.push_byte(216)
+    b.push_byte(66)
+    b.push_byte(222)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\n猫🙂\n</stdin>"
+}
+
+test "stdin prompt 22" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(108)
+    b.push_byte(0)
+    b.push_byte(105)
+    b.push_byte(0)
+    b.push_byte(110)
+    b.push_byte(0)
+    b.push_byte(101)
+    b.push_byte(0)
+    b.push_byte(10)
+    b.push_byte(0)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\nline\n</stdin>"
+}
+
+test "stdin prompt 23" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(108)
+    b.push_byte(0)
+    b.push_byte(105)
+    b.push_byte(0)
+    b.push_byte(110)
+    b.push_byte(0)
+    b.push_byte(101)
+    b.push_byte(0)
+    b.push_byte(13)
+    b.push_byte(0)
+    b.push_byte(10)
+    b.push_byte(0)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\nline\r\n</stdin>"
+}
+
+test "stdin prompt 24" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(97)
+    b.push_byte(0)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\n﻿a\n</stdin>"
+}
+
+test "stdin prompt 25" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(120)
+    assert prompt_trace(b) == "-input looked like UTF-16LE but could not be decoded. Convert it to UTF-8 and retry."
+}
+
+test "stdin prompt 26" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(0)
+    b.push_byte(216)
+    assert prompt_trace(b) == "-input looked like UTF-16LE but could not be decoded. Convert it to UTF-8 and retry."
+}
+
+test "stdin prompt 27" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(223)
+    assert prompt_trace(b) == "-input looked like UTF-16LE but could not be decoded. Convert it to UTF-8 and retry."
+}
+
+test "stdin prompt 28" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(219)
+    assert prompt_trace(b) == "-input looked like UTF-16LE but could not be decoded. Convert it to UTF-8 and retry."
+}
+
+test "stdin prompt 29" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(0)
+    b.push_byte(220)
+    assert prompt_trace(b) == "-input looked like UTF-16LE but could not be decoded. Convert it to UTF-8 and retry."
+}
+
+test "stdin prompt 30" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(254)
+    b.push_byte(255)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\n\n</stdin>"
+}
+
+test "stdin prompt 31" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(0)
+    b.push_byte(97)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\na\n</stdin>"
+}
+
+test "stdin prompt 32" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(115)
+    b.push_byte(43)
+    b.push_byte(216)
+    b.push_byte(61)
+    b.push_byte(222)
+    b.push_byte(66)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\n猫🙂\n</stdin>"
+}
+
+test "stdin prompt 33" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(0)
+    b.push_byte(108)
+    b.push_byte(0)
+    b.push_byte(105)
+    b.push_byte(0)
+    b.push_byte(110)
+    b.push_byte(0)
+    b.push_byte(101)
+    b.push_byte(0)
+    b.push_byte(10)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\nline\n</stdin>"
+}
+
+test "stdin prompt 34" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(0)
+    b.push_byte(108)
+    b.push_byte(0)
+    b.push_byte(105)
+    b.push_byte(0)
+    b.push_byte(110)
+    b.push_byte(0)
+    b.push_byte(101)
+    b.push_byte(0)
+    b.push_byte(13)
+    b.push_byte(0)
+    b.push_byte(10)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\nline\r\n</stdin>"
+}
+
+test "stdin prompt 35" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(0)
+    b.push_byte(97)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\n﻿a\n</stdin>"
+}
+
+test "stdin prompt 36" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(120)
+    assert prompt_trace(b) == "-input looked like UTF-16BE but could not be decoded. Convert it to UTF-8 and retry."
+}
+
+test "stdin prompt 37" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(216)
+    b.push_byte(0)
+    assert prompt_trace(b) == "-input looked like UTF-16BE but could not be decoded. Convert it to UTF-8 and retry."
+}
+
+test "stdin prompt 38" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(223)
+    b.push_byte(255)
+    assert prompt_trace(b) == "-input looked like UTF-16BE but could not be decoded. Convert it to UTF-8 and retry."
+}
+
+test "stdin prompt 39" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(219)
+    b.push_byte(255)
+    assert prompt_trace(b) == "-input looked like UTF-16BE but could not be decoded. Convert it to UTF-8 and retry."
+}
+
+test "stdin prompt 40" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(254)
+    b.push_byte(255)
+    b.push_byte(220)
+    b.push_byte(0)
+    assert prompt_trace(b) == "-input looked like UTF-16BE but could not be decoded. Convert it to UTF-8 and retry."
+}
+
+test "stdin prompt 41" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(239)
+    b.push_byte(187)
+    b.push_byte(191)
+    b.push_byte(120)
+    b.push_byte(121)
+    b.push_byte(122)
+    b.push_byte(255)
+    assert prompt_trace(b) == "-input is not valid UTF-8 (invalid byte at offset 3). Convert it to UTF-8 and retry (e.g., `iconv -f <ENC> -t UTF-8 prompt.txt`)."
+}
+
+test "stdin prompt 42" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(239)
+    b.push_byte(187)
+    b.push_byte(191)
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(97)
+    b.push_byte(0)
+    assert prompt_trace(b) == "+prompt\n\n<stdin>\na\n</stdin>"
+}
+
+test "stdin prompt 43" {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(239)
+    b.push_byte(187)
+    b.push_byte(191)
+    b.push_byte(255)
+    b.push_byte(254)
+    b.push_byte(0)
+    b.push_byte(0)
+    assert prompt_trace(b) == "-input appears to be UTF-32LE. Convert it to UTF-8 and retry."
+}

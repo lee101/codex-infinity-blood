@@ -1,0 +1,46 @@
+namespace codex_infinity_blood
+
+priv fn decode_prompt(input: std.bytes.Bytes) -> Result<str, PromptDecodeError> {
+    let b = input.view_of()
+    let start: u64 = if b.len() >= 3 && b[0] == 239 && b[1] == 187 && b[2] == 191 { 3 } else { 0 }
+    let n = b.len() - start
+    if n >= 2 {
+        let le = b[start] == 255 && b[start+1] == 254
+        let be = b[start] == 254 && b[start+1] == 255
+        if n >= 4 {
+            if le && b[start+2] == 0 && b[start+3] == 0 {
+                return .Err(.VUnsupportedBom { f_encoding: "UTF-32LE" })
+            }
+            if b[start] == 0 && b[start+1] == 0 && b[start+2] == 254 && b[start+3] == 255 {
+                return .Err(.VUnsupportedBom { f_encoding: "UTF-32BE" })
+            }
+        }
+        if le || be {
+            let encoding = if le { "UTF-16LE" } else { "UTF-16BE" }
+            if n % 2 != 0 { return .Err(.VInvalidUtf16 { f_encoding: move encoding }) }
+            let units = Vec.new<u16>()
+            let i = start + 2
+            while i < b.len() {
+                let a = b[i].to_u16()
+                let z = b[i+1].to_u16()
+                units.push(if le { z * 256 + a } else { a * 256 + z })
+                i += 2
+            }
+            let decoded = std.sys.utf16_to_utf8(units) catch {
+                _ => { return .Err(.VInvalidUtf16 { f_encoding: move encoding }) }
+            }
+            return .Ok(move decoded)
+        }
+    }
+    let text = input.to_str_range(start, b.len()) catch {
+        _ => {
+            let offset = match valid_prefix(input.view_range(start, b.len())) {
+                .Ok(end) => end,
+                .Err(.VInvalidUtf8 { f_valid_up_to: end, .. }) => end,
+                .Err(.VIncompleteUtf8AtEof) => 0,
+            }
+            return .Err(.VInvalidUtf8 { f_valid_up_to: offset })
+        }
+    }
+    .Ok(move text)
+}
