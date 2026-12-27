@@ -40,6 +40,7 @@ test: cib
 	python3 tests/home.py
 	python3 tests/config_toml.py
 	python3 tests/native.py
+	python3 tests/network_live.py
 	python3 tests/preview.py
 	python3 tests/server.py
 clean:

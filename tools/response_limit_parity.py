@@ -12,7 +12,8 @@ root, compiler, blood = sys.argv[1:]
 root = Path(root).resolve()
 transport = root / "http-client/src/transport.rs"
 ns = "codex_infinity_blood.response_limit"
-code = subprocess.check_output([compiler, "response-limit", transport, ns])
+code = subprocess.check_output([compiler, "response-limit", transport, ns,
+                                transport.with_name("response.rs"), "codex_infinity_blood.network_policy"])
 if code != Path("response_limit.blood").read_bytes():
     raise SystemExit("Stale response_limit.blood")
 source = transport.read_text()
@@ -132,6 +133,7 @@ serde_json="={version("serde_json")}"
     (stage / "package.blood").write_text(
         f'Package {{ name: "codex_infinity_blood", version: "0.1.0", entry: "{ns}.main" }}\n'
     )
+    (stage / "network_policy.blood").write_bytes(Path("network_policy.blood").read_bytes())
     (stage / "library.blood").write_bytes(code)
     (stage / "main.blood").write_text(driver)
     subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)

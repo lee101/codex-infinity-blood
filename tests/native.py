@@ -59,11 +59,11 @@ if 'tools' in data:
   spec=data['tools'][0]['parameters']
   assert 'file' in spec['required'] and spec['properties']['file']['maximum']==2
   assert all(x not in str(history) for x in ('first-private.txt','second-private.txt'))
-  assert history[0]['content'].endswith('Line counts in argument order: 2, 3')
+  assert history[0]['content'].endswith('Lines by file in order: 2,3')
   assert n<=4
   outputs=[x['output'] for x in history if x.get('type')=='function_call_output']
-  if n>=1:assert outputs[0]=='File: 1\nL2: first\n'
-  if n>=2:assert outputs[1]=='File: 2\nL2: second\nL3: last\n'
+  if n>=1:assert outputs[0]=='File 1\n2: first\n'
+  if n>=2:assert outputs[1]=='File 2\n2: second\n3: last\n'
   if n>=3:assert 'file 1, line 1' in outputs[2]
   if n==4:
    assert data['tool_choice']=='none'
@@ -97,7 +97,7 @@ if 'tools' in data:
   assert history[-2]['call_id']==history[-1]['call_id']
   if n==1 and model!="file-recover":
    assert history[0]['content'].endswith('3 lines.')
-   assert history[-1]['output']=='L2: 猫\n'
+   assert history[-1]['output']=='2: 猫\n'
    assert 'private-first-line' not in str(history)
   elif n==2:
    assert 'already returned' in history[-1]['output']
@@ -341,7 +341,7 @@ data=json.load(sys.stdin)
         )
         result = self.call("--file", selected, "-m", "file-success", "check line two")
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("application network policy denied", result.stderr)
+        self.assertIn("application network policy revoked", result.stderr)
         self.assertNotIn("private-first-line", result.stderr)
         self.assertEqual((root / "rules.json.started").read_text(), "started")
 

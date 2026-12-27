@@ -78,7 +78,7 @@ priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: Authoriz
     let cmd = std.sys.argv_command(args)
     let opts = std.sys.SpawnOptions {
         stdin: .Pipe, stdout: .Capture, stderr: .Capture,
-        own_group: false, reset_sigpipe: true,
+        own_group: true, reset_sigpipe: true,
     }
     let child = std.sys.spawn_io(cmd, opts)?
     child.write_all(prepared.body.as_bytes()) catch {
@@ -137,26 +137,79 @@ fn request_error_suffix(response: std.sys.Output) -> str needs { std.sys.Clock, 
     "$id$retry"
 }
 
-fn send_request(move payload: std.bytes.Bytes) -> Option<std.sys.Output> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+priv struct StreamOptions { usage: bool, planning: bool }
+priv enum Exchange { Buffered(Option<std.sys.Output>), Streamed(u8) }
+
+fn send_request(move payload: std.bytes.Bytes) -> Option<std.sys.Output> needs { std.tasks.Tasks, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let .Buffered(result) = request(move payload,.None)? else { fail std.sys.io(.Invalid,"unexpected stream") }
+    move result
+}
+
+priv fn request(move payload: std.bytes.Bytes, stream: Option<StreamOptions>) -> Exchange needs { std.tasks.Tasks, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
     let endpoint = authorize_endpoint()?
     defer AuthorizedEndpoint.close(move endpoint)
     let tmp = request_bundle()?
     let ca = bundle_path(tmp)
     defer close_bundle(move tmp)
-    let child = start_request(move payload, ca, endpoint)?
+    if endpoint.file is .None { return exchange(move payload,ca,endpoint,stream)? }
+    if !endpoint.refresh() { fail std.sys.io(.Invalid,"application network policy revoked") }
+    // Only managed requests need a watcher. Keep cancellation outside the
+    // inner scope so it also interrupts a blocked pipe in the calling task.
+    let delay = std.sync.WaitFlag.new()
+    defer std.sync.WaitFlag.close(move delay)
+    let outcome: Option<Result<Exchange,std.sys.IoError>> = .None
+    scope {
+        let stop = std.tasks.scope_token()
+        scope {
+            let watcher = fork {
+                loop {
+                    if delay.wait_cancel(.Some(50000000)) || stop.is_cancelled() { break }
+                    if !endpoint.refresh() { stop.cancel(); break }
+                }
+            }
+            outcome = .Some(try exchange(move payload,ca,endpoint,stream))
+            delay.notify_all()
+            std.tasks.Task.join_ok(move watcher)
+        }
+    }
+    if !endpoint.refresh() { fail std.sys.io(.Invalid,"application network policy revoked") }
+    let .Some(result) = move outcome else { fail std.sys.io(.Invalid,"request interrupted") }
+    (move result)?
+}
+
+priv fn exchange(move payload: std.bytes.Bytes, ca: str, endpoint: AuthorizedEndpoint, stream: Option<StreamOptions>) -> Exchange needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let transport = start_request(move payload, ca, endpoint)?
+    let child = codex_infinity_blood.response_limit.attach(move transport,endpoint.permit)
     // curl checks Content-Length. Count actual stdout bytes even if the
     // length is unavailable, incorrect, or the transport ignores its cap.
     let prefix = response_prefix(mut child) catch {
-        err => { std.sys.IoChild.abort(move child); fail err }
+        err => { codex_infinity_blood.response_limit.PolicyBody.abort(move child); fail err }
+    }
+    if stream is .Some(options) {
+        let outcome = consume_sse(mut child, endpoint, move prefix, options.usage, options.planning) catch { err => { codex_infinity_blood.response_limit.PolicyBody.abort(move child); fail err } }
+        if outcome is .Empty {
+            let response = codex_infinity_blood.response_limit.PolicyBody.close(move child)?
+            if response.status is .Code(63) { report_response_limit(); return .Streamed(1) }
+            let suffix = request_error_suffix(response)
+            std.sys.Stdio.eprintln("cib: failed or incomplete response stream$suffix")
+            return .Streamed(1)
+        }
+        if outcome is .TooLarge { codex_infinity_blood.response_limit.PolicyBody.abort(move child); report_response_limit(); return .Streamed(1) }
+        if outcome is .Invalid { codex_infinity_blood.response_limit.PolicyBody.abort(move child); std.sys.Stdio.eprintln("cib: failed or incomplete response stream"); return .Streamed(1) }
+        let response = codex_infinity_blood.response_limit.PolicyBody.close(move child)?
+        let status = response.status
+        if status is .Code(63) { report_response_limit(); return .Streamed(1) }
+        if !(status is .Code(0)) { std.sys.Stdio.eprintln("cib: stream transport failed"); return .Streamed(1) }
+        return .Streamed(0)
     }
     let result = codex_infinity_blood.response_limit.bounded_response_tail(mut child, .None, response_limit_bytes(), move prefix) catch {
-        err => { std.sys.IoChild.abort(move child); fail err }
+        err => { codex_infinity_blood.response_limit.PolicyBody.abort(move child); fail err }
     }
-    let .Some(bytes) = result else { std.sys.IoChild.abort(move child); return .None }
-    let output = std.sys.IoChild.close(move child)?
-    if output.status is .Code(63) { return .None }
+    let .Some(bytes) = result else { codex_infinity_blood.response_limit.PolicyBody.abort(move child); return .Buffered(.None) }
+    let output = codex_infinity_blood.response_limit.PolicyBody.close(move child)?
+    if output.status is .Code(63) { return .Buffered(.None) }
     output.stdout = bytes.to_str() ?? ""
-    .Some(move output)
+    .Buffered(.Some(move output))
 }
 
 fn response_text(raw: str) -> str fails { std.json.Bad } {
@@ -179,11 +232,11 @@ fn response_text(raw: str) -> str fails { std.json.Bad } {
 }
 
 fn report_request_failure(err: std.sys.IoError) needs { std.sys.Stdio } {
-    if err.path == "application network policy unavailable" || err.path == "application network policy denied" || err.path == "HTTP redirect refused" || err.path == "invalid HTTP response" || err.path.starts_with("cannot load CA bundle from ") { std.sys.Stdio.eprintln("cib: ${err.path}") }
+    if err.path == "application network policy revoked" || err.path == "application network policy unavailable" || err.path == "application network policy denied" || err.path == "HTTP redirect refused" || err.path == "invalid HTTP response" || err.path.starts_with("cannot load CA bundle from ") { std.sys.Stdio.eprintln("cib: ${err.path}") }
     else { std.sys.Stdio.eprintln("cib: could not run curl 8.3+") }
 }
 
-priv fn run_prompt(move payload: std.bytes.Bytes, raw: bool) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+priv fn run_prompt(move payload: std.bytes.Bytes, raw: bool) -> str needs { std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let result = send_request(move payload) catch {
         err => { report_request_failure(err); return "" }
     }
@@ -205,7 +258,7 @@ priv fn run_prompt(move payload: std.bytes.Bytes, raw: bool) -> str needs { std.
     visible_answer(text)
 }
 
-pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn native_exec(a: Vec<str>) -> u8 needs { std.tasks.Tasks, std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
     let append_stdin = false
     let usage = false
@@ -278,28 +331,8 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys
     let payload = body(model, if planning { ChatMode.Planning } else { ChatMode.Plain }, [Turn { role: "user", content: move prompt }], stream, false, .None)
     if stream {
         if json { std.sys.Stdio.eprintln("cib: choose --stream or --raw-response"); return 2 }
-        let endpoint = authorize_endpoint() catch { err => { report_request_failure(err); return 1 } }
-        defer AuthorizedEndpoint.close(move endpoint)
-        let tmp = request_bundle() catch { err => { report_request_failure(err); return 1 } }
-        let ca = bundle_path(tmp)
-        defer close_bundle(move tmp)
-        let child = start_request(move payload, ca, endpoint) catch { err => { report_request_failure(err); return 1 } }
-        let prefix = response_prefix(mut child) catch {
-            err => { std.sys.IoChild.abort(move child); report_request_failure(err); return 1 }
-        }
-        let outcome = consume_sse(mut child, move prefix, usage, planning) catch { err => { std.sys.IoChild.abort(move child); fail err } }
-        if outcome is .Empty {
-            let response = std.sys.IoChild.close(move child)?
-            if response.status is .Code(63) { report_response_limit(); return 1 }
-            let suffix = request_error_suffix(response)
-            std.sys.Stdio.eprintln("cib: failed or incomplete response stream$suffix")
-            return 1
-        }
-        if outcome is .TooLarge { std.sys.IoChild.abort(move child); report_response_limit(); return 1 }
-        if outcome is .Invalid { std.sys.IoChild.abort(move child); std.sys.Stdio.eprintln("cib: failed or incomplete response stream"); return 1 }
-        let status = std.sys.IoChild.close_exit(move child)?
-        if status is .Code(63) { report_response_limit(); return 1 }
-        if !(status is .Code(0)) { std.sys.Stdio.eprintln("cib: stream transport failed"); return 1 }
+        let outcome = request(move payload,.Some(StreamOptions { usage: usage, planning: planning })) catch { err => { report_request_failure(err); return 1 } }
+        if !(outcome is .Streamed(0)) { return 1 }
         std.sys.Stdio.write_out("\n")?
         return 0
     }
@@ -338,7 +371,7 @@ priv fn developer_turn(mode: ChatMode) -> Turn {
 @derive(Copy) priv enum ChatAction { Next, Exit, Failed }
 
 // Failed requests never enter history.
-priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_infinity_blood.session_header.SessionHeader, display: codex_infinity_blood.transcript_mode.TranscriptMode, line: str, limit: u64, path: str) -> ChatAction needs { std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_infinity_blood.session_header.SessionHeader, display: codex_infinity_blood.transcript_mode.TranscriptMode, line: str, limit: u64, path: str) -> ChatAction needs { std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let prompt = line.trim()
     if prompt == "/quit" || prompt == "/exit" { return .Exit }
     if prompt == "/model" || prompt.starts_with("/model ") {
@@ -396,7 +429,7 @@ priv struct Transcript {
     turns: Vec<Turn>
 }
 
-pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn native_chat(args: Vec<str>) -> u8 needs { std.tasks.Tasks, std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
     let dir = ""
     let explicit = false
@@ -450,7 +483,7 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Tty, std
     code
 }
 
-priv fn resume_chat(model: str, explicit: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn resume_chat(model: str, explicit: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if !std.sys.Fs.exists(path)? { return chat_loop(model, path, [], display, limit)? }
     let data = codex_utils_path.read_bounded_nofollow(path, 33554432)?
     let saved = std.json.decode_bytes<Transcript>(data.view_of()) catch {
@@ -479,7 +512,7 @@ priv fn save_history(model: str, path: str, history: Vec<Turn>) -> bool needs { 
     true
 }
 
-priv fn chat_loop(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_loop(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if !display.is_owned() { return chat_input(model, path, saved, display, limit)? }
     std.sys.Stdio.write_out("\u{1b}[?1049h")?
     let code = chat_input(model, path, saved, display, limit) catch {
@@ -514,7 +547,7 @@ priv fn draw_chat(model: str, history: Vec<Turn>) needs { std.sys.Tty, std.sys.F
     }
 }
 
-priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let header = codex_infinity_blood.session_header.SessionHeader.new(model)
     let history = saved.clone()
     let mode = ChatMode.Plain
@@ -559,7 +592,7 @@ priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infin
 }
 
 // The caller retains control of file writes.
-pub fn native_edit(args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn native_edit(args: Vec<str>) -> u8 needs { std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if args.len() != 2 || args[1].trim().is_empty() || args[1] == "--help" {
         std.sys.Stdio.eprintln("Usage: cib edit INSTRUCTION < original > candidate\nSends stdin to the model. May retry one invalid patch. Write to a separate output file.")
         return if args.len() == 2 && args[1] == "--help" { 0 } else { 2 }

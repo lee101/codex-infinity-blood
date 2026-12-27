@@ -195,11 +195,17 @@ unset preserves the existing endpoint checks. This setting affects native
 HTTP calls, including file-tool follow-ups. It does not govern shell commands
 or the Rust agent.
 
-The CLI reads the file at startup of a native request flow and checks again
-before each send. Updating the file can block the next request. It cannot
-cancel an already running curl subprocess. The generated controller supports
-in-process cancellation of cooperative Blood tasks. CIB does not yet subscribe
-to live account or app-server changes.
+CIB checks the file before sending, before displaying each stream chunk and
+after the exchange. While a request is running, a watcher checks for changes
+every 50 ms. An observed denial or unreadable file revokes the permit,
+interrupts blocked pipe operations, and aborts and reaps curl. A later
+allow cannot revive that request. A transient change between samples can go
+unobserved. Bytes already sent or displayed cannot be recalled. CIB does
+not yet subscribe to live account or app-server changes.
+
+`python3 tests/network_live.py` exercises stalled uploads, headers, bodies,
+event streams, shutdown after stdout closes, revocation before the first
+delta and an equivalent policy update. It uses a local curl substitute.
 
 `make network-parity` runs the six Rust policy tests and compares 3,960
 sequences covering 104,280 transitions. These include permission changes,
@@ -418,7 +424,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 450fb5a65e2711f4477d43f5d1fb3c0278996bc5
+git -C ../rust2blood checkout --detach a865b9bee5f6d8fe86558d93c4485377a4e2918e
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -567,14 +573,15 @@ user turn. The last request asks for an answer without quoting it again.
 
 File lengths now appear once in the developer message, in argument order.
 The tool still returns file IDs for multiple files and labels each line.
-The schema specifies the 200-line limit. Compared with 03b7401, the shorter
-descriptions and removal of repeated lengths save 8.0% and 9.3% respectively
-on the two runs.
+The schema specifies the 200-line limit. Removing the redundant L before
+each line number saved one token per line in the 200-line fixture. This
+test verifies the source text and numbering before accepting the count.
 
-| Offline file run | c9d92fa | 03b7401 | Current | Reduction from c9d92fa |
-| --- | ---: | ---: | ---: | ---: |
-| Repeated reads, 4 requests | 1,463 | 1,145 | 1,053 | 28.0% |
-| Two files, 8 requests | 3,401 | 2,995 | 2,715 | 20.2% |
+| Offline file run | c9d92fa | 03b7401 | a246e3c | Current | Reduction from a246e3c |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Repeated reads, 4 requests | 1,463 | 1,145 | 1,053 | 1,038 | 1.4% |
+| Two files, 8 requests | 3,401 | 2,995 | 2,715 | 2,650 | 2.4% |
+| 200 lines, 2 requests | Unmeasured | Unmeasured | 2,472 | 2,272 | 8.1% |
 
 These fixture-specific measurements depend on the question length.
 `cib exec --usage --file input.txt "Summarize the evidence"` prints actual

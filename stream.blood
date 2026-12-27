@@ -40,7 +40,7 @@ priv fn stream_retry(event: std.json.Cursor, kind: str) -> str needs { std.sys.C
 }
 
 // Decode each transport read atomically and keep partial scalars across reads.
-fn consume_sse(mut child: std.sys.IoChild, move bytes: std.bytes.Bytes, usage: bool, planning: bool) -> StreamResult needs { std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+fn consume_sse(mut child: codex_infinity_blood.response_limit.PolicyBody, endpoint: AuthorizedEndpoint, move bytes: std.bytes.Bytes, usage: bool, planning: bool) -> StreamResult needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let first = true
     let line = ""
     let decoder = new_utf8()
@@ -58,6 +58,9 @@ fn consume_sse(mut child: std.sys.IoChild, move bytes: std.bytes.Bytes, usage: b
             child.read_stdout_some(mut bytes)?
         }
         first = false
+        if endpoint.file is .Some(_) && !endpoint.refresh() {
+            fail std.sys.io(.Invalid,"application network policy revoked")
+        }
         if n == 0 {
             if complete { return .Complete }
             if budget.remaining == budget.maximum { return .Empty }
@@ -92,6 +95,7 @@ fn consume_sse(mut child: std.sys.IoChild, move bytes: std.bytes.Bytes, usage: b
             }
             if !field.is_empty() || data.is_empty() { continue }
             let event = std.json.Cursor.new(data)
+            child.check()?
             let decoded = codex_infinity_blood.event.decode(event) catch { _ => { std.sys.Stdio.eprintln("cib: invalid event"); return .Invalid } }
             let kind = decoded.f_kind.clone()
             if kind == "response.output_text.delta" || kind == "response.refusal.delta" {

@@ -52,7 +52,7 @@ priv fn read_feedback(mut progress: ReadProgress, start: u64, end: u64) -> str {
     }
     if fresh { progress.stalled = 0; return "" }
     progress.stalled += 1
-    if progress.stalled >= 2 { return "No new evidence after two reads." }
+    if progress.stalled >= 2 { return "No new evidence." }
     if progress.next == progress.covered.len() { return "All lines already returned. Answer now." }
     if progress.files.len() > 1 {
         for i in 0..progress.files.len() {
@@ -63,7 +63,7 @@ priv fn read_feedback(mut progress: ReadProgress, start: u64, end: u64) -> str {
         }
     }
     if start == end { return "That offset is past the end. The first unread line is ${progress.next + 1}." }
-    "Lines already returned. First unread: ${progress.next + 1}. Read if relevant."
+    "Lines already returned. First unread: ${progress.next + 1}."
 }
 
 priv enum Step { Answer { text: str }, Continue, Invalid, Repeated }
@@ -103,13 +103,13 @@ priv fn file_step(raw: str, lines: Vec<str>, mut history: Vec<str>, mut progress
         let start = file.start + if offset > file.length { file.length } else { offset - 1 }
         let end = if start + limit > file.start + file.length { file.start + file.length } else { start + limit }
         let feedback = read_feedback(mut progress, start, end)
-        let content = if progress.files.len() == 1 { "" } else { "File: $number\n" }
+        let content = if progress.files.len() == 1 { "" } else { "File $number\n" }
         // Snapshot lengths stay in the developer turn for the entire request loop.
         if !feedback.is_empty() {
             content.push(feedback)
         } else {
             for i in start..end {
-                content.push("L${i - file.start + 1}: ${lines[i]}\n")
+                content.push("${i - file.start + 1}: ${lines[i]}\n")
             }
         }
         result = tool_result(identity.as_str(), content)
@@ -125,7 +125,7 @@ priv fn file_step(raw: str, lines: Vec<str>, mut history: Vec<str>, mut progress
     .Answer(visible_answer(answer))
 }
 
-fn run_file_agent(paths: Vec<str>, prompt: str, model: str, usage: bool) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+fn run_file_agent(paths: Vec<str>, prompt: str, model: str, usage: bool) -> u8 needs { std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let lines = Vec.new<str>()
     let files = Vec.new<Snapshot>()
     let remaining: u64 = 1048576
@@ -142,8 +142,8 @@ fn run_file_agent(paths: Vec<str>, prompt: str, model: str, usage: bool) -> u8 n
         lines.append_cloned(entries)
         if paths.len() == 1 { catalog.push("${entries.len()} lines.") }
         else {
-            if files.len() == 1 { catalog.push("Line counts in argument order: ") }
-            else { catalog.push(", ") }
+            if files.len() == 1 { catalog.push("Lines by file in order: ") }
+            else { catalog.push(",") }
             catalog.push("${entries.len()}")
         }
     }
@@ -205,7 +205,7 @@ fn run_file_agent(paths: Vec<str>, prompt: str, model: str, usage: bool) -> u8 n
             },
         }
         if finish {
-            history.push(std.json.encode(Turn { role: "user", content: "Answer the original question from collected evidence. State limits." }))
+            history.push(std.json.encode(Turn { role: "user", content: "Answer the original question from evidence. State limits." }))
         }
     }
     std.sys.Stdio.eprintln("cib: file tool request limit reached")

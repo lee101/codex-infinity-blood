@@ -163,7 +163,7 @@ print(json.dumps({"output":[{"type":"message","content":[{"type":"output_text","
     }
 
 
-def file_replay(binary, multi):
+def file_replay(binary, multi, full=False):
     # Count text including the tool description on every send. Exclude
     # structural JSON and the API's private function-call framing.
     question = "Which values changed? Cite lines. Check " + ", ".join(
@@ -181,21 +181,25 @@ n=sum(x.get("type")=="function_call_output" for x in history)
 multi="file" in data["tools"][0]["parameters"]["properties"]
 with open("requests.jsonl","a") as out:
     print(json.dumps(data),file=out)
-if data.get("tool_choice")=="none":
+if data["model"]=="full" and n:
+    assert n==1
+    output=[{"type":"message","content":[{"type":"output_text","text":"done"}]}]
+elif data.get("tool_choice")=="none":
     assert n==(7 if multi else 3)
     output=[{"type":"message","content":[{"type":"output_text","text":"done"}]}]
 else:
-    args={"offset":1,"limit":1}
+    args={"offset":1,"limit":200 if data["model"]=="full" else 1}
     if multi:
         args.update(file=1+n%2,offset=1+n//2)
     output=[{"type":"function_call","call_id":f"id{n}","name":"read_file","arguments":json.dumps(args)}]
 print(json.dumps({"status":"completed","output":output}))
 """)
         stub.chmod(0o700)
-        args = [binary, "exec", "-m", "fixture"]
+        args = [binary, "exec", "-m", "full" if full else "fixture"]
+        lines = [f"item_{i} = {i % 17}" for i in range(200)]
         for i in range(2 if multi else 1):
             path = root / f"fixture{i}.txt"
-            path.write_text("one\ntwo\nthree\nfour\n")
+            path.write_text("\n".join(lines) if full else "one\ntwo\nthree\nfour\n")
             args.extend(["--file", path])
         result = subprocess.run(
             [*args, question],
@@ -213,8 +217,14 @@ print(json.dumps({"status":"completed","output":output}))
             json.loads(line)
             for line in (root / "requests.jsonl").read_text().splitlines()
         ]
-    if result.stdout != "done\n" or len(requests) != (8 if multi else 4):
+    if result.stdout != "done\n" or len(requests) != (2 if full else 8 if multi else 4):
         raise ValueError("Unexpected file-tool schedule")
+    if full:
+        [output] = [item["output"] for item in requests[-1]["input"]
+                    if item.get("type") == "function_call_output"]
+        if not any(output == "".join(f"{prefix}{i}: {line}\n" for i, line in enumerate(lines, 1))
+                   for prefix in ("L", "")):
+            raise ValueError("Changed source lines or numbering")
     counts = []
     for data in requests:
         history = data["input"]
@@ -292,13 +302,15 @@ def main():
     result["file_tool"] = {
         "recovery": file_replay(args.binary.resolve(), False),
         "multi": file_replay(args.binary.resolve(), True),
+        "full": file_replay(args.binary.resolve(), False, full=True),
     }
     print(json.dumps(result, indent=2))
     if args.check:
         counts = [n for group in result["rust"].values() for n in group]
         budgets = {
-            "file recovery": (sum(result["file_tool"]["recovery"]), 1053),
-            "file eight requests": (sum(result["file_tool"]["multi"]), 2715),
+            "file recovery": (sum(result["file_tool"]["recovery"]), 1038),
+            "file eight requests": (sum(result["file_tool"]["multi"]), 2650),
+            "file 200 lines": (sum(result["file_tool"]["full"]), 2272),
             "MCP duplicate": (tokens(compact), tokens(message) // 2),
             "longest Rust prompt": (max(counts), 62),
             "all Rust prompts": (sum(counts), 2140),
