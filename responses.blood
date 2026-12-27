@@ -19,12 +19,18 @@ priv fn body(model: str, turns: Vec<Turn>) -> str {
     std.json.encode(Request { model: model.clone(), stream: false, input: turns.clone(), store: false })
 }
 
+fn response_limit_bytes() -> u64 { 16777216 }
+
+fn report_response_limit() needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("cib: response exceeds the ${response_limit_bytes()/1048576} MiB byte limit")
+}
+
 priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     let args: Vec<str> = [
         "curl", "--disable", "--no-buffer", "--silent", "--fail",
         "--write-out", "%{onerror}%{stderr}%{header_json}",
         "--proto", "=https", "--connect-timeout", "15", "--max-time", "300",
-        "--max-filesize", "16777216", "--variable", "%OPENAI_API_KEY",
+        "--max-filesize", "${response_limit_bytes()}", "--variable", "%OPENAI_API_KEY",
         "--expand-header", "Authorization: Bearer {{OPENAI_API_KEY}}",
         "--header", "Content-Type: application/json", "--data-binary", "@-",
     ]
@@ -103,9 +109,18 @@ fn request_error_suffix(response: std.sys.Output) -> str needs { std.sys.Clock, 
     "$id$retry"
 }
 
-fn send_request(payload: str) -> std.sys.Output needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+fn send_request(payload: str) -> Option<std.sys.Output> needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     let child = start_request(payload)?
-    std.sys.IoChild.close(move child)?
+    // curl checks Content-Length. Count actual stdout bytes even if the
+    // length is unavailable, incorrect, or the transport ignores its cap.
+    let result = codex_infinity_blood.response_limit.bounded_response_bytes(mut child, .None, response_limit_bytes()) catch {
+        err => { std.sys.IoChild.abort(move child); fail err }
+    }
+    let .Some(bytes) = result else { std.sys.IoChild.abort(move child); return .None }
+    let output = std.sys.IoChild.close(move child)?
+    if output.status is .Code(63) { return .None }
+    output.stdout = bytes.to_str() ?? ""
+    .Some(move output)
 }
 
 fn response_text(raw: str) -> str fails { std.json.Bad } {
@@ -128,11 +143,15 @@ fn response_text(raw: str) -> str fails { std.json.Bad } {
 }
 
 priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
-    let response = send_request(body(model, turns)) catch {
+    let result = send_request(body(model, turns)) catch {
         std.sys.IoError { .. } => {
             std.sys.Stdio.eprintln("cib: could not run curl 8.3+")
             return ""
         }
+    }
+    let .Some(response) = result else {
+        report_response_limit()
+        return ""
     }
     if !(response.status is .Code(0)) {
         let suffix = request_error_suffix(response)
@@ -225,12 +244,15 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys
         let outcome = consume_sse(mut child, usage, planning) catch { err => { std.sys.IoChild.abort(move child); fail err } }
         if outcome is .Empty {
             let response = std.sys.IoChild.close(move child)?
+            if response.status is .Code(63) { report_response_limit(); return 1 }
             let suffix = request_error_suffix(response)
             std.sys.Stdio.eprintln("cib: failed or incomplete response stream$suffix")
             return 1
         }
+        if outcome is .TooLarge { std.sys.IoChild.abort(move child); report_response_limit(); return 1 }
         if outcome is .Invalid { std.sys.IoChild.abort(move child); std.sys.Stdio.eprintln("cib: failed or incomplete response stream"); return 1 }
         let status = std.sys.IoChild.close_exit(move child)?
+        if status is .Code(63) { report_response_limit(); return 1 }
         if !(status is .Code(0)) { std.sys.Stdio.eprintln("cib: stream transport failed"); return 1 }
         std.sys.Stdio.write_out("\n")?
         return 0

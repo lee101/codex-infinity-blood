@@ -45,6 +45,28 @@ class Handler(BaseHTTPRequestHandler):
                 self.rfile.read(int(self.headers["Content-Length"])),
             )
         )
+        request = json.loads(received[-1][2])
+        if request["model"] in ("declared-over", "chunked-over"):
+            self.send_response(200)
+            if request["model"] == "declared-over":
+                self.send_header("Content-Length", str(2**24 + 1))
+                self.end_headers()
+                return
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            first = (
+                b'data: {"type":"response.output_text.delta","delta":"ok"}\n\ndata: {"type":"response.completed"}\n\n'
+                if request["stream"]
+                else b'{"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]}'
+            )
+            try:
+                for i in range(256):
+                    chunk = (first if i == 0 else b"").ljust(65536, b" ")
+                    self.wfile.write(b"10000\r\n" + chunk + b"\r\n")
+                self.wfile.write(b"1\r\n \r\n0\r\n\r\n")
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # curl may close before the last chunk terminator.
+            return
         if len(received) > 3:
             self.send_response(429)
             case = (len(received) - 4) % len(errors)
@@ -124,16 +146,33 @@ os.execv({curl!r},[{curl!r},*args])
                     raise SystemExit(
                         f"unexpected synthetic HTTP error output {result!r}"
                     )
+        for flags in ([], ["--stream"]):
+            for model in ("declared-over", "chunked-over"):
+                result = subprocess.run(
+                    [binary, "exec", *flags, "-m", model, "hello"],
+                    check=False,
+                    env={**env, "OPENAI_PROJECT": ""},
+                    capture_output=True,
+                    timeout=15,
+                )
+                if (
+                    result.returncode != 1
+                    or b"16 MiB" not in result.stderr
+                    or b"fixture-" in result.stderr
+                    or (not flags and result.stdout)
+                ):
+                    raise SystemExit(f"unexpected {model} {flags} result {result!r}")
     finally:
         server.shutdown()
         worker.join()
-if len(received) != 3 + 2 * len(errors):
+if len(received) != 3 + 2 * len(errors) + 4:
     raise SystemExit("missing local requests")
 for i, (path, headers, payload) in enumerate(received):
     if (
         path != "/v1/responses"
         or json.loads(payload)["input"][-1]["content"] != "hello"
-        or json.loads(payload)["stream"] != (i >= 3 + len(errors))
+        or json.loads(payload)["stream"]
+        != (3 + len(errors) <= i < 3 + 2 * len(errors) or i >= 5 + 2 * len(errors))
         or b"fixture-" in payload
     ):
         raise SystemExit("unexpected request target or body")

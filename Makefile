@@ -127,6 +127,10 @@ domain-parity:
 json-equality-parity:
 	python3 tools/json_equality_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
+.PHONY: response-limit-parity
+response-limit-parity:
+	python3 tools/response_limit_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
 .PHONY: retry-parity
 retry-parity:
 	python3 tools/retry_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

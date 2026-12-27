@@ -151,7 +151,10 @@ fn run_file_agent(paths: Vec<str>, prompt: str, model: str) -> u8 needs { std.sy
     for i in 0..8 {
         let payload = file_request(model, history, finish, paths.len()) ?? ""
         if payload.is_empty() || payload.len() > 8388608 { std.sys.Stdio.eprintln("cib: invalid or oversized tool history"); return 1 }
-        let response = send_request(payload)?
+        let .Some(response) = send_request(payload)? else {
+            report_response_limit()
+            return 1
+        }
         if !(response.status is .Code(0)) {
             let suffix = request_error_suffix(response)
             std.sys.Stdio.eprintln("cib: file request failed$suffix")

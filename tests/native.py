@@ -32,6 +32,17 @@ for key,header in [('OPENAI_ORGANIZATION','openai-organization'),('OPENAI_PROJEC
   assert argv[argv.index('%'+key)-1]=='--variable'
   assert argv[argv.index(header+': {{'+key+'}}')-1]=='--expand-header'
   assert value not in ' '.join(argv) and value not in json.dumps(data,ensure_ascii=False)
+assert argv[argv.index('--max-filesize')+1]=='16777216'
+if data['model'].startswith('bounded-'):
+ # Deliberately ignore --max-filesize and return an unknown-length body.
+ if data['stream']:
+  body=b'data: {"type":"response.output_text.delta","delta":"ok"}\n\ndata: {"type":"response.completed"}\n\n'
+ else:
+  body=b'{"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]}'
+ size=16777216+int(data['model']=='bounded-over')
+ sys.stdout.buffer.write(body)
+ sys.stdout.buffer.write(b' '*(size-len(body)))
+ sys.exit()
 if 'tools' in data:
  assert data['tools'][0]['name']=='read_file'
  assert data['parallel_tool_calls'] is False
@@ -247,6 +258,18 @@ class Native(unittest.TestCase):
             timeout=10,
             check=False,
         )
+
+    def test_bounded_response(self):
+        for flags in [[], ["--stream"]]:
+            with self.subTest(flags=flags):
+                exact = self.call("-m", "bounded-exact", *flags, "hello")
+                self.assertEqual(exact.returncode, 0, exact.stderr)
+                self.assertEqual(exact.stdout.strip(), "ok")
+                over = self.call("-m", "bounded-over", *flags, "hello")
+                self.assertEqual(over.returncode, 1, over.stderr)
+                self.assertIn("16 MiB", over.stderr)
+                if not flags:
+                    self.assertEqual(over.stdout, "")
 
     def idea_chat(self, model, *args, stdin="work\n/quit\n"):
         return subprocess.run(

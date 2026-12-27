@@ -247,6 +247,17 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    limit = pathlib.Path(stage) / "response_limit.blood"
+    with limit.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2], "response-limit",
+                pathlib.Path(sys.argv[1]) / "http-client/src/transport.rs",
+                "codex_infinity_blood.response_limit",
+            ],
+            stdout=sink,
+            check=True,
+        )
     retry = pathlib.Path(stage) / "retry_after.blood"
     with retry.open("w") as sink:
         subprocess.run(
@@ -317,6 +328,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    limit.replace("response_limit.blood")
     retry.replace("retry_after.blood")
     ids.replace("request_ids.blood")
     headers.replace("provider_headers.blood")

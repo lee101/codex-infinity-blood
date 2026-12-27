@@ -1,6 +1,6 @@
 namespace codex_infinity_blood
 
-enum StreamResult { Complete, Invalid, Empty }
+enum StreamResult { Complete, Invalid, Empty, TooLarge }
 
 // Responses events carry a JSON object, unlike curl's arrays of header values.
 priv fn event_retry(obj: std.json.Cursor) -> str needs { std.sys.Clock } fails { std.json.Bad } {
@@ -50,17 +50,20 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> Strea
     let tags = assistant_parser(planning)
     let short_osc = false
     let emitted = false
-    let total: u64 = 0
+    let .Some(budget) = codex_infinity_blood.response_limit.bounded_response_stream(.None, response_limit_bytes()) else { return .TooLarge }
+    let complete = false
     loop {
         bytes.clear()
         let n = child.read_stdout_some(mut bytes)?
         if n == 0 {
-            if total == 0 { return .Empty }
+            if complete { return .Complete }
+            if budget.remaining == budget.maximum { return .Empty }
             if finish_decoding(mut decoder) is .Err(err) { std.sys.Stdio.eprintln(err.display_text()) }
             return .Invalid
         }
-        total += n
-        if total > 16777216 { return .Invalid }
+        if !codex_infinity_blood.response_limit.accept_chunk(mut budget, n) { return .TooLarge }
+        // Account for trailing transport bytes without replaying events.
+        if complete { continue }
         let text = match decode_chunk(mut decoder, bytes.view_of()) {
             .Err(err) => { std.sys.Stdio.eprintln(err.display_text()); return .Invalid },
             .Ok(decoded) => move decoded,
@@ -101,7 +104,7 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> Strea
                 }
                 let tail = filter_delta(render_assistant(tags.finish()), mut state, mut short_osc, true)
                 if !tail.is_empty() { std.sys.Stdio.write_out(tail)?; emitted = true }
-                if emitted { return .Complete }
+                if emitted { complete = true; break }
                 return .Invalid
             } else if kind == "" || kind == "error" || kind == "response.failed" || kind == "response.incomplete" {
                 let hint = stream_retry(event, kind) ?? ""
@@ -110,7 +113,7 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> Strea
             }
             data = ""
         }
-        line.push(text[start..text.len()])
+        if !complete { line.push(text[start..text.len()]) }
     }
 }
 

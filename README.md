@@ -27,6 +27,19 @@ checked against Rust at 854 split points in plain and plan modes.
 
 Use `cib exec --stream` to print text as it arrives. A missing completion event returns a failure status even after partial output. Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY and curl 8.3+. These commands send text to the OpenAI Responses API and may incur charges. Use `/plan` and `/default` to switch collaboration modes for the current chat process. The built-in templates are loaded independently of saved turns. Use `/compact` in chat to summarize prior turns while retaining the initial prompt. A failed summary leaves history unchanged. By default, chat keeps history in memory. To save and resume a native conversation, use `cib chat --session DIR` with a dedicated private directory. The CLI creates it with mode 0700 and writes plaintext JSON after each turn. Reopen with the same directory to resume. One process can use a session at a time. /clear resets saved turns. This format is separate from Rust Codex rollouts. Plain text output strips terminal controls and Codex memory citation tags, including across streamed chunks. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
 
+Native requests cap each response at 16 MiB. curl checks the declared
+length and the Blood reader counts received bytes before buffering or
+decoding a chunk. Streamed text already displayed can remain visible if
+later bytes exceed the limit, including bytes after a completion event.
+Check the exit status before treating a stream as successful.
+
+`make response-limit-parity` runs the original Rust stream and collector
+against deterministic chunks. It checks the generated Blood budget for
+3,900 combinations of declared lengths, per-request limits and chunk sizes.
+The CLI tests also exercise the 16 MiB boundary with a transport that ignores
+curl's limit. The loopback tests exercise real curl on oversized responses
+with both Content-Length and chunked encoding.
+
 Native requests honor `OPENAI_ORGANIZATION` and `OPENAI_PROJECT` when
 set. They can change which organization or project receives usage.
 CIB passes only the variable names to curl, which expands the values into
@@ -36,7 +49,7 @@ Unset both selectors to use the API key's defaults.
 
 `make header-parity` checks the resolver against the Rust provider method
 and the locked HTTP crate. It also compares the generated request ID
-accessors with Rust and sends 13 synthetic requests through
+accessors with Rust and sends 17 synthetic requests through
 curl to a temporary loopback server. It uses no account credentials. The
 test requires curl 8.3+ and cached Rust dependencies. On HTTP errors,
 buffered and streamed requests can show a request ID of up to 128 ASCII letters, digits,
@@ -157,7 +170,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 4b381d995de4a493759f44a460cd346078e948f0
+git -C ../rust2blood checkout --detach 31b34a52ce305df0908c27823011395bee2f7fce
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
