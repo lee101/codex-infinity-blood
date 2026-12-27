@@ -90,7 +90,7 @@ priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.s
 pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
     let usage = false
-    let file = ""
+    let files = Vec.new<str>()
     let stream = false
     let planning = false
     let json = false
@@ -98,12 +98,13 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.P
     while i < a.len() {
         if a[i] == "--" { i += 1; break }
         if a[i] == "--help" || a[i] == "-h" {
-            std.sys.Stdio.write_out("cib exec [-m MODEL] [--stream | --raw-response] [--usage] [--plan | --file PATH] PROMPT|-\nSet OPENAI_API_KEY. --file permits up to eight requests for lines of one file. Use cib agent exec for shell tools.\n")?
+            std.sys.Stdio.write_out("cib exec [-m MODEL] [--stream | --raw-response] [--usage] [--plan | --file PATH] PROMPT|-\nSet OPENAI_API_KEY. Repeat --file for up to 16 snapshots (1 MiB combined, eight requests). Use cib agent exec for shell tools.\n")?
             return 0
         }
         if a[i] == "--file" {
-            if !file.is_empty() || i + 1 >= a.len() || a[i+1].is_empty() { std.sys.Stdio.eprintln("cib: expected one file"); return 2 }
-            file = a[i+1].clone()
+            if files.len() >= 16 || i + 1 >= a.len() || a[i+1].is_empty() { std.sys.Stdio.eprintln("cib: expected up to 16 files"); return 2 }
+            for path in files { if path == a[i+1] { std.sys.Stdio.eprintln("cib: duplicate file"); return 2 } }
+            files.push(a[i+1].clone())
             i += 2
             continue
         }
@@ -135,9 +136,9 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.P
         std.sys.Stdio.eprintln("cib: native exec requires OPENAI_API_KEY")
         return 1
     }
-    if !file.is_empty() {
+    if !files.is_empty() {
         if stream || usage || json || planning { std.sys.Stdio.eprintln("cib: --file requires plain output"); return 2 }
-        return run_file_agent(file, prompt, model)?
+        return run_file_agent(files, prompt, model)?
     }
     let turns = request_turns(if planning { ChatMode.Planning } else { ChatMode.Plain }, [Turn { role: "user", content: move prompt }])
     if stream {

@@ -15,7 +15,7 @@ Use `cib exec --stream` to print text as it arrives. A missing completion event 
 
 Pass `--usage` to print the API's token counts on stderr for text, streamed or raw responses. The compiler generates selected JSON fields from Codex's event, function call and usage types.
 
-`cib exec --file path/to/source.rs "Explain the error handling"` lets the model request lines from one UTF-8 file up to 1 MiB. The client snapshots the file locally and sends requested ranges to the API. It can send the whole file over multiple calls. Only use files you can share. This mode makes up to eight API requests and accepts plain output. Reads that add no new lines get corrective feedback. After two such reads the final request disables tools. No shell or write tool is exposed.
+`cib exec --file path/to/source.rs "Explain the error handling"` lets the model request lines from a UTF-8 file. Repeat `--file` to select up to 16 files totaling at most 1 MiB. The client snapshots the files before any API request. It sends line counts and requested ranges using file numbers in argument order. Local paths stay out of the tool catalog. The model can read all supplied contents over multiple calls. Only use files you can share. This mode makes up to eight API requests and accepts plain output. Reads that add no new lines get corrective feedback. After two such reads the final request disables tools. No shell or write tool is exposed.
 
 Offline commands include `cib truncate bytes 16 "some long output here"`, `cib elapsed 61000`, `cib provider host chatgpt.com`, `cib provider ollama http://localhost:11434/v1` and `cib provider key-marker`. The marker check examines an environment variable locally and only reports whether a prefix is present. It cannot authenticate a key.
 

@@ -30,6 +30,31 @@ if 'tools' in data:
  model=data['model']
  history=data['input']
  n=sum(x.get('type')=='function_call_output' for x in history)
+ if model.startswith('multi-'):
+  spec=data['tools'][0]['parameters']
+  assert 'file' in spec['required'] and spec['properties']['file']['maximum']==2
+  assert all(x not in str(history) for x in ('first-private.txt','second-private.txt'))
+  assert n<=4
+  outputs=[x['output'] for x in history if x.get('type')=='function_call_output']
+  if n>=1:assert outputs[0]=='File: 1\nTotal lines: 2\nL2: first\n'
+  if n>=2:assert outputs[1]=='File: 2\nTotal lines: 2\nL2: second\n'
+  if n>=3:assert 'file 1, line 1' in outputs[2]
+  if n==4:
+   assert data['tool_choice']=='none'
+   assert 'No new evidence' in outputs[3]
+   output=[{'type':'message','content':[{'type':'output_text','text':'reviewed both'}]}]
+  else:
+   args={'file':1+n%2,'offset':2,'limit':200}
+   if model=='multi-escape':args['file']=3
+   if model=='multi-zero':args['file']=0
+   if model=='multi-path':args['path']='/tmp/not-selected'
+   if model=='multi-missing':del args['file']
+   payload=json.dumps(args)
+   if model=='multi-duplicate':payload=payload[:-1]+',"file":2}'
+   if model=='multi-trailing':payload+=' false'
+   output=[{'type':'function_call','name':'read_file','arguments':payload,'call_id':f'id{n}'}]
+  print(json.dumps({'status':'completed','output':output}))
+  sys.exit()
  assert n<=3
  if n==3:
   assert data['tool_choice']=='none'
@@ -195,6 +220,24 @@ class Native(unittest.TestCase):
                 self.assertEqual(r.stdout, "猫hilink!\n")
             else:
                 self.assertEqual(json.loads(r.stdout)["usage"]["total_tokens"], 28)
+
+    def test_multiple_snapshots(self):
+        with tempfile.TemporaryDirectory() as folder:
+            a = Path(folder) / "first-private.txt"
+            b = Path(folder) / "second-private.txt"
+            a.write_text("private\nfirst\n")
+            b.write_text("private\nsecond\n")
+            args = ["--file", a, "--file", b, "-m"]
+            r = self.call(*args, "multi-success", "compare")
+            self.assertEqual((r.returncode, r.stdout), (0, "reviewed both\n"), r.stderr)
+            for case in ("escape", "zero", "path", "missing", "duplicate", "trailing"):
+                r = self.call(*args, "multi-" + case, "compare")
+                self.assertEqual(r.returncode, 1, case)
+                self.assertIn("invalid", r.stderr)
+            b.write_bytes(b"X" * 1048576)
+            r = self.call(*args, "multi-success", "compare")
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("combined", r.stderr)
 
     def test_file_tool(self):
         with tempfile.TemporaryDirectory() as folder:
