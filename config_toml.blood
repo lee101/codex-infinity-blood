@@ -1,0 +1,71 @@
+namespace codex_infinity_blood
+
+priv fn toml_quote(s: str) -> str {
+    std.json.encode(s).replace("\u{7f}", "\\u007f")
+}
+
+priv fn toml_text(v: codex_utils_json_to_toml.TomlValue, root: bool) -> str {
+    match v {
+        .String(s) => toml_quote(s),
+        .Integer(i) => std.json.encode(i),
+        .Boolean(b) => std.json.encode(b),
+        .Float(f) => {
+            let text = std.json.encode(f)
+            if text.contains(".") || text.contains("e") || text.contains("E") { return move text }
+            "${text}.0"
+        },
+        .Array(items) => {
+            let parts = Vec.new<str>()
+            for item in items { parts.push(toml_text(item, false)) }
+            let body = std.text.join(parts, ", ")
+            "[${body}]"
+        },
+        .Table(entries) => {
+            let keys = entries.keys()
+            keys.sort()
+            let parts = Vec.new<str>()
+            for key in keys {
+                if entries.get_view(key) is .Some(child) {
+                    parts.push("${toml_quote(key)} = ${toml_text(child, false)}")
+                }
+            }
+            if root { return std.text.join(parts, "\n") }
+            let body = std.text.join(parts, ", ")
+            "{${body}}"
+        },
+    }
+}
+
+// serde_json rejects unrepresentable numbers while Blood retains raw lexemes.
+priv fn valid_config(v: std.json.Value, depth: u64) -> bool {
+    if depth >= 127 { return false }
+    match v {
+        .Number { .. } => {
+            if v.as_f64() is .Some(n) { return n.is_finite() }
+            false
+        },
+        .List { items: items } => {
+            for i in 0..items.len() { if !valid_config(items[i], depth + 1) { return false } }
+            true
+        },
+        .Object { values: values, .. } => {
+            for i in 0..values.len() { if !valid_config(values[i], depth + 1) { return false } }
+            true
+        },
+        _ => true,
+    }
+}
+
+fn config_toml_cli(args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if args.len() != 1 { std.sys.Stdio.eprintln("Usage: cib config-toml"); return 2 }
+    let bytes = std.sys.Stdio.read_all_bytes(1048576)?
+    let input = bytes.to_str() catch { _ => { std.sys.Stdio.eprintln("cib: expected UTF-8"); return 2 } }
+    let value = std.json.Value.parse(input) catch { _ => { std.sys.Stdio.eprintln("cib: invalid JSON"); return 2 } }
+    if !valid_config(value, 0) { std.sys.Stdio.eprintln("cib: number or nesting out of range"); return 2 }
+    if value is .Object { .. } {
+        std.sys.Stdio.write_out(toml_text(codex_utils_json_to_toml.json_to_toml(value), true))?
+        return 0
+    }
+    std.sys.Stdio.eprintln("cib: expected a JSON object")
+    2
+}

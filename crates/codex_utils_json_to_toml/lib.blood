@@ -1,0 +1,27 @@
+namespace codex_utils_json_to_toml
+
+pub enum TomlValue { String(str), Integer(i64), Float(f64), Boolean(bool), Array(Vec<TomlValue>), Table(Map<str, TomlValue>) }
+
+pub fn json_to_toml(v: std.json.Value) -> TomlValue {
+    match v {
+        .Null => .String(""),
+        .Str { value: s } => .String(s.clone()),
+        .Bool { value: b } => .Boolean(b),
+        .Number { value: n } => {
+            if n.text == "-0" { return .Float(-0.0) }
+            if v.as_i64() is .Some(i) { return .Integer(i) }
+            if v.as_f64() is .Some(f) { return .Float(f) }
+            .String(n.text.clone())
+        },
+        .List { items: items } => {
+            let result = Vec.new<TomlValue>()
+            for j in 0..items.len() { result.push(json_to_toml(items[j])) }
+            .Array(move result)
+        },
+        .Object { keys: keys, values: values } => {
+            let result = Map.new<str, TomlValue>()
+            for j in 0..keys.len() { result.insert(keys[j].clone(), json_to_toml(values[j])) }
+            .Table(move result)
+        },
+    }
+}

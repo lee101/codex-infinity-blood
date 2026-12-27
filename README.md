@@ -152,8 +152,8 @@ Blood handles the bounded file read and checks the metadata version.
 `make workspace` uses Cargo metadata and the host release settings to
 translate whole library packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 8 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The CLI consumes
-codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-process, codex-utils-redacted-string, codex-utils-template and codex-collaboration-mode-templates
+reference checkout, 9 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The CLI consumes
+codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-template and codex-collaboration-mode-templates
 as local Blood workspace libraries under `crates/`. This count excludes partial ports and treats
 development-only targets separately. The main agent still requires Rust.
 
@@ -207,3 +207,14 @@ formatting. RedactedString still serializes the underlying string, just as
 in Rust. Only SerdeRedactedString also hides it in JSON. The CLI does not
 serialize credentials. The reference harness under tools/redacted checks
 both behaviors and the string schema with synthetic data.
+
+### Offline configuration conversion
+
+Run `printf '%s\n' '{"model":"example","tools":[true,null]}' | ./cib config-toml`
+to convert a UTF-8 JSON object (up to 1 MiB) to a TOML document on stdout.
+The generated converter follows Codex's JSON override rules, including empty
+strings for null and floats outside the signed integer range. The CLI checks
+numeric range and nesting before conversion and emits quoted, sorted keys.
+This command does not read or update local settings. The Rust fixture generator
+uses the checkout's conversion function. The CLI tests parse stdout with
+Python 3.11+ tomllib and compare types, values and the sign of zero.

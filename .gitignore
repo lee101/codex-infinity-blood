@@ -14,3 +14,4 @@
 /tools/fuzzy/target/
 /tools/wire/target/
 /tools/redacted/target/
+/tools/json-toml/target/

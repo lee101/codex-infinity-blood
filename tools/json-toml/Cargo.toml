@@ -1,0 +1,10 @@
+[package]
+name = "cib-json-toml-reference"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.157"
+toml = "=0.9.11"

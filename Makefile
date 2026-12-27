@@ -12,6 +12,7 @@ generate:
 	python3 tools/plugin_identity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/template_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/redacted_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
+	python3 tools/json_toml_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/parity.py "$(CODEX_RS)"
 	python3 tools/truncate_parity.py "$(CODEX_RS)"
 	python3 tools/elapsed_parity.py "$(CODEX_RS)"
@@ -29,6 +30,7 @@ check:
 test: cib
 	$(BLOOD) test
 	python3 tests/cli.py
+	python3 tests/config_toml.py
 	python3 tests/native.py
 	python3 tests/preview.py
 	python3 tests/server.py
