@@ -1,0 +1,8 @@
+Package {
+    name: "codex_build_info"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_install_context", caps: [] }
+    ]
+    caps: []
+}

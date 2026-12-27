@@ -1,0 +1,86 @@
+namespace codex_infinity_blood
+
+@derive(std.Json)
+priv struct BuildReport {
+    info: codex_build_info.BuildInfo,
+    display: str,
+    display_version: str,
+    source: bool,
+    build_id: Option<str>,
+}
+
+priv fn build_report(info: codex_build_info.BuildInfo) -> str {
+    let id: Option<str> = if info.target is .Some(target) {
+        codex_build_info.build_id(info.build_commit, target)
+    } else { .None }
+    std.json.encode(BuildReport {
+        display: info.display(), display_version: info.display_version(),
+        source: info.is_source_build(), build_id: move id, info: info.clone(),
+    })
+}
+
+fn build_command(a: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if a.len() == 4 && a[1] == "--id" {
+        let output = std.json.encode(codex_build_info.build_id(a[2], a[3]))
+        std.sys.Stdio.write_out("$output\n")?
+        return 0
+    }
+    if a.len() == 3 && a[1] == "--from-json" {
+        let info = std.json.decode<codex_build_info.BuildInfo>(a[2]) catch {
+            std.json.Bad { .. } => { std.sys.Stdio.write_out("null\n")?; return 0 }
+        }
+        let output = build_report(info)
+        std.sys.Stdio.write_out("$output\n")?
+        return 0
+    }
+    if a.len() == 3 && a[1] == "--from-version" {
+        let output = build_report(codex_build_info.BuildInfo.from_version(a[2]))
+        std.sys.Stdio.write_out("$output\n")?
+        return 0
+    }
+    if a.len() != 1 {
+        std.sys.Stdio.eprintln("Usage: cib build-info [--from-version VERSION | --from-json JSON | --id COMMIT TARGET]")
+        if a.len() == 2 && a[1] == "--help" { return 0 }
+        return 2
+    }
+    let target = codex_build_info.build_target()
+    if std.os.macos() != target.ends_with("-apple-darwin") || std.os.linux() != target.contains("-linux-") {
+        std.sys.Stdio.eprintln("cib: regenerate libraries for this target before querying build metadata")
+        return 1
+    }
+    // Build metadata only needs the package layout. Avoid home migration.
+    let context = codex_install_context.inspect(std.sys.Process.self_path() ?? "", "")
+    let state = codex_build_info.BuildState.new()
+    state.initialize(context, stamped_commit())
+    let output = build_report(state.get(context))
+    std.sys.Stdio.write_out("$output\n")?
+    0
+}
+
+test "the first build stamp wins even when initialized twice" {
+    provide { std.sys.MemFs, std.sys.SystemEnv } {
+        let context = codex_install_context.detect(false, "", .None, "")
+        let state = codex_build_info.BuildState.new()
+        state.initialize(context, "one")
+        state.initialize(context, "two")
+        assert state.get(context).build_commit == "one"
+        let fresh = codex_build_info.BuildState.new()
+        assert fresh.get(context).display_version() == "dev"
+        fresh.initialize(context, "late")
+        assert fresh.get(context).display_version() == "dev"
+    }
+}
+
+test "legacy metadata has no inferred target and invalid semver is rejected" {
+    let legacy = r#"{"version":"1.2.3","build_commit":"old"}"#
+    let info = std.json.decode<codex_build_info.BuildInfo>(legacy)?
+    assert info.target is .None
+    assert std.json.encode(info) == legacy
+    let invalid = r#"{"version":"1.2.3-01","build_commit":"old"}"#
+    assert !accepts_build_info(invalid)
+}
+
+priv fn accepts_build_info(raw: str) -> bool {
+    let _ = std.json.decode<codex_build_info.BuildInfo>(raw) catch { std.json.Bad { .. } => { return false } }
+    true
+}

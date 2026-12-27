@@ -24,6 +24,25 @@ def cli(*args, backend="/nonexistent/cib-test-backend", stdin=""):
 
 
 class Cli(unittest.TestCase):
+    def test_build_info(self):
+        legacy = json.loads(cli("build-info", "--from-version", "1.2.3-rc.1").stdout)
+        self.assertEqual(
+            legacy["info"], {"version": "1.2.3-rc.1", "build_commit": "unknown"}
+        )
+        self.assertEqual(legacy["display_version"], "v1.2.3-rc.1")
+        self.assertIsNone(legacy["build_id"])
+        commit = "0123456789abcdef0123456789abcdef01234567"
+        target = "aarch64-apple-darwin"
+        expected = (
+            "sha256:90138d7ee35f3f61cd61eb55e8d64105f856055641af175388b102dffa772594"
+        )
+        self.assertEqual(
+            json.loads(cli("build-info", "--id", commit.upper(), target).stdout),
+            expected,
+        )
+        self.assertIsNone(json.loads(cli("build-info", "--id", "dev", target).stdout))
+        self.assertEqual(cli("build-info", "--id").returncode, 2)
+
     def test_command_visibility(self):
         names = cli("--help").stdout.split("Available through cib agent\n")[1].split()
         self.assertIn("app-server", names)

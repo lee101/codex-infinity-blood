@@ -109,9 +109,7 @@ idea-parity:
 .PHONY: apple-release
 apple-release:
 	@test "$$(uname -sm)" = "Darwin arm64"
-	$(BLOOD) build --release --opt 3 --lto thin --target aarch64-apple-darwin -o cib.apple
-	./cib.apple --help >/dev/null
-	mv -f cib.apple cib
+	python3 tools/apple_release.py "$(BLOOD)"
 
 .PHONY: prefix-bench
 prefix-bench:
@@ -161,3 +159,7 @@ library-bench:
 .PHONY: install-parity
 install-parity: cib
 	python3 tools/install_parity.py "$(CODEX_RS)" ./cib
+
+.PHONY: build-info-parity
+build-info-parity: cib
+	python3 tools/build_info_parity.py "$(CODEX_RS)" ./cib

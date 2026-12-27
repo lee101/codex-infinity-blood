@@ -21,6 +21,33 @@ requires HOME for default paths.
 temporary homes, including invalid overrides, dangling links, repeated
 use, config permissions and exact link targets. It uses synthetic data.
 
+## Build identity
+
+`cib build-info` prints JSON with the package version, build commit, target,
+display strings and optional build ID. The ID identifies a commit and target
+pair. It cannot verify executable contents. Source builds use version
+`0.0.0` unless the executable is inside a package with a valid manifest.
+Reading the metadata does not create a configuration directory.
+
+* `cib build-info --from-version VERSION` interprets historical version text.
+* `cib build-info --from-json JSON` reads persisted build metadata. Invalid
+  records return JSON null. Missing historical targets remain absent.
+* `cib build-info --id COMMIT TARGET` computes the same ID as Rust. Supply
+  the full 40-character hexadecimal commit and a nonempty target triple.
+
+`make apple-release` stamps the final binary with the CIB commit from a
+clean checkout. Dirty or unversioned trees and direct Blood builds use
+`dev`. CI may set `STABLE_GIT_COMMIT` to a full commit or `dev` at build
+time. The release script validates the stamp and ID before replacing
+`cib`. It leaves checked-in Blood sources unchanged.
+
+The generated library records the Rust translation host, currently
+`aarch64-apple-darwin`. Regenerate libraries on the intended host before
+reporting build metadata for another architecture or OS. Cross-compiling
+the checked-in sources does not change that stamp. `make build-info-parity`
+compares 250 cases with Rust, including executable layouts, legacy metadata,
+prerelease versions and IDs for multiple targets.
+
 ## Inspect an installation
 
 `cib install-info [EXECUTABLE]` reports the installation method, package
@@ -230,7 +257,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 8e2e096344e88155b6cf8905d2991811b18a0e86
+git -C ../rust2blood checkout --detach b4553f76ec3c33b3cb6fa67a858c6a5522a412d6
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -371,13 +398,13 @@ separate continuation-generation request.
 
 `make library-bench` compares separate compiler invocations for 11 roots
 against a single `rust2blood libraries` invocation. Both produce the same
-13 library sources and dependency lists. Installation detection brings in
-the home and absolute-path libraries. Generation writes the dependencies into individual
+14 library sources and dependency lists. Build metadata pulls in installation
+detection, home and absolute-path handling. Generation writes individual
 Blood package manifests and verifies them again in `make workspace`.
 
 On an Apple M4 with Cargo 1.100.0 and the release compiler, median elapsed
-time over five warm runs was **1.906 s separately and 0.189 s batched**
-(10.1× faster). The benchmark alternates run order and checks output
+time over five warm runs was **1.957 s separately and 0.214 s batched**
+(9.1× faster). The benchmark alternates run order and checks output
 equality. This measures Rust-to-Blood library generation, excluding the
 Blood build, linking, and CLI execution.
 
@@ -386,10 +413,10 @@ Blood build, linking, and CLI execution.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 18 of 182 packages pass, including the fuzzy matcher
+reference checkout, 19 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 17 local libraries are
-codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 18 local libraries are
+codex-build-info, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.

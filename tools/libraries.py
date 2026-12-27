@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 ROOTS = [
-    "codex-install-context",
+    "codex-build-info",
     "codex-utils-elapsed",
     "codex-utils-string",
     "codex-utils-json-equality",
@@ -18,7 +18,12 @@ ROOTS = [
     "codex-collaboration-mode-templates",
     "codex-utils-process",
 ]
-EXPECTED = {*ROOTS, "codex-utils-home-dir", "codex-utils-absolute-path"}
+EXPECTED = {
+    *ROOTS,
+    "codex-install-context",
+    "codex-utils-home-dir",
+    "codex-utils-absolute-path",
+}
 
 
 def libraries(root, compiler):

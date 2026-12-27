@@ -1,0 +1,4 @@
+namespace codex_infinity_blood
+
+// Release builds replace this function in a private staging directory.
+fn stamped_commit() -> str { "dev" }
