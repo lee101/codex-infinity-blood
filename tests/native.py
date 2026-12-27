@@ -132,7 +132,8 @@ if model.startswith('idea-'):
  else:
   assert 'Automatic follow-ups' in history[0]['content'] or n>0
   if n:
-   assert 'Automated continuation' in prompts[-1]
+   assert prompts[-1].startswith('Automated continuation.' if n==1 else 'Auto.')
+   assert '[auto-next-stop]' in prompts[-1]
    assert 'Text only' in prompts[-1]
    assert 'scope and permissions' in prompts[-1]
   if model=='idea-stop':

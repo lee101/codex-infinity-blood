@@ -33,7 +33,7 @@ priv fn continuation(instruction: str, first: bool) -> str {
         return "Automated continuation. Text only. Use supplied evidence. Never claim tool use or file edits. $instruction"
     }
     let task = instruction[0..instruction.len()-rules.len()]
-    "Automated continuation. Text only. Same scope and permissions. $task Stop as instructed with [auto-next-stop]."
+    "Auto. Text only. Same scope and permissions. $task On stop: [auto-next-stop]"
 }
 
 priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64, path: str) -> bool needs { std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {

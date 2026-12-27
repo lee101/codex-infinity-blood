@@ -129,9 +129,9 @@ print(json.dumps({"output":[{"type":"message","content":[{"type":"output_text","
         else:
             matched = any(
                 msg
-                == "Automated continuation. Text only. Same scope and permissions. "
+                == "Auto. Text only. Same scope and permissions. "
                 + p.removesuffix(bounds)
-                + " Stop as instructed with [auto-next-stop]."
+                + " On stop: [auto-next-stop]"
                 for p in prompts[:30]
             )
         if not matched:
@@ -188,14 +188,19 @@ def main():
             "all Rust prompts": (sum(counts), 2270),
             "CIB priority cycle": (
                 sum(result["blood"]["cycle"]["all_input_text"]),
-                1400,
+                1340,
             ),
-            "CIB recovery": (sum(result["blood"]["loop"]["all_input_text"]), 1050),
+            "CIB recovery": (sum(result["blood"]["loop"]["all_input_text"]), 1000),
             "CIB 24 follow-ups": (
                 sum(result["blood"]["long"]["all_input_text"]),
-                18000,
+                17000,
             ),
         }
+        for model, limit in {"cycle": 370, "loop": 310, "long": 1310}.items():
+            budgets[f"CIB {model} new user text"] = (
+                sum(result["blood"][model]["new_user_text"]),
+                limit,
+            )
         failures = []
         for label, (used, limit) in budgets.items():
             print(f"{label}  {used}/{limit} tokens", file=sys.stderr)
