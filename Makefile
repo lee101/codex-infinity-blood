@@ -163,3 +163,7 @@ install-parity: cib
 .PHONY: build-info-parity
 build-info-parity: cib
 	python3 tools/build_info_parity.py "$(CODEX_RS)" ./cib
+
+.PHONY: endpoint-parity
+endpoint-parity:
+	python3 tools/endpoint_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

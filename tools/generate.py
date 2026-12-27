@@ -26,7 +26,6 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
         for source, name in [
             ("login/src/auth/api_key.rs", "api_key"),
             ("ollama/src/url.rs", "ollama"),
-            ("http-client/src/chatgpt_hosts.rs", "hosts"),
             ("http-client/src/openai_headers.rs", "headers"),
             ("apply-patch/src/seek_sequence.rs", "patch"),
             ("utils/cli/src/legacy_fields.rs", "legacy"),
@@ -42,6 +41,15 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 stdout=sink,
                 check=True,
             )
+        subprocess.run(
+            [
+                sys.argv[2], "endpoints",
+                pathlib.Path(sys.argv[1]) / "http-client/src",
+                "codex_infinity_blood.hosts",
+            ],
+            stdout=sink,
+            check=True,
+        )
     protocol = pathlib.Path(stage) / "wire.blood"
     with protocol.open("w") as sink:
         subprocess.run(

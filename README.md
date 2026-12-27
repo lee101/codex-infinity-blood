@@ -114,6 +114,28 @@ checked against Rust at 854 split points in plain and plan modes.
 
 Use `cib exec --stream` to print text as it arrives. A missing completion event returns a failure status even after partial output. Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY and curl 8.3+. These commands send text to the OpenAI Responses API and may incur charges. Use `/plan` and `/default` to switch collaboration modes for the current chat process. The built-in templates are loaded independently of saved turns. Use `/compact` in chat to summarize prior turns while retaining the initial prompt. A failed summary leaves history unchanged. By default, chat keeps history in memory. To save and resume a native conversation, use `cib chat --session DIR` with a dedicated private directory. The CLI creates it with mode 0700 and writes plaintext JSON after each turn. Reopen with the same directory to resume. One process can use a session at a time. /clear resets saved turns. This format is separate from Rust Codex rollouts. Plain text output strips terminal controls and Codex memory citation tags, including across streamed chunks. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
 
+Native requests default to `https://api.openai.com/v1/responses`. To select
+a regional API host, set `CIB_OPENAI_REGION` to one of `ae`, `au`, `ca`,
+`eu`, `gb`, `in`, `jp`, `kr`, `sg` or `us`. For example, `eu` selects
+`https://eu.api.openai.com/v1/responses`. An empty value restores the
+default. CIB checks the selected host against the generated Rust allowlist
+before launching curl. Unknown codes and arbitrary URLs stop the request.
+This setting affects native exec, chat and edit. Availability depends on the
+account and deployment. Tests use a mock transport and a loopback server.
+
+Run `cib provider endpoint https://eu.api.openai.com/v1` offline to see
+the destination classification and both URL validation results. The general
+validator allows loopback HTTP. The HTTPS validator excludes userinfo and
+fragments but accepts third-party HTTPS URLs. Neither result alone authorizes
+API key transmission. The diagnostic never prints the supplied URL.
+Use synthetic values because shell history may retain command arguments.
+
+`make endpoint-parity` compares classification, canonical URLs, errors and
+combined HTTPS checks for 1,247 cases with Rust. It includes malformed
+Punycode, IPv4 shorthand, IPv6 loopback, ports and trailing dots. Blood's
+IDNA support has limitations for bidirectional and contextual characters.
+Regional routing constructs only exact ASCII API hosts from two-letter codes.
+
 Native requests cap each response at 16 MiB. curl checks the declared
 length and the Blood reader counts received bytes before buffering or
 decoding a chunk. Streamed text already displayed can remain visible if
@@ -257,7 +279,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach b4553f76ec3c33b3cb6fa67a858c6a5522a412d6
+git -C ../rust2blood checkout --detach 999d7e375a35cbfe75b3c31d81ff2f16d743fcaf
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml

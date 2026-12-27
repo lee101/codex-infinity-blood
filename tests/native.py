@@ -17,7 +17,8 @@ CURL = r"""#!/usr/bin/env python3
 import json,os,sys
 argv=sys.argv[1:]
 assert argv[0]=='--disable'
-assert argv[-1]=='https://api.openai.com/v1/responses'
+assert argv[-1]==os.environ.get('EXPECTED_ENDPOINT','https://api.openai.com/v1/responses')
+assert '--location' not in argv and '--location-trusted' not in argv
 assert argv[argv.index('--data-binary')+1]=='@-'
 assert '--expand-header' in argv
 assert os.environ["OPENAI_API_KEY"] not in " ".join(argv)
@@ -258,6 +259,48 @@ class Native(unittest.TestCase):
             timeout=10,
             check=False,
         )
+
+    def test_region_transport(self):
+        for region in ("us", "eu", "au", "jp", "ca", "kr", "gb", "sg", "ae", "in"):
+            self.env["CIB_OPENAI_REGION"] = region
+            self.env["EXPECTED_ENDPOINT"] = (
+                f"https://{region}.api.openai.com/v1/responses"
+            )
+            result = self.call("hello")
+            self.assertEqual(result.returncode, 0, (region, result.stderr))
+        result = self.call("--stream", "-m", "response.completed", "hello")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_invalid_region_never_spawns_transport(self):
+        marker = Path(self.env["PATH"].split(os.pathsep)[0]) / "unexpected"
+        (marker.parent / "curl").write_text(f"#!/bin/sh\ntouch '{marker}'\nexit 9\n")
+        for region in [
+            "zz",
+            "EU",
+            "eu@private.test",
+            "https://user:secret@host",
+            "eu\n",
+            "é",
+            b"\xff",
+        ]:
+            self.env["CIB_OPENAI_REGION"] = region
+            for args in [
+                ("exec", "hi"),
+                ("exec", "--stream", "hi"),
+                ("chat",),
+                ("edit", "test"),
+            ]:
+                result = subprocess.run(
+                    [BINARY, *args],
+                    env=self.env,
+                    input=b"",
+                    capture_output=True,
+                    timeout=5,
+                )
+                self.assertEqual(result.returncode, 2, (args, result.stderr))
+                self.assertIn(b"CIB_OPENAI_REGION", result.stderr)
+                self.assertNotIn(b"secret", result.stderr)
+                self.assertFalse(marker.exists())
 
     def test_bounded_response(self):
         for flags in [[], ["--stream"]]:

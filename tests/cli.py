@@ -128,6 +128,28 @@ class Cli(unittest.TestCase):
                 cli("provider", "originator", key).stdout, f"catalog={expected}\n"
             )
 
+    def test_endpoint_report(self):
+        for url, kind, general, secure in [
+            ("https://eu.api.openai.com/v1", "Supported", True, True),
+            ("https://api.openai.com:8443", "Unsupported", True, True),
+            ("https://user:secret@api.openai.com/", "Unsupported", False, False),
+            ("http://[::1]/v1", "Other", True, False),
+            ("http://127.not-loopback.test", "Other", False, False),
+            ("https://api.openai.com.example.org", "Other", True, True),
+            ("https://xn--a.chatgpt.com", "Other", False, False),
+        ]:
+            result = cli("provider", "endpoint", url)
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(
+                json.loads(result.stdout),
+                {
+                    "destination": kind,
+                    "valid_endpoint": general,
+                    "valid_https": secure,
+                },
+            )
+            self.assertNotIn("secret", result.stdout + result.stderr)
+
     def test_provider(self):
         self.assertEqual(
             cli("provider", "host", "chatgpt.com.evil").stdout, "chatgpt_host=false\n"

@@ -26,6 +26,9 @@ fn report_response_limit() needs { std.sys.Stdio } {
 }
 
 priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    let .Some(destination) = response_endpoint() else {
+        fail std.sys.io(.Invalid, "invalid CIB_OPENAI_REGION")
+    }
     let args: Vec<str> = [
         "curl", "--disable", "--no-buffer", "--silent", "--fail",
         "--write-out", "%{onerror}%{stderr}%{header_json}",
@@ -46,7 +49,7 @@ priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Env, std.
         args.push("--expand-header")
         args.push("$name: {{$variable}}")
     }
-    args.push("https://api.openai.com/v1/responses")
+    args.push(move destination)
     let cmd = std.sys.argv_command(args)
     let opts = std.sys.SpawnOptions {
         stdin: .Pipe, stdout: .Capture, stderr: .Capture,
@@ -228,6 +231,7 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys
         std.sys.Stdio.eprintln("cib: $message")
         return 2
     }
+    if !check_endpoint() { return 2 }
     if !check_request_key() {
         std.sys.Stdio.eprintln("cib: native exec requires a nonblank OPENAI_API_KEY without invalid header characters")
         return 1
@@ -388,6 +392,7 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Tty, std
     }
     if limit > 0 && !ideas { std.sys.Stdio.eprintln("cib: --auto-next-limit requires --auto-next-idea"); return 2 }
     if ideas && limit == 0 { limit = 7 }
+    if !check_endpoint() { return 2 }
     if !check_request_key() {
         std.sys.Stdio.eprintln("cib: native chat requires a nonblank OPENAI_API_KEY without invalid header characters")
         return 1
@@ -526,6 +531,7 @@ pub fn native_edit(args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std
         std.sys.Stdio.eprintln("Usage: cib edit INSTRUCTION < original > candidate\nSends stdin to the model. May retry one invalid patch. Write to a separate output file.")
         return if args.len() == 2 && args[1] == "--help" { 0 } else { 2 }
     }
+    if !check_endpoint() { return 2 }
     if !check_request_key() {
         std.sys.Stdio.eprintln("cib: native edit requires a nonblank OPENAI_API_KEY without invalid header characters")
         return 1

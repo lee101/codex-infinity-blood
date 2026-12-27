@@ -96,7 +96,8 @@ with (
     launcher.write_text(f"""#!/usr/bin/env python3
 import os,sys
 args=sys.argv[1:]
-if args[-1]!='https://api.openai.com/v1/responses' or args[0]!='--disable':
+expected='https://eu.api.openai.com/v1/responses' if os.getenv('CIB_OPENAI_REGION')=='eu' else 'https://api.openai.com/v1/responses'
+if args[-1]!=expected or args[0]!='--disable' or '--location' in args:
     sys.exit(2)
 args[-1]='http://127.0.0.1:{server.server_port}/v1/responses'
 args[args.index('--proto')+1]='=http'
@@ -117,7 +118,11 @@ os.execv({curl!r},[{curl!r},*args])
         for value in [env["OPENAI_PROJECT"], "bad\r\nx-injected: value", " \t"]:
             result = subprocess.run(
                 [binary, "exec", "hello"],
-                env={**env, "OPENAI_PROJECT": value},
+                env={
+                    **env,
+                    "OPENAI_PROJECT": value,
+                    "CIB_OPENAI_REGION": "eu" if value == env["OPENAI_PROJECT"] else "",
+                },
                 capture_output=True,
                 check=True,
                 timeout=15,

@@ -1,0 +1,69 @@
+namespace codex_infinity_blood
+
+@derive(std.Json)
+priv struct EndpointReport {
+    destination: codex_infinity_blood.hosts.OpenAiDestination,
+    valid_endpoint: bool,
+    valid_https: bool,
+}
+
+fn endpoint_report(value: str) -> str {
+    std.json.encode(EndpointReport {
+        destination: codex_infinity_blood.hosts.classify_openai_api_url(value),
+        valid_endpoint: codex_infinity_blood.hosts.validate_endpoint_url(value, "endpoint") is .Ok(_),
+        valid_https: codex_infinity_blood.hosts.validate_https_endpoint_url(value, "endpoint") is .Ok(_),
+    })
+}
+
+// A region selects only an exact API origin. Do not pass arbitrary URLs,
+// alternate paths, ChatGPT hosts or curl expansion characters to the transport.
+priv fn regional_endpoint(code: str) -> Option<str> {
+    let host = "api.openai.com"
+    if !code.is_empty() {
+        if code.len() != 2 { return .None }
+        for c in code.chars() {
+            if c < 97 || c > 122 { return .None }
+        }
+        host = "${code}.api.openai.com"
+    }
+    if !codex_infinity_blood.hosts.api_host(host) { return .None }
+    let destination = "https://$host/v1/responses"
+    let .Some(url) = codex_infinity_blood.hosts.trusted_api_url(destination) else { return .None }
+    if url != destination { return .None }
+    .Some(move destination)
+}
+
+fn response_endpoint() -> Option<str> needs { std.sys.Env } {
+    if std.sys.Env.var("CIB_OPENAI_REGION") is .Some(code) { return regional_endpoint(code) }
+    if std.sys.Env.var_bytes("CIB_OPENAI_REGION") is .Some(_) { return .None }
+    regional_endpoint("")
+}
+
+fn check_endpoint() -> bool needs { std.sys.Env, std.sys.Stdio } {
+    if response_endpoint() is .Some(_) { return true }
+    std.sys.Stdio.eprintln("cib: invalid CIB_OPENAI_REGION. Use a supported lowercase region code or unset it.")
+    false
+}
+
+test "regional routing only permits configured API hosts" {
+    assert regional_endpoint("") == .Some("https://api.openai.com/v1/responses")
+    assert regional_endpoint("eu") == .Some("https://eu.api.openai.com/v1/responses")
+    for code in ["xx", "EU", "eu.", "au:8443", "chatgpt.com", "https://example.org", "eu\n", "猫"] {
+        assert regional_endpoint(code) is .None
+    }
+}
+
+test "classification and credential endpoint validation have different scopes" {
+    let url = "https://api.openai.com/#frag"
+    assert codex_infinity_blood.hosts.is_openai_api_url(url)
+    assert codex_infinity_blood.hosts.validate_https_endpoint_url(url, "api") is .Err(_)
+    assert codex_infinity_blood.hosts.validate_endpoint_url("http://127.1/v1", "api") is .Ok(_)
+    assert codex_infinity_blood.hosts.validate_https_endpoint_url("http://127.1/v1", "api") is .Err(_)
+}
+
+test "malformed Punycode does not receive first-party classification" {
+    assert codex_infinity_blood.hosts.trusted_api_url("https://xn--a.chatgpt.com/") is .None
+    assert codex_infinity_blood.hosts.trusted_api_url("https://xn--.chatgpt.com/") is .None
+    assert codex_infinity_blood.hosts.trusted_api_url("https://xn--9ca.chatgpt.com/") is .Some(_)
+    assert codex_infinity_blood.hosts.trusted_api_url("https://api.openai.com/#frag") is .None
+}
