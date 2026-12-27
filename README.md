@@ -223,15 +223,27 @@ downloads tiktoken and the encoding data.
 
 The first 30 strategies are compiled into both CLIs. The last nine are
 Rust TUI prompts. The [measurements](benchmarks/prompt-tokens.json)
-also cover two offline CIB chats. Counting each message's content every
-time it was sent, including prior replies and the text-only wrapper, the
-seven-request priority cycle fell from 2,082 to 1,670 tokens. Six requests
-with repeated replies and four recovery attempts fell from 1,447 to 1,223.
-Both use fixed short replies. These totals do not estimate model output,
-cache discounts, tool traffic or savings on an entire coding session.
+also cover three offline CIB chats. The first follow-up states the full
+rules for the run. Later prompts refer to those rules and retain the scope,
+permissions, text-only reminder and stop marker. Each request includes the
+previous turns unchanged. The replay checks that prefix and matches each
+new task to the Rust prompts.
+
+| Scripted chat | Original | Full rules every turn (c34dd98) | Current |
+| --- | ---: | ---: | ---: |
+| Priority cycle, 7 requests | 2,082 | 1,670 | 1,370 |
+| Four recoveries, 6 requests | 1,447 | 1,223 | 1,023 |
+| Maximum 24 follow-ups, 25 requests | Unmeasured | 23,315 | 17,795 |
+
+Totals count each message's content on every request, including prior
+scripted replies. In the long run, new user text alone fell from 1,829 to
+1,369 tokens. To replay both versions, build c34dd98 separately and run
+`uv run --script tools/prompt_tokens.py ../codex-infinity/codex-rs --reference-binary /path/to/old/cib --check`.
+These tests measure text size. They cannot establish model quality, cache
+discounts, tool traffic or savings on an entire coding session.
 
 `make prompt-tokens` checks the longest prompt, the total across all
-strategies and both replay totals. `make idea-parity` retains a separate
+strategies and all three replay totals. `make idea-parity` retains a separate
 480-byte safety limit. For `cib agent`, use an updated Infinity backend
 and set `CODEX_INFINITY_LOCAL_NEXT=1` with both auto-next flags to skip the
 separate continuation-generation request.

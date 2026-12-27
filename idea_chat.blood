@@ -25,6 +25,17 @@ priv fn repeated_idea(keys: Vec<str>, key: str) -> bool {
     matches >= 2
 }
 
+// Every request includes the entire run. Keep the full rules in the first
+// continuation and leave the preceding transcript unchanged for prefix reuse.
+priv fn continuation(instruction: str, first: bool) -> str {
+    let rules = codex_infinity_blood.ideas.bounds()
+    if first || !instruction.ends_with(rules) {
+        return "Automated continuation. Text only. Use supplied evidence. Never claim tool use or file edits. $instruction"
+    }
+    let task = instruction[0..instruction.len()-rules.len()]
+    "Automated continuation. Text only. Same scope and permissions. $task Stop as instructed with [auto-next-stop]."
+}
+
 priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64, path: str) -> bool needs { std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let phase: u64 = 0
     let seed = codex_infinity_blood.ideas.idea_seed(history[history.len()-1].content)
@@ -55,7 +66,7 @@ priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: c
         }
         if !save_history(model, path, history)? { return false }
         std.sys.Stdio.eprintln("cib: auto-next idea ${i+1}/$limit")
-        let automatic = "Automated continuation. Text only. Use supplied evidence. Never claim tool use or file edits. $instruction"
+        let automatic = continuation(instruction, i == 0)
         history.push(Turn { role: "user", content: move automatic })
         let answer = run_prompt(model, request_turns(mode, history), false)
         if answer.trim().is_empty() {

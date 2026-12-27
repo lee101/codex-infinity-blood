@@ -30,9 +30,14 @@ def rust_prompts(root):
     auto = (src / "auto_next.rs").read_text()
     start = auto.index("fn local_steps_prompt(")
     code += "\n" + auto[start : auto.index("\n}", start) + 2]
-    code += "\nmod strategies {\n" + (src / "idea_prompts.rs").read_text() + "\n}\n"
+    code += (
+        "\nmod strategies {\n"
+        + (src / "idea_prompts.rs").read_text()
+        + "\npub fn rules() -> &'static str { bounds() }\n}\n"
+    )
     code += r"""
 fn main() {
+    println!("{}", strategies::rules());
     for (phase, count) in [(1,8),(2,6),(3,4)] {
         for i in 0..count { println!("{}",strategies::idea_prompt(phase,i)); }
     }
@@ -51,6 +56,7 @@ fn main() {
             check=True,
         )
         prompts = subprocess.check_output([binary], text=True).splitlines()
+    bounds = prompts.pop(0)
     if (
         len(prompts) != 39
         or len(set(prompts)) != 39
@@ -59,10 +65,10 @@ fn main() {
         raise ValueError("Expected 39 distinct prompts with stop markers")
     if any("[priorities-verified]" not in p for p in prompts[14:18] + prompts[30:]):
         raise ValueError("Missing verification control marker")
-    return prompts
+    return prompts, bounds
 
 
-def replay(model, binary, prompts):
+def replay(model, binary, prompts, bounds, legacy=False):
     # Local fake transport only. Never use a real key or production conversation.
     with tempfile.TemporaryDirectory() as tmp:
         stub = Path(tmp) / "curl"
@@ -75,13 +81,23 @@ with open("requests.jsonl","a") as out:
 n=sum(item["role"]=="assistant" for item in history)
 if data["model"]=="loop":
     result="Waiting "+str(n)
+elif data["model"]=="long":
+    result="Progress "+chr(65+n)
 else:
     result=["initial","ranked A B","A finished","B open","B finished","verified [priorities-verified]","done [auto-next-stop]"][n]
 print(json.dumps({"output":[{"type":"message","content":[{"type":"output_text","text":result}]}]}))
 """)
         stub.chmod(0o700)
         subprocess.run(
-            [binary, "chat", "--auto-next-idea", "--auto-next-limit", "8", "-m", model],
+            [
+                binary,
+                "chat",
+                "--auto-next-idea",
+                "--auto-next-limit",
+                "24" if model == "long" else "8",
+                "-m",
+                model,
+            ],
             env={
                 "PATH": tmp + os.pathsep + str(Path(sys.executable).parent),
                 "OPENAI_API_KEY": "offline-test",
@@ -97,11 +113,28 @@ print(json.dumps({"output":[{"type":"message","content":[{"type":"output_text","
             json.loads(line)
             for line in (Path(tmp) / "requests.jsonl").read_text().splitlines()
         ]
-    if len(requests) != (6 if model == "loop" else 7):
+    if len(requests) != {"cycle": 7, "loop": 6, "long": 25}[model]:
         raise ValueError("Unexpected continuation count")
-    for request in requests[1:]:
+    for i, request in enumerate(requests[1:]):
         msg = request[-1]["content"]
-        if not any(msg.endswith(p) for p in prompts[:30]):
+        if i and requests[i] != request[:-2]:
+            raise ValueError("Prior turns changed during auto-next")
+        if not i or legacy:
+            matched = any(
+                msg
+                == "Automated continuation. Text only. Use supplied evidence. Never claim tool use or file edits. "
+                + p
+                for p in prompts[:30]
+            )
+        else:
+            matched = any(
+                msg
+                == "Automated continuation. Text only. Same scope and permissions. "
+                + p.removesuffix(bounds)
+                + " Stop as instructed with [auto-next-stop]."
+                for p in prompts[:30]
+            )
+        if not matched:
             raise ValueError("CIB scheduler differs from Rust. Regenerate and rebuild.")
     return {
         "new_user_text": [tokens(r[-1]["content"]) for r in requests],
@@ -118,8 +151,13 @@ def main():
         action="store_true",
         help="Fail if local prompt token budgets are exceeded",
     )
+    parser.add_argument(
+        "--reference-binary",
+        type=Path,
+        help="Compare against the full-wrapper CIB at c34dd98",
+    )
     args = parser.parse_args()
-    prompts = rust_prompts(args.codex_rs)
+    prompts, bounds = rust_prompts(args.codex_rs)
     result = {
         "encoding": encoding.name,
         "tiktoken": tiktoken.__version__,
@@ -134,8 +172,14 @@ def main():
         ("steps", 30, 39),
     ]:
         result["rust"][name] = [tokens(p) for p in prompts[start:end]]
-    for model in ["cycle", "loop"]:
-        result["blood"][model] = replay(model, args.binary.resolve(), prompts)
+    if args.reference_binary:
+        result["full_wrapper"] = {}
+    for model in ["cycle", "loop", "long"]:
+        if args.reference_binary:
+            result["full_wrapper"][model] = replay(
+                model, args.reference_binary.resolve(), prompts, bounds, legacy=True
+            )
+        result["blood"][model] = replay(model, args.binary.resolve(), prompts, bounds)
     print(json.dumps(result, indent=2))
     if args.check:
         counts = [n for group in result["rust"].values() for n in group]
@@ -144,9 +188,13 @@ def main():
             "all Rust prompts": (sum(counts), 2270),
             "CIB priority cycle": (
                 sum(result["blood"]["cycle"]["all_input_text"]),
-                1700,
+                1400,
             ),
-            "CIB recovery": (sum(result["blood"]["loop"]["all_input_text"]), 1250),
+            "CIB recovery": (sum(result["blood"]["loop"]["all_input_text"]), 1050),
+            "CIB 24 follow-ups": (
+                sum(result["blood"]["long"]["all_input_text"]),
+                18000,
+            ),
         }
         failures = []
         for label, (used, limit) in budgets.items():
