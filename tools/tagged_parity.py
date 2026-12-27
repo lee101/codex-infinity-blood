@@ -55,7 +55,7 @@ expected = [bytes(json.loads(line)).decode() for line in rows]
 assert len(expected) == sum(len(s) + 1 for s in texts)
 blood = """namespace codex_infinity_blood
 
-priv fn trace_tags(mut trace: str, parts: Vec<TaggedLineSegment<u64>>) {
+priv fn trace_tags(mut trace: str, parts: Vec<codex_utils_stream_parser.TaggedLineSegment<u64>>) {
     for part in parts {
         match part {
             .VNormal(s) => trace.push("N$s|"),
@@ -73,9 +73,9 @@ test "tagged lines match Rust per push and flush" {
     for text in INPUTS {
         for i in 0..=text.len() {
             if !text.is_char_boundary(i) { continue }
-            let parser = TaggedLineParser.new<u64>([
-                TagSpec { open: "<a>", close: "</a>", tag: 1 },
-                TagSpec { open: "<b>", close: "</b>", tag: 2 }
+            let parser = codex_utils_stream_parser.TaggedLineParser.new<u64>([
+                codex_utils_stream_parser.TagSpec { open: "<a>", close: "</a>", tag: 1 },
+                codex_utils_stream_parser.TagSpec { open: "<b>", close: "</b>", tag: 2 }
             ])
             let trace = ""
             trace_tags(mut trace, parser.parse(text[0..i].clone()))

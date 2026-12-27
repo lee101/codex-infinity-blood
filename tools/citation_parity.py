@@ -62,7 +62,7 @@ for i, text in enumerate(cases):
     name = f"input{i}"
     suite += [
         f"    let {name} = {literal(text)}",
-        f"    let whole{i} = strip_citations({name})",
+        f"    let whole{i} = codex_utils_stream_parser.strip_citations({name})",
         f"    assert whole{i}.0 == {literal(visible)}",
         f"    assert whole{i}.1.len() == {len(hidden)}",
         *(f"    assert whole{i}.1[{k}] == {literal(v)}" for k, v in enumerate(hidden)),

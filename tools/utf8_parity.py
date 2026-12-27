@@ -7,16 +7,6 @@ import tempfile
 from pathlib import Path
 
 base = Path(sys.argv[1]).resolve() / "utils/stream-parser/src"
-decl = subprocess.check_output(
-    [
-        sys.argv[2],
-        "display",
-        base / "utf8_stream.rs",
-        "codex_infinity_blood",
-        "Utf8StreamParserError",
-    ],
-    text=True,
-)
 program = "".join(
     f"#[path={json.dumps(str(base / (name + '.rs')))}] mod {name}; pub use {name}::*;\n"
     for name in ("stream_text", "utf8_stream")
@@ -82,7 +72,7 @@ with tempfile.TemporaryDirectory() as tmp:
 suite = [
     "namespace codex_infinity_blood",
     "",
-    """priv fn trace_utf8(result: Result<str, Utf8StreamParserError>) -> str {
+    """priv fn trace_utf8(result: Result<str, codex_utils_stream_parser.Utf8StreamParserError>) -> str {
     match result {
         .Ok(s) => "+$s",
         .Err(e) => "-${e.display_text()}",
@@ -99,13 +89,12 @@ for i, case in enumerate(cases):
     for chunk in case + [None]:
         if chunk is not None:
             suite += ["    b.clear()"] + [f"    b.push_byte({v})" for v in chunk]
-        call = "d.finish()" if chunk is None else "d.feed(b.view_of())"
+        call = "finish_decoding(mut d)" if chunk is None else "decode_chunk(mut d, b.view_of())"
         expected = bytes(json.loads(next(rows))).decode()
         suite.append(
             f"    assert trace_utf8({call}) == {json.dumps(expected, ensure_ascii=False)}"
         )
     suite.append("}")
 assert next(rows, None) is None
-Path("utf8_errors.blood").write_text(decl)
 Path("utf8_parity.blood").write_text("\n".join(suite) + "\n")
 print(len(cases), "UTF-8 streams", sum(len(c) + 1 for c in cases), "decoder results")

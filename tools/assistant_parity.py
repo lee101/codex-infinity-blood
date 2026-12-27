@@ -172,9 +172,9 @@ for i, s in enumerate(cases):
         let a = parser.push_str(s[0..i].clone())
         let b = parser.push_str(s[i..s.len()].clone())
         let c = parser.finish()
-        let text = a.render()
-        text.push(b.render())
-        text.push(c.render())
+        let text = render_assistant(a)
+        text.push(render_assistant(b))
+        text.push(render_assistant(c))
         assert text == {shown}
         a.visible_text.push(b.visible_text)
         a.visible_text.push(c.visible_text)
@@ -192,7 +192,7 @@ print(2 * sum(len(s) + 1 for s in cases), "combined assistant splits")
 # Run an independent executable to compare the exact per-call stream. Length
 # prefixes keep text containing separators unambiguous. Do not ship the traces.
 driver = """namespace codex_infinity_blood
-fn record(mut trace: str, chunk: AssistantTextChunk) {
+fn record(mut trace: str, chunk: codex_utils_stream_parser.AssistantTextChunk) {
     let v = chunk.visible_text
     trace.push("V${v.len()}:$v")
     for c in chunk.citations { trace.push("C${c.len()}:$c") }
@@ -207,16 +207,35 @@ fn record(mut trace: str, chunk: AssistantTextChunk) {
     trace.push("/")
 }
 pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_str("<oai-mem-citation>held")
+    bytes.push_byte(231)
+    for lossy in [false, true] {
+        let d = codex_utils_stream_parser.Utf8StreamParser.new(codex_utils_stream_parser.CitationStreamParser.new())
+        let first = d.push_bytes<str, codex_utils_stream_parser.CitationStreamParser>(bytes.view_of())
+        assert first is .Ok(_)
+        let pending = d.finish<str, codex_utils_stream_parser.CitationStreamParser>()
+        assert pending is .Err(.VIncompleteUtf8AtEof)
+        if lossy {
+            let parser = codex_utils_stream_parser.Utf8StreamParser.into_inner_lossy(move d)
+            let tail = parser.finish()
+            assert tail.extracted.len() == 1
+            assert tail.extracted[0] == "held"
+        } else {
+            let strict = codex_utils_stream_parser.Utf8StreamParser.into_inner(move d)
+            assert strict is .Err(.VIncompleteUtf8AtEof)
+        }
+    }
     let args = std.os.args()
     if !args.is_empty() {
-        let specs = Vec.new<InlineTagSpec<u64>>()
+        let specs = Vec.new<codex_utils_stream_parser.InlineTagSpec<u64>>()
         if args[0] != "empty" {
-            specs.push(InlineTagSpec { tag: 1, open: "<a>", close: "</a>" })
+            specs.push(codex_utils_stream_parser.InlineTagSpec { tag: 1, open: "<a>", close: "</a>" })
             let left = if args[0] == "open" { "" } else { "<b>" }
             let right = if args[0] == "close" { "" } else { "</b>" }
-            specs.push(InlineTagSpec { tag: 2, open: move left, close: move right })
+            specs.push(codex_utils_stream_parser.InlineTagSpec { tag: 2, open: move left, close: move right })
         }
-        let parser = InlineHiddenTagParser.new<u64>(move specs)
+        let parser = codex_utils_stream_parser.InlineHiddenTagParser.new<u64>(move specs)
         std.sys.Stdio.write_out("${parser.specs.len()}")?
         return
     }
@@ -227,12 +246,12 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
                 let extra = split != i
                 let j = if extra { split-1 } else { text.len() }
                 if !text.is_char_boundary(j) { continue }
-                let specs = Vec.new<InlineTagSpec<u64>>()
-                specs.push(InlineTagSpec { tag: 1, open: "<", close: ">" })
-                specs.push(InlineTagSpec { tag: 2, open: "<b>", close: "</b>" })
-                specs.push(InlineTagSpec { tag: 3, open: "<b>", close: "</c>" })
-                specs.push(InlineTagSpec { tag: 4, open: "猫猫", close: "犬犬" })
-                let parser = InlineHiddenTagParser.new<u64>(move specs)
+                let specs = Vec.new<codex_utils_stream_parser.InlineTagSpec<u64>>()
+                specs.push(codex_utils_stream_parser.InlineTagSpec { tag: 1, open: "<", close: ">" })
+                specs.push(codex_utils_stream_parser.InlineTagSpec { tag: 2, open: "<b>", close: "</b>" })
+                specs.push(codex_utils_stream_parser.InlineTagSpec { tag: 3, open: "<b>", close: "</c>" })
+                specs.push(codex_utils_stream_parser.InlineTagSpec { tag: 4, open: "猫猫", close: "犬犬" })
+                let parser = codex_utils_stream_parser.InlineHiddenTagParser.new<u64>(move specs)
                 let trace = ""
                 let calls: u64 = if extra { 5 } else { 4 }
                 for n in 0..calls {
@@ -251,7 +270,7 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
         for mode in [false,true] {
             for i in 0..=text.len() {
                 if !text.is_char_boundary(i) { continue }
-                let parser = AssistantTextStreamParser.new(mode)
+                let parser = codex_utils_stream_parser.AssistantTextStreamParser.new(mode)
                 let trace = ""
                 record(mut trace, parser.push_str(text[0..i].clone()))
                 record(mut trace, parser.push_str(text[i..text.len()].clone()))
@@ -266,11 +285,11 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
 with tempfile.TemporaryDirectory() as tmp:
     stage = Path(tmp)
     (stage / "package.blood").write_text(
-        'Package { name: "codex_infinity_blood", version: "0.1.0", entry: "codex_infinity_blood.main" }\n'
+        'Package { name: "codex_infinity_blood", version: "0.1.0", deps: [Dep { name: "codex_utils_stream_parser", caps: [] }], entry: "codex_infinity_blood.main" }\n'
     )
     # Keep the release probe independent of all CLI wrappers.
-    for name in ["stream_text", "tagged_lines"]:
-        shutil.copy(name + ".blood", stage)
+    shutil.copy("workspace.blood", stage)
+    shutil.copytree("crates/codex_utils_stream_parser", stage / "crates/codex_utils_stream_parser", ignore=shutil.ignore_patterns(".blood"))
     (stage / "main.blood").write_text(driver)
     subprocess.run(
         [

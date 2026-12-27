@@ -34,11 +34,7 @@ priv fn decode_prompt(input: std.bytes.Bytes) -> Result<str, PromptDecodeError> 
     }
     let text = input.to_str_range(start, b.len()) catch {
         _ => {
-            let offset = match valid_prefix(input.view_range(start, b.len())) {
-                .Ok(end) => end,
-                .Err(.VInvalidUtf8 { f_valid_up_to: end, .. }) => end,
-                .Err(.VIncompleteUtf8AtEof) => 0,
-            }
+            let offset = codex_utils_stream_parser.rust_utf8_valid_up_to(input.view_range(start, b.len()))
             return .Err(.VInvalidUtf8 { f_valid_up_to: offset })
         }
     }

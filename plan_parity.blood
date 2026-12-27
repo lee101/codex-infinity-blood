@@ -1,5 +1,5 @@
 namespace codex_infinity_blood
-priv fn plan_parts(mut parts: str, out: StreamTextChunk<ProposedPlanSegment>) {
+priv fn plan_parts(mut parts: str, out: codex_utils_stream_parser.StreamTextChunk<codex_utils_stream_parser.ProposedPlanSegment>) {
     for part in out.extracted {
         match part {
             .VNormal(t) => { parts.push(t) },
@@ -11,11 +11,11 @@ priv fn plan_parts(mut parts: str, out: StreamTextChunk<ProposedPlanSegment>) {
 }
 test "proposed plan chunk boundaries match Codex" {
     let text0 = ""
-    assert strip_proposed_plan_blocks(text0) == ""
-    assert extract_proposed_plan_text(text0) == .None
+    assert codex_utils_stream_parser.strip_proposed_plan_blocks(text0) == ""
+    assert codex_utils_stream_parser.extract_proposed_plan_text(text0) == .None
     for i in 0..=text0.len() {
         if !text0.is_char_boundary(i) { continue }
-        let parser = ProposedPlanParser.new()
+        let parser = codex_utils_stream_parser.ProposedPlanParser.new()
         let first = parser.push_str(text0[0..i].clone())
         let last = parser.push_str(text0[i..text0.len()].clone())
         let tail = parser.finish()
@@ -31,11 +31,11 @@ test "proposed plan chunk boundaries match Codex" {
         assert parser.finish().is_empty()
     }
     let text1 = "plain text"
-    assert strip_proposed_plan_blocks(text1) == "plain text"
-    assert extract_proposed_plan_text(text1) == .None
+    assert codex_utils_stream_parser.strip_proposed_plan_blocks(text1) == "plain text"
+    assert codex_utils_stream_parser.extract_proposed_plan_text(text1) == .None
     for i in 0..=text1.len() {
         if !text1.is_char_boundary(i) { continue }
-        let parser = ProposedPlanParser.new()
+        let parser = codex_utils_stream_parser.ProposedPlanParser.new()
         let first = parser.push_str(text1[0..i].clone())
         let last = parser.push_str(text1[i..text1.len()].clone())
         let tail = parser.finish()
@@ -51,11 +51,11 @@ test "proposed plan chunk boundaries match Codex" {
         assert parser.finish().is_empty()
     }
     let text2 = "not <proposed_plan> a tag\n"
-    assert strip_proposed_plan_blocks(text2) == "not <proposed_plan> a tag\n"
-    assert extract_proposed_plan_text(text2) == .None
+    assert codex_utils_stream_parser.strip_proposed_plan_blocks(text2) == "not <proposed_plan> a tag\n"
+    assert codex_utils_stream_parser.extract_proposed_plan_text(text2) == .None
     for i in 0..=text2.len() {
         if !text2.is_char_boundary(i) { continue }
-        let parser = ProposedPlanParser.new()
+        let parser = codex_utils_stream_parser.ProposedPlanParser.new()
         let first = parser.push_str(text2[0..i].clone())
         let last = parser.push_str(text2[i..text2.len()].clone())
         let tail = parser.finish()
@@ -71,11 +71,11 @@ test "proposed plan chunk boundaries match Codex" {
         assert parser.finish().is_empty()
     }
     let text3 = "<propo"
-    assert strip_proposed_plan_blocks(text3) == "<propo"
-    assert extract_proposed_plan_text(text3) == .None
+    assert codex_utils_stream_parser.strip_proposed_plan_blocks(text3) == "<propo"
+    assert codex_utils_stream_parser.extract_proposed_plan_text(text3) == .None
     for i in 0..=text3.len() {
         if !text3.is_char_boundary(i) { continue }
-        let parser = ProposedPlanParser.new()
+        let parser = codex_utils_stream_parser.ProposedPlanParser.new()
         let first = parser.push_str(text3[0..i].clone())
         let last = parser.push_str(text3[i..text3.len()].clone())
         let tail = parser.finish()
@@ -91,11 +91,11 @@ test "proposed plan chunk boundaries match Codex" {
         assert parser.finish().is_empty()
     }
     let text4 = "  <proposed_plan>  \r\n1. first\r\n</proposed_plan>\nnext"
-    assert strip_proposed_plan_blocks(text4) == "next"
-    assert extract_proposed_plan_text(text4) == .Some("1. first\r\n")
+    assert codex_utils_stream_parser.strip_proposed_plan_blocks(text4) == "next"
+    assert codex_utils_stream_parser.extract_proposed_plan_text(text4) == .Some("1. first\r\n")
     for i in 0..=text4.len() {
         if !text4.is_char_boundary(i) { continue }
-        let parser = ProposedPlanParser.new()
+        let parser = codex_utils_stream_parser.ProposedPlanParser.new()
         let first = parser.push_str(text4[0..i].clone())
         let last = parser.push_str(text4[i..text4.len()].clone())
         let tail = parser.finish()
@@ -111,11 +111,11 @@ test "proposed plan chunk boundaries match Codex" {
         assert parser.finish().is_empty()
     }
     let text5 = "猫\n<proposed_plan>\n1 🐱\n</proposed_plan>"
-    assert strip_proposed_plan_blocks(text5) == "猫\n"
-    assert extract_proposed_plan_text(text5) == .Some("1 🐱\n")
+    assert codex_utils_stream_parser.strip_proposed_plan_blocks(text5) == "猫\n"
+    assert codex_utils_stream_parser.extract_proposed_plan_text(text5) == .Some("1 🐱\n")
     for i in 0..=text5.len() {
         if !text5.is_char_boundary(i) { continue }
-        let parser = ProposedPlanParser.new()
+        let parser = codex_utils_stream_parser.ProposedPlanParser.new()
         let first = parser.push_str(text5[0..i].clone())
         let last = parser.push_str(text5[i..text5.len()].clone())
         let tail = parser.finish()
@@ -131,11 +131,11 @@ test "proposed plan chunk boundaries match Codex" {
         assert parser.finish().is_empty()
     }
     let text6 = " <proposed_plan> \nhello"
-    assert strip_proposed_plan_blocks(text6) == ""
-    assert extract_proposed_plan_text(text6) == .Some("hello")
+    assert codex_utils_stream_parser.strip_proposed_plan_blocks(text6) == ""
+    assert codex_utils_stream_parser.extract_proposed_plan_text(text6) == .Some("hello")
     for i in 0..=text6.len() {
         if !text6.is_char_boundary(i) { continue }
-        let parser = ProposedPlanParser.new()
+        let parser = codex_utils_stream_parser.ProposedPlanParser.new()
         let first = parser.push_str(text6[0..i].clone())
         let last = parser.push_str(text6[i..text6.len()].clone())
         let tail = parser.finish()
@@ -151,11 +151,11 @@ test "proposed plan chunk boundaries match Codex" {
         assert parser.finish().is_empty()
     }
     let text7 = "<proposed_plan>"
-    assert strip_proposed_plan_blocks(text7) == ""
-    assert extract_proposed_plan_text(text7) == .Some("")
+    assert codex_utils_stream_parser.strip_proposed_plan_blocks(text7) == ""
+    assert codex_utils_stream_parser.extract_proposed_plan_text(text7) == .Some("")
     for i in 0..=text7.len() {
         if !text7.is_char_boundary(i) { continue }
-        let parser = ProposedPlanParser.new()
+        let parser = codex_utils_stream_parser.ProposedPlanParser.new()
         let first = parser.push_str(text7[0..i].clone())
         let last = parser.push_str(text7[i..text7.len()].clone())
         let tail = parser.finish()
@@ -171,11 +171,11 @@ test "proposed plan chunk boundaries match Codex" {
         assert parser.finish().is_empty()
     }
     let text8 = "</proposed_plan>\ntest"
-    assert strip_proposed_plan_blocks(text8) == "</proposed_plan>\ntest"
-    assert extract_proposed_plan_text(text8) == .None
+    assert codex_utils_stream_parser.strip_proposed_plan_blocks(text8) == "</proposed_plan>\ntest"
+    assert codex_utils_stream_parser.extract_proposed_plan_text(text8) == .None
     for i in 0..=text8.len() {
         if !text8.is_char_boundary(i) { continue }
-        let parser = ProposedPlanParser.new()
+        let parser = codex_utils_stream_parser.ProposedPlanParser.new()
         let first = parser.push_str(text8[0..i].clone())
         let last = parser.push_str(text8[i..text8.len()].clone())
         let tail = parser.finish()
@@ -191,11 +191,11 @@ test "proposed plan chunk boundaries match Codex" {
         assert parser.finish().is_empty()
     }
     let text9 = "<proposed_plan>\n<proposed_plan>\n</proposed_plan>\ntext"
-    assert strip_proposed_plan_blocks(text9) == "text"
-    assert extract_proposed_plan_text(text9) == .Some("<proposed_plan>\n")
+    assert codex_utils_stream_parser.strip_proposed_plan_blocks(text9) == "text"
+    assert codex_utils_stream_parser.extract_proposed_plan_text(text9) == .Some("<proposed_plan>\n")
     for i in 0..=text9.len() {
         if !text9.is_char_boundary(i) { continue }
-        let parser = ProposedPlanParser.new()
+        let parser = codex_utils_stream_parser.ProposedPlanParser.new()
         let first = parser.push_str(text9[0..i].clone())
         let last = parser.push_str(text9[i..text9.len()].clone())
         let tail = parser.finish()
@@ -211,11 +211,11 @@ test "proposed plan chunk boundaries match Codex" {
         assert parser.finish().is_empty()
     }
     let text10 = "<proposed_plan>\nOne\n</proposed_plan>\n<proposed_plan>\nTwo\n"
-    assert strip_proposed_plan_blocks(text10) == ""
-    assert extract_proposed_plan_text(text10) == .Some("Two\n")
+    assert codex_utils_stream_parser.strip_proposed_plan_blocks(text10) == ""
+    assert codex_utils_stream_parser.extract_proposed_plan_text(text10) == .Some("Two\n")
     for i in 0..=text10.len() {
         if !text10.is_char_boundary(i) { continue }
-        let parser = ProposedPlanParser.new()
+        let parser = codex_utils_stream_parser.ProposedPlanParser.new()
         let first = parser.push_str(text10[0..i].clone())
         let last = parser.push_str(text10[i..text10.len()].clone())
         let tail = parser.finish()
@@ -231,11 +231,11 @@ test "proposed plan chunk boundaries match Codex" {
         assert parser.finish().is_empty()
     }
     let text11 = "   \n<proposed_plan> in text\n</proposed_plan>\n"
-    assert strip_proposed_plan_blocks(text11) == "   \n<proposed_plan> in text\n</proposed_plan>\n"
-    assert extract_proposed_plan_text(text11) == .None
+    assert codex_utils_stream_parser.strip_proposed_plan_blocks(text11) == "   \n<proposed_plan> in text\n</proposed_plan>\n"
+    assert codex_utils_stream_parser.extract_proposed_plan_text(text11) == .None
     for i in 0..=text11.len() {
         if !text11.is_char_boundary(i) { continue }
-        let parser = ProposedPlanParser.new()
+        let parser = codex_utils_stream_parser.ProposedPlanParser.new()
         let first = parser.push_str(text11[0..i].clone())
         let last = parser.push_str(text11[i..text11.len()].clone())
         let tail = parser.finish()

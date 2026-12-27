@@ -1,6 +1,6 @@
 namespace codex_infinity_blood
 
-priv fn trace_utf8(result: Result<str, Utf8StreamParserError>) -> str {
+priv fn trace_utf8(result: Result<str, codex_utils_stream_parser.Utf8StreamParserError>) -> str {
     match result {
         .Ok(s) => "+$s",
         .Err(e) => "-${e.display_text()}",
@@ -11,7 +11,7 @@ test "UTF8 stream 0" {
     let d = new_utf8()
     let b = std.bytes.Bytes.new()
     b.clear()
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(120)
     b.push_byte(194)
@@ -24,15 +24,15 @@ test "UTF8 stream 0" {
     b.push_byte(152)
     b.push_byte(133)
     b.push_byte(121)
-    assert trace_utf8(d.feed(b.view_of())) == "+x¢猫😅y"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+x¢猫😅y"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 1" {
     let d = new_utf8()
     let b = std.bytes.Bytes.new()
     b.clear()
     b.push_byte(120)
-    assert trace_utf8(d.feed(b.view_of())) == "+x"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+x"
     b.clear()
     b.push_byte(194)
     b.push_byte(162)
@@ -44,8 +44,8 @@ test "UTF8 stream 1" {
     b.push_byte(152)
     b.push_byte(133)
     b.push_byte(121)
-    assert trace_utf8(d.feed(b.view_of())) == "+¢猫😅y"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+¢猫😅y"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 2" {
     let d = new_utf8()
@@ -53,7 +53,7 @@ test "UTF8 stream 2" {
     b.clear()
     b.push_byte(120)
     b.push_byte(194)
-    assert trace_utf8(d.feed(b.view_of())) == "+x"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+x"
     b.clear()
     b.push_byte(162)
     b.push_byte(231)
@@ -64,8 +64,8 @@ test "UTF8 stream 2" {
     b.push_byte(152)
     b.push_byte(133)
     b.push_byte(121)
-    assert trace_utf8(d.feed(b.view_of())) == "+¢猫😅y"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+¢猫😅y"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 3" {
     let d = new_utf8()
@@ -74,7 +74,7 @@ test "UTF8 stream 3" {
     b.push_byte(120)
     b.push_byte(194)
     b.push_byte(162)
-    assert trace_utf8(d.feed(b.view_of())) == "+x¢"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+x¢"
     b.clear()
     b.push_byte(231)
     b.push_byte(140)
@@ -84,8 +84,8 @@ test "UTF8 stream 3" {
     b.push_byte(152)
     b.push_byte(133)
     b.push_byte(121)
-    assert trace_utf8(d.feed(b.view_of())) == "+猫😅y"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+猫😅y"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 4" {
     let d = new_utf8()
@@ -95,7 +95,7 @@ test "UTF8 stream 4" {
     b.push_byte(194)
     b.push_byte(162)
     b.push_byte(231)
-    assert trace_utf8(d.feed(b.view_of())) == "+x¢"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+x¢"
     b.clear()
     b.push_byte(140)
     b.push_byte(171)
@@ -104,8 +104,8 @@ test "UTF8 stream 4" {
     b.push_byte(152)
     b.push_byte(133)
     b.push_byte(121)
-    assert trace_utf8(d.feed(b.view_of())) == "+猫😅y"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+猫😅y"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 5" {
     let d = new_utf8()
@@ -116,7 +116,7 @@ test "UTF8 stream 5" {
     b.push_byte(162)
     b.push_byte(231)
     b.push_byte(140)
-    assert trace_utf8(d.feed(b.view_of())) == "+x¢"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+x¢"
     b.clear()
     b.push_byte(171)
     b.push_byte(240)
@@ -124,8 +124,8 @@ test "UTF8 stream 5" {
     b.push_byte(152)
     b.push_byte(133)
     b.push_byte(121)
-    assert trace_utf8(d.feed(b.view_of())) == "+猫😅y"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+猫😅y"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 6" {
     let d = new_utf8()
@@ -137,15 +137,15 @@ test "UTF8 stream 6" {
     b.push_byte(231)
     b.push_byte(140)
     b.push_byte(171)
-    assert trace_utf8(d.feed(b.view_of())) == "+x¢猫"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+x¢猫"
     b.clear()
     b.push_byte(240)
     b.push_byte(159)
     b.push_byte(152)
     b.push_byte(133)
     b.push_byte(121)
-    assert trace_utf8(d.feed(b.view_of())) == "+😅y"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+😅y"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 7" {
     let d = new_utf8()
@@ -158,14 +158,14 @@ test "UTF8 stream 7" {
     b.push_byte(140)
     b.push_byte(171)
     b.push_byte(240)
-    assert trace_utf8(d.feed(b.view_of())) == "+x¢猫"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+x¢猫"
     b.clear()
     b.push_byte(159)
     b.push_byte(152)
     b.push_byte(133)
     b.push_byte(121)
-    assert trace_utf8(d.feed(b.view_of())) == "+😅y"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+😅y"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 8" {
     let d = new_utf8()
@@ -179,13 +179,13 @@ test "UTF8 stream 8" {
     b.push_byte(171)
     b.push_byte(240)
     b.push_byte(159)
-    assert trace_utf8(d.feed(b.view_of())) == "+x¢猫"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+x¢猫"
     b.clear()
     b.push_byte(152)
     b.push_byte(133)
     b.push_byte(121)
-    assert trace_utf8(d.feed(b.view_of())) == "+😅y"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+😅y"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 9" {
     let d = new_utf8()
@@ -200,12 +200,12 @@ test "UTF8 stream 9" {
     b.push_byte(240)
     b.push_byte(159)
     b.push_byte(152)
-    assert trace_utf8(d.feed(b.view_of())) == "+x¢猫"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+x¢猫"
     b.clear()
     b.push_byte(133)
     b.push_byte(121)
-    assert trace_utf8(d.feed(b.view_of())) == "+😅y"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+😅y"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 10" {
     let d = new_utf8()
@@ -221,11 +221,11 @@ test "UTF8 stream 10" {
     b.push_byte(159)
     b.push_byte(152)
     b.push_byte(133)
-    assert trace_utf8(d.feed(b.view_of())) == "+x¢猫😅"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+x¢猫😅"
     b.clear()
     b.push_byte(121)
-    assert trace_utf8(d.feed(b.view_of())) == "+y"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+y"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 11" {
     let d = new_utf8()
@@ -242,54 +242,54 @@ test "UTF8 stream 11" {
     b.push_byte(152)
     b.push_byte(133)
     b.push_byte(121)
-    assert trace_utf8(d.feed(b.view_of())) == "+x¢猫😅y"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+x¢猫😅y"
     b.clear()
-    assert trace_utf8(d.feed(b.view_of())) == "+"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 12" {
     let d = new_utf8()
     let b = std.bytes.Bytes.new()
     b.clear()
     b.push_byte(120)
-    assert trace_utf8(d.feed(b.view_of())) == "+x"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+x"
     b.clear()
     b.push_byte(194)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(162)
-    assert trace_utf8(d.feed(b.view_of())) == "+¢"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+¢"
     b.clear()
     b.push_byte(231)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(140)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(171)
-    assert trace_utf8(d.feed(b.view_of())) == "+猫"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+猫"
     b.clear()
     b.push_byte(240)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(159)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(152)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(133)
-    assert trace_utf8(d.feed(b.view_of())) == "+😅"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+😅"
     b.clear()
     b.push_byte(121)
-    assert trace_utf8(d.feed(b.view_of())) == "+y"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+y"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 13" {
     let d = new_utf8()
     let b = std.bytes.Bytes.new()
     b.clear()
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(194)
     b.push_byte(128)
@@ -315,15 +315,15 @@ test "UTF8 stream 13" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 14" {
     let d = new_utf8()
     let b = std.bytes.Bytes.new()
     b.clear()
     b.push_byte(194)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(128)
     b.push_byte(223)
@@ -348,8 +348,8 @@ test "UTF8 stream 14" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 15" {
     let d = new_utf8()
@@ -357,7 +357,7 @@ test "UTF8 stream 15" {
     b.clear()
     b.push_byte(194)
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(223)
     b.push_byte(191)
@@ -381,8 +381,8 @@ test "UTF8 stream 15" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 16" {
     let d = new_utf8()
@@ -391,7 +391,7 @@ test "UTF8 stream 16" {
     b.push_byte(194)
     b.push_byte(128)
     b.push_byte(223)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(191)
     b.push_byte(224)
@@ -414,8 +414,8 @@ test "UTF8 stream 16" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 17" {
     let d = new_utf8()
@@ -425,7 +425,7 @@ test "UTF8 stream 17" {
     b.push_byte(128)
     b.push_byte(223)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿"
     b.clear()
     b.push_byte(224)
     b.push_byte(160)
@@ -447,8 +447,8 @@ test "UTF8 stream 17" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+ࠀ퟿￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+ࠀ퟿￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 18" {
     let d = new_utf8()
@@ -459,7 +459,7 @@ test "UTF8 stream 18" {
     b.push_byte(223)
     b.push_byte(191)
     b.push_byte(224)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿"
     b.clear()
     b.push_byte(160)
     b.push_byte(128)
@@ -480,8 +480,8 @@ test "UTF8 stream 18" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+ࠀ퟿￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+ࠀ퟿￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 19" {
     let d = new_utf8()
@@ -493,7 +493,7 @@ test "UTF8 stream 19" {
     b.push_byte(191)
     b.push_byte(224)
     b.push_byte(160)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿"
     b.clear()
     b.push_byte(128)
     b.push_byte(237)
@@ -513,8 +513,8 @@ test "UTF8 stream 19" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+ࠀ퟿￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+ࠀ퟿￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 20" {
     let d = new_utf8()
@@ -527,7 +527,7 @@ test "UTF8 stream 20" {
     b.push_byte(224)
     b.push_byte(160)
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ"
     b.clear()
     b.push_byte(237)
     b.push_byte(159)
@@ -546,8 +546,8 @@ test "UTF8 stream 20" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+퟿￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+퟿￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 21" {
     let d = new_utf8()
@@ -561,7 +561,7 @@ test "UTF8 stream 21" {
     b.push_byte(160)
     b.push_byte(128)
     b.push_byte(237)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ"
     b.clear()
     b.push_byte(159)
     b.push_byte(191)
@@ -579,8 +579,8 @@ test "UTF8 stream 21" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+퟿￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+퟿￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 22" {
     let d = new_utf8()
@@ -595,7 +595,7 @@ test "UTF8 stream 22" {
     b.push_byte(128)
     b.push_byte(237)
     b.push_byte(159)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ"
     b.clear()
     b.push_byte(191)
     b.push_byte(238)
@@ -612,8 +612,8 @@ test "UTF8 stream 22" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+퟿￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+퟿￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 23" {
     let d = new_utf8()
@@ -629,7 +629,7 @@ test "UTF8 stream 23" {
     b.push_byte(237)
     b.push_byte(159)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿"
     b.clear()
     b.push_byte(238)
     b.push_byte(128)
@@ -645,8 +645,8 @@ test "UTF8 stream 23" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 24" {
     let d = new_utf8()
@@ -663,7 +663,7 @@ test "UTF8 stream 24" {
     b.push_byte(159)
     b.push_byte(191)
     b.push_byte(238)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿"
     b.clear()
     b.push_byte(128)
     b.push_byte(128)
@@ -678,8 +678,8 @@ test "UTF8 stream 24" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 25" {
     let d = new_utf8()
@@ -697,7 +697,7 @@ test "UTF8 stream 25" {
     b.push_byte(191)
     b.push_byte(238)
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿"
     b.clear()
     b.push_byte(128)
     b.push_byte(239)
@@ -711,8 +711,8 @@ test "UTF8 stream 25" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 26" {
     let d = new_utf8()
@@ -731,7 +731,7 @@ test "UTF8 stream 26" {
     b.push_byte(238)
     b.push_byte(128)
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿"
     b.clear()
     b.push_byte(239)
     b.push_byte(191)
@@ -744,8 +744,8 @@ test "UTF8 stream 26" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 27" {
     let d = new_utf8()
@@ -765,7 +765,7 @@ test "UTF8 stream 27" {
     b.push_byte(128)
     b.push_byte(128)
     b.push_byte(239)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿"
     b.clear()
     b.push_byte(191)
     b.push_byte(191)
@@ -777,8 +777,8 @@ test "UTF8 stream 27" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 28" {
     let d = new_utf8()
@@ -799,7 +799,7 @@ test "UTF8 stream 28" {
     b.push_byte(128)
     b.push_byte(239)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿"
     b.clear()
     b.push_byte(191)
     b.push_byte(240)
@@ -810,8 +810,8 @@ test "UTF8 stream 28" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+￿𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+￿𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 29" {
     let d = new_utf8()
@@ -833,7 +833,7 @@ test "UTF8 stream 29" {
     b.push_byte(239)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿￿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿￿"
     b.clear()
     b.push_byte(240)
     b.push_byte(144)
@@ -843,8 +843,8 @@ test "UTF8 stream 29" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 30" {
     let d = new_utf8()
@@ -867,7 +867,7 @@ test "UTF8 stream 30" {
     b.push_byte(191)
     b.push_byte(191)
     b.push_byte(240)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿￿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿￿"
     b.clear()
     b.push_byte(144)
     b.push_byte(128)
@@ -876,8 +876,8 @@ test "UTF8 stream 30" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 31" {
     let d = new_utf8()
@@ -901,7 +901,7 @@ test "UTF8 stream 31" {
     b.push_byte(191)
     b.push_byte(240)
     b.push_byte(144)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿￿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿￿"
     b.clear()
     b.push_byte(128)
     b.push_byte(128)
@@ -909,8 +909,8 @@ test "UTF8 stream 31" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 32" {
     let d = new_utf8()
@@ -935,15 +935,15 @@ test "UTF8 stream 32" {
     b.push_byte(240)
     b.push_byte(144)
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿￿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿￿"
     b.clear()
     b.push_byte(128)
     b.push_byte(244)
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+𐀀􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+𐀀􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 33" {
     let d = new_utf8()
@@ -969,14 +969,14 @@ test "UTF8 stream 33" {
     b.push_byte(144)
     b.push_byte(128)
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿￿𐀀"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿￿𐀀"
     b.clear()
     b.push_byte(244)
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 34" {
     let d = new_utf8()
@@ -1003,13 +1003,13 @@ test "UTF8 stream 34" {
     b.push_byte(128)
     b.push_byte(128)
     b.push_byte(244)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿￿𐀀"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿￿𐀀"
     b.clear()
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 35" {
     let d = new_utf8()
@@ -1037,12 +1037,12 @@ test "UTF8 stream 35" {
     b.push_byte(128)
     b.push_byte(244)
     b.push_byte(143)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿￿𐀀"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿￿𐀀"
     b.clear()
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 36" {
     let d = new_utf8()
@@ -1071,11 +1071,11 @@ test "UTF8 stream 36" {
     b.push_byte(244)
     b.push_byte(143)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿￿𐀀"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿￿𐀀"
     b.clear()
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 37" {
     let d = new_utf8()
@@ -1105,87 +1105,87 @@ test "UTF8 stream 37" {
     b.push_byte(143)
     b.push_byte(191)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿ࠀ퟿￿𐀀􏿿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿ࠀ퟿￿𐀀􏿿"
     b.clear()
-    assert trace_utf8(d.feed(b.view_of())) == "+"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 38" {
     let d = new_utf8()
     let b = std.bytes.Bytes.new()
     b.clear()
     b.push_byte(194)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(223)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+߿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+߿"
     b.clear()
     b.push_byte(224)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(160)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+ࠀ"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+ࠀ"
     b.clear()
     b.push_byte(237)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(159)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+퟿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+퟿"
     b.clear()
     b.push_byte(238)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(239)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+￿"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+￿"
     b.clear()
     b.push_byte(240)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(144)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+𐀀"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+𐀀"
     b.clear()
     b.push_byte(244)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(143)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "+􏿿"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+􏿿"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 39" {
     let d = new_utf8()
@@ -1195,11 +1195,11 @@ test "UTF8 stream 39" {
     b.push_byte(98)
     b.push_byte(99)
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "+!"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+!"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 40" {
     let d = new_utf8()
@@ -1209,11 +1209,11 @@ test "UTF8 stream 40" {
     b.push_byte(98)
     b.push_byte(99)
     b.push_byte(191)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "+!"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+!"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 41" {
     let d = new_utf8()
@@ -1223,11 +1223,11 @@ test "UTF8 stream 41" {
     b.push_byte(98)
     b.push_byte(99)
     b.push_byte(192)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "+!"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+!"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 42" {
     let d = new_utf8()
@@ -1237,11 +1237,11 @@ test "UTF8 stream 42" {
     b.push_byte(98)
     b.push_byte(99)
     b.push_byte(193)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "+!"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+!"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 43" {
     let d = new_utf8()
@@ -1251,11 +1251,11 @@ test "UTF8 stream 43" {
     b.push_byte(98)
     b.push_byte(99)
     b.push_byte(194)
-    assert trace_utf8(d.feed(b.view_of())) == "+abc"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+abc"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 0 (error length 1)"
-    assert trace_utf8(d.finish()) == "-incomplete UTF-8 code point at end of stream"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 0 (error length 1)"
+    assert trace_utf8(finish_decoding(mut d)) == "-incomplete UTF-8 code point at end of stream"
 }
 test "UTF8 stream 44" {
     let d = new_utf8()
@@ -1265,11 +1265,11 @@ test "UTF8 stream 44" {
     b.push_byte(98)
     b.push_byte(99)
     b.push_byte(224)
-    assert trace_utf8(d.feed(b.view_of())) == "+abc"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+abc"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 0 (error length 1)"
-    assert trace_utf8(d.finish()) == "-incomplete UTF-8 code point at end of stream"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 0 (error length 1)"
+    assert trace_utf8(finish_decoding(mut d)) == "-incomplete UTF-8 code point at end of stream"
 }
 test "UTF8 stream 45" {
     let d = new_utf8()
@@ -1280,11 +1280,11 @@ test "UTF8 stream 45" {
     b.push_byte(99)
     b.push_byte(224)
     b.push_byte(159)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "+!"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+!"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 46" {
     let d = new_utf8()
@@ -1295,11 +1295,11 @@ test "UTF8 stream 46" {
     b.push_byte(99)
     b.push_byte(237)
     b.push_byte(160)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "+!"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+!"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 47" {
     let d = new_utf8()
@@ -1309,11 +1309,11 @@ test "UTF8 stream 47" {
     b.push_byte(98)
     b.push_byte(99)
     b.push_byte(240)
-    assert trace_utf8(d.feed(b.view_of())) == "+abc"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+abc"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 0 (error length 1)"
-    assert trace_utf8(d.finish()) == "-incomplete UTF-8 code point at end of stream"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 0 (error length 1)"
+    assert trace_utf8(finish_decoding(mut d)) == "-incomplete UTF-8 code point at end of stream"
 }
 test "UTF8 stream 48" {
     let d = new_utf8()
@@ -1324,11 +1324,11 @@ test "UTF8 stream 48" {
     b.push_byte(99)
     b.push_byte(240)
     b.push_byte(143)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "+!"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+!"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 49" {
     let d = new_utf8()
@@ -1339,11 +1339,11 @@ test "UTF8 stream 49" {
     b.push_byte(99)
     b.push_byte(244)
     b.push_byte(144)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "+!"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+!"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 50" {
     let d = new_utf8()
@@ -1354,11 +1354,11 @@ test "UTF8 stream 50" {
     b.push_byte(99)
     b.push_byte(245)
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "+!"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+!"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 51" {
     let d = new_utf8()
@@ -1368,11 +1368,11 @@ test "UTF8 stream 51" {
     b.push_byte(98)
     b.push_byte(99)
     b.push_byte(255)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 1)"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "+!"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+!"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 52" {
     let d = new_utf8()
@@ -1384,11 +1384,11 @@ test "UTF8 stream 52" {
     b.push_byte(225)
     b.push_byte(128)
     b.push_byte(65)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 2)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 2)"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "+!"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+!"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 53" {
     let d = new_utf8()
@@ -1401,27 +1401,27 @@ test "UTF8 stream 53" {
     b.push_byte(128)
     b.push_byte(128)
     b.push_byte(65)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 3)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 3 (error length 3)"
     b.clear()
     b.push_byte(33)
-    assert trace_utf8(d.feed(b.view_of())) == "+!"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+!"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 54" {
     let d = new_utf8()
     let b = std.bytes.Bytes.new()
     b.clear()
     b.push_byte(231)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(140)
     b.push_byte(88)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 0 (error length 2)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 0 (error length 2)"
     b.clear()
     b.push_byte(140)
     b.push_byte(171)
-    assert trace_utf8(d.feed(b.view_of())) == "+猫"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+猫"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 55" {
     let d = new_utf8()
@@ -1429,17 +1429,17 @@ test "UTF8 stream 55" {
     b.clear()
     b.push_byte(240)
     b.push_byte(144)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
     b.clear()
     b.push_byte(128)
     b.push_byte(128)
     b.push_byte(255)
-    assert trace_utf8(d.feed(b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 4 (error length 1)"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "-invalid UTF-8 in streamed bytes at offset 4 (error length 1)"
     b.clear()
     b.push_byte(128)
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+𐀀"
-    assert trace_utf8(d.finish()) == "+"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+𐀀"
+    assert trace_utf8(finish_decoding(mut d)) == "+"
 }
 test "UTF8 stream 56" {
     let d = new_utf8()
@@ -1448,8 +1448,8 @@ test "UTF8 stream 56" {
     b.push_byte(240)
     b.push_byte(144)
     b.push_byte(128)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
-    assert trace_utf8(d.finish()) == "-incomplete UTF-8 code point at end of stream"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
+    assert trace_utf8(finish_decoding(mut d)) == "-incomplete UTF-8 code point at end of stream"
 }
 test "UTF8 stream 57" {
     let d = new_utf8()
@@ -1457,14 +1457,14 @@ test "UTF8 stream 57" {
     b.clear()
     b.push_byte(224)
     b.push_byte(160)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
-    assert trace_utf8(d.finish()) == "-incomplete UTF-8 code point at end of stream"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
+    assert trace_utf8(finish_decoding(mut d)) == "-incomplete UTF-8 code point at end of stream"
 }
 test "UTF8 stream 58" {
     let d = new_utf8()
     let b = std.bytes.Bytes.new()
     b.clear()
     b.push_byte(194)
-    assert trace_utf8(d.feed(b.view_of())) == "+"
-    assert trace_utf8(d.finish()) == "-incomplete UTF-8 code point at end of stream"
+    assert trace_utf8(decode_chunk(mut d, b.view_of())) == "+"
+    assert trace_utf8(finish_decoding(mut d)) == "-incomplete UTF-8 code point at end of stream"
 }

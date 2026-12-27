@@ -1,12 +1,12 @@
 namespace codex_infinity_blood
 
 test "choose earliest then longest then first, and close partial tags at EOF" {
-    let specs = Vec.new<InlineTagSpec<u64>>()
-    specs.push(InlineTagSpec { tag: 1, open: "<", close: ">" })
-    specs.push(InlineTagSpec { tag: 2, open: "<b>", close: "</b>" })
-    specs.push(InlineTagSpec { tag: 3, open: "<b>", close: "</c>" })
-    specs.push(InlineTagSpec { tag: 4, open: "猫猫", close: "犬犬" })
-    let p = InlineHiddenTagParser.new<u64>(move specs)
+    let specs = Vec.new<codex_utils_stream_parser.InlineTagSpec<u64>>()
+    specs.push(codex_utils_stream_parser.InlineTagSpec { tag: 1, open: "<", close: ">" })
+    specs.push(codex_utils_stream_parser.InlineTagSpec { tag: 2, open: "<b>", close: "</b>" })
+    specs.push(codex_utils_stream_parser.InlineTagSpec { tag: 3, open: "<b>", close: "</c>" })
+    specs.push(codex_utils_stream_parser.InlineTagSpec { tag: 4, open: "猫猫", close: "犬犬" })
+    let p = codex_utils_stream_parser.InlineHiddenTagParser.new<u64>(move specs)
     let a = p.push_str("a<b>one</b>b<c>猫")
     assert a.visible_text == "ab"
     assert a.extracted.len() == 2
@@ -21,9 +21,9 @@ test "choose earliest then longest then first, and close partial tags at EOF" {
 }
 
 test "text tags survive a split delimiter and a second use" {
-    let specs = Vec.new<InlineTagSpec<str>>()
-    specs.push(InlineTagSpec { tag: "source", open: "<doc>", close: "</doc>" })
-    let p = InlineHiddenTagParser.new<str>(move specs)
+    let specs = Vec.new<codex_utils_stream_parser.InlineTagSpec<str>>()
+    specs.push(codex_utils_stream_parser.InlineTagSpec { tag: "source", open: "<doc>", close: "</doc>" })
+    let p = codex_utils_stream_parser.InlineHiddenTagParser.new<str>(move specs)
     assert p.push_str("a<do").visible_text == "a"
     assert p.push_str("c>one</d").is_empty()
     let result = p.push_str("oc>b<doc>two</doc>")

@@ -93,11 +93,11 @@ pub fn main() -> u8 needs { std.sys.Tty, std.sys.Fs, std.sys.Env, std.sys.Proces
         }
         let bytes = std.sys.Stdio.read_all_bytes(8388608)?
         let input = bytes.to_str() catch { _ => { std.sys.Stdio.eprintln("cib: expected UTF-8"); return 2 } }
-        let clean = strip_citations(input)
+        let clean = codex_utils_stream_parser.strip_citations(input)
         if a.len() == 2 {
-            std.sys.Stdio.write_out(strip_proposed_plan_blocks(clean.0))?
+            std.sys.Stdio.write_out(codex_utils_stream_parser.strip_proposed_plan_blocks(clean.0))?
         } else {
-            let .Some(plan) = extract_proposed_plan_text(clean.0) else { return 1 }
+            let .Some(plan) = codex_utils_stream_parser.extract_proposed_plan_text(clean.0) else { return 1 }
             std.sys.Stdio.write_out(plan)?
         }
         return 0

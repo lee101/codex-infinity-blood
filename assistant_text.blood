@@ -1,10 +1,10 @@
 namespace codex_infinity_blood
 
-fn assistant_parser(planning: bool) -> AssistantTextStreamParser {
-    AssistantTextStreamParser.new(planning)
+fn assistant_parser(planning: bool) -> codex_utils_stream_parser.AssistantTextStreamParser {
+    codex_utils_stream_parser.AssistantTextStreamParser.new(planning)
 }
 
-fn AssistantTextChunk.render(chunk: AssistantTextChunk) -> str {
+fn render_assistant(chunk: codex_utils_stream_parser.AssistantTextChunk) -> str {
     if chunk.is_empty() { return "" }
     if chunk.plan_segments.is_empty() { return chunk.visible_text.clone() }
     let text = ""
@@ -14,7 +14,7 @@ fn AssistantTextChunk.render(chunk: AssistantTextChunk) -> str {
 
 fn assistant_answer(text: str, planning: bool) -> str {
     let p = assistant_parser(planning)
-    let result = p.push_str(text).render()
-    result.push(p.finish().render())
+    let result = render_assistant(p.push_str(text))
+    result.push(render_assistant(p.finish()))
     sanitize_terminal_text(result)
 }

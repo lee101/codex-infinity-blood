@@ -1,8 +1,8 @@
 namespace codex_infinity_blood
 
-fn new_citations() -> CitationStreamParser { CitationStreamParser.default() }
+fn new_citations() -> codex_utils_stream_parser.CitationStreamParser { codex_utils_stream_parser.CitationStreamParser.default() }
 
 fn visible_answer(text: str) -> str {
-    let clean = strip_citations(text)
+    let clean = codex_utils_stream_parser.strip_citations(text)
     sanitize_terminal_text(clean.0)
 }

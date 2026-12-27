@@ -16,12 +16,12 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> bool 
         bytes.clear()
         let n = child.read_stdout_some(mut bytes)?
         if n == 0 {
-            if decoder.finish() is .Err(err) { std.sys.Stdio.eprintln(err.display_text()) }
+            if finish_decoding(mut decoder) is .Err(err) { std.sys.Stdio.eprintln(err.display_text()) }
             return false
         }
         total += n
         if total > 16777216 { return false }
-        let text = match decoder.feed(bytes.view_of()) {
+        let text = match decode_chunk(mut decoder, bytes.view_of()) {
             .Err(err) => { std.sys.Stdio.eprintln(err.display_text()); return false },
             .Ok(decoded) => move decoded,
         }
@@ -51,7 +51,7 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> bool 
             if kind == "response.output_text.delta" || kind == "response.refusal.delta" {
                 let .Some(delta) = decoded.f_delta else { return false }
                 if !delta.is_empty() {
-                    let safe = filter_delta(tags.push_str(delta).render(), mut state, mut short_osc, false)
+                    let safe = filter_delta(render_assistant(tags.push_str(delta)), mut state, mut short_osc, false)
                     if !safe.is_empty() { std.sys.Stdio.write_out(safe)?; emitted = true }
                 }
             } else if kind == "response.completed" {
@@ -59,7 +59,7 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> bool 
                     let summary = stream_usage(event) ?? "cib: usage unavailable"
                     std.sys.Stdio.eprintln(summary)
                 }
-                let tail = filter_delta(tags.finish().render(), mut state, mut short_osc, true)
+                let tail = filter_delta(render_assistant(tags.finish()), mut state, mut short_osc, true)
                 if !tail.is_empty() { std.sys.Stdio.write_out(tail)?; emitted = true }
                 return emitted
             } else if kind == "" || kind == "error" || kind == "response.failed" || kind == "response.incomplete" {

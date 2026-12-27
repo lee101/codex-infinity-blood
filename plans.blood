@@ -1,6 +1,6 @@
 namespace codex_infinity_blood
 
-fn append_plan(mut text: str, parts: Vec<ProposedPlanSegment>) {
+fn append_plan(mut text: str, parts: Vec<codex_utils_stream_parser.ProposedPlanSegment>) {
     for part in parts {
         match part {
             .VNormal(value) => { text.push(value) },
@@ -12,7 +12,7 @@ fn append_plan(mut text: str, parts: Vec<ProposedPlanSegment>) {
 }
 
 fn present_plan(answer: str) -> str {
-    let parser = ProposedPlanParser.new()
+    let parser = codex_utils_stream_parser.ProposedPlanParser.new()
     let first = parser.push_str(answer)
     let tail = parser.finish()
     let text = ""

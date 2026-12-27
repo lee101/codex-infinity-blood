@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as tmp:
     rows = iter(subprocess.check_output([binary], text=True).splitlines())
 suite = [
     """namespace codex_infinity_blood
-priv fn plan_parts(mut parts: str, out: StreamTextChunk<ProposedPlanSegment>) {
+priv fn plan_parts(mut parts: str, out: codex_utils_stream_parser.StreamTextChunk<codex_utils_stream_parser.ProposedPlanSegment>) {
     for part in out.extracted {
         match part {
             .VNormal(t) => { parts.push(t) },
@@ -87,11 +87,11 @@ for j, text in enumerate(cases):
     result = json.loads(next(rows))
     expected = ".None" if result is None else f".Some({quote(bytes(result).decode())})"
     suite.append(f"""    let text{j} = {quote(text)}
-    assert strip_proposed_plan_blocks(text{j}) == {quote(visible)}
-    assert extract_proposed_plan_text(text{j}) == {expected}
+    assert codex_utils_stream_parser.strip_proposed_plan_blocks(text{j}) == {quote(visible)}
+    assert codex_utils_stream_parser.extract_proposed_plan_text(text{j}) == {expected}
     for i in 0..=text{j}.len() {{
         if !text{j}.is_char_boundary(i) {{ continue }}
-        let parser = ProposedPlanParser.new()
+        let parser = codex_utils_stream_parser.ProposedPlanParser.new()
         let first = parser.push_str(text{j}[0..i].clone())
         let last = parser.push_str(text{j}[i..text{j}.len()].clone())
         let tail = parser.finish()

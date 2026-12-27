@@ -2,7 +2,7 @@ namespace codex_infinity_blood
 
 test "all citation split points agree with Rust" {
     let input0 = ""
-    let whole0 = strip_citations(input0)
+    let whole0 = codex_utils_stream_parser.strip_citations(input0)
     assert whole0.0 == ""
     assert whole0.1.len() == 0
     for i in 0..=input0.len() {
@@ -19,7 +19,7 @@ test "all citation split points agree with Rust" {
         assert out.extracted.len() == 0
     }
     let input1 = "plain text"
-    let whole1 = strip_citations(input1)
+    let whole1 = codex_utils_stream_parser.strip_citations(input1)
     assert whole1.0 == "plain text"
     assert whole1.1.len() == 0
     for i in 0..=input1.len() {
@@ -36,7 +36,7 @@ test "all citation split points agree with Rust" {
         assert out.extracted.len() == 0
     }
     let input2 = "end <oai-mem-"
-    let whole2 = strip_citations(input2)
+    let whole2 = codex_utils_stream_parser.strip_citations(input2)
     assert whole2.0 == "end <oai-mem-"
     assert whole2.1.len() == 0
     for i in 0..=input2.len() {
@@ -53,7 +53,7 @@ test "all citation split points agree with Rust" {
         assert out.extracted.len() == 0
     }
     let input3 = "猫<oai-mem-citation>first</oai-mem-citation>😃"
-    let whole3 = strip_citations(input3)
+    let whole3 = codex_utils_stream_parser.strip_citations(input3)
     assert whole3.0 == "猫😃"
     assert whole3.1.len() == 1
     assert whole3.1[0] == "first"
@@ -72,7 +72,7 @@ test "all citation split points agree with Rust" {
         assert out.extracted[0] == "first"
     }
     let input4 = "a<oai-mem-citation>open"
-    let whole4 = strip_citations(input4)
+    let whole4 = codex_utils_stream_parser.strip_citations(input4)
     assert whole4.0 == "a"
     assert whole4.1.len() == 1
     assert whole4.1[0] == "open"
@@ -91,7 +91,7 @@ test "all citation split points agree with Rust" {
         assert out.extracted[0] == "open"
     }
     let input5 = "<oai-mem-citation></oai-mem-citation>"
-    let whole5 = strip_citations(input5)
+    let whole5 = codex_utils_stream_parser.strip_citations(input5)
     assert whole5.0 == ""
     assert whole5.1.len() == 1
     assert whole5.1[0] == ""
@@ -110,7 +110,7 @@ test "all citation split points agree with Rust" {
         assert out.extracted[0] == ""
     }
     let input6 = "a<oai-mem-citation>one</oai-mem-citation><oai-mem-citation>two</oai-mem-citation>z"
-    let whole6 = strip_citations(input6)
+    let whole6 = codex_utils_stream_parser.strip_citations(input6)
     assert whole6.0 == "az"
     assert whole6.1.len() == 2
     assert whole6.1[0] == "one"
@@ -131,7 +131,7 @@ test "all citation split points agree with Rust" {
         assert out.extracted[1] == "two"
     }
     let input7 = "x</oai-mem-citation>"
-    let whole7 = strip_citations(input7)
+    let whole7 = codex_utils_stream_parser.strip_citations(input7)
     assert whole7.0 == "x</oai-mem-citation>"
     assert whole7.1.len() == 0
     for i in 0..=input7.len() {
@@ -148,7 +148,7 @@ test "all citation split points agree with Rust" {
         assert out.extracted.len() == 0
     }
     let input8 = "<oai-mem-citation>one<oai-mem-citation>two</oai-mem-citation>x"
-    let whole8 = strip_citations(input8)
+    let whole8 = codex_utils_stream_parser.strip_citations(input8)
     assert whole8.0 == "x"
     assert whole8.1.len() == 1
     assert whole8.1[0] == "one<oai-mem-citation>two"
@@ -167,7 +167,7 @@ test "all citation split points agree with Rust" {
         assert out.extracted[0] == "one<oai-mem-citation>two"
     }
     let input9 = "<<oai-mem-citation>𐐀</oai-mem-"
-    let whole9 = strip_citations(input9)
+    let whole9 = codex_utils_stream_parser.strip_citations(input9)
     assert whole9.0 == "<"
     assert whole9.1.len() == 1
     assert whole9.1[0] == "𐐀</oai-mem-"
@@ -186,7 +186,7 @@ test "all citation split points agree with Rust" {
         assert out.extracted[0] == "𐐀</oai-mem-"
     }
     let input10 = "<oai-mem-猫>"
-    let whole10 = strip_citations(input10)
+    let whole10 = codex_utils_stream_parser.strip_citations(input10)
     assert whole10.0 == "<oai-mem-猫>"
     assert whole10.1.len() == 0
     for i in 0..=input10.len() {
@@ -203,7 +203,7 @@ test "all citation split points agree with Rust" {
         assert out.extracted.len() == 0
     }
     let input11 = "a\nb\r\n<oai-mem-citation>1\n2</oai-mem-citation>\n"
-    let whole11 = strip_citations(input11)
+    let whole11 = codex_utils_stream_parser.strip_citations(input11)
     assert whole11.0 == "a\nb\r\n\n"
     assert whole11.1.len() == 1
     assert whole11.1[0] == "1\n2"

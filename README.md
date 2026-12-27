@@ -114,7 +114,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach d16b17f75c2b81a14b0d5aa503ef069411d0b2ff
+git -C ../rust2blood checkout --detach 7e0bb225fdf2bd44d11347ef9399cb401e559818
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 9b1ef4ffc4745ad805cbaca6fdcb6fdf8c4847e0
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -253,8 +253,8 @@ separate continuation-generation request.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 10 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The CLI consumes
-codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-template and codex-collaboration-mode-templates
+reference checkout, 11 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The CLI consumes
+codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-template and codex-collaboration-mode-templates
 as local Blood workspace libraries under `crates/`. This count excludes partial ports and treats
 development-only targets separately. The main agent still requires Rust.
 
@@ -271,27 +271,22 @@ cases with codex-utils-template.
 The citation and proposed-plan parsers implement the generated
 StreamTextParser trait and return StreamTextChunk values. In chat plan
 mode, standalone proposed_plan tags are displayed as a proposed plan.
-Inline examples remain literal. The compiler translates the production
-`stream_text.rs`, `assistant_text.rs`, `inline_hidden_tag.rs`,
-`proposed_plan.rs` and `citation.rs` modules together. Generated code
-strips citations before processing plan tags, maps line segments to
-plan events, extracts the last plan and flushes pending text at EOF.
-
-The line parser uses the generated record, constructor, tag lookups and
-prefix check. Two methods in `tagged_lines.blood` still supply the line
-loop and EOF handling. The generator declares both with `--native-method`.
-To avoid rescanning a long indentation on every space, the line loop
-finds the first non-space byte only when needed and reuses its offset
-within the current chunk.
+Inline examples remain literal. The compiler translates all seven production modules of
+`codex-utils-stream-parser` into `crates/codex_utils_stream_parser`.
+Generated code strips citations, handles standalone plan tags across
+chunk boundaries and flushes pending text at EOF. The generated UTF-8
+wrapper buffers incomplete characters and rolls back invalid chunks.
+CIB supplies a plain-text parser for server-sent events. The compiler
+supplies the checked UTF-8 primitive and error offsets.
 
 Run `python3 tools/assistant_parity.py ../codex-infinity/codex-rs blood`
 to compare both modes against the Rust implementation. The harness builds
 a temporary Blood executable and compares the visible text, ordered
 citations and plan segments from each push and flush. Each of 854 split
 cases has two pushes and two flushes, including a second flush that must
-produce no additional output. The release probe links only the generated
-`stream_text.blood` and `tagged_lines.blood` with its driver. It compares
-4,718 calls
+produce no additional output. The release probe links the generated package
+with its driver. It tests strict and lossy recovery of a citation parser
+with an incomplete character pending. It also compares 4,718 calls
 across 92 two-way and 870 three-way splits of competing tags. These
 include identical openings, different closing tags, split Unicode
 delimiters, empty chunks and a repeated flush.
@@ -363,8 +358,9 @@ either byte order. It rejects UTF-32 and malformed input. Raw input and
 the final prompt each have an 8 MiB limit. With a positional prompt,
 `--stdin-context` opts into including stdin as extra model context.
 Native CIB leaves that stream untouched by default. Rust provides the
-error messages and context formatter. The Blood byte decoder is handwritten
-and compared with the Rust implementation during generation.
+error messages and context formatter. CIB handles BOM detection and UTF-16 in Blood and
+uses the generated package for UTF-8 validation. Generation compares
+prompt decoding with the Rust implementation.
 
 ### Migration checks
 

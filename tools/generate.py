@@ -236,30 +236,13 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
         )
     chunks = pathlib.Path(stage) / "stream_text.blood"
     with chunks.open("w") as sink:
-        stream_src = pathlib.Path(sys.argv[1]) / "utils/stream-parser/src"
-        assistant = stream_src / "assistant_text.rs"
-        inline = stream_src / "inline_hidden_tag.rs"
-        tagged = stream_src / "tagged_line_parser.rs"
         subprocess.run(
-            [sys.argv[2], "types", "codex_infinity_blood",
-             "--native-method", "TaggedLineParser::parse",
-             "--native-method", "TaggedLineParser::finish",
-             "--module", stream_src / "stream_text.rs",
-             "--module", stream_src / "proposed_plan.rs",
-             "--module", assistant,
-             "--module", inline,
-             tagged, "TagSpec",
-             tagged, "TaggedLineSegment",
-             tagged, "TaggedLineParser",
-             tagged, "TaggedLineParser::new",
-             tagged, "TaggedLineParser::match_open",
-             tagged, "TaggedLineParser::match_close",
-             tagged, "TaggedLineParser::is_tag_prefix",
-             "--module", stream_src / "citation.rs"],
+            [sys.argv[2], "package", sys.argv[1], "codex-utils-stream-parser",
+             "codex_utils_stream_parser"],
             stdout=sink,
             check=True,
         )
-    chunks.replace("stream_text.blood")
+    chunks.replace("crates/codex_utils_stream_parser/lib.blood")
     guard.replace("prompt_guard.blood")
     ui.replace("ui_types.blood")
     endings.replace("endings.blood")
