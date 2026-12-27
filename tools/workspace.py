@@ -7,37 +7,51 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from libraries import libraries
 
 root, compiler, blood = sys.argv[1:4]
-if sys.argv[4:] not in ([], ["--complete"]):
-    raise SystemExit("Expected CODEX_RS COMPILER BLOOD [--complete]")
+if sys.argv[4:] not in ([], ["--complete"], ["--standalone"]):
+    raise SystemExit("Expected CODEX_RS COMPILER BLOOD [--complete | --standalone]")
 strict = sys.argv[4:] == ["--complete"]
-runtime = Path(
-    os.environ.get("RUSTLS_RUNTIME", "../rust2blood/runtime/rustls")
-).resolve()
-env = {**os.environ, "CARGO_TARGET_DIR": str(runtime / "target")}
-if sys.platform == "darwin":
-    env["MACOSX_DEPLOYMENT_TARGET"] = "15.0"
-subprocess.run(
-    ["cargo", "build", "--offline", "--locked", "--release"],
-    cwd=runtime,
-    env=env,
-    check=True,
-)
-archive = runtime / "target/release/libr2b_rustls.a"
+standalone = sys.argv[4:] == ["--standalone"]
+if not standalone:
+    runtime = Path(
+        os.environ.get("RUSTLS_RUNTIME", "../rust2blood/runtime/rustls")
+    ).resolve()
+    env = {**os.environ, "CARGO_TARGET_DIR": str(runtime / "target")}
+    if sys.platform == "darwin":
+        env["MACOSX_DEPLOYMENT_TARGET"] = "15.0"
+    subprocess.run(
+        ["cargo", "build", "--offline", "--locked", "--release"],
+        cwd=runtime,
+        env=env,
+        check=True,
+    )
+    archive = runtime / "target/release/libr2b_rustls.a"
 dest = Path(".migration")
 dest.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
     stage = Path(temp)
-    (stage / "lib").mkdir()
-    shutil.copyfile(archive, stage / "lib" / archive.name)
-    shutil.copyfile("bindings/package.blood", stage / "package.blood")
-    shutil.copyfile("bindings/provider_probe.blood", stage / "main.blood")
-    code = stage / "libraries.blood"
-    report = stage / "packages.tsv"
+    if standalone:
+        stage = stage / "native"
+        flags = (
+            [os.environ["OPENSSL_PREFIX"]] if os.environ.get("OPENSSL_PREFIX") else []
+        )
+        subprocess.run(
+            [compiler, "openssl-runtime", stage, "codex_packages", *flags], check=True
+        )
+        shutil.copyfile("bindings/openssl_probe.blood", stage / "main.blood")
+    else:
+        (stage / "lib").mkdir()
+        shutil.copyfile(archive, stage / "lib" / archive.name)
+        shutil.copyfile("bindings/package.blood", stage / "package.blood")
+        shutil.copyfile("bindings/provider_probe.blood", stage / "main.blood")
+    prefix = "standalone-" if standalone else ""
+    code = stage / (prefix + "libraries.blood")
+    report = stage / (prefix + "packages.tsv")
     with code.open("w") as output, report.open("w") as log:
         result = subprocess.run(
             [
@@ -49,7 +63,7 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
                 "nucleo",
                 "fold_char",
                 "tools/fuzzy/fold.tsv",
-                "--rustls-abi",
+                "--openssl-abi" if standalone else "--rustls-abi",
             ],
             stdout=output,
             stderr=log,
@@ -100,13 +114,14 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
         raise SystemExit(f"Previously translated packages failed: {sorted(missing)}")
     edges = {}
     for directory, source, manifest, deps in libraries(root, compiler):
-        if (
-            (directory / "package.blood").read_text() != manifest
-            or (directory / "lib.blood").read_text() != source
-        ):
+        if (directory / "package.blood").read_text() != manifest or (
+            directory / "lib.blood"
+        ).read_text() != source:
             raise SystemExit(f"Stale generated package {directory}")
         edges[directory.name] = deps
     for ns, path in committed.items():
+        if standalone and ns == "codex_utils_rustls_provider":
+            path = Path("bindings/openssl_provider.blood")
         library = path.read_text().strip()
         qualified = f"codex_packages.p_{ns}"
         original = qualified if path.parts[0] == "bindings" else ns
@@ -117,17 +132,51 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
             target = target.replace(f"{dep}.", f"codex_packages.p_{dep}.")
         if target + "\n\n" not in combined + "\n":
             raise SystemExit(f"Generated library differs from workspace: {path}")
+    start = time.perf_counter()
     subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)
-    subprocess.run([stage / "probe"], cwd=stage, check=True, timeout=15)
-    print("Linked workspace installed the rustls provider and verified P-521 support")
-    print(
-        f"{len(names)} of {len(rows)} Cargo packages passed Blood checks (includes rustls ABI)"
+    build_seconds = time.perf_counter() - start
+    if standalone:
+        symbols = subprocess.check_output(["nm", stage / "probe"])
+        if b"r2b_rustls_" in symbols or b"r2b_openssl_initialize" not in symbols:
+            raise SystemExit("Unexpected TLS symbols in standalone executable")
+    subprocess.run(
+        [stage / "probe"],
+        cwd=stage,
+        check=True,
+        timeout=15,
+        env={"HOME": str(stage), "PATH": str(stage), "LANG": "C"},
     )
+    backend = "OpenSSL 3" if standalone else "rustls ABI"
+    print(f"Linked workspace verified P-521 support with {backend}")
+    print(
+        f"{len(names)} of {len(rows)} Cargo packages passed Blood checks (includes {backend})"
+    )
+    metrics = {
+        "backend": backend,
+        "translated": len(names),
+        "packages": len(rows),
+        "link_input_archive_bytes": sum(
+            f.stat().st_size for f in (stage / "lib").glob("*.a")
+        ),
+        "release_probe_bytes": (stage / "probe").stat().st_size,
+        "blood_build_seconds": round(build_seconds, 4),
+    }
+    (dest / (prefix + "probe.json")).write_text(json.dumps(metrics, indent=2) + "\n")
+    print(json.dumps(metrics))
     print(*names, sep="\n")
     code.replace(dest / code.name)
     report.replace(dest / report.name)
 
 if strict:
+    subprocess.run(
+        [sys.executable, __file__, root, compiler, blood, "--standalone"], check=True
+    )
+    native_rows = (dest / "standalone-packages.tsv").read_text().splitlines()
+    native_candidates = {
+        line.split("\t")[1] for line in native_rows if line.startswith("candidate\t")
+    }
+    if native_candidates != set(names):
+        raise SystemExit("TLS backends disagree on translated workspace membership")
     issues = []
     if len(names) < len(rows):
         issues.append(f"{len(rows) - len(names)} Cargo packages still unsupported")
@@ -139,12 +188,17 @@ if strict:
     if "CIB_CODEX" in Path("main.blood").read_text():
         issues.append("CLI still has a Rust backend fallback")
     cli = next(
-        p for p in metadata["packages"]
+        p
+        for p in metadata["packages"]
         if p["id"] in members and p["name"] == "codex-cli"
     )
     binaries = sorted(t["name"] for t in cli["targets"] if "bin" in t["kind"])
-    if cli.get("default_run") != "codex" or not {"codex", "logs_client"} <= set(binaries):
-        raise SystemExit("Expected Codex and its companion logs_client in Cargo metadata")
+    if cli.get("default_run") != "codex" or not {"codex", "logs_client"} <= set(
+        binaries
+    ):
+        raise SystemExit(
+            "Expected Codex and its companion logs_client in Cargo metadata"
+        )
     # Even complete library coverage cannot prove the CLI is linkable.
     # Exercise the actual translated executable without Codex on PATH.
     with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
@@ -155,7 +209,9 @@ if strict:
         ]
         if prefix := os.environ.get("OPENSSL_PREFIX"):
             variants.append(("With OpenSSL", ["--openssl", Path(prefix).resolve()]))
-        for i, (binary, (variant, flags)) in enumerate(itertools.product(binaries, variants)):
+        for i, (binary, (variant, flags)) in enumerate(
+            itertools.product(binaries, variants)
+        ):
             label = f"{variant} codex-cli/{binary}"
             executable = sandbox / f"probe-{i}"
             # Keep testing default-run selection for the primary executable.

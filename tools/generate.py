@@ -309,6 +309,20 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    openssl_provider = pathlib.Path(stage) / "openssl_provider.blood"
+    with openssl_provider.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "package",
+                sys.argv[1],
+                "codex-utils-rustls-provider",
+                "codex_packages.p_codex_utils_rustls_provider",
+                "--openssl-abi",
+            ],
+            stdout=sink,
+            check=True,
+        )
     provider = pathlib.Path(stage) / "provider.blood"
     with provider.open("w") as sink:
         subprocess.run(
@@ -347,6 +361,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     retry.replace("retry_after.blood")
     ids.replace("request_ids.blood")
     headers.replace("provider_headers.blood")
+    openssl_provider.replace("bindings/openssl_provider.blood")
     provider.replace("bindings/codex_utils_rustls_provider/lib.blood")
     guard.replace("prompt_guard.blood")
     ui.replace("ui_types.blood")

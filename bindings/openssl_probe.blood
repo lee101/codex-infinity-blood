@@ -1,0 +1,20 @@
+namespace codex_packages
+
+pub fn main() -> u8 {
+    if !codex_packages.p_codex_utils_json_equality.equivalent("[1]", "[1.0]") { return 6 }
+    if codex_packages.p_codex_utils_string.serialized_json_bytes<str>("🚀") != 6 { return 7 }
+    let path = std.json.decode<codex_packages.p_codex_utils_absolute_path.AbsolutePathBuf>(r#""/tmp/work/../probe""#) catch { _ => { return 8 } }
+    if path.display() != "/tmp/probe" { return 9 }
+    provide { codex_packages.p_codex_utils_rustls_provider.Rustls } {
+        for _ in 0..3 {
+            codex_packages.p_codex_utils_rustls_provider.ensure_rustls_crypto_provider() catch {
+                codex_packages.p_codex_utils_rustls_provider.ProviderError.Missing => { return 2 },
+                codex_packages.p_codex_utils_rustls_provider.ProviderError.UnsupportedScheme => { return 3 },
+            }
+        }
+        if codex_packages.p_codex_utils_rustls_provider.Rustls.supports(0x0603) != 1 { return 5 }
+        if codex_packages.p_codex_utils_rustls_provider.Rustls.supports(0xffff) != 0 { return 10 }
+        if codex_packages.p_codex_async_utils.backoff_ms_with_jitter(3,1.0) != 800 { return 11 }
+        0
+    }
+}

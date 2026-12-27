@@ -630,7 +630,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 16b1550abe3cb15b9c95ad21b5b9e942bd7beae4
+git -C ../rust2blood checkout --detach d6567aa29d5b0a9f4fc932edbe974804f2846b0a
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -1037,9 +1037,10 @@ traits and emit no schema code.
 remain unsupported, generated libraries are missing, or main.blood references
 CIB_CODEX. It enumerates the codex-cli executables in Cargo metadata
 and checks both the default `codex` and explicit `--bin logs_client` targets.
-Each must build with the Unicode table alone and with the pinned rustls
-library. The standalone builds currently stop at rustls. The adapter builds
-reach the unresolved HTTP client dependencies. The check runs each successful
+Each must build with the Unicode table and the default standalone TLS backend,
+then with the pinned rustls library. Both reach the unresolved HTTP client
+dependencies. The strict check also requires the standalone and embedded
+workspace probes to agree on every translated package. The check runs each successful
 build with `--help` and checks `--version` on the primary CLI. It verifies the
 log viewer's own help text to detect accidental selection of the main CLI.
 The checks use a temporary home, isolated PATH and unavailable Codex backend. Passing these checks is only a
@@ -1082,11 +1083,34 @@ deployment target must match the libraries. On this M4 the command was
 `MACOSX_DEPLOYMENT_TARGET=27.0 make openssl-check OPENSSL_PREFIX=/opt/homebrew/opt/openssl@3`.
 Earlier macOS versions are unverified.
 
-Setting `OPENSSL_PREFIX` on `make migration-check` adds this backend to
-the CLI build matrix while retaining both existing checks. It advances
-both CLI builds to the HTTP dependencies without the Rust TLS archive.
-This backend uses OpenSSL trust paths and has no shared rustls registry.
-It does not establish transport parity or increase whole-package coverage.
+`make workspace-standalone` compiles the translated workspace with the
+OpenSSL 3 backend. The probe runs with isolated HOME and PATH and checks
+for the OpenSSL initializer and absence of rustls adapter symbols.
+Translation still uses Rust tooling for Cargo metadata and source analysis.
+The executable uses OpenSSL trust paths and has no shared rustls registry.
+
+The compiler discovers Homebrew OpenSSL 3 on macOS and checks `/usr` on
+Linux. Set `R2B_OPENSSL_PREFIX` to an absolute trusted prefix for a different
+installation. Specifying `OPENSSL_PREFIX` on `make migration-check` adds
+explicit-prefix CLI builds alongside automatic selection and the rustls
+adapter. Programs with no provider dependency skip automatic TLS linking.
+
+#### Apple Silicon workspace probe measurements
+
+`MACOSX_DEPLOYMENT_TARGET=27.0 make workspace-bench` alternates three
+builds per backend. Each uses a fresh project directory and warm toolchain.
+The timer covers `blood build --release` after generation and staging.
+Both probes check the same 31 translated packages. Only referenced symbols
+need to survive linking. These [measurements](benchmarks/workspace-tls-arm64.json)
+exclude runtime preparation and cannot establish full CLI build time or size.
+
+| Backend | Median build | Staged archives | Probe binary |
+| --- | ---: | ---: | ---: |
+| OpenSSL 3 | 0.4671 s | 9,807,240 B | 4,342,386 B |
+| rustls adapter | 0.4645 s | 26,573,144 B | 2,589,618 B |
+
+The OpenSSL archives took less space, while the resulting executable was
+larger. The 2.6 ms median gap is smaller than the observed variation.
 
 Run `make host-parity` on a trusted checkout to compare isolated functions
 and methods after applying host release cfg conditions. Inspect
