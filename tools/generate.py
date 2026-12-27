@@ -116,6 +116,34 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    base = pathlib.Path(sys.argv[1]) / "prompts"
+    compact = pathlib.Path(stage) / "compact.blood"
+    with compact.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "resources",
+                base,
+                base / "src/compact.rs",
+                "codex_infinity_blood.compact",
+            ],
+            stdout=sink,
+            check=True,
+        )
+    prompts = pathlib.Path(stage) / "prompts.blood"
+    with prompts.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "module",
+                base / "src/update_plan_instructions.rs",
+                "codex_infinity_blood.prompts",
+            ],
+            stdout=sink,
+            check=True,
+        )
+    compact.replace("compact.blood")
+    prompts.replace("prompts.blood")
     fuzzy.replace("fuzzy.blood")
     protocol.replace("wire.blood")
     routes.replace("routes.blood")

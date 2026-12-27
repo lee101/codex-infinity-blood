@@ -81,6 +81,19 @@ if model.startswith('edit-'):
  text=f'*** Begin Patch\n*** Update File: {target}\n@@\n-{old}\n+new\n*** End Patch'
  print(json.dumps({'output':[{'type':'message','content':[{'type':'output_text','text':text}]}]}))
  sys.exit()
+if model.startswith('compact'):
+ history=data['input']
+ if 'CONTEXT CHECKPOINT COMPACTION' in history[-1]['content']:
+  assert len(history)==5
+  if model=='compact-error': sys.exit(22)
+  model='summary'
+ elif history[-1]['content']=='three':
+  assert history[0]['content']=='one'
+  if model=='compact-error':
+   assert len(history)==5 and history[2]['content']=='two'
+  else:
+   assert len(history)==3 and history[1]['role']=='assistant' and 'summary' in history[1]['content']
+  model='checked'
 if model=='turns':
  model=str(len(data['input']))
  if len(data['input'])>1: assert data['input'][-2]['role']=='assistant'
@@ -201,6 +214,23 @@ class Native(unittest.TestCase):
                 else:
                     self.assertEqual((r.returncode, r.stdout), (1, ""))
                     self.assertIn("repeated", r.stderr)
+
+    def test_compact(self):
+        for model in ("compact", "compact-error"):
+            r = subprocess.run(
+                [BINARY, "chat", "-m", model],
+                input="/compact\none\ntwo\n/compact\nthree\n/quit\n",
+                text=True,
+                capture_output=True,
+                check=False,
+                timeout=10,
+                env=self.env,
+            )
+            self.assertEqual(r.returncode, 0)
+            self.assertEqual(r.stdout, f"{model} one\n{model} two\nchecked three\n")
+            self.assertIn(
+                "compacted" if model == "compact" else "request failed", r.stderr
+            )
 
     def test_chat(self):
         r = subprocess.run(

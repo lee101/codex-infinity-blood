@@ -1,0 +1,75 @@
+namespace codex_infinity_blood.prompts
+
+pub fn without_update_plan_instructions(v_instructions: str) -> str {
+    let v_lines = rust_inclusive_lines(v_instructions.clone())
+    let v_rendered = std.text.with_capacity(v_instructions.len())
+    let v_index = 0
+    while (v_index < v_lines.len()) {
+        let v_line = rust_trim_space(v_lines[v_index], false)
+        if (((v_line == "## Planning" || v_line == "## `update_plan`") || v_line == "## Plan tool") || v_line == "## Plan Mode vs update_plan tool") {
+            let v_end = {
+                let located = v_lines.len()
+                for search_index in (v_index + 1)..v_lines.len() {
+                    if (v_lines[search_index].starts_with("# ") || v_lines[search_index].starts_with("## ")) { located = search_index; break }
+                }
+                located
+            }
+            let v_is_checklist_section = ((v_line != "## Planning") || {
+                let matched = false
+                for search_index in v_index..v_end {
+                    if (v_lines[search_index].starts_with("You have access to an `update_plan` tool") || v_lines[search_index].starts_with("When `update_plan` is available, follow this section")) { matched = true; break }
+                }
+                matched
+            })
+            if v_is_checklist_section {
+                v_index = v_end
+                continue
+            }
+        }
+        if ((v_line == "Progress visibility:") && { let check_idx = (v_index + 1); check_idx < v_lines.len() && (v_lines[check_idx].starts_with("If update_plan is available")) }) {
+            v_index += 2
+            if { let check_idx = v_index; check_idx < v_lines.len() && (rust_trim_space(v_lines[check_idx], true).is_empty()) } {
+                v_index += 1
+            }
+            continue
+        }
+        if (v_line.starts_with("- Use the plan tool ") || v_line.starts_with("- If you create a checklist or task list,")) {
+            v_index += 1
+            while ((v_index < v_lines.len()) && (v_lines[v_index].starts_with(" ") || v_lines[v_index].starts_with("\t"))) {
+                v_index += 1
+            }
+            continue
+        }
+        v_rendered.push(v_lines[v_index])
+        v_index += 1
+    }
+    v_rendered
+}
+
+priv fn rust_inclusive_lines(s: str) -> Vec<str> {
+    let result = Vec.new<str>()
+    let start: u64 = 0
+    for i in 0..s.len() {
+        if s.byte(i) == 10 { result.push(s[start..i + 1].clone()); start = i + 1 }
+    }
+    if start < s.len() { result.push(s[start..s.len()].clone()) }
+    result
+}
+
+priv fn rust_trim_space(s: str, both: bool) -> str {
+    let start: u64 = 0
+    let end: u64 = 0
+    let offset: u64 = 0
+    for c in s.chars() {
+        let space = (c >= 9 && c <= 13) || c == 32 || c == 133 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288
+        if !space && both && end == 0 { start = offset }
+        offset += rust_utf8_width(c)
+        if !space { end = offset }
+    }
+    s[start..end].clone()
+}
+
+priv fn rust_utf8_width(c: u32) -> u64 {
+    if c < 128 { 1 } else if c < 2048 { 2 } else if c < 65536 { 3 } else { 4 }
+}
+

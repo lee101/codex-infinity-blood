@@ -24,7 +24,26 @@ keys = re.findall(
     (src / "utils/cli/src/legacy_fields.rs").read_text(),
 )
 assert len(keys) > 100
+prompt_examples = re.findall(
+    r'let instructions = ("(?:[^"\\]|\\.)*");',
+    (src / "prompts/src/update_plan_instructions_tests.rs").read_text(),
+)
+assert len(prompt_examples) >= 3
 cases = [
+    (
+        "prompts",
+        "prompts/src/update_plan_instructions.rs",
+        "without_update_plan_instructions",
+        [json.loads(v) for v in prompt_examples]
+        + [
+            "",
+            "Keep this line",
+            "## Planning\r\nOrdinary planning\r\n",
+            "Progress visibility:\n",
+            "## Plan tool\nExample\n## Work\n猫",
+            "- Use the plan tool here\n\tSkip this\nKeep this.\n",
+        ],
+    ),
     ("legacy", "utils/cli/src/legacy_fields.rs", "fields", keys + ["unknown.path"]),
     ("connector", "utils/plugins/src/mcp_connector.rs", "sanitize_name", names),
     ("connector", "utils/plugins/src/mcp_connector.rs", "sanitize_slug", names),

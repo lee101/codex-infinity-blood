@@ -4,7 +4,7 @@ A native Blood CLI and an incremental port of [Codex Infinity](https://github.co
 
 ## Native requests
 
-Use `cib exec --stream` to print text as it arrives. A missing completion event returns a failure status even after partial output. Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY and curl 8.3+. These commands send text to the OpenAI Responses API and may incur charges. Chat keeps history in memory until /clear or /quit. Plain text output strips terminal controls. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
+Use `cib exec --stream` to print text as it arrives. A missing completion event returns a failure status even after partial output. Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY and curl 8.3+. These commands send text to the OpenAI Responses API and may incur charges. Use `/compact` in chat to summarize prior turns while retaining the initial prompt. A failed summary leaves history unchanged. Chat keeps history in memory until /clear or /quit. Plain text output strips terminal controls. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
 
 Pass `--usage` to print the API's token counts on stderr for text, streamed or raw responses. The compiler generates selected JSON fields from Codex's event, function call and usage types.
 
@@ -84,7 +84,7 @@ blood lint
 
 Override `CODEX_RS` and `RUST2BLOOD` for other layouts. `make generate` translates the selected functions in `port.tsv` into `generated.blood`. It also compiles and **executes** the original selected Rust functions with rustc to produce 116 reference cases in `parity.blood`. Only regenerate from trusted sources. The fixture extractor assumes the reviewed functions retain their source layout. Review diffs before refreshing expected results.
 
-Run `make coverage` to check all tracked Rust files. The local .migration directory contains inventory counts, generated data declarations, whole-file candidates and per-file diagnostics. On the reference checkout eight files with functions translate completely out of 6,829 Rust files including tests. The 4,574 separate data declarations have passed type checking only. They exclude serialization and methods. Test fixtures additionally exercise UTF-8 truncation, elapsed time, routing and a hand-written Blood port of terminal sanitization against Rust. Blood is pre-alpha.
+Run `make coverage` to check all tracked Rust files. The local .migration directory contains inventory counts, generated data declarations, whole-file candidates and per-file diagnostics. On the reference checkout nine files with functions translate completely out of 6,829 Rust files including tests. The 4,574 separate data declarations have passed type checking only. They exclude serialization and methods. Test fixtures additionally exercise UTF-8 truncation, elapsed time, routing and a hand-written Blood port of terminal sanitization against Rust. Blood is pre-alpha.
 
 ## License
 
@@ -92,10 +92,10 @@ Apache-2.0. See LICENSE and NOTICE for attribution.
 
 ### Independent function checks
 
-Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 142 independent functions with 637 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
+Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 154 independent functions with 709 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
 
 ### Fuzzy matching
 
 `cib fuzzy is İstanbul` prints the match score and zero-based original character positions. A missing match returns exit code 1. `cib fold TEXT` prints the case-folded text. The compiler translates the two public functions of codex-utils-fuzzy-match. The private fold_char function uses a generated Unicode table instead of a runtime Rust dependency. This extra module requires an explicit binding and is tracked separately from automatic module candidates.
 
-Regeneration needs Python 3.10+, Cargo and the pinned Nucleo dependency in tools/fuzzy/Cargo.lock. Run `make check-fold` to compare all Unicode scalars in a compiled Blood probe with the original Rust implementation. The toolchain's Unicode data can change across Rust versions.
+Regeneration needs Python 3.10+, Cargo and the pinned Nucleo dependency in tools/fuzzy/Cargo.lock. Run `make check-fold` to compare all Unicode scalars in a compiled Blood probe with the original Rust implementation. The reference build uses rustup toolchain 1.99.1 so both hosts use the same Unicode data.

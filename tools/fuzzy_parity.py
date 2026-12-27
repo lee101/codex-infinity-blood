@@ -14,6 +14,7 @@ env = {
     "CIB_FUZZY_RS": str(root / "utils/fuzzy-match/src/lib.rs"),
     "CARGO_TARGET_DIR": str(tool / "target"),
     "RUSTC_WRAPPER": "",
+    "RUSTUP_TOOLCHAIN": "1.99.1",
 }
 subprocess.run(["cargo", "build", "--locked"], cwd=tool, env=env, check=True)
 binary = tool / "target/debug/cib-fuzzy-reference"
