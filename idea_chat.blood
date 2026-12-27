@@ -36,6 +36,21 @@ priv fn continuation(instruction: str, first: bool) -> str {
     "Text only. $task Stop=[auto-next-stop]"
 }
 
+// Safe only with the complete prefix. The first occurrence supplies the
+// phase rubric. Subsequent turns still carry the current lens and markers.
+priv fn phase_message(phase: u64, round: u64, seed: u64) -> str {
+    if round == seed {
+        return continuation(codex_infinity_blood.ideas.idea_prompt(phase, round), phase == 1)
+    }
+    if phase == 1 {
+        return "Text only. Rank new ideas as before. ${codex_infinity_blood.ideas.search_lens(round)} Stop=[auto-next-stop]"
+    }
+    if phase == 2 {
+        return "Text only. Finish ranked priorities as before. ${codex_infinity_blood.ideas.execution_lens(round)} Stop=[auto-next-stop]"
+    }
+    "Text only. Review: ${codex_infinity_blood.ideas.verification_lens(round)} Fix gaps as before. Verified with work left: end [priorities-verified]. Stop=[auto-next-stop]"
+}
+
 priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64, path: str) -> bool needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let phase: u64 = 0
     let seed = codex_infinity_blood.ideas.idea_seed(history[history.len()-1].content)
@@ -56,18 +71,17 @@ priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: c
                 return true
             }
             attempt += 1
-            instruction = codex_infinity_blood.ideas.recovery_prompt(attempt, episode)
+            instruction = continuation(codex_infinity_blood.ideas.recovery_prompt(attempt, episode), i == 0)
         } else {
             if attempt > 0 { episode += 1; attempt = 0 }
             phase = codex_infinity_blood.ideas.next_phase(phase, reply)
             if phase == 1 && i > 0 && i + 2 > limit { return true }
-            instruction = codex_infinity_blood.ideas.idea_prompt(phase, rounds[phase-1])
+            instruction = phase_message(phase, rounds[phase-1], seed)
             rounds[phase-1] += 1
         }
         if !save_history(model, path, history)? { return false }
         std.sys.Stdio.eprintln("cib: auto-next idea ${i+1}/$limit")
-        let automatic = continuation(instruction, i == 0)
-        history.push(Turn { role: "user", content: move automatic })
+        history.push(Turn { role: "user", content: move instruction })
         let answer = run_prompt(body(model, mode, history, false, false, .None), false)
         if answer.trim().is_empty() {
             let _ = history.pop() ?? Turn { role: "", content: "" }

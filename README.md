@@ -740,23 +740,24 @@ downloads tiktoken and the encoding data.
 The first 30 strategies are compiled into both CLIs. The last nine are
 Rust TUI prompts. The [measurements](benchmarks/prompt-tokens.json)
 also cover three offline CIB chats. The first follow-up states the full
-rules for the run, including scope, permissions and when to stop. Later
-prompts keep the text-only reminder and stop marker. Each request includes
+rules for the run, including scope, permissions and when to stop. Each phase first states its full criteria. Later
+turns refer back to those criteria and include the current task, text-only
+reminder and stop marker. Recovery prompts retain every retry check. Each request includes
 the previous turns unchanged. The replay checks that prefix and matches
 each new task to the Rust prompts. If history is truncated, send the full
 rules again before continuing.
 
-| Scripted chat | Original | Full rules every turn (c34dd98) | ad18f81 | cc088ff | e2dc4d4 | Current |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Priority cycle, 7 requests | 2,082 | 1,670 | 1,212 | 1,122 | 1,095 | 1,056 |
-| Four recoveries, 6 requests | 1,447 | 1,223 | 918 | 858 | 838 | 798 |
-| Maximum 24 follow-ups, 25 requests | Unmeasured | 23,315 | 15,539 | 13,883 | 13,559 | 13,059 |
+| Scripted chat | Original | Full rules every turn (c34dd98) | ad18f81 | cc088ff | e2dc4d4 | 9ffed94 | Current |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Priority cycle, 7 requests | 2,082 | 1,670 | 1,212 | 1,122 | 1,095 | 1,056 | 999 |
+| Four recoveries, 6 requests | 1,447 | 1,223 | 918 | 858 | 838 | 798 | 798 |
+| Maximum 24 follow-ups, 25 requests | Unmeasured | 23,315 | 15,539 | 13,883 | 13,559 | 13,059 | 11,409 |
 
 Totals count each message's content on every request, including prior
-scripted replies. Across 24 follow-ups, tightening the shared strategy wording reduced new
-user text from 1,025 to 983 tokens and cumulative input by 500 tokens
-compared with e2dc4d4. Against full rules on every turn, cumulative input
-fell by 44.0%. To replay
+scripted replies. Across 24 follow-ups, reusing phase criteria reduced new user text from
+983 to 833 tokens and cumulative input by 1,650 tokens (12.6%) compared
+with 9ffed94. Against full rules on every turn, cumulative input fell by
+51.1%. To replay
 the full rules and current versions, build c34dd98 separately, keep Rust revision 9b1ef4f available in the local Git history and run
 `uv run --script tools/prompt_tokens.py ../codex-infinity/codex-rs --reference-binary /path/to/old/cib --check`.
 These tests measure text size. They cannot establish model quality, cache

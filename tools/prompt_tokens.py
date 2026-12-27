@@ -132,32 +132,54 @@ print(json.dumps({"output":[{"type":"message","content":[{"type":"output_text","
         ]
     if len(requests) != {"cycle": 7, "loop": 6, "long": 25}[model]:
         raise ValueError("Unexpected continuation count")
+    # Reproduce idea_seed on each fixture's first reply and verify the exact rotation.
+    initial = {"cycle": "initial", "loop": "Waiting 0", "long": "Progress A"}
+    seed = sum(map(ord, initial[model])) % 24
     for i, request in enumerate(requests[1:]):
         msg = request[-1]["content"]
         if i and requests[i] != request[:-2]:
             raise ValueError("Prior turns changed during auto-next")
         if legacy:
-            matched = any(
+            if not any(
                 msg
                 == "Automated continuation. Text only. Use supplied evidence. Never claim tool use or file edits. "
                 + p
                 for p in prompts[:30]
-            )
-        elif not i:
-            matched = any(
-                msg
-                == "Text only. Use supplied evidence. Never claim tool use or edits. "
-                + p
-                for p in prompts[:30]
-            )
+            ):
+                raise ValueError("Legacy prompt differs from its Rust reference")
         else:
-            matched = any(
-                msg
-                == "Text only. " + p.removesuffix(bounds) + " Stop=[auto-next-stop]"
-                for p in prompts[:30]
-            )
-        if not matched:
-            raise ValueError("CIB scheduler differs from Rust. Regenerate and rebuild.")
+            if i == 0:
+                expected = (
+                    "Text only. Use supplied evidence. Never claim tool use or edits. "
+                    + prompts[seed % 8]
+                )
+            else:
+                if model == "loop":
+                    task = prompts[18 + (i - 1) * 3 + seed % 3].removesuffix(bounds)
+                elif model == "cycle" and i == 5:
+                    full = prompts[(seed + 1) % 8].removesuffix(bounds)
+                    lens = full.split(". ", 1)[1].removesuffix(
+                        " Each needs ID/evidence/action/test."
+                    )
+                    task = "Rank new ideas as before. " + lens
+                else:
+                    turn = (i - 1) // 2
+                    index = 8 + (seed + turn) % 6 if i % 2 else 14 + (seed + turn) % 4
+                    task = prompts[index].removesuffix(bounds)
+                    if turn and i % 2:
+                        lens = task.removeprefix(
+                            "Finish ranked priorities. "
+                        ).removesuffix(
+                            " Verify each ID. Report only changes/checks/blockers."
+                        )
+                        task = "Finish ranked priorities as before. " + lens
+                    elif turn:
+                        task = task.split(" Fix gaps.", 1)[0] + (
+                            " Fix gaps as before. Verified with work left: end [priorities-verified]."
+                        )
+                expected = "Text only. " + task + " Stop=[auto-next-stop]"
+            if msg != expected:
+                raise ValueError(f"{model} follow-up {i + 1}: {msg!r} != {expected!r}")
     return {
         "new_user_text": [tokens(r[-1]["content"]) for r in requests],
         "all_input_text": [sum(tokens(m["content"]) for m in r) for r in requests],
@@ -222,10 +244,16 @@ print(json.dumps({"status":"completed","output":output}))
     if result.stdout != "done\n" or len(requests) != (2 if full else 8 if multi else 4):
         raise ValueError("Unexpected file-tool schedule")
     if full:
-        [output] = [item["output"] for item in requests[-1]["input"]
-                    if item.get("type") == "function_call_output"]
-        if not any(output == "".join(f"{prefix}{i}: {line}\n" for i, line in enumerate(lines, 1))
-                   for prefix in ("L", "")):
+        [output] = [
+            item["output"]
+            for item in requests[-1]["input"]
+            if item.get("type") == "function_call_output"
+        ]
+        if not any(
+            output
+            == "".join(f"{prefix}{i}: {line}\n" for i, line in enumerate(lines, 1))
+            for prefix in ("L", "")
+        ):
             raise ValueError("Changed source lines or numbering")
     counts = []
     for data in requests:
@@ -318,15 +346,15 @@ def main():
             "all Rust prompts": (sum(counts), 2071),
             "CIB priority cycle": (
                 sum(result["blood"]["cycle"]["all_input_text"]),
-                1056,
+                999,
             ),
             "CIB recovery": (sum(result["blood"]["loop"]["all_input_text"]), 798),
             "CIB 24 follow-ups": (
                 sum(result["blood"]["long"]["all_input_text"]),
-                13059,
+                11409,
             ),
         }
-        for model, limit in {"cycle": 288, "loop": 242, "long": 983}.items():
+        for model, limit in {"cycle": 255, "loop": 242, "long": 833}.items():
             budgets[f"CIB {model} new user text"] = (
                 sum(result["blood"][model]["new_user_text"]),
                 limit,

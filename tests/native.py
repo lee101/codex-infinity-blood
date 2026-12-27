@@ -215,7 +215,7 @@ if model.startswith('idea-'):
    result='Waiting '+str(n)
   elif model=='idea-fail' and n==2: sys.exit(22)
   else:
-   actions=['Rank up to four new ideas', 'Finish ranked priorities', 'Review:', 'Finish ranked priorities', 'Review:', 'Rank up to four new ideas']
+   actions=['Rank up to four new ideas', 'Finish ranked priorities', 'Review:', 'Finish ranked priorities', 'Review:', 'Rank new ideas as before.']
    if n:
     assert actions[n-1] in prompts[-1]
     assert len(set(prompts))==n
