@@ -2,7 +2,7 @@ namespace codex_infinity_blood
 
 // Non-streaming Responses transport. Neither prompts nor tokens go on argv.
 @derive(std.Json)
-priv struct Turn {
+struct Turn {
     role: str
     content: str
 }
@@ -43,12 +43,12 @@ priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Process }
     move child
 }
 
-priv fn send_request(payload: str) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+fn send_request(payload: str) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
     let child = start_request(payload)?
     std.sys.IoChild.close(move child)?
 }
 
-priv fn response_text(raw: str) -> str fails { std.json.Bad } {
+fn response_text(raw: str) -> str fails { std.json.Bad } {
     let root = std.json.Cursor.new(raw)
     if root.str_or("status", "completed")? != "completed" { return "" }
     let items = root.field("output")?
@@ -87,17 +87,26 @@ priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.s
     sanitize_terminal_text(text)
 }
 
-pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
+    let usage = false
+    let file = ""
     let stream = false
     let json = false
     let i: u64 = 1
     while i < a.len() {
         if a[i] == "--" { i += 1; break }
         if a[i] == "--help" || a[i] == "-h" {
-            std.sys.Stdio.write_out("cib exec [-m MODEL] [--stream | --raw-response] PROMPT|-\nText only. Set OPENAI_API_KEY. Use cib agent exec for Codex tools.\n")?
+            std.sys.Stdio.write_out("cib exec [-m MODEL] [--stream | --raw-response] [--usage] [--file PATH] PROMPT|-\nSet OPENAI_API_KEY. --file permits up to eight requests for lines of one file. Use cib agent exec for shell tools.\n")?
             return 0
         }
+        if a[i] == "--file" {
+            if !file.is_empty() || i + 1 >= a.len() || a[i+1].is_empty() { std.sys.Stdio.eprintln("cib: expected one file"); return 2 }
+            file = a[i+1].clone()
+            i += 2
+            continue
+        }
+        if a[i] == "--usage" { usage = true; i += 1; continue }
         if a[i] == "--stream" { stream = true; i += 1; continue }
         if a[i] == "--raw-response" { json = true; i += 1; continue }
         if (a[i] == "-m" || a[i] == "--model") && i + 1 < a.len() {
@@ -124,19 +133,32 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Process, std.
         std.sys.Stdio.eprintln("cib: native exec requires OPENAI_API_KEY")
         return 1
     }
+    if !file.is_empty() {
+        if stream || usage || json { std.sys.Stdio.eprintln("cib: --file requires plain output"); return 2 }
+        return run_file_agent(file, prompt, model)?
+    }
     if stream {
         if json { std.sys.Stdio.eprintln("cib: choose --stream or --raw-response"); return 2 }
         let payload = std.json.encode(Request { model: move model, stream: true, input: [Turn { role: "user", content: move prompt }], store: false })
         let child = start_request(payload)?
-        let ok = consume_sse(mut child) catch { err => { std.sys.IoChild.abort(move child); fail err } }
+        let ok = consume_sse(mut child, usage) catch { err => { std.sys.IoChild.abort(move child); fail err } }
         if !ok { std.sys.IoChild.abort(move child); std.sys.Stdio.eprintln("cib: failed or incomplete response stream"); return 1 }
         let status = std.sys.IoChild.close_exit(move child)?
         if !(status is .Code(0)) { std.sys.Stdio.eprintln("cib: stream transport failed"); return 1 }
         std.sys.Stdio.write_out("\n")?
         return 0
     }
-    let result = run_prompt(model, [Turn { role: "user", content: move prompt }], json)
+    let result = run_prompt(model, [Turn { role: "user", content: move prompt }], json || usage)
     if result.is_empty() { return 1 }
+    if usage {
+        let summary = usage_summary(std.json.Cursor.new(result)) ?? "cib: usage unavailable"
+        std.sys.Stdio.eprintln(summary)
+        if !json {
+            let safe = sanitize_terminal_text(response_text(result) ?? "")
+            std.sys.Stdio.write_out("$safe\n")?
+            return 0
+        }
+    }
     std.sys.Stdio.write_out("$result\n")?
     0
 }

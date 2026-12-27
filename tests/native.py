@@ -18,6 +18,31 @@ assert '--expand-header' in argv
 assert os.environ["OPENAI_API_KEY"] not in " ".join(argv)
 data=json.load(sys.stdin)
 assert data['store'] is False
+if 'tools' in data:
+ assert data['tools'][0]['name']=='read_file'
+ assert data['parallel_tool_calls'] is False
+ assert data['include']==['reasoning.encrypted_content']
+ model=data['model']
+ history=data['input']
+ n=sum(x.get('type')=='function_call_output' for x in history)
+ assert n<3
+ if n:
+  assert history[-3]['encrypted_content']=='opaque'
+  assert history[-2]['call_id']==history[-1]['call_id']
+  if n==1:
+   assert history[-1]['output']=='Total lines: 3\nL2: 猫\n'
+   assert 'private-first-line' not in str(history)
+  else:
+   assert 'already returned' in history[-1]['output']
+ if n and model=='file-success':
+  output=[{'type':'message','content':[{'type':'output_text','text':'line two verified'}]}]
+ else:
+  args={'offset':2,'limit':1 if n==0 or model!='file-bad-range' else 0}
+  name='shell' if model=='file-other' else 'read_file'
+  output=[{'type':'reasoning','encrypted_content':'opaque','summary':[]},{'type':'function_call','name':name,'arguments':json.dumps(args),'call_id':f'id{n}'}]
+ print(json.dumps({'status':'completed','output':output}))
+ sys.exit()
+usage={'input_tokens':20,'output_tokens':8,'total_tokens':28,'input_tokens_details':{'cached_tokens':12},'output_tokens_details':{'reasoning_tokens':3}}
 if data['stream']:
  import time
  assert '--no-buffer' in argv
@@ -37,7 +62,7 @@ if data['stream']:
  if data['model']=='invalid':
   os.write(1,b'data: bad\n\n')
   sys.exit()
- emit({'type':data['model']})
+ emit({'type':data['model'],'response':{'usage':usage}})
  sys.exit()
 assert data['stream'] is False
 assert data['input'][-1]['role']=='user'
@@ -66,7 +91,7 @@ if model=='malformed':
  print('not JSON');sys.exit()
 if model=='incomplete':
  print('{"status":"incomplete"}');sys.exit()
-print(json.dumps({'output':[{'type':'message','content':[{'type':'output_text','text':model+' '+data['input'][-1]['content']}]}]}))
+print(json.dumps({'usage':usage,'output':[{'type':'message','content':[{'type':'output_text','text':model+' '+data['input'][-1]['content']}]}]}))
 """
 
 
@@ -103,6 +128,50 @@ class Native(unittest.TestCase):
                 (r.returncode, r.stdout, r.stderr),
                 (0, "default-test " + prompt + "\n", ""),
             )
+
+    def test_usage(self):
+        for flags in [(), ("--stream",), ("--raw-response",)]:
+            r = self.call("-m", "response.completed", "--usage", *flags, "hello")
+            self.assertEqual(r.returncode, 0)
+            self.assertEqual(
+                r.stderr,
+                "input=20 output=8 total=28 cached=12 cache_write=0 reasoning=3\n",
+            )
+            if not flags:
+                self.assertEqual(r.stdout, "response.completed hello\n")
+            elif flags[0] == "--stream":
+                self.assertEqual(r.stdout, "猫hilink!\n")
+            else:
+                self.assertEqual(json.loads(r.stdout)["usage"]["total_tokens"], 28)
+
+    def test_file_tool(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "input.txt"
+            path.write_text("private-first-line\n猫\nlast\n")
+            for model in (
+                "file-success",
+                "file-repeat",
+                "file-other",
+                "file-bad-range",
+            ):
+                r = self.call("--file", path, "-m", model, "check line two")
+                if model == "file-success":
+                    self.assertEqual(
+                        (r.returncode, r.stdout, r.stderr),
+                        (0, "line two verified\n", ""),
+                    )
+                else:
+                    self.assertEqual((r.returncode, r.stdout), (1, ""))
+                    self.assertIn(
+                        "repeated" if model == "file-repeat" else "invalid", r.stderr
+                    )
+            link = path.with_name("link")
+            link.symlink_to(path)
+            self.assertEqual(self.call("--file", link, "read").returncode, 2)
+            self.assertEqual(
+                self.call("--file", path, "--file", path, "read").returncode, 2
+            )
+            self.assertEqual(path.read_text(), "private-first-line\n猫\nlast\n")
 
     def test_stream(self):
         r = self.call("--stream", "-m", "response.completed", "hi")

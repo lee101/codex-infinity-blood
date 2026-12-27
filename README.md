@@ -1,10 +1,14 @@
 # Codex Infinity Blood (cib)
 
-A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text requests, chat and offline helpers in Blood. The interactive coding agent, tool execution, sandboxing, account login and autonomous continuation still require Rust Codex Infinity.
+A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text requests, chat and offline helpers in Blood. The interactive coding agent, shell execution, sandboxing, account login and autonomous continuation still require Rust Codex Infinity.
 
 ## Native requests
 
 Use `cib exec --stream` to print text as it arrives. A missing completion event returns a failure status even after partial output. Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY and curl 8.3+. These commands send text to the OpenAI Responses API and may incur charges. Chat keeps history in memory until /clear or /quit. Plain text output strips terminal controls. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
+
+Pass `--usage` to print the API's token counts on stderr for text, streamed or raw responses. The compiler generates selected JSON fields from Codex's event, function call and usage types.
+
+`cib exec --file path/to/source.rs "Explain the error handling"` lets the model request lines from one UTF-8 file up to 1 MiB. The client snapshots the file locally and sends requested ranges to the API. It can send the whole file over multiple calls. Only use files you can share. This mode makes up to eight API requests and accepts plain output. Repeated reads get corrective feedback and then stop. No shell or write tool is exposed.
 
 Offline commands include `cib truncate bytes 16 "some long output here"`, `cib elapsed 61000`, `cib provider host chatgpt.com`, `cib provider ollama http://localhost:11434/v1` and `cib provider key-marker`. The marker check examines an environment variable locally and only reports whether a prefix is present. It cannot authenticate a key.
 
@@ -15,7 +19,7 @@ cib edit "Rename the local variable total to subtotal" < original.py > candidate
 cib patch-preview "$(cat change.patch)" < original.py > candidate.py
 ```
 
-Always choose a different output path. Shell redirection truncates the destination before cib starts. The edit command sends the input to the model, checks its patch in memory and allows one retry with feedback. The preview command runs offline. Both accept a single Update File operation. They never use model-provided paths for filesystem access. Review the candidate before replacing your original. Multi-file patches and tool execution are still part of the Rust agent.
+Always choose a different output path. Shell redirection truncates the destination before cib starts. The edit command sends the input to the model, checks its patch in memory and allows one retry with feedback. The preview command runs offline. Both accept a single Update File operation. They never use model-provided paths for filesystem access. Review the candidate before replacing your original. Multi-file patches and shell execution are still part of the Rust agent.
 
 Use `cib config-fields agents` to list legacy config keys and `cib connector "GitHub PRs"` to see the normalized plugin slug and name.
 

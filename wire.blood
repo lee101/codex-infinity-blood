@@ -1,0 +1,40 @@
+namespace codex_infinity_blood.call
+
+pub struct FunctionCallFields { pub f_name: str, pub f_arguments: str, pub f_call_id: str }
+
+pub fn decode(obj: std.json.Cursor) -> FunctionCallFields fails { std.json.Bad } {
+    FunctionCallFields { f_name: obj.field("name")?.as_str()?, f_arguments: obj.field("arguments")?.as_str()?, f_call_id: obj.field("call_id")?.as_str()? }
+}
+
+namespace codex_infinity_blood.event
+
+pub struct ResponsesStreamEventFields { pub f_kind: str, pub f_delta: Option<str> }
+
+pub fn decode(obj: std.json.Cursor) -> ResponsesStreamEventFields fails { std.json.Bad } {
+    ResponsesStreamEventFields { f_kind: obj.field("type")?.as_str()?, f_delta: obj.opt_str("delta")? }
+}
+
+namespace codex_infinity_blood.usage
+
+@derive(Copy) pub struct ResponseCompletedUsageFields { pub f_input_tokens: i64, pub f_output_tokens: i64, pub f_total_tokens: i64 }
+
+pub fn decode(obj: std.json.Cursor) -> ResponseCompletedUsageFields fails { std.json.Bad } {
+    ResponseCompletedUsageFields { f_input_tokens: obj.field("input_tokens")?.as_i64()?, f_output_tokens: obj.field("output_tokens")?.as_i64()?, f_total_tokens: obj.field("total_tokens")?.as_i64()? }
+}
+
+namespace codex_infinity_blood.cache
+
+@derive(Copy) pub struct ResponseCompletedInputTokensDetailsFields { pub f_cached_tokens: i64, pub f_cache_write_tokens: i64 }
+
+pub fn decode(obj: std.json.Cursor) -> ResponseCompletedInputTokensDetailsFields fails { std.json.Bad } {
+    ResponseCompletedInputTokensDetailsFields { f_cached_tokens: obj.field("cached_tokens")?.as_i64()?, f_cache_write_tokens: obj.i64_or("cache_write_tokens", 0)? }
+}
+
+namespace codex_infinity_blood.reasoning
+
+@derive(Copy) pub struct ResponseCompletedOutputTokensDetailsFields { pub f_reasoning_tokens: i64 }
+
+pub fn decode(obj: std.json.Cursor) -> ResponseCompletedOutputTokensDetailsFields fails { std.json.Bad } {
+    ResponseCompletedOutputTokensDetailsFields { f_reasoning_tokens: obj.field("reasoning_tokens")?.as_i64()? }
+}
+

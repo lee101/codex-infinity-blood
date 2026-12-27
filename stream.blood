@@ -1,7 +1,7 @@
 namespace codex_infinity_blood
 
 // Frame events before decoding text. Transport reads can split a UTF-8 scalar.
-fn consume_sse(mut child: std.sys.IoChild) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+fn consume_sse(mut child: std.sys.IoChild, usage: bool) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
     let bytes = std.bytes.Bytes.new()
     let line = std.bytes.Bytes.new()
     let data = ""
@@ -28,14 +28,19 @@ fn consume_sse(mut child: std.sys.IoChild) -> bool needs { std.sys.Stdio } fails
             }
             if !field.is_empty() || data.is_empty() { continue }
             let event = std.json.Cursor.new(data)
-            let kind = event.str_or("type", "") ?? ""
+            let decoded = codex_infinity_blood.event.decode(event) catch { _ => { std.sys.Stdio.eprintln("cib: invalid event"); return false } }
+            let kind = decoded.f_kind.clone()
             if kind == "response.output_text.delta" || kind == "response.refusal.delta" {
-                let delta = event.str_or("delta", "") ?? ""
+                let .Some(delta) = decoded.f_delta else { return false }
                 if !delta.is_empty() {
                     let safe = filter_delta(delta, mut state, mut short_osc, false)
                     if !safe.is_empty() { std.sys.Stdio.write_out(safe)?; emitted = true }
                 }
             } else if kind == "response.completed" {
+                if usage {
+                    let summary = stream_usage(event) ?? "cib: usage unavailable"
+                    std.sys.Stdio.eprintln(summary)
+                }
                 let tail = filter_delta("", mut state, mut short_osc, true)
                 if !tail.is_empty() { std.sys.Stdio.write_out(tail)?; emitted = true }
                 return emitted
@@ -45,4 +50,23 @@ fn consume_sse(mut child: std.sys.IoChild) -> bool needs { std.sys.Stdio } fails
             data = ""
         }
     }
+}
+
+priv fn stream_usage(event: std.json.Cursor) -> str fails { std.json.Bad } {
+    usage_summary(event.field("response")?)?
+}
+
+fn usage_summary(response: std.json.Cursor) -> str fails { std.json.Bad } {
+    let usage = response.field("usage")?
+    let totals = codex_infinity_blood.usage.decode(usage)?
+    let summary = "input=${totals.f_input_tokens} output=${totals.f_output_tokens} total=${totals.f_total_tokens}"
+    if usage.opt_field("input_tokens_details")? is .Some(details) {
+        let cached = codex_infinity_blood.cache.decode(details)?
+        summary.push(" cached=${cached.f_cached_tokens} cache_write=${cached.f_cache_write_tokens}")
+    }
+    if usage.opt_field("output_tokens_details")? is .Some(details) {
+        let output = codex_infinity_blood.reasoning.decode(details)?
+        summary.push(" reasoning=${output.f_reasoning_tokens}")
+    }
+    summary
 }

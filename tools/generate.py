@@ -60,6 +60,49 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 stdout=sink,
                 check=True,
             )
+    protocol = pathlib.Path(stage) / "wire.blood"
+    with protocol.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "projection",
+                pathlib.Path(sys.argv[1]) / "protocol/src/models.rs",
+                "codex_infinity_blood.call",
+                "ResponseItem::FunctionCall",
+                "name",
+                "arguments",
+                "call_id",
+            ],
+            stdout=sink,
+            check=True,
+        )
+        for namespace, kind, fields in [
+            ("event", "ResponsesStreamEvent", ["kind", "delta"]),
+            (
+                "usage",
+                "ResponseCompletedUsage",
+                ["input_tokens", "output_tokens", "total_tokens"],
+            ),
+            (
+                "cache",
+                "ResponseCompletedInputTokensDetails",
+                ["cached_tokens", "cache_write_tokens"],
+            ),
+            ("reasoning", "ResponseCompletedOutputTokensDetails", ["reasoning_tokens"]),
+        ]:
+            subprocess.run(
+                [
+                    sys.argv[2],
+                    "projection",
+                    pathlib.Path(sys.argv[1]) / "codex-api/src/sse/responses.rs",
+                    "codex_infinity_blood." + namespace,
+                    kind,
+                    *fields,
+                ],
+                stdout=sink,
+                check=True,
+            )
+    protocol.replace("wire.blood")
     routes.replace("routes.blood")
     elapsed.replace("elapsed.blood")
     tmp.replace(out)
