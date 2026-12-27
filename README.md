@@ -191,24 +191,36 @@ in both directions, including signed zero, large decimals and deep arrays.
 CIB uses the system libcurl library in-process by default. A C adapter
 drives the multi interface in polls of up to 50 ms. Blood owns the request
 bytes, authorization checks, body limits and streaming parser. Each
-transfer has its own connection context. Credentials and prompts stay out
+transfer gets fresh headers and a new easy handle. After a fully consumed
+2xx response, the native driver can retain one idle connection for the
+same URL and identical normalized CA bytes. libcurl checks route compatibility
+and limits reuse to 30 seconds idle and 120 seconds of connection age.
+Managed requests bypass the cache. Set `CIB_HTTP_REUSE=0` to disable reuse.
+A pre-request callback rejects a second send if libcurl reconnects after
+a dropped reply. Credentials and prompts stay out
 of process arguments. The default path works with an empty executable
 search path. Set `CIB_HTTP_TRANSPORT=curl` to use the curl 8.3+ executable
 instead, or `CIB_HTTP_TRANSPORT=native` to select the default explicitly.
 CIB does not switch transports or resend a POST after an error.
 
 Run `python3 tools/transport_bench.py ./cib` with Python 3.11+, OpenSSL
-and curl 8.3+ to compare both modes. The [Apple Silicon release measurements](benchmarks/macos-arm64-transport.json)
+and curl 8.3+ to compare all three configurations. The [Apple Silicon release measurements](benchmarks/macos-arm64-transport.json)
 are medians of nine alternating runs per mode after one warm-up. The
 loopback HTTPS fixture used synthetic input and compared request body
-hashes across every run. Timings include process startup, TLS and local
+hashes across every run. It also checked for duplicate authorization headers,
+cookie carryover and the expected number of CONNECT tunnels. Timings
+include process startup, TLS and local
 response handling. They exclude model inference and internet latency.
 
-| Workload | In-process libcurl | curl executable |
-| --- | ---: | ---: |
-| Short exec | 16.10 ms | 19.25 ms |
-| 2 MiB exec | 42.78 ms | 46.90 ms |
-| Eight chat turns | 88.20 ms | 129.03 ms |
+| Workload | Native | Native, reuse disabled | curl executable |
+| --- | ---: | ---: | ---: |
+| Short exec | 6.92 ms | 6.94 ms | 18.99 ms |
+| 2 MiB exec | 33.91 ms | 34.05 ms | 47.66 ms |
+| Eight chat turns | 8.38 ms | 14.54 ms | 117.84 ms |
+
+On Apple Silicon build `878ebe4`, eight turns used one TLS tunnel instead
+of eight and took 42.4% less time than the same native build with reuse
+disabled. The single-request cases cannot benefit from reuse.
 
 Use `cib exec --plan --stream "Plan the migration"` to request a text-only
 plan using the compiled collaboration template. Omit `--stream` for a
@@ -262,6 +274,9 @@ delta and an equivalent policy update. It uses a local curl substitute.
 through a loopback HTTPS tunnel with no executable on PATH. It tests
 revocation during upload, headers, body and SSE delivery, plus a large
 response, a split UTF-8 scalar, trailers and an untrusted certificate.
+It replaces the CA file between turns and verifies that the next handshake
+fails before a second POST. It also drops a reply after receiving a POST
+and checks that no duplicate request arrives.
 
 `make network-parity` runs the six Rust policy tests and compares 3,960
 sequences covering 104,280 transitions. These include permission changes,
@@ -324,9 +339,10 @@ OpenSSL trusted certificates. Other sections, including CRLs, are omitted.
 The generated parser checks framing and lengths. libcurl handles X.509
 validation and hostname verification.
 
-CIB stages the normalized roots in a private directory for the lifetime
-of each request and removes it on normal completion or error. It sets
-`CURLSSLOPT_NATIVE_CA` and `CURLOPT_CAINFO` or the equivalent curl flags. The underlying curl TLS backend
+The native driver uses `CURLSSLOPT_NATIVE_CA` and copies the normalized
+roots into `CURLOPT_CAINFO_BLOB`. A selected bundle requires support for
+that option. Only the executable transport stages a private file, removed
+after completion or error. The underlying curl TLS backend
 determines how native roots and environment settings are combined.
 With neither variable set, curl retains its default trust configuration.
 

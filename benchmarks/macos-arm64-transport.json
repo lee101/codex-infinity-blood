@@ -5,16 +5,19 @@
   "unit": "milliseconds",
   "workloads": {
     "exec": {
-      "native": 16.1,
-      "curl": 19.25
+      "native": 6.92,
+      "fresh": 6.94,
+      "curl": 18.99
     },
     "exec_2MiB": {
-      "native": 42.78,
-      "curl": 46.9
+      "native": 33.91,
+      "fresh": 34.05,
+      "curl": 47.66
     },
     "chat_8_turns": {
-      "native": 88.2,
-      "curl": 129.03
+      "native": 8.38,
+      "fresh": 14.54,
+      "curl": 117.84
     }
   }
 }
