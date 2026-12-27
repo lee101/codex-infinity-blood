@@ -1,0 +1,55 @@
+namespace codex_infinity_blood
+
+@derive(std.Json)
+priv struct Installation {
+    context: codex_install_context.InstallContext,
+    manifest: Option<codex_install_context.CodexPackageManifest>,
+    rg: str, host: str, unchanged: Option<bool>,
+}
+
+fn install_command(a: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if a.len() > 2 || (a.len() == 2 && a[1] == "--help") {
+        std.sys.Stdio.eprintln("Usage: cib install-info [EXECUTABLE]")
+        if a.len() == 2 { return 0 }
+        return 2
+    }
+    let exe = if a.len() == 2 { a[1].clone() } else { std.sys.Process.self_path() ?? "" }
+    let home = codex_utils_home_dir.preview_codex_home() catch { _ => { return report_install(exe, "")? } }
+    report_install(exe, home.display())?
+}
+
+priv fn report_install(exe: str, home: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let c = codex_install_context.inspect(exe, home)
+    let report = Installation { manifest: c.package_manifest(), rg: c.rg_command(), host: c.code_mode_host_from(exe), unchanged: c.matches_executable_stamp(exe), context: move c }
+    let output = std.json.encode(report)
+    std.sys.Stdio.write_out("$output\n")?
+    0
+}
+
+test "install snapshot detects replaced and removed executables" {
+    provide { std.sys.SystemEnv, std.sys.MemFs } {
+        std.sys.Fs.write("/codex", [1u8])?
+        let c = codex_install_context.detect(false, "/codex", .None, "")
+        assert c.matches_executable_stamp("/codex") == .Some(true)
+        std.sys.Fs.write("/codex", [1u8, 2u8])?
+        assert c.matches_executable_stamp("/codex") == .Some(false)
+        std.sys.Fs.remove("/codex")?
+        assert c.matches_executable_stamp("/codex") is .None
+    }
+}
+
+test "packaged helper wins and invalid prerelease does not erase layout" {
+    provide { std.sys.SystemEnv, std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/pkg/bin")?
+        std.sys.Fs.make_dir_all("/pkg/codex-path")?
+        std.sys.Fs.write("/pkg/bin/codex", [1u8])?
+        std.sys.Fs.write("/pkg/codex-path/rg", [1u8])?
+        std.sys.Fs.write("/pkg/codex-package.json", std.bytes.of_str(r#"{"version":"1.2.3-01"}"#))?
+        let c = codex_install_context.detect(false, "/pkg/bin/codex", .Some(.Npm), "")
+        assert c.method == .Npm
+        assert c.rg_command() == "/pkg/codex-path/rg"
+        assert c.package_manifest() is .None
+        std.sys.Fs.write("/pkg/codex-package.json", std.bytes.of_str(r#"{"version":"1.2.3+01"}"#))?
+        assert c.package_manifest() is .Some(_)
+    }
+}

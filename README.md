@@ -21,6 +21,21 @@ requires HOME for default paths.
 temporary homes, including invalid overrides, dangling links, repeated
 use, config permissions and exact link targets. It uses synthetic data.
 
+## Inspect an installation
+
+`cib install-info [EXECUTABLE]` reports the installation method, package
+layout, manifest version, executable size and modification time, and paths
+chosen for ripgrep and the code mode host. It defaults to the running CIB
+binary. The diagnostic reads local metadata without running the supplied
+executable or migrating a home directory. Launcher overrides come from the
+current environment. A missing or invalid manifest version appears as null.
+
+The generated POSIX adapter uses UTF-8 paths, Unix timestamps in signed
+nanoseconds and a startup snapshot passed to consumers. It recognizes
+standalone releases, macOS bundles, Homebrew and package-manager shims.
+`make install-parity` compares 154 reports with the original Rust source
+using temporary packages, including symlinks and malformed manifests.
+
 ## Inspect paths locally
 
 `cib path` uses the generated POSIX path library. It runs offline without
@@ -215,7 +230,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 61ee4185cb2dc61f7d446c6ace8295915ce2ef73
+git -C ../rust2blood checkout --detach 8e2e096344e88155b6cf8905d2991811b18a0e86
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -356,12 +371,12 @@ separate continuation-generation request.
 
 `make library-bench` compares separate compiler invocations for 11 roots
 against a single `rust2blood libraries` invocation. Both produce the same
-12 library sources and dependency lists. The home resolver brings in the
-absolute-path library. Generation writes the dependencies into individual
+13 library sources and dependency lists. Installation detection brings in
+the home and absolute-path libraries. Generation writes the dependencies into individual
 Blood package manifests and verifies them again in `make workspace`.
 
 On an Apple M4 with Cargo 1.100.0 and the release compiler, median elapsed
-time over five warm runs was **1.922 s separately and 0.190 s batched**
+time over five warm runs was **1.906 s separately and 0.189 s batched**
 (10.1× faster). The benchmark alternates run order and checks output
 equality. This measures Rust-to-Blood library generation, excluding the
 Blood build, linking, and CLI execution.
@@ -371,10 +386,10 @@ Blood build, linking, and CLI execution.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 17 of 182 packages pass, including the fuzzy matcher
+reference checkout, 18 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 16 local libraries are
-codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 17 local libraries are
+codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.

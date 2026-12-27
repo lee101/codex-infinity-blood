@@ -157,3 +157,7 @@ home-parity: cib
 .PHONY: library-bench
 library-bench:
 	python3 tools/library_bench.py "$(CODEX_RS)" "$(RUST2BLOOD)"
+
+.PHONY: install-parity
+install-parity: cib
+	python3 tools/install_parity.py "$(CODEX_RS)" ./cib
