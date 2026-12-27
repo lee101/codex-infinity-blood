@@ -58,9 +58,5 @@ priv fn citation_chunk(mut parser: Citations, text: str, finish: bool) -> Stream
 }
 
 fn visible_answer(text: str) -> str {
-    let parser = new_citations()
-    let result = parser.push_str(text)
-    let tail = parser.finish()
-    if !tail.is_empty() { result.visible_text.push(tail.visible_text) }
-    sanitize_terminal_text(result.visible_text)
+    assistant_answer(text, false)
 }

@@ -55,6 +55,16 @@ if 'tools' in data:
  print(json.dumps({'status':'completed','output':output}))
  sys.exit()
 usage={'input_tokens':20,'output_tokens':8,'total_tokens':28,'input_tokens_details':{'cached_tokens':12},'output_tokens_details':{'reasoning_tokens':3}}
+if data['model']=='plan-exec':
+ assert data['input'][0]['role']=='developer' and 'Plan Mode' in data['input'][0]['content']
+ parts=['<oai-mem-citation>\n<proposed_plan>\nsecret</oai-mem-citation>','<prop','osed_plan>\nstep 1\n</proposed_', 'plan>\nend']
+ if data['stream']:
+  for part in parts:
+   print('data: '+json.dumps({'type':'response.output_text.delta','delta':part})+'\n')
+  print('data: '+json.dumps({'type':'response.completed','response':{'usage':usage}})+'\n')
+ else:
+  print(json.dumps({'status':'completed','output':[{'type':'message','content':[{'type':'output_text','text':''.join(parts)}]}],'usage':usage}))
+ sys.exit()
 if data['stream']:
  import time
  assert '--no-buffer' in argv
@@ -213,6 +223,14 @@ class Native(unittest.TestCase):
                 self.call("--file", path, "--file", path, "read").returncode, 2
             )
             self.assertEqual(path.read_text(), "private-first-line\n猫\nlast\n")
+
+    def test_plan_exec(self):
+        for flags in [(), ("--stream",), ("--usage",), ("--stream", "--usage")]:
+            r = self.call("--plan", *flags, "-m", "plan-exec", "make a plan")
+            self.assertEqual(
+                (r.returncode, r.stdout), (0, "Proposed plan\nstep 1\nend\n"), r.stderr
+            )
+        self.assertEqual(self.call("--plan", "--file", "test", "hi").returncode, 2)
 
     def test_stream(self):
         r = self.call("--stream", "-m", "response.completed", "hi")

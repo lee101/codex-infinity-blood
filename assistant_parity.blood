@@ -1,0 +1,351 @@
+namespace codex_infinity_blood
+test "assistant text 0 planning false" {
+    let s = "猫<oai-mem-citation>hidden</oai-mem-citation>🙂\n"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(false)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "猫🙂\n"
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == "猫🙂\n"
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 1
+        assert a.citations[0] == "hidden"
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 0 planning true" {
+    let s = "猫<oai-mem-citation>hidden</oai-mem-citation>🙂\n"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(true)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "猫🙂\n"
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == "猫🙂\n"
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 1
+        assert a.citations[0] == "hidden"
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 1 planning false" {
+    let s = "<proposed_plan>\nA<oai-mem-citation>a</oai-mem-citation>B\n</proposed_plan>\nnext"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(false)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "<proposed_plan>\nAB\n</proposed_plan>\nnext"
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == "<proposed_plan>\nAB\n</proposed_plan>\nnext"
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 1
+        assert a.citations[0] == "a"
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 1 planning true" {
+    let s = "<proposed_plan>\nA<oai-mem-citation>a</oai-mem-citation>B\n</proposed_plan>\nnext"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(true)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "Proposed plan\nAB\nnext"
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == "next"
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 1
+        assert a.citations[0] == "a"
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 2 planning false" {
+    let s = "<oai-mem-citation>\n<proposed_plan>\nx</oai-mem-citation><proposed_plan>\nplan"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(false)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "<proposed_plan>\nplan"
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == "<proposed_plan>\nplan"
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 1
+        assert a.citations[0] == "\n<proposed_plan>\nx"
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 2 planning true" {
+    let s = "<oai-mem-citation>\n<proposed_plan>\nx</oai-mem-citation><proposed_plan>\nplan"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(true)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "Proposed plan\nplan"
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == ""
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 1
+        assert a.citations[0] == "\n<proposed_plan>\nx"
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 3 planning false" {
+    let s = "<prop<oai-mem-citation>x</oai-mem-citation>osed_plan>\n猫\n</proposed_plan>"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(false)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "<proposed_plan>\n猫\n</proposed_plan>"
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == "<proposed_plan>\n猫\n</proposed_plan>"
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 1
+        assert a.citations[0] == "x"
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 3 planning true" {
+    let s = "<prop<oai-mem-citation>x</oai-mem-citation>osed_plan>\n猫\n</proposed_plan>"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(true)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "Proposed plan\n猫\n"
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == ""
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 1
+        assert a.citations[0] == "x"
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 4 planning false" {
+    let s = "<proposed_plan>\nopen <oai-mem-citation>partial"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(false)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "<proposed_plan>\nopen "
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == "<proposed_plan>\nopen "
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 1
+        assert a.citations[0] == "partial"
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 4 planning true" {
+    let s = "<proposed_plan>\nopen <oai-mem-citation>partial"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(true)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "Proposed plan\nopen "
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == ""
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 1
+        assert a.citations[0] == "partial"
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 5 planning false" {
+    let s = "one<oai-mem-citation>x</oai-mem-citation>two<oai-mem-citation>y</oai-mem-citation>"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(false)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "onetwo"
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == "onetwo"
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 2
+        assert a.citations[0] == "x"
+        assert a.citations[1] == "y"
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 5 planning true" {
+    let s = "one<oai-mem-citation>x</oai-mem-citation>two<oai-mem-citation>y</oai-mem-citation>"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(true)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "onetwo"
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == "onetwo"
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 2
+        assert a.citations[0] == "x"
+        assert a.citations[1] == "y"
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 6 planning false" {
+    let s = "unfinished <oai-mem-"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(false)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "unfinished <oai-mem-"
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == "unfinished <oai-mem-"
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 0
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 6 planning true" {
+    let s = "unfinished <oai-mem-"
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(true)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == "unfinished <oai-mem-"
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == "unfinished <oai-mem-"
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 0
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 7 planning false" {
+    let s = ""
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(false)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == ""
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == ""
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 0
+        assert parser.finish().is_empty()
+    }
+}
+test "assistant text 7 planning true" {
+    let s = ""
+    for i in 0..=s.len() {
+        if !s.is_char_boundary(i) { continue }
+        let parser = assistant_parser(true)
+        let a = parser.push_str(s[0..i].clone())
+        let b = parser.push_str(s[i..s.len()].clone())
+        let c = parser.finish()
+        let text = a.render()
+        text.push(b.render())
+        text.push(c.render())
+        assert text == ""
+        a.visible_text.push(b.visible_text)
+        a.visible_text.push(c.visible_text)
+        assert a.visible_text == ""
+        a.citations.append_cloned(b.citations)
+        a.citations.append_cloned(c.citations)
+        assert a.citations.len() == 0
+        assert parser.finish().is_empty()
+    }
+}

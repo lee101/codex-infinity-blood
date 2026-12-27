@@ -4,6 +4,13 @@ A native Blood CLI and an incremental port of [Codex Infinity](https://github.co
 
 ## Native requests
 
+Use `cib exec --plan --stream "Plan the migration"` to request a text-only
+plan using the compiled collaboration template. Omit `--stream` for a
+buffered response. The display strips hidden citations before interpreting
+standalone plan tags. Raw responses preserve the original payload. Plan
+mode cannot be combined with `--file`. The combined assistant parser is
+checked against Rust at 854 split points in plain and plan modes.
+
 Use `cib exec --stream` to print text as it arrives. A missing completion event returns a failure status even after partial output. Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY and curl 8.3+. These commands send text to the OpenAI Responses API and may incur charges. Use `/plan` and `/default` to switch collaboration modes for the current chat process. The built-in templates are loaded independently of saved turns. Use `/compact` in chat to summarize prior turns while retaining the initial prompt. A failed summary leaves history unchanged. By default, chat keeps history in memory. To save and resume a native conversation, use `cib chat --session DIR` with a dedicated private directory. The CLI creates it with mode 0700 and writes plaintext JSON after each turn. Reopen with the same directory to resume. One process can use a session at a time. /clear resets saved turns. This format is separate from Rust Codex rollouts. Plain text output strips terminal controls and Codex memory citation tags, including across streamed chunks. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
 
 Pass `--usage` to print the API's token counts on stderr for text, streamed or raw responses. The compiler generates selected JSON fields from Codex's event, function call and usage types.

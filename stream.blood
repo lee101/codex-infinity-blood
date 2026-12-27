@@ -1,14 +1,14 @@
 namespace codex_infinity_blood
 
 // Decode each transport read atomically and keep partial scalars across reads.
-fn consume_sse(mut child: std.sys.IoChild, usage: bool) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
     let bytes = std.bytes.Bytes.new()
     let line = ""
     let decoder = new_utf8()
     let after_cr = false
     let data = ""
     let state = Escape.Text
-    let tags = new_citations()
+    let tags = assistant_parser(planning)
     let short_osc = false
     let emitted = false
     let total: u64 = 0
@@ -51,7 +51,7 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool) -> bool needs { std.sys.
             if kind == "response.output_text.delta" || kind == "response.refusal.delta" {
                 let .Some(delta) = decoded.f_delta else { return false }
                 if !delta.is_empty() {
-                    let safe = filter_delta(tags.push_str(delta).visible_text, mut state, mut short_osc, false)
+                    let safe = filter_delta(tags.push_str(delta).render(), mut state, mut short_osc, false)
                     if !safe.is_empty() { std.sys.Stdio.write_out(safe)?; emitted = true }
                 }
             } else if kind == "response.completed" {
@@ -59,7 +59,7 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool) -> bool needs { std.sys.
                     let summary = stream_usage(event) ?? "cib: usage unavailable"
                     std.sys.Stdio.eprintln(summary)
                 }
-                let tail = filter_delta(tags.finish().visible_text, mut state, mut short_osc, true)
+                let tail = filter_delta(tags.finish().render(), mut state, mut short_osc, true)
                 if !tail.is_empty() { std.sys.Stdio.write_out(tail)?; emitted = true }
                 return emitted
             } else if kind == "" || kind == "error" || kind == "response.failed" || kind == "response.incomplete" {

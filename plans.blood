@@ -76,7 +76,7 @@ impl StreamTextParser<ProposedPlanSegment> for PlanParser {
     }
 }
 
-priv fn append_plan(mut text: str, parts: Vec<ProposedPlanSegment>) {
+fn append_plan(mut text: str, parts: Vec<ProposedPlanSegment>) {
     for part in parts {
         match part {
             .VNormal(value) => { text.push(value) },

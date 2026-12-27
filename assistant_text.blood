@@ -1,0 +1,59 @@
+namespace codex_infinity_blood
+
+// Parse hidden citations before plan tags so hidden text cannot start a plan.
+struct AssistantTextStreamParser {
+    plan_mode: bool
+    citations: Citations
+    plan: PlanParser
+}
+
+struct AssistantTextChunk {
+    visible_text: str
+    citations: Vec<str>
+    plan_segments: Vec<ProposedPlanSegment>
+}
+
+fn assistant_parser(planning: bool) -> AssistantTextStreamParser {
+    AssistantTextStreamParser { plan_mode: planning, citations: new_citations(), plan: PlanParser {} }
+}
+
+fn AssistantTextChunk.is_empty(chunk: AssistantTextChunk) -> bool {
+    chunk.visible_text.is_empty() && chunk.citations.is_empty() && chunk.plan_segments.is_empty()
+}
+
+priv fn combine(mut p: AssistantTextStreamParser, move input: StreamTextChunk<str>, last: bool) -> AssistantTextChunk {
+    if !p.plan_mode {
+        return AssistantTextChunk { visible_text: move input.visible_text, citations: move input.extracted, plan_segments: [] }
+    }
+    let out = p.plan.push_str(input.visible_text)
+    if last {
+        let tail = p.plan.finish()
+        out.visible_text.push(tail.visible_text)
+        for part in tail.extracted { out.extracted.push(part.clone()) }
+    }
+    AssistantTextChunk { visible_text: move out.visible_text, citations: move input.extracted, plan_segments: move out.extracted }
+}
+
+fn AssistantTextStreamParser.push_str(mut p: AssistantTextStreamParser, text: str) -> AssistantTextChunk {
+    let input = p.citations.push_str(text)
+    combine(mut p, move input, false)
+}
+
+fn AssistantTextStreamParser.finish(mut p: AssistantTextStreamParser) -> AssistantTextChunk {
+    let input = p.citations.finish()
+    combine(mut p, move input, true)
+}
+
+fn AssistantTextChunk.render(chunk: AssistantTextChunk) -> str {
+    if chunk.plan_segments.is_empty() { return chunk.visible_text.clone() }
+    let text = ""
+    append_plan(mut text, chunk.plan_segments)
+    text
+}
+
+fn assistant_answer(text: str, planning: bool) -> str {
+    let p = assistant_parser(planning)
+    let result = p.push_str(text).render()
+    result.push(p.finish().render())
+    sanitize_terminal_text(result)
+}
