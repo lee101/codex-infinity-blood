@@ -8,7 +8,18 @@ Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_A
 
 Offline commands include `cib truncate bytes 16 "some long output here"`, `cib elapsed 61000`, `cib provider host chatgpt.com`, `cib provider ollama http://localhost:11434/v1` and `cib provider key-marker`. The marker check examines an environment variable locally and only reports whether a prefix is present. It cannot authenticate a key.
 
-## Build speed and footprint
+## Single-file editing
+
+```sh
+cib edit "Rename the local variable total to subtotal" < original.py > candidate.py
+cib patch-preview "$(cat change.patch)" < original.py > candidate.py
+```
+
+Always choose a different output path. Shell redirection truncates the destination before cib starts. The edit command sends the input to the model, checks its patch in memory and allows one retry with feedback. The preview command runs offline. Both accept a single Update File operation. They never use model-provided paths for filesystem access. Review the candidate before replacing your original. Multi-file patches and tool execution are still part of the Rust agent.
+
+Use `cib config-fields agents` to list legacy config keys and `cib connector "GitHub PRs"` to see the normalized plugin slug and name.
+
+## Historical build speed and footprint
 
 The native `cib` executable came in under 550 KiB on both machines. These measurements cover the Blood CLI and its 34 translated functions at revision `78bab5a`. They exclude Rust-to-Blood regeneration, the separate Rust agent backend and any model requests.
 
@@ -58,7 +69,7 @@ The default backend name is `codex-infinity`. Use `CIB_CODEX` for one trusted ex
 
 ## Regenerate from trusted source
 
-Use Python 3.9+, a 64-bit Rust toolchain and sibling directories named `rust2blood`, `codex-infinity` and `codex-infinity-blood`. The reference Codex revision is recorded in NOTICE.
+Use Python 3.9+, a 64-bit Rust 1.99+ toolchain and sibling directories named `rust2blood`, `codex-infinity` and `codex-infinity-blood`. The reference Codex revision is recorded in NOTICE.
 
 ```sh
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -69,7 +80,7 @@ blood lint
 
 Override `CODEX_RS` and `RUST2BLOOD` for other layouts. `make generate` translates the selected functions in `port.tsv` into `generated.blood`. It also compiles and **executes** the original selected Rust functions with rustc to produce 116 reference cases in `parity.blood`. Only regenerate from trusted sources. The fixture extractor assumes the reviewed functions retain their source layout. Review diffs before refreshing expected results.
 
-Run `make coverage` to check all tracked Rust files. The local .migration directory contains inventory counts, generated data declarations, whole-file candidates and per-file diagnostics. On the reference checkout five files with functions translate completely out of 6,829 Rust files including tests. The 4,574 separate data declarations have passed type checking only. They exclude serialization and methods. Test fixtures additionally exercise UTF-8 truncation, elapsed time, routing and a hand-written Blood port of terminal sanitization against Rust. Blood is pre-alpha.
+Run `make coverage` to check all tracked Rust files. The local .migration directory contains inventory counts, generated data declarations, whole-file candidates and per-file diagnostics. On the reference checkout eight files with functions translate completely out of 6,829 Rust files including tests. The 4,574 separate data declarations have passed type checking only. They exclude serialization and methods. Test fixtures additionally exercise UTF-8 truncation, elapsed time, routing and a hand-written Blood port of terminal sanitization against Rust. Blood is pre-alpha.
 
 ## License
 

@@ -1,13 +1,33 @@
 """Run original Rust helpers on synthetic data. Never read credentials."""
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 src = Path(sys.argv[1]).resolve()
+names = [
+    "",
+    " -- ",
+    "🔥猫",
+    "a_b",
+    "A...B",
+    "@GitHub PRs!",
+    "WiFi 6E",
+    "Ælpha-42",
+    "a" * 512,
+]
+keys = re.findall(
+    r'"([a-z0-9_.*-]*)"\s*(?=\||=>)',
+    (src / "utils/cli/src/legacy_fields.rs").read_text(),
+)
+assert len(keys) > 100
 cases = [
+    ("legacy", "utils/cli/src/legacy_fields.rs", "fields", keys + ["unknown.path"]),
+    ("connector", "utils/plugins/src/mcp_connector.rs", "sanitize_name", names),
+    ("connector", "utils/plugins/src/mcp_connector.rs", "sanitize_slug", names),
     (
         "hosts",
         "http-client/src/chatgpt_hosts.rs",
@@ -121,7 +141,7 @@ with tempfile.TemporaryDirectory() as d:
 
 
 def literal(s):
-    if any(ord(c) < 32 or 127 <= ord(c) < 160 for c in s):
+    if any((ord(c) < 32 and c not in "\n\r\t") or 127 <= ord(c) < 160 for c in s):
         return (
             '"'
             + "".join("$" + "{std.text.from_scalar(" + str(ord(c)) + ")}" for c in s)

@@ -1,0 +1,121 @@
+namespace codex_infinity_blood.patch
+
+test "Rust patch matching group 0" {
+    assert seek_sequence([], [], 0, false) == .Some(0)
+    assert seek_sequence([], [], 0, true) == .Some(0)
+    assert seek_sequence([], [], 1, false) == .Some(1)
+    assert seek_sequence([], [], 1, true) == .Some(1)
+    assert seek_sequence([], [], 4, false) == .Some(4)
+    assert seek_sequence([], [], 4, true) == .Some(4)
+    assert seek_sequence([], ["x"], 0, false) == .None
+    assert seek_sequence([], ["x"], 0, true) == .None
+    assert seek_sequence([], ["x"], 1, false) == .None
+    assert seek_sequence([], ["x"], 1, true) == .None
+    assert seek_sequence([], ["x"], 4, false) == .None
+    assert seek_sequence([], ["x"], 4, true) == .None
+}
+
+test "Rust patch matching group 1" {
+    assert seek_sequence(["a"], ["a", "b"], 0, false) == .None
+    assert seek_sequence(["a"], ["a", "b"], 0, true) == .None
+    assert seek_sequence(["a"], ["a", "b"], 1, false) == .None
+    assert seek_sequence(["a"], ["a", "b"], 1, true) == .None
+    assert seek_sequence(["a"], ["a", "b"], 4, false) == .None
+    assert seek_sequence(["a"], ["a", "b"], 4, true) == .None
+    assert seek_sequence(["foo", "bar", "baz"], ["bar", "baz"], 0, false) == .Some(1)
+    assert seek_sequence(["foo", "bar", "baz"], ["bar", "baz"], 0, true) == .Some(1)
+    assert seek_sequence(["foo", "bar", "baz"], ["bar", "baz"], 1, false) == .Some(1)
+    assert seek_sequence(["foo", "bar", "baz"], ["bar", "baz"], 1, true) == .Some(1)
+    assert seek_sequence(["foo", "bar", "baz"], ["bar", "baz"], 4, false) == .None
+    assert seek_sequence(["foo", "bar", "baz"], ["bar", "baz"], 4, true) == .None
+}
+
+test "Rust patch matching group 2" {
+    assert seek_sequence(["a", "b", "a"], ["a"], 0, false) == .Some(0)
+    assert seek_sequence(["a", "b", "a"], ["a"], 0, true) == .Some(2)
+    assert seek_sequence(["a", "b", "a"], ["a"], 1, false) == .Some(2)
+    assert seek_sequence(["a", "b", "a"], ["a"], 1, true) == .Some(2)
+    assert seek_sequence(["a", "b", "a"], ["a"], 4, false) == .None
+    assert seek_sequence(["a", "b", "a"], ["a"], 4, true) == .None
+    assert seek_sequence(["a ", "a"], ["a"], 0, false) == .Some(1)
+    assert seek_sequence(["a ", "a"], ["a"], 0, true) == .Some(1)
+    assert seek_sequence(["a ", "a"], ["a"], 1, false) == .Some(1)
+    assert seek_sequence(["a ", "a"], ["a"], 1, true) == .Some(1)
+    assert seek_sequence(["a ", "a"], ["a"], 4, false) == .None
+    assert seek_sequence(["a ", "a"], ["a"], 4, true) == .None
+}
+
+test "Rust patch matching group 3" {
+    assert seek_sequence(["  a", "a  "], ["a"], 0, false) == .Some(1)
+    assert seek_sequence(["  a", "a  "], ["a"], 0, true) == .Some(1)
+    assert seek_sequence(["  a", "a  "], ["a"], 1, false) == .Some(1)
+    assert seek_sequence(["  a", "a  "], ["a"], 1, true) == .Some(1)
+    assert seek_sequence(["  a", "a  "], ["a"], 4, false) == .None
+    assert seek_sequence(["  a", "a  "], ["a"], 4, true) == .None
+    assert seek_sequence(["a", " b\t", " c "], ["b", "c"], 0, false) == .Some(1)
+    assert seek_sequence(["a", " b\t", " c "], ["b", "c"], 0, true) == .Some(1)
+    assert seek_sequence(["a", " b\t", " c "], ["b", "c"], 1, false) == .Some(1)
+    assert seek_sequence(["a", " b\t", " c "], ["b", "c"], 1, true) == .Some(1)
+    assert seek_sequence(["a", " b\t", " c "], ["b", "c"], 4, false) == .None
+    assert seek_sequence(["a", " b\t", " c "], ["b", "c"], 4, true) == .None
+}
+
+test "Rust patch matching group 4" {
+    assert seek_sequence(["‘text’ — “cat”"], ["'text' - \"cat\""], 0, false) == .Some(0)
+    assert seek_sequence(["‘text’ — “cat”"], ["'text' - \"cat\""], 0, true) == .Some(0)
+    assert seek_sequence(["‘text’ — “cat”"], ["'text' - \"cat\""], 1, false) == .None
+    assert seek_sequence(["‘text’ — “cat”"], ["'text' - \"cat\""], 1, true) == .None
+    assert seek_sequence(["‘text’ — “cat”"], ["'text' - \"cat\""], 4, false) == .None
+    assert seek_sequence(["‘text’ — “cat”"], ["'text' - \"cat\""], 4, true) == .None
+    assert seek_sequence(["a b"], ["a b"], 0, false) == .Some(0)
+    assert seek_sequence(["a b"], ["a b"], 0, true) == .Some(0)
+    assert seek_sequence(["a b"], ["a b"], 1, false) == .None
+    assert seek_sequence(["a b"], ["a b"], 1, true) == .None
+    assert seek_sequence(["a b"], ["a b"], 4, false) == .None
+    assert seek_sequence(["a b"], ["a b"], 4, true) == .None
+}
+
+test "Rust patch matching group 5" {
+    assert seek_sequence(["a　"], ["a"], 0, false) == .Some(0)
+    assert seek_sequence(["a　"], ["a"], 0, true) == .Some(0)
+    assert seek_sequence(["a　"], ["a"], 1, false) == .None
+    assert seek_sequence(["a　"], ["a"], 1, true) == .None
+    assert seek_sequence(["a　"], ["a"], 4, false) == .None
+    assert seek_sequence(["a　"], ["a"], 4, true) == .None
+    assert seek_sequence([" a "], ["a"], 0, false) == .Some(0)
+    assert seek_sequence([" a "], ["a"], 0, true) == .Some(0)
+    assert seek_sequence([" a "], ["a"], 1, false) == .None
+    assert seek_sequence([" a "], ["a"], 1, true) == .None
+    assert seek_sequence([" a "], ["a"], 4, false) == .None
+    assert seek_sequence([" a "], ["a"], 4, true) == .None
+}
+
+test "Rust patch matching group 6" {
+    assert seek_sequence(["x", "a", "x"], ["a"], 0, false) == .Some(1)
+    assert seek_sequence(["x", "a", "x"], ["a"], 0, true) == .None
+    assert seek_sequence(["x", "a", "x"], ["a"], 1, false) == .Some(1)
+    assert seek_sequence(["x", "a", "x"], ["a"], 1, true) == .None
+    assert seek_sequence(["x", "a", "x"], ["a"], 4, false) == .None
+    assert seek_sequence(["x", "a", "x"], ["a"], 4, true) == .None
+    assert seek_sequence(["猫", "a"], ["猫"], 0, false) == .Some(0)
+    assert seek_sequence(["猫", "a"], ["猫"], 0, true) == .None
+    assert seek_sequence(["猫", "a"], ["猫"], 1, false) == .None
+    assert seek_sequence(["猫", "a"], ["猫"], 1, true) == .None
+    assert seek_sequence(["猫", "a"], ["猫"], 4, false) == .None
+    assert seek_sequence(["猫", "a"], ["猫"], 4, true) == .None
+}
+
+test "Rust patch matching group 7" {
+    assert seek_sequence(["", ""], [""], 0, false) == .Some(0)
+    assert seek_sequence(["", ""], [""], 0, true) == .Some(1)
+    assert seek_sequence(["", ""], [""], 1, false) == .Some(1)
+    assert seek_sequence(["", ""], [""], 1, true) == .Some(1)
+    assert seek_sequence(["", ""], [""], 4, false) == .None
+    assert seek_sequence(["", ""], [""], 4, true) == .None
+    assert seek_sequence(["a", "b"], ["a", "c"], 0, false) == .None
+    assert seek_sequence(["a", "b"], ["a", "c"], 0, true) == .None
+    assert seek_sequence(["a", "b"], ["a", "c"], 1, false) == .None
+    assert seek_sequence(["a", "b"], ["a", "c"], 1, true) == .None
+    assert seek_sequence(["a", "b"], ["a", "c"], 4, false) == .None
+    assert seek_sequence(["a", "b"], ["a", "c"], 4, true) == .None
+}

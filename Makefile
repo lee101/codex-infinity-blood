@@ -13,12 +13,14 @@ generate:
 	python3 tools/truncate_parity.py "$(CODEX_RS)"
 	python3 tools/elapsed_parity.py "$(CODEX_RS)"
 	python3 tools/routes_parity.py "$(CODEX_RS)"
+	python3 tools/seek_parity.py "$(CODEX_RS)"
 check:
 	$(BLOOD) check
 test: cib
 	$(BLOOD) test
 	python3 tests/cli.py
 	python3 tests/native.py
+	python3 tests/preview.py
 clean:
 	rm -f cib
 
