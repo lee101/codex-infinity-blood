@@ -1,0 +1,65 @@
+namespace codex_infinity_blood.originator
+
+@derive(Copy, std.Eq, std.Ord)
+pub enum ModelCatalogOriginator { VWork, VWorkWeb, VWorkDesktop, VWorkMobile, VChat, VOrbit, VOrbitWeb, VOrbitDesktop, VOrbitMobile, }
+
+pub fn ModelCatalogOriginator.from_originator(v_originator: str) -> Option<ModelCatalogOriginator> {
+    match v_originator {
+        "codex_work_cca" => .Some(ModelCatalogOriginator.VWork),
+        "codex_work_web" => .Some(ModelCatalogOriginator.VWorkWeb),
+        "codex_work_desktop" => .Some(ModelCatalogOriginator.VWorkDesktop),
+        "codex_work_mobile" => .Some(ModelCatalogOriginator.VWorkMobile),
+        "chatgpt_cca" => .Some(ModelCatalogOriginator.VChat),
+        "orbit_cca" => .Some(ModelCatalogOriginator.VOrbit),
+        "orbit_cca_web" => .Some(ModelCatalogOriginator.VOrbitWeb),
+        "orbit_cca_desktop" => .Some(ModelCatalogOriginator.VOrbitDesktop),
+        "orbit_cca_mobile" => .Some(ModelCatalogOriginator.VOrbitMobile),
+        _ => .None,
+    }
+}
+
+pub fn ModelCatalogOriginator.as_str(v_self: ModelCatalogOriginator) -> str {
+    match v_self {
+        .VWork => "codex_work_cca",
+        .VWorkWeb => "codex_work_web",
+        .VWorkDesktop => "codex_work_desktop",
+        .VWorkMobile => "codex_work_mobile",
+        .VChat => "chatgpt_cca",
+        .VOrbit => "orbit_cca",
+        .VOrbitWeb => "orbit_cca_web",
+        .VOrbitDesktop => "orbit_cca_desktop",
+        .VOrbitMobile => "orbit_cca_mobile",
+    }
+}
+
+namespace codex_infinity_blood.transcript_mode
+
+@derive(Copy, std.Eq, std.Ord)
+pub enum TranscriptMode { VOwned, VTerminal, }
+
+pub fn TranscriptMode.resolve(v_owned_enabled: bool, v_alternate_screen_enabled: bool) -> TranscriptMode {
+    if (v_owned_enabled && v_alternate_screen_enabled) {
+        TranscriptMode.VOwned
+    } else {
+        TranscriptMode.VTerminal
+    }
+}
+
+pub fn TranscriptMode.is_owned(v_self: TranscriptMode) -> bool {
+    (v_self == TranscriptMode.VOwned)
+}
+
+namespace codex_infinity_blood.session_header
+
+pub struct SessionHeader { pub model: str }
+
+pub fn SessionHeader.new(v_model: str) -> SessionHeader {
+    SessionHeader { model: v_model.clone() }
+}
+
+pub fn SessionHeader.set_model(mut v_self: SessionHeader, v_model: str) {
+    if (v_self.model != v_model.clone()) {
+        v_self.model = v_model.clone()
+    }
+}
+

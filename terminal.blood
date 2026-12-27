@@ -51,3 +51,12 @@ fn filter_delta(text: str, mut state: Escape, mut short_osc: bool, last: bool) -
     if last && state is .Eight { out.push("8") }
     out
 }
+
+test "transcript ownership requires both preferences" {
+    for owned in [true, false] {
+        for alternate in [true, false] {
+            let mode = codex_infinity_blood.transcript_mode.TranscriptMode.resolve(owned, alternate)
+            assert mode.is_owned() == (owned && alternate)
+        }
+    }
+}

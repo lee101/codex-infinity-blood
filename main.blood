@@ -1,7 +1,7 @@
 namespace codex_infinity_blood
 
 priv fn usage() -> str {
-    "cib 0.1.0 | Codex Infinity Blood\n\nNative commands\n  cib app-server --native   Experimental stdio handshake and account status\n  cib fold TEXT   Normalize text for case-insensitive matching\n  cib fuzzy NEEDLE TEXT   Report match score and character indices\n  cib config-fields PATH   Show accepted legacy config keys\n  cib connector NAME    Normalize a plugin name\n  cib edit INSTRUCTION   Send stdin for editing and print the candidate\n  cib patch-preview PATCH   Read original text on stdin and print the updated text\n  cib provider host NAME | ollama URL | key-marker   Offline routing diagnostics\n  cib chat [--session DIR]   Start or resume native chat\n  cib exec PROMPT|-   Text response using OPENAI_API_KEY\n  cib elapsed MS      Format an elapsed time\n  cib truncate stream N   Retain N bytes from both ends of stdin, plus notice\n  cib truncate MODE N TEXT   Trim UTF-8 using a byte or token budget\n  cib tokens TEXT     Estimate tokens in UTF-8 text\n  cib budget N        Show byte and split budgets for N tokens\n  cib estimate N      Estimate context sizes from N bytes\n  cib defaults [--all]  Show compiled Codex defaults\n  cib inspect TEXT    Report token and syntax highlighting limits\n\nAgent commands (requires Codex Infinity)\n  cib agent [ARGS...] Forward arguments and terminal to Codex Infinity\n  cib [PROMPT|FLAGS]  Shorthand for cib agent\n\nSet CIB_CODEX to the backend executable.\n"
+    "cib 0.1.0 | Codex Infinity Blood\n\nNative commands\n  cib app-server --native   Experimental stdio handshake and account status\n  cib fold TEXT   Normalize text for case-insensitive matching\n  cib fuzzy NEEDLE TEXT   Report match score and character indices\n  cib config-fields PATH   Show accepted legacy config keys\n  cib connector NAME    Normalize a plugin name\n  cib edit INSTRUCTION   Send stdin for editing and print the candidate\n  cib patch-preview PATCH   Read original text on stdin and print the updated text\n  cib provider host NAME | originator NAME | ollama URL | key-marker   Offline routing diagnostics\n  cib chat [--session DIR]   Start or resume native chat\n  cib exec PROMPT|-   Text response using OPENAI_API_KEY\n  cib elapsed MS      Format an elapsed time\n  cib truncate stream N   Retain N bytes from both ends of stdin, plus notice\n  cib truncate MODE N TEXT   Trim UTF-8 using a byte or token budget\n  cib tokens TEXT     Estimate tokens in UTF-8 text\n  cib budget N        Show byte and split budgets for N tokens\n  cib estimate N      Estimate context sizes from N bytes\n  cib defaults [--all]  Show compiled Codex defaults\n  cib inspect TEXT    Report token and syntax highlighting limits\n\nAgent commands (requires Codex Infinity)\n  cib agent [ARGS...] Forward arguments and terminal to Codex Infinity\n  cib [PROMPT|FLAGS]  Shorthand for cib agent\n\nSet CIB_CODEX to the backend executable.\n"
 }
 
 priv fn word(s: str) -> std.bytes.Bytes {
@@ -132,6 +132,10 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.St
             if key.is_empty() { std.sys.Stdio.eprintln("cib: OPENAI_API_KEY is unset"); return 1 }
             let marked = codex_infinity_blood.api_key.is_fedramp_api_key(key)
             std.sys.Stdio.write_out("fedramp_marker=$marked\n")?
+        } else if a.len() == 3 && a[1] == "originator" {
+            let catalog = codex_infinity_blood.originator.ModelCatalogOriginator.from_originator(a[2])
+            let name = if catalog is .Some(value) { value.as_str() } else { "default" }
+            std.sys.Stdio.write_out("catalog=$name\n")?
         } else if a.len() == 3 && a[1] == "host" {
             let allowed = codex_infinity_blood.hosts.is_allowed_chatgpt_host(a[2])
             std.sys.Stdio.write_out("chatgpt_host=$allowed\n")?
@@ -140,7 +144,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.St
             let root = sanitize_terminal_text(codex_infinity_blood.ollama.base_url_to_host_root(a[2]))
             std.sys.Stdio.write_out("openai_compatible=$compatible host_root=$root\n")?
         } else {
-            std.sys.Stdio.eprintln("Usage: cib provider host NAME | ollama URL | key-marker")
+            std.sys.Stdio.eprintln("Usage: cib provider host NAME | originator NAME | ollama URL | key-marker")
             return 2
         }
         return 0

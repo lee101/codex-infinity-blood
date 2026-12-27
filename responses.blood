@@ -183,9 +183,23 @@ priv fn request_turns(mode: ChatMode, history: Vec<Turn>) -> Vec<Turn> {
 }
 
 // Failed requests never enter history.
-priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, model: str, line: str) -> bool needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_infinity_blood.session_header.SessionHeader, display: codex_infinity_blood.transcript_mode.TranscriptMode, line: str) -> bool needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let prompt = line.trim()
     if prompt == "/quit" || prompt == "/exit" { return false }
+    if prompt == "/model" || prompt.starts_with("/model ") {
+        if prompt.len() > 6 {
+            let next = prompt[7..prompt.len()].trim()
+            if next.len() > 256 || next.is_empty() || next.contains(" ") || sanitize_terminal_text(next) != next {
+                std.sys.Stdio.eprintln("cib: invalid model")
+                return true
+            }
+            header.set_model(next)
+        }
+        let safe = sanitize_terminal_text(header.model)
+        std.sys.Stdio.eprintln("cib: model $safe")
+        return true
+    }
+    let model = header.model.clone()
     if prompt == "/plan" { mode = .Planning; std.sys.Stdio.eprintln("cib: plan mode"); return true }
     if prompt == "/default" { mode = .Default; std.sys.Stdio.eprintln("cib: default mode"); return true }
     if prompt == "/compact" {
@@ -211,7 +225,7 @@ priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, model: str, line: 
     if answer.is_empty() {
         let _ = history.pop() ?? Turn { role: "", content: "" }
     } else {
-        std.sys.Stdio.write_out("$answer\n")?
+        if !display.is_owned() { std.sys.Stdio.write_out("$answer\n")? }
         history.push(Turn { role: "assistant", content: move answer })
     }
     true
@@ -228,10 +242,12 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sy
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
     let dir = ""
     let explicit = false
+    let screen = false
     let i: u64 = 1
     while i < args.len() {
+        if args[i] == "--alt-screen" { screen = true; i += 1; continue }
         if args[i] == "--help" || args[i] == "-h" {
-            std.sys.Stdio.eprintln("Usage: cib chat [-m MODEL] [--session DIR]\nSave or resume a plaintext transcript in a private directory. /plan and /default switch modes, /compact summarizes, /clear resets, /quit exits.")
+            std.sys.Stdio.eprintln("Usage: cib chat [-m MODEL] [--session DIR] [--alt-screen]\nSave or resume a plaintext transcript in a private directory. /model [NAME] shows or changes the model, /plan and /default switch modes, /compact summarizes, /clear resets, /quit exits.")
             return 0
         }
         if i + 1 >= args.len() || args[i+1].is_empty() { std.sys.Stdio.eprintln("cib: missing chat option value"); return 2 }
@@ -247,7 +263,9 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sy
         std.sys.Stdio.eprintln("cib: native chat requires OPENAI_API_KEY")
         return 1
     }
-    if dir.is_empty() { return chat_loop(model, "", [])? }
+    let allowed = std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1) && (std.os.env("TERM") ?? "dumb") != "dumb"
+    let display = codex_infinity_blood.transcript_mode.TranscriptMode.resolve(screen, allowed)
+    if dir.is_empty() { return chat_loop(model, "", [], display)? }
     if !std.sys.Fs.exists(dir)? { std.sys.Fs.create_dir_mode(dir, 448)? }
     let info = std.sys.Fs.lstat(dir)?
     if !(info.kind is .Dir) || (info.mode & 63) != 0 {
@@ -258,15 +276,15 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sy
         std.sys.Stdio.eprintln("cib: session is already open")
         return 1
     }
-    let code = resume_chat(model, explicit, "$dir/cib-history.json") catch {
+    let code = resume_chat(model, explicit, "$dir/cib-history.json", display) catch {
         err => { std.sys.Fs.Lock.release(move lock); fail err }
     }
     std.sys.Fs.Lock.release(move lock)
     code
 }
 
-priv fn resume_chat(model: str, explicit: bool, path: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
-    if !std.sys.Fs.exists(path)? { return chat_loop(model, path, [])? }
+priv fn resume_chat(model: str, explicit: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { return chat_loop(model, path, [], display)? }
     let data = std.sys.Fs.read_regular_bounded_nofollow(path, 33554432)?
     let saved = std.json.decode_bytes<Transcript>(data.view_of()) catch {
         _ => { std.sys.Stdio.eprintln("cib: invalid transcript, original left intact"); return 2 }
@@ -280,7 +298,7 @@ priv fn resume_chat(model: str, explicit: bool, path: str) -> u8 needs { std.sys
         if saved.turns[n].role != role { std.sys.Stdio.eprintln("cib: unexpected saved role"); return 2 }
     }
     let chosen = if explicit { model.clone() } else { saved.model.clone() }
-    chat_loop(chosen, path, saved.turns)?
+    chat_loop(chosen, path, saved.turns, display)?
 }
 
 priv fn save_history(model: str, path: str, history: Vec<Turn>) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
@@ -291,27 +309,52 @@ priv fn save_history(model: str, path: str, history: Vec<Turn>) -> bool needs { 
     true
 }
 
-priv fn chat_loop(model: str, path: str, saved: Vec<Turn>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_loop(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    if !display.is_owned() { return chat_input(model, path, saved, display)? }
+    std.sys.Stdio.write_out("\u{1b}[?1049h")?
+    let code = chat_input(model, path, saved, display) catch {
+        err => { std.sys.Stdio.write_out("\u{1b}[?1049l")?; fail err }
+    }
+    std.sys.Stdio.write_out("\u{1b}[?1049l")?
+    code
+}
+
+priv fn draw_chat(model: str, history: Vec<Turn>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let safe = sanitize_terminal_text(model)
+    std.sys.Stdio.write_out("\u{1b}[H\u{1b}[2Jcib · $safe · /model, /plan, /default, /compact, /clear or /quit\n")?
+    let first = if history.len() > 12 { history.len()-12 } else { 0 }
+    for i in first..history.len() {
+        let label = history[i].role.clone()
+        let content = sanitize_terminal_text(history[i].content)
+        std.sys.Stdio.write_out("$label  $content\n")?
+    }
+}
+
+priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let header = codex_infinity_blood.session_header.SessionHeader.new(model)
     let history = saved.clone()
     let mode = ChatMode.Plain
     let chunk = std.bytes.Bytes.new()
     let line = std.bytes.Bytes.new()
     let tty = std.sys.Stdio.is_tty(0)
-    if tty { std.sys.Stdio.write_out("cib · $model · /plan, /default, /compact, /clear or /quit\n> ")? }
+    let safe = sanitize_terminal_text(model)
+    if display.is_owned() { draw_chat(model, history)?; std.sys.Stdio.write_out("> ")? }
+    else if tty { std.sys.Stdio.write_out("cib · $safe · /plan, /default, /compact, /clear or /quit\n> ")? }
     loop {
         chunk.clear()
         let count = std.sys.Stdio.read_in(mut chunk)?
         if count == 0 {
             if line.len() != 0 {
-                if chat_line(mut history, mut mode, model, line.to_str() ?? "")? && !save_history(model, path, history)? { return 1 }
+                if chat_line(mut history, mut mode, mut header, display, line.to_str() ?? "")? && !save_history(header.model, path, history)? { return 1 }
             }
             break
         }
         for byte in chunk.view_of() {
             if byte == 10 {
-                if !chat_line(mut history, mut mode, model, line.to_str() ?? "")? { return 0 }
-                if !save_history(model, path, history)? { return 1 }
+                if !chat_line(mut history, mut mode, mut header, display, line.to_str() ?? "")? { return 0 }
+                if !save_history(header.model, path, history)? { return 1 }
                 line.clear()
+                if display.is_owned() { draw_chat(header.model, history)? }
                 if tty { std.sys.Stdio.write_out("> ")? }
             } else {
                 if line.len() >= 8388608 { std.sys.Stdio.eprintln("cib: input line exceeds 8 MiB"); return 2 }

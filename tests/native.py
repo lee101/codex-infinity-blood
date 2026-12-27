@@ -2,6 +2,7 @@
 
 import json
 import os
+import pty
 import subprocess
 import tempfile
 import time
@@ -366,9 +367,52 @@ class Native(unittest.TestCase):
                 "compacted" if model == "compact" else "request failed", r.stderr
             )
 
+    def test_alternate_screen(self):
+        master, slave = pty.openpty()
+        try:
+            with subprocess.Popen(
+                [BINARY, "chat", "--alt-screen", "-m", "turns"],
+                stdin=slave,
+                stdout=slave,
+                stderr=slave,
+                env={**self.env, "TERM": "xterm-256color"},
+            ) as child:
+                try:
+                    os.write(master, b"one\n/clear\n/quit\n")
+                    self.assertEqual(child.wait(timeout=10), 0)
+                    data = os.read(master, 8192)
+                    self.assertIn(b"\x1b[?1049h", data)
+                    self.assertIn(b"assistant  1 one", data)
+                    self.assertTrue(data.endswith(b"\x1b[?1049l"), data)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+        finally:
+            os.close(master)
+            os.close(slave)
+
+    def test_model_control(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / "session"
+            r = subprocess.run(
+                [BINARY, "chat", "--session", folder, "-m", "turns"],
+                input="/model\n/model override\n/model two words\nhello\n/quit\n",
+                env=self.env,
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=10,
+            )
+            self.assertEqual(r.stdout, "override hello\n")
+            self.assertIn("model turns", r.stderr)
+            self.assertIn("invalid model", r.stderr)
+            data = json.loads((folder / "cib-history.json").read_text())
+            self.assertEqual(data["model"], "override")
+            self.assertEqual(len(data["turns"]), 2)
+
     def test_chat(self):
         r = subprocess.run(
-            [BINARY, "chat", "-m", "turns"],
+            [BINARY, "chat", "--alt-screen", "-m", "turns"],
             input="one\ntwo\n/clear\nthree\n/quit\nignored\n",
             env=self.env,
             capture_output=True,

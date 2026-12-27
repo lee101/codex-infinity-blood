@@ -195,6 +195,20 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    ui = pathlib.Path(stage) / "ui_types.blood"
+    with ui.open("w") as sink:
+        for relative in [
+            "models-manager/src/originator.rs",
+            "tui/src/transcript_mode.rs",
+            "tui/src/chatwidget/session_header.rs",
+        ]:
+            source = pathlib.Path(sys.argv[1]) / relative
+            subprocess.run(
+                [sys.argv[2], "module", source, "codex_infinity_blood." + source.stem],
+                stdout=sink,
+                check=True,
+            )
+    ui.replace("ui_types.blood")
     endings.replace("endings.blood")
     rpc.replace("rpc.blood")
     identity.replace("identity.blood")

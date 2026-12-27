@@ -51,3 +51,7 @@ wire-parity:
 .PHONY: method-parity
 method-parity:
 	python3 tools/differential.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" methods
+
+.PHONY: target-modules
+target-modules:
+	python3 tools/target_modules.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" aarch64-apple-darwin x86_64-unknown-linux-gnu

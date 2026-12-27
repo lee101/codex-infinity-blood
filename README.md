@@ -84,7 +84,7 @@ blood lint
 
 Override `CODEX_RS` and `RUST2BLOOD` for other layouts. `make generate` translates the selected functions in `port.tsv` into `generated.blood`. It also compiles and **executes** the original selected Rust functions with rustc to produce 116 reference cases in `parity.blood`. Only regenerate from trusted sources. The fixture extractor assumes the reviewed functions retain their source layout. Review diffs before refreshing expected results.
 
-Run `make coverage` to check all tracked Rust files. The local .migration directory contains inventory counts, generated data declarations, whole-file candidates and per-file diagnostics. On the reference checkout nine files with functions translate completely out of 6,829 Rust files including tests. The 5,052 separate data declarations have passed type checking only. They exclude serialization and methods. Test fixtures additionally exercise UTF-8 truncation, elapsed time, routing and a hand-written Blood port of terminal sanitization against Rust. Blood is pre-alpha.
+Run `make coverage` to check all tracked Rust files. The local .migration directory contains inventory counts, generated data declarations, whole-file candidates and per-file diagnostics. On the reference checkout twelve files with functions translate completely out of 6,829 Rust files including tests. The 5,052 separate data declarations have passed type checking only. They exclude serialization and methods. Test fixtures additionally exercise UTF-8 truncation, elapsed time, routing and a hand-written Blood port of terminal sanitization against Rust. Blood is pre-alpha.
 
 ## License
 
@@ -92,7 +92,7 @@ Apache-2.0. See LICENSE and NOTICE for attribution.
 
 ### Independent function checks
 
-Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 179 functions with their same-file dependencies and 829 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
+Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 182 functions with their same-file dependencies and 847 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
 
 ### Fuzzy matching
 
@@ -118,4 +118,17 @@ returning -32601. Use `cib app-server` for the existing Rust server.
 `make method-parity` checks isolated inherent methods on local unit enums.
 It generates Rust reference values for each variant in a trusted checkout.
 The patch preview uses the generated LineEnding.as_str method directly.
-Other comparison candidates are built separately from the CLI.
+The reference checkout passed 819 comparisons on 114 methods. These
+checks run separately from the CLI.
+
+`make target-modules` checks translated module candidates for release
+configurations from rustc for Apple Silicon and x86-64 Linux. These are
+source checks using the host Blood compiler. They do not cross-compile.
+
+Use `/model` during chat to inspect the current model and `/model NAME`
+to switch it for subsequent turns. Saved sessions remember the selection.
+`cib provider originator NAME` prints the Codex model catalog partition.
+
+`cib chat --alt-screen` redraws the last twelve messages on a compatible
+terminal. Piped input and output use plain text. Use /quit to restore the
+previous screen. Abrupt termination may leave the alternate screen active.

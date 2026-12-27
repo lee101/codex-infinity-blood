@@ -22,6 +22,24 @@ def cli(*args, backend="/nonexistent/cib-test-backend", stdin=""):
 
 
 class Cli(unittest.TestCase):
+    def test_originator(self):
+        for key in (
+            "codex_work_cca",
+            "codex_work_web",
+            "codex_work_desktop",
+            "codex_work_mobile",
+            "chatgpt_cca",
+            "orbit_cca",
+            "orbit_cca_web",
+            "orbit_cca_desktop",
+            "orbit_cca_mobile",
+            "unknown",
+        ):
+            expected = key if key != "unknown" else "default"
+            self.assertEqual(
+                cli("provider", "originator", key).stdout, f"catalog={expected}\n"
+            )
+
     def test_provider(self):
         self.assertEqual(
             cli("provider", "host", "chatgpt.com.evil").stdout, "chatgpt_host=false\n"
