@@ -22,6 +22,8 @@ assert '--location' not in argv and '--location-trusted' not in argv
 assert argv[argv.index('--data-binary')+1]=='@-'
 assert '--expand-header' in argv
 assert os.environ["OPENAI_API_KEY"] not in " ".join(argv)
+assert [v.lower() for v in argv if v.lower().startswith('content-type:')] == ['content-type: application/json']
+assert not any(v.lower().startswith('content-encoding:') for v in argv)
 data=json.load(sys.stdin)
 assert data['store'] is False
 for key,header in [('OPENAI_ORGANIZATION','openai-organization'),('OPENAI_PROJECT','openai-project')]:
@@ -165,7 +167,9 @@ if model.startswith('idea-'):
    assert prompts[-1].startswith('Auto.' if n==1 else 'Text only.')
    assert '[auto-next-stop]' in prompts[-1]
    assert 'Text only' in prompts[-1]
-   assert 'scope and permissions' in prompts[-1]
+   assert 'Keep scope and permissions.' in prompts[0]
+   assert 'Never claim tool use or edits.' in prompts[0]
+   assert 'approval pending, blocked or done' in prompts[0]
   if model=='idea-stop':
    assert n==0
    result='needs approval [auto-next-stop]'

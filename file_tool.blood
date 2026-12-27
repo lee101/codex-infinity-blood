@@ -1,7 +1,7 @@
 namespace codex_infinity_blood
 
 // Snapshot only caller-selected files. Model arguments never reach the filesystem.
-priv fn file_request(model: str, history: Vec<str>, finish: bool, count: u64) -> str fails { std.json.Bad } {
+priv fn file_request(model: str, history: Vec<str>, finish: bool, count: u64) -> std.bytes.Bytes fails { std.json.Bad } {
     let w = std.json.Writer.new()
     w.begin_object()
     w.field_str("model", model)
@@ -20,7 +20,7 @@ priv fn file_request(model: str, history: Vec<str>, finish: bool, count: u64) ->
         w.field_raw("tools", r#"[{"type":"function","name":"read_file","description":"Read a range of the single supplied text file. Lines start at 1. Maximum 200 lines per call.","strict":true,"parameters":{"type":"object","properties":{"offset":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":200}},"required":["offset","limit"],"additionalProperties":false}}]"#)?
     }
     w.end_object()
-    std.json.Writer.finish(move w)
+    std.json.Writer.finish_bytes(move w)
 }
 
 priv fn tool_result(id: str, content: str) -> str {
@@ -149,9 +149,9 @@ fn run_file_agent(paths: Vec<str>, prompt: str, model: str) -> u8 needs { std.sy
     let finish = false
     let ids = Vec.new<codex_tool_call_id.ToolCallId>()
     for i in 0..8 {
-        let payload = file_request(model, history, finish, paths.len()) ?? ""
+        let payload = file_request(model, history, finish, paths.len()) ?? std.bytes.Bytes.new()
         if payload.is_empty() || payload.len() > 8388608 { std.sys.Stdio.eprintln("cib: invalid or oversized tool history"); return 1 }
-        let result = send_request(payload) catch { err => { report_request_failure(err); return 1 } }
+        let result = send_request(move payload) catch { err => { report_request_failure(err); return 1 } }
         let .Some(response) = result else {
             report_response_limit()
             return 1

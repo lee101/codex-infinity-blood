@@ -33,7 +33,7 @@ priv fn continuation(instruction: str, first: bool) -> str {
         return "Auto. Text only. Use supplied evidence. Never claim tool use or edits. $instruction"
     }
     let task = instruction[0..instruction.len()-rules.len()]
-    "Text only. Keep scope and permissions. $task On stop: [auto-next-stop]"
+    "Text only. $task Stop: [auto-next-stop]"
 }
 
 priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64, path: str) -> bool needs { std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
@@ -68,7 +68,7 @@ priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: c
         std.sys.Stdio.eprintln("cib: auto-next idea ${i+1}/$limit")
         let automatic = continuation(instruction, i == 0)
         history.push(Turn { role: "user", content: move automatic })
-        let answer = run_prompt(model, request_turns(mode, history), false)
+        let answer = run_prompt(body(model, mode, history, false, false, .None), false)
         if answer.trim().is_empty() {
             let _ = history.pop() ?? Turn { role: "", content: "" }
             return false

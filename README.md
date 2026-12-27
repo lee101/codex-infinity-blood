@@ -315,7 +315,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 5d96ec0b5b5b37fe415136e14b10b67e61e50c23
+git -C ../rust2blood checkout --detach 1fd7e67418c7ad2b8332379712d6450fb9ba3538
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -425,22 +425,23 @@ downloads tiktoken and the encoding data.
 The first 30 strategies are compiled into both CLIs. The last nine are
 Rust TUI prompts. The [measurements](benchmarks/prompt-tokens.json)
 also cover three offline CIB chats. The first follow-up states the full
-rules for the run. Later prompts refer to those rules and retain the scope,
-permissions, text-only reminder and stop marker. Each request includes the
-previous turns unchanged. The replay checks that prefix and matches each
-new task to the Rust prompts.
+rules for the run, including scope, permissions and when to stop. Later
+prompts keep the text-only reminder and stop marker. Each request includes
+the previous turns unchanged. The replay checks that prefix and matches
+each new task to the Rust prompts. If history is truncated, send the full
+rules again before continuing.
 
-| Scripted chat | Original | Full rules every turn (c34dd98) | Previous (0268ac1) | Current |
+| Scripted chat | Original | Full rules every turn (c34dd98) | ad18f81 | Current |
 | --- | ---: | ---: | ---: | ---: |
-| Priority cycle, 7 requests | 2,082 | 1,670 | 1,325 | 1,212 |
-| Four recoveries, 6 requests | 1,447 | 1,223 | 993 | 918 |
-| Maximum 24 follow-ups, 25 requests | Unmeasured | 23,315 | 16,967 | 15,539 |
+| Priority cycle, 7 requests | 2,082 | 1,670 | 1,212 | 1,122 |
+| Four recoveries, 6 requests | 1,447 | 1,223 | 918 | 858 |
+| Maximum 24 follow-ups, 25 requests | Unmeasured | 23,315 | 15,539 | 13,883 |
 
 Totals count each message's content on every request, including prior
-scripted replies. Across 24 follow-ups, new user text fell from
-1,300 to 1,188 tokens compared with 0268ac1. Shorter strategy instructions
-and reminders saved 1,428 cumulative input tokens (8.4%). Against the
-full rules on every turn, cumulative input fell by 33.4%. To replay
+scripted replies. Across 24 follow-ups, new user text fell from 1,188 to
+1,050 tokens compared with ad18f81. Shorter reminders saved 1,656 cumulative
+input tokens (10.7%). Against full rules on every turn, cumulative input fell
+by 40.5%. To replay
 the full rules and current versions, build c34dd98 separately, keep Rust revision 9b1ef4f available in the local Git history and run
 `uv run --script tools/prompt_tokens.py ../codex-infinity/codex-rs --reference-binary /path/to/old/cib --check`.
 These tests measure text size. They cannot establish model quality, cache
@@ -694,3 +695,27 @@ with Python 3.10+, rustc, Blood and Git history containing `ceec66ac1`.
 The harness compares both implementations with Rust on 74 cases, warms up
 each version, then alternates order across ten timed trials per version.
 Each call contributes its length and a sampled byte to a checksum.
+
+### Request preparation and local memory
+
+CIB serializes borrowed conversation turns directly into a byte buffer.
+The generated request adapter supplies JSON headers and keeps wire data
+out of diagnostics. API key calls still use curl and send uncompressed JSON.
+The Codex backend compression path is exercised offline. Run
+`make request-body-parity` with zstd and cached Cargo dependencies to
+compare 48 combinations of body kind, privacy, compression and existing
+headers with Codex request.rs. It checks retry bytes within each implementation
+and decompresses frames before comparing across encoders.
+
+Run `python3 tools/request_bench.py /path/to/ad18f81/cib ./cib` to compare
+Apple release builds on synthetic input. A local curl substitute captured
+byte-identical requests in both versions. Medians on an Apple M4 across nine
+alternating measured runs per binary after one warm-up follow below.
+
+| Workload | Peak RSS before → after | Wall time before → after |
+| --- | ---: | ---: |
+| 2 MiB stdin, exec | 10.05 → 8.03 MiB | 14.66 → 14.75 ms |
+| Eight Unicode chat turns | 10.55 → 8.28 MiB | 69.70 → 67.62 ms |
+
+RSS measures the CIB process. Wall time includes process startup and local
+capture. Neither test measures network or model latency.

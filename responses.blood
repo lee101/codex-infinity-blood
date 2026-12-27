@@ -7,16 +7,26 @@ struct Turn {
     content: str
 }
 
-@derive(std.Json)
-priv struct Request {
-    model: str
-    stream: bool
-    input: Vec<Turn>
-    store: bool
-}
-
-priv fn body(model: str, turns: Vec<Turn>) -> str {
-    std.json.encode(Request { model: model.clone(), stream: false, input: turns.clone(), store: false })
+priv fn body(model: str, mode: ChatMode, history: Vec<Turn>, stream: bool, auto: bool, extra: Option<Turn>) -> std.bytes.Bytes {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("model", model)
+    w.field_bool("stream", stream)
+    w.key("input")
+    w.begin_array()
+    if !(mode is .Plain) { w.value(developer_turn(mode)) }
+    for i in 0..history.len() {
+        if auto && i+1 == history.len() {
+            let turn = history[i].clone()
+            turn.content.push("\n\n[Automatic follow-ups. Done, stopped or awaiting input: end [auto-next-stop].]")
+            w.value(turn)
+        } else { w.value(history[i]) }
+    }
+    if extra is .Some(turn) { w.value(turn) }
+    w.end_array()
+    w.field_bool("store", false)
+    w.end_object()
+    std.json.Writer.finish_bytes(move w)
 }
 
 fn response_limit_bytes() -> u64 { 16777216 }
@@ -25,9 +35,16 @@ fn report_response_limit() needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("cib: response exceeds the ${response_limit_bytes()/1048576} MiB byte limit")
 }
 
-priv fn start_request(payload: str, ca: str) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+priv fn start_request(move payload: std.bytes.Bytes, ca: str) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     let .Some(destination) = response_endpoint() else {
         fail std.sys.io(.Invalid, "invalid CIB_OPENAI_REGION")
+    }
+    // API keys do not use the Codex backend, even when compression is enabled.
+    let compression = codex_infinity_blood.request_body.responses_request_compression(true, false, true)
+    let json = codex_infinity_blood.request_body.encoded_json(move payload)
+    json.omit_from_logs()
+    let .Ok(prepared) = codex_infinity_blood.request_body.into_prepared(move json, [], compression, false) else {
+        fail std.sys.io(.Invalid, "cannot prepare request body")
     }
     let args: Vec<str> = [
         "curl", "--disable", "--no-buffer", "--silent", "--fail",
@@ -35,8 +52,13 @@ priv fn start_request(payload: str, ca: str) -> std.sys.IoChild needs { std.sys.
         "--proto", "=https", "--connect-timeout", "15", "--max-time", "300",
         "--max-filesize", "${response_limit_bytes()}", "--variable", "%OPENAI_API_KEY",
         "--expand-header", "Authorization: Bearer {{OPENAI_API_KEY}}",
-        "--header", "Content-Type: application/json", "--data-binary", "@-",
+        "--data-binary", "@-",
     ]
+    for h in prepared.headers {
+        let value = std.text.from_utf8_slice(h.value) catch { _ => { fail std.sys.io(.Invalid, "invalid request header") } }
+        args.push("--header")
+        args.push("${h.name}: $value")
+    }
     if !ca.is_empty() {
         args.push("--ca-native")
         args.push("--cacert")
@@ -61,7 +83,7 @@ priv fn start_request(payload: str, ca: str) -> std.sys.IoChild needs { std.sys.
         own_group: false, reset_sigpipe: true,
     }
     let child = std.sys.spawn_io(cmd, opts)?
-    child.write_all(payload) catch {
+    child.write_all(prepared.body.as_bytes()) catch {
         err => {
             std.sys.IoChild.abort(move child)
             fail err
@@ -117,11 +139,11 @@ fn request_error_suffix(response: std.sys.Output) -> str needs { std.sys.Clock, 
     "$id$retry"
 }
 
-fn send_request(payload: str) -> Option<std.sys.Output> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+fn send_request(move payload: std.bytes.Bytes) -> Option<std.sys.Output> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let tmp = request_bundle()?
     let ca = bundle_path(tmp)
     defer close_bundle(move tmp)
-    let child = start_request(payload, ca)?
+    let child = start_request(move payload, ca)?
     // curl checks Content-Length. Count actual stdout bytes even if the
     // length is unavailable, incorrect, or the transport ignores its cap.
     let result = codex_infinity_blood.response_limit.bounded_response_bytes(mut child, .None, response_limit_bytes()) catch {
@@ -158,8 +180,8 @@ fn report_request_failure(err: std.sys.IoError) needs { std.sys.Stdio } {
     else { std.sys.Stdio.eprintln("cib: could not run curl 8.3+") }
 }
 
-priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
-    let result = send_request(body(model, turns)) catch {
+priv fn run_prompt(move payload: std.bytes.Bytes, raw: bool) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let result = send_request(move payload) catch {
         err => { report_request_failure(err); return "" }
     }
     let .Some(response) = result else {
@@ -250,14 +272,13 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys
         if stream || usage || json || planning { std.sys.Stdio.eprintln("cib: --file requires plain output"); return 2 }
         return run_file_agent(files, prompt, model)?
     }
-    let turns = request_turns(if planning { ChatMode.Planning } else { ChatMode.Plain }, [Turn { role: "user", content: move prompt }])
+    let payload = body(model, if planning { ChatMode.Planning } else { ChatMode.Plain }, [Turn { role: "user", content: move prompt }], stream, false, .None)
     if stream {
         if json { std.sys.Stdio.eprintln("cib: choose --stream or --raw-response"); return 2 }
-        let payload = std.json.encode(Request { model: move model, stream: true, input: move turns, store: false })
         let tmp = request_bundle() catch { err => { report_request_failure(err); return 1 } }
         let ca = bundle_path(tmp)
         defer close_bundle(move tmp)
-        let child = start_request(payload, ca) catch { err => { report_request_failure(err); return 1 } }
+        let child = start_request(move payload, ca) catch { err => { report_request_failure(err); return 1 } }
         let outcome = consume_sse(mut child, usage, planning) catch { err => { std.sys.IoChild.abort(move child); fail err } }
         if outcome is .Empty {
             let response = std.sys.IoChild.close(move child)?
@@ -274,7 +295,7 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys
         std.sys.Stdio.write_out("\n")?
         return 0
     }
-    let result = run_prompt(model, turns, json || usage || planning)
+    let result = run_prompt(move payload, json || usage || planning)
     if result.is_empty() { return 1 }
     if usage {
         let summary = usage_summary(std.json.Cursor.new(result)) ?? "cib: usage unavailable"
@@ -300,14 +321,10 @@ test "extract output in order, skipping non-message items" {
 // Modes apply to requests only. A saved transcript cannot supply developer instructions.
 @derive(Copy) priv enum ChatMode { Plain, Planning, Default }
 
-priv fn request_turns(mode: ChatMode, history: Vec<Turn>) -> Vec<Turn> {
-    if mode is .Plain { return history.clone() }
+priv fn developer_turn(mode: ChatMode) -> Turn {
     let instructions = if mode is .Planning { codex_collaboration_mode_templates.plan() } else { codex_collaboration_mode_templates.default() }
     let filtered = codex_infinity_blood.prompts.without_update_plan_instructions(instructions)
-    let request = Vec.new<Turn>()
-    request.push(Turn { role: "developer", content: "$filtered\n\nThis is text-only chat. Ask questions in chat. No tools or filesystem access are available." })
-    request.append_cloned(history)
-    request
+    Turn { role: "developer", content: "$filtered\n\nThis is text-only chat. Ask questions in chat. No tools or filesystem access are available." }
 }
 
 @derive(Copy) priv enum ChatAction { Next, Exit, Failed }
@@ -335,9 +352,8 @@ priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_
     if prompt == "/compact" {
         if history.is_empty() { return .Next }
         let instruction = codex_infinity_blood.prompts.without_update_plan_instructions(codex_infinity_blood.compact.summarization_prompt())
-        let request = history.clone()
-        request.push(Turn { role: "user", content: move instruction })
-        let summary = run_prompt(model, request, false)
+        let extra = Turn { role: "user", content: move instruction }
+        let summary = run_prompt(body(model, .Plain, history, false, false, .Some(move extra)), false)
         if !summary.trim().is_empty() {
             let prefix = codex_infinity_blood.compact.summary_prefix()
             let initial = history[0].clone()
@@ -352,11 +368,7 @@ priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_
     if prompt.is_empty() { return .Next }
     history.push(Turn { role: "user", content: prompt.clone() })
     let auto = limit > 0 && !(mode is .Planning)
-    let request = request_turns(mode, history)
-    if auto {
-        request[request.len()-1].content.push("\n\n[Automatic follow-ups. Done, stopped or awaiting input: end [auto-next-stop].]")
-    }
-    let answer = run_prompt(model, request, false)
+    let answer = run_prompt(body(model, mode, history, false, auto, .None), false)
     if answer.is_empty() {
         let _ = history.pop() ?? Turn { role: "", content: "" }
         if auto { return .Failed }
@@ -557,7 +569,7 @@ pub fn native_edit(args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std
     history.push(Turn { role: "user", content: "Instruction:\n${args[1]}\nSource:\n$source" })
     let prior = ""
     for attempt in 0..2 {
-        let raw = run_prompt(model, history, true)
+        let raw = run_prompt(body(model, .Plain, history, false, false, .None), true)
         if raw.is_empty() { return 1 }
         let patch = response_text(raw) ?? ""
         if patch == prior {

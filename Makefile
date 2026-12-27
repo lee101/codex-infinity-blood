@@ -176,3 +176,7 @@ ca-parity: cib
 .PHONY: ca-bench
 ca-bench:
 	python3 tools/ca_bench.py "$(BLOOD)"
+
+.PHONY: request-body-parity
+request-body-parity:
+	python3 tools/request_body_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

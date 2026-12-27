@@ -151,9 +151,9 @@ print(json.dumps({"output":[{"type":"message","content":[{"type":"output_text","
         else:
             matched = any(
                 msg
-                == "Text only. Keep scope and permissions. "
+                == "Text only. "
                 + p.removesuffix(bounds)
-                + " On stop: [auto-next-stop]"
+                + " Stop: [auto-next-stop]"
                 for p in prompts[:30]
             )
         if not matched:
@@ -227,15 +227,15 @@ def main():
             "all Rust prompts": (sum(counts), 2140),
             "CIB priority cycle": (
                 sum(result["blood"]["cycle"]["all_input_text"]),
-                1220,
+                1125,
             ),
-            "CIB recovery": (sum(result["blood"]["loop"]["all_input_text"]), 920),
+            "CIB recovery": (sum(result["blood"]["loop"]["all_input_text"]), 860),
             "CIB 24 follow-ups": (
                 sum(result["blood"]["long"]["all_input_text"]),
-                15550,
+                13885,
             ),
         }
-        for model, limit in {"cycle": 335, "loop": 285, "long": 1190}.items():
+        for model, limit in {"cycle": 305, "loop": 260, "long": 1050}.items():
             budgets[f"CIB {model} new user text"] = (
                 sum(result["blood"][model]["new_user_text"]),
                 limit,
