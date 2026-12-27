@@ -141,7 +141,7 @@ if model.startswith('idea-'):
  else:
   assert 'Automatic follow-ups' in history[0]['content'] or n>0
   if n:
-   assert prompts[-1].startswith('Automated continuation.' if n==1 else 'Auto.')
+   assert prompts[-1].startswith('Auto.' if n==1 else 'Text only.')
    assert '[auto-next-stop]' in prompts[-1]
    assert 'Text only' in prompts[-1]
    assert 'scope and permissions' in prompts[-1]
@@ -150,14 +150,14 @@ if model.startswith('idea-'):
    result='needs approval [auto-next-stop]'
   elif model=='idea-loop':
    assert n<=5
-   if n==1: assert 'Rank ideas.' in prompts[-1]
+   if n==1: assert 'Rank up to four new ideas' in prompts[-1]
    if n>=2:
     assert 'Recovery:' in prompts[-1]
     assert len(set(prompts))==n
    result='Waiting '+str(n)
   elif model=='idea-fail' and n==2: sys.exit(22)
   else:
-   actions=['Rank ideas.', 'Work through our ranked priorities', 'Review:', 'Work through our ranked priorities', 'Review:', 'Rank ideas.']
+   actions=['Rank up to four new ideas', 'Finish ranked priorities', 'Review:', 'Finish ranked priorities', 'Review:', 'Rank up to four new ideas']
    if n:
     assert actions[n-1] in prompts[-1]
     assert len(set(prompts))==n

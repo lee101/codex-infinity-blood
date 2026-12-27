@@ -21,7 +21,7 @@ def tokens(text):
     return len(encoding.encode_ordinary(text))
 
 
-def rust_prompts(root):
+def rust_prompts(root, reference=False):
     widget = root / "tui/src/chatwidget.rs"
     source = widget.read_text()
     start = source.index("const AUTO_NEXT_STEPS_TEMPLATES:")
@@ -30,9 +30,18 @@ def rust_prompts(root):
     auto = (src / "auto_next.rs").read_text()
     start = auto.index("fn local_steps_prompt(")
     code += "\n" + auto[start : auto.index("\n}", start) + 2]
+    ideas = src / "idea_prompts.rs"
+    if reference:
+        strategies = subprocess.check_output(
+            ["git", "show", "9b1ef4ffc4745ad805cbaca6fdcb6fdf8c4847e0:codex-rs/tui/src/chatwidget/idea_prompts.rs"],
+            cwd=root,
+            text=True,
+        )
+    else:
+        strategies = ideas.read_text()
     code += (
         "\nmod strategies {\n"
-        + (src / "idea_prompts.rs").read_text()
+        + strategies
         + "\npub fn rules() -> &'static str { bounds() }\n}\n"
     )
     code += r"""
@@ -65,6 +74,8 @@ fn main() {
         raise ValueError("Expected 39 distinct prompts with stop markers")
     if any("[priorities-verified]" not in p for p in prompts[14:18] + prompts[30:]):
         raise ValueError("Missing verification control marker")
+    if any(not p.endswith(bounds) for p in prompts[:30]):
+        raise ValueError("Missing continuation rules")
     return prompts, bounds
 
 
@@ -119,17 +130,22 @@ print(json.dumps({"output":[{"type":"message","content":[{"type":"output_text","
         msg = request[-1]["content"]
         if i and requests[i] != request[:-2]:
             raise ValueError("Prior turns changed during auto-next")
-        if not i or legacy:
+        if legacy:
+            matched = any(
+                msg == "Automated continuation. Text only. Use supplied evidence. Never claim tool use or file edits. " + p
+                for p in prompts[:30]
+            )
+        elif not i:
             matched = any(
                 msg
-                == "Automated continuation. Text only. Use supplied evidence. Never claim tool use or file edits. "
+                == "Auto. Text only. Use supplied evidence. Never claim tool use or edits. "
                 + p
                 for p in prompts[:30]
             )
         else:
             matched = any(
                 msg
-                == "Auto. Text only. Same scope and permissions. "
+                == "Text only. Keep scope and permissions. "
                 + p.removesuffix(bounds)
                 + " On stop: [auto-next-stop]"
                 for p in prompts[:30]
@@ -173,30 +189,31 @@ def main():
     ]:
         result["rust"][name] = [tokens(p) for p in prompts[start:end]]
     if args.reference_binary:
+        reference = rust_prompts(args.codex_rs, reference=True)
         result["full_wrapper"] = {}
     for model in ["cycle", "loop", "long"]:
         if args.reference_binary:
             result["full_wrapper"][model] = replay(
-                model, args.reference_binary.resolve(), prompts, bounds, legacy=True
+                model, args.reference_binary.resolve(), *reference, legacy=True
             )
         result["blood"][model] = replay(model, args.binary.resolve(), prompts, bounds)
     print(json.dumps(result, indent=2))
     if args.check:
         counts = [n for group in result["rust"].values() for n in group]
         budgets = {
-            "longest Rust prompt": (max(counts), 68),
-            "all Rust prompts": (sum(counts), 2270),
+            "longest Rust prompt": (max(counts), 62),
+            "all Rust prompts": (sum(counts), 2140),
             "CIB priority cycle": (
                 sum(result["blood"]["cycle"]["all_input_text"]),
-                1340,
+                1220,
             ),
-            "CIB recovery": (sum(result["blood"]["loop"]["all_input_text"]), 1000),
+            "CIB recovery": (sum(result["blood"]["loop"]["all_input_text"]), 920),
             "CIB 24 follow-ups": (
                 sum(result["blood"]["long"]["all_input_text"]),
-                17000,
+                15550,
             ),
         }
-        for model, limit in {"cycle": 370, "loop": 310, "long": 1310}.items():
+        for model, limit in {"cycle": 335, "loop": 285, "long": 1190}.items():
             budgets[f"CIB {model} new user text"] = (
                 sum(result["blood"][model]["new_user_text"]),
                 limit,

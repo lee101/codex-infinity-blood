@@ -129,7 +129,7 @@ the 30 continuation prompts.
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
 git -C ../rust2blood checkout --detach 2beba66ca71905c8b160d3f27eb76e007317d31a
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
-git -C ../codex-infinity checkout --detach 9b1ef4ffc4745ad805cbaca6fdcb6fdf8c4847e0
+git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
 make generate
 make idea-parity check test
@@ -226,13 +226,13 @@ downloads tiktoken and the encoding data.
 
 | Local prompts | Before | After |
 | --- | ---: | ---: |
-| 8 ranking prompts | 671 | 512 |
-| 6 execution prompts | 419 | 324 |
-| 4 verification prompts | 291 | 233 |
-| 12 recoveries | 776 | 640 |
+| 8 ranking prompts | 671 | 480 |
+| 6 execution prompts | 419 | 294 |
+| 4 verification prompts | 291 | 225 |
+| 12 recoveries | 776 | 604 |
 | 8 local steps and 1 review | 582 | 536 |
-| All 39, once each | 2,739 | 2,245 |
-| Longest individual prompt | 86 | 66 |
+| All 39, once each | 2,739 | 2,139 |
+| Longest individual prompt | 86 | 62 |
 
 The first 30 strategies are compiled into both CLIs. The last nine are
 Rust TUI prompts. The [measurements](benchmarks/prompt-tokens.json)
@@ -242,18 +242,18 @@ permissions, text-only reminder and stop marker. Each request includes the
 previous turns unchanged. The replay checks that prefix and matches each
 new task to the Rust prompts.
 
-| Scripted chat | Original | Full rules every turn (c34dd98) | Previous (906103b) | Current |
+| Scripted chat | Original | Full rules every turn (c34dd98) | Previous (0268ac1) | Current |
 | --- | ---: | ---: | ---: | ---: |
-| Priority cycle, 7 requests | 2,082 | 1,670 | 1,370 | 1,325 |
-| Four recoveries, 6 requests | 1,447 | 1,223 | 1,023 | 993 |
-| Maximum 24 follow-ups, 25 requests | Unmeasured | 23,315 | 17,795 | 16,967 |
+| Priority cycle, 7 requests | 2,082 | 1,670 | 1,325 | 1,212 |
+| Four recoveries, 6 requests | 1,447 | 1,223 | 993 | 918 |
+| Maximum 24 follow-ups, 25 requests | Unmeasured | 23,315 | 16,967 | 15,539 |
 
 Totals count each message's content on every request, including prior
-scripted replies. In the long run, new user text alone fell from 1,829 to
-1,300 tokens. The shorter reminder saves three tokens per follow-up
-after the first. Replaying those reminders through the full history saves
-828 input tokens across 25 requests compared with 906103b. To replay
-the full rules and current versions, build c34dd98 separately and run
+scripted replies. Across 24 follow-ups, new user text fell from
+1,300 to 1,188 tokens compared with 0268ac1. Shorter strategy instructions
+and reminders saved 1,428 cumulative input tokens (8.4%). Against the
+full rules on every turn, cumulative input fell by 33.4%. To replay
+the full rules and current versions, build c34dd98 separately, keep Rust revision 9b1ef4f available in the local Git history and run
 `uv run --script tools/prompt_tokens.py ../codex-infinity/codex-rs --reference-binary /path/to/old/cib --check`.
 These tests measure text size. They cannot establish model quality, cache
 discounts, tool traffic or savings on an entire coding session.

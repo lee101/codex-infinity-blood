@@ -82,23 +82,23 @@ pub fn verification_lens(v_round: u64) -> str {
 }
 
 pub fn bounds() -> str {
-    " Original scope and permissions only. Stop request, pending approval, blocked or done: end [auto-next-stop]."
+    " Keep scope and permissions. Stop requested, approval pending, blocked or done: end [auto-next-stop]."
 }
 
 pub fn idea_prompt(v_phase: u64, v_round: u64) -> str {
     let v_text = ""
     if (v_phase == 1) {
-        v_text.push("Rank ideas. ")
+        v_text.push("Rank up to four new ideas by user impact, confidence, effort and reversibility. ")
         v_text.push(search_lens(v_round))
-        v_text.push(" Order up to four new options by user impact, confidence, effort and reversibility. Each line: ID, evidence, action, test.")
+        v_text.push(" Per idea: ID, evidence, action, test.")
     } else if (v_phase == 2) {
-        v_text.push("Work through our ranked priorities. ")
+        v_text.push("Finish ranked priorities. ")
         v_text.push(execution_lens(v_round))
-        v_text.push(" Finish and verify each ID. Report only changes, checks and blockers.")
+        v_text.push(" Verify each ID. Only report changes, checks, blockers.")
     } else {
         v_text.push("Review: ")
         v_text.push(verification_lens(v_round))
-        v_text.push(" Fix gaps. List open IDs and actions. All verified with work remaining: end [priorities-verified].")
+        v_text.push(" Fix gaps. List open IDs/actions. All verified, more work: end [priorities-verified].")
     }
     v_text.push(bounds())
     v_text
@@ -145,7 +145,7 @@ pub fn recovery_lens(v_attempt: u64, v_round: u64) -> str {
 pub fn recovery_prompt(v_attempt: u64, v_round: u64) -> str {
     let v_text = "Recovery: Same IDs, new tactic. "
     v_text.push(recovery_lens(v_attempt, v_round))
-    v_text.push(" Check prior effects before retrying. Verify and report changes.")
+    v_text.push(" Check prior effects before retry. Report verified changes.")
     v_text.push(bounds())
     v_text
 }
