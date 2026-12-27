@@ -99,7 +99,7 @@ Apache-2.0. See LICENSE and NOTICE for attribution.
 
 ### Independent function checks
 
-Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 234 functions with their same-file dependencies and 1,154 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
+Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 237 functions with their same-file dependencies and 1,167 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
 
 ### Fuzzy matching
 
@@ -152,8 +152,8 @@ Blood handles the bounded file read and checks the metadata version.
 `make workspace` uses Cargo metadata and the host release settings to
 translate whole library packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 6 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The CLI consumes
-codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-process and codex-collaboration-mode-templates
+reference checkout, 7 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The CLI consumes
+codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-process, codex-utils-template and codex-collaboration-mode-templates
 as local Blood workspace libraries under `crates/`. This count excludes partial ports and treats
 development-only targets separately. The main agent still requires Rust.
 
@@ -162,9 +162,9 @@ maximum). It supports repeated `{{ name }}` placeholders and escaped
 delimiters. It rejects duplicate, missing or unused variables and caps the
 rendered text at 32 MiB. The reusable codex_utils_template library provides
 Template.parse, placeholders, render and a bounded renderer. The compiler
-generates the segment and error enums, placeholder parser, variable map construction and all three
-error formatters. The outer scanner and renderer are hand-ported Blood,
-so this library is counted separately from fully translated crates. The tests compare 87
+generates the parser, ordered placeholder checks, renderer and typed
+diagnostics. The Blood CLI adds a bounded rendering method that checks
+the size before expanding repeated placeholders. The tests compare 87
 cases with codex-utils-template.
 
 The citation and proposed-plan parsers implement the generated

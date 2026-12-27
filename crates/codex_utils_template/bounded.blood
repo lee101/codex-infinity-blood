@@ -1,0 +1,74 @@
+namespace codex_utils_template
+
+// CLI output bound. Check expansion before allocating the rendered string.
+priv fn validate(parsed: Template, args: Vec<(str, str)>) -> Result<Map<str, str>, TemplateRenderError> {
+    let variables = match build_variable_map(args) {
+        .Err(e) => { return .Err(move e) },
+        .Ok(values) => move values,
+    }
+    let expected = Map.new<str, bool>()
+    for key in parsed.placeholders() {
+        if !variables.contains(key) { return .Err(.VMissingValue { f_name: key.clone() }) }
+        expected.insert(key.clone(), true)
+    }
+    let names = variables.keys()
+    names.sort()
+    for name in names {
+        if !expected.contains(name) { return .Err(.VExtraValue { f_name: name.clone() }) }
+    }
+    .Ok(move variables)
+}
+
+pub fn Template.render_bounded(parsed: Template, args: Vec<(str, str)>, limit: u64) -> Result<Option<str>, TemplateRenderError> {
+    let variables = match validate(parsed, args) {
+        .Err(e) => { return .Err(move e) },
+        .Ok(values) => move values,
+    }
+    let left = limit
+    for piece in parsed.segments {
+        let size = match piece {
+            .VLiteral(s) => s.len(),
+            .VPlaceholder(k) => (variables.get(k) ?? "").len(),
+        }
+        if size > left { return .Ok(.None) }
+        left -= size
+    }
+    match parsed.render(args) {
+        .Ok(text) => .Ok(.Some(move text)),
+        .Err(e) => .Err(move e),
+    }
+}
+
+test "reuse a parsed template with sorted distinct keys" {
+    let result = Template.parse("{{z}} {{a}} {{z}}")
+    assert result is .Ok(_)
+    if result is .Ok(t) {
+        assert t.placeholders() == ["a", "z"]
+        assert t.render([("z", "hello"), ("a", "猫")]) is .Ok("hello 猫 hello")
+        assert t.render([("a", "next"), ("z", "go")]) is .Ok("go next go")
+        assert t.render_bounded([("a", "next"), ("z", "go")], 9) is .Ok(.None)
+        assert t.render_bounded([("a", "next"), ("z", "go")], 10) is .Ok(.Some("go next go"))
+    }
+}
+
+test "delegate template diagnostics to their typed cause" {
+    let parse = render("{{}}", [])
+    assert parse is .Err(.VParse(_))
+    if parse is .Err(e) {
+        assert e.display_text() == "template placeholder at byte 0 is empty"
+        assert e.source_text() == .Some(e.display_text())
+    }
+    let missing = render("{{x}}", [])
+    assert missing is .Err(.VRender(_))
+    if missing is .Err(e) { assert e.display_text() == "template placeholder `x` is missing a value" }
+}
+
+test "template size bound counts UTF-8 bytes before expansion" {
+    let result = Template.parse("{{a}}{{a}}")
+    assert result is .Ok(_)
+    if result is .Ok(t) {
+        assert t.render_bounded([("a", "猫")], 5) is .Ok(.None)
+        assert t.render_bounded([("a", "猫")], 6) is .Ok(.Some("猫猫"))
+        assert t.render_bounded([("a", "1"), ("a", "2")], 0) is .Err(.VDuplicateValue { .. })
+    }
+}

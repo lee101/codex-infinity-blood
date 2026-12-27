@@ -1,124 +1,207 @@
 namespace codex_utils_template
 
-pub struct Template { keys: Vec<str>, pieces: Vec<Segment> }
+pub enum TemplateParseError { VEmptyPlaceholder { f_start: u64 }, VNestedPlaceholder { f_start: u64 }, VUnmatchedClosingDelimiter { f_start: u64 }, VUnterminatedPlaceholder { f_start: u64 }, }
 
-pub fn Template.placeholders(t: Template) -> Vec<str> { t.keys.clone() }
+pub enum TemplateRenderError { VDuplicateValue { f_name: str }, VExtraValue { f_name: str }, VMissingValue { f_name: str }, }
 
-pub fn Template.parse(source: str) -> Result<Template, TemplateParseError> {
-    let pieces = Vec.new<Segment>()
-    let unique = Map.new<str, bool>()
-    let i: u64 = 0
-    let start: u64 = 0
-    while i < source.len() {
-        let b = source.byte(i)
-        if (b != 123 && b != 125) || i+1 >= source.len() || source.byte(i+1) != b {
-            i += 1
+pub enum TemplateError { VParse(TemplateParseError), VRender(TemplateRenderError), }
+
+pub enum Segment { VLiteral(str), VPlaceholder(str), }
+
+pub struct Template { pub placeholders: Map<str, bool>, pub segments: Vec<Segment> }
+
+pub fn Template.parse(v_source: str) -> Result<Template, TemplateParseError> {
+    let v_placeholders = Map.new<str, bool>()
+    let v_segments: Vec<Segment> = []
+    let v_literal_start = 0
+    let v_cursor = 0
+    while (v_cursor < v_source.len()) {
+        let v_rest = v_source[v_cursor..v_source.len()]
+        if v_rest.starts_with("{{{{") {
+            push_literal(mut v_segments, v_source[v_literal_start..v_cursor].clone())
+            push_literal(mut v_segments, "{{")
+            v_cursor += "{{{{".len()
+            v_literal_start = v_cursor
             continue
         }
-        if start < i { pieces.push(.VLiteral(source[start..i].clone())) }
-        if i+3 < source.len() && source.byte(i+2) == b && source.byte(i+3) == b {
-            pieces.push(.VLiteral(source[i..i+2].clone()))
-            i += 4
-        } else if b == 125 {
-            return .Err(TemplateParseError.VUnmatchedClosingDelimiter { f_start: i })
-        } else {
-            match parse_placeholder(source, i) {
-                .Err(error) => { return .Err(error) }
-                .Ok(pair) => {
-                    unique.insert(pair.0.clone(), true)
-                    pieces.push(.VPlaceholder(pair.0.clone()))
-                    i = pair.1
-                }
+        if v_rest.starts_with("}}}}") {
+            push_literal(mut v_segments, v_source[v_literal_start..v_cursor].clone())
+            push_literal(mut v_segments, "}}")
+            v_cursor += "}}}}".len()
+            v_literal_start = v_cursor
+            continue
+        }
+        if v_rest.starts_with("{{") {
+            push_literal(mut v_segments, v_source[v_literal_start..v_cursor].clone())
+            let rust_result_6 = match parse_placeholder(v_source, v_cursor) { .Ok(value) => move value, .Err(error) => { return .Err(move error) } }
+            let v_placeholder = rust_result_6.0
+            let v_next_cursor = rust_result_6.1
+            v_placeholders.insert(v_placeholder.clone(), true)
+            v_segments.push(Segment.VPlaceholder(v_placeholder))
+            v_cursor = v_next_cursor
+            v_literal_start = v_cursor
+            continue
+        }
+        if v_rest.starts_with("}}") {
+            return .Err(TemplateParseError.VUnmatchedClosingDelimiter { f_start: v_cursor })
+        }
+        let .Some(v_ch) = rust_first_scalar(v_rest) else {
+            break
+        }
+        v_cursor += rust_utf8_width(v_ch)
+    }
+    push_literal(mut v_segments, v_source[v_literal_start..v_source.len()].clone())
+    .Ok(Template { placeholders: v_placeholders, segments: v_segments })
+}
+
+pub fn Template.placeholders(v_self: Template) -> Vec<str> {
+    rust_sorted_keys(v_self.placeholders.keys())
+}
+
+pub fn Template.render(v_self: Template, v_variables: Vec<(str, str)>) -> Result<str, TemplateRenderError> {
+    let unwrapped_variables = match build_variable_map(v_variables) { .Ok(value) => value, .Err(error) => { return .Err(error) } }
+    for v_placeholder in rust_sorted_keys(v_self.placeholders.keys()) {
+        if !unwrapped_variables.contains(v_placeholder) {
+            return .Err(TemplateRenderError.VMissingValue { f_name: v_placeholder.clone() })
+        }
+    }
+    for v_name in rust_sorted_keys(unwrapped_variables.keys()) {
+        if !v_self.placeholders.contains(v_name) {
+            return .Err(TemplateRenderError.VExtraValue { f_name: v_name.clone() })
+        }
+    }
+    let v_rendered = ""
+    for v_segment in v_self.segments {
+        match v_segment {
+            .VLiteral(v_literal) => v_rendered.push(v_literal),
+            .VPlaceholder(v_name) => {
+            let .Some(v_value) = unwrapped_variables.get_cloned(v_name) else {
+                return .Err(TemplateRenderError.VMissingValue { f_name: v_name.clone() })
             }
-        }
-        start = i
-    }
-    if start < source.len() { pieces.push(.VLiteral(source[start..source.len()].clone())) }
-    let keys = unique.keys()
-    keys.sort()
-    .Ok(Template { keys: move keys, pieces: move pieces })
-}
-
-priv fn validate(parsed: Template, args: Vec<(str, str)>) -> Result<Map<str, str>, TemplateRenderError> {
-    let variables = match build_variable_map(args) {
-        .Err(e) => { return .Err(move e) },
-        .Ok(values) => move values,
-    }
-    let expected = Map.new<str, bool>()
-    for key in parsed.keys {
-        if !variables.contains(key) { return .Err(.VMissingValue { f_name: key.clone() }) }
-        expected.insert(key.clone(), true)
-    }
-    let names = variables.keys()
-    names.sort()
-    for name in names {
-        if !expected.contains(name) { return .Err(.VExtraValue { f_name: name.clone() }) }
-    }
-    .Ok(move variables)
-}
-
-priv fn expand(parsed: Template, variables: Map<str, str>) -> str {
-    let text = ""
-    for piece in parsed.pieces {
-        match piece {
-            .VLiteral(s) => { text.push(s) },
-            .VPlaceholder(k) => { text.push(variables.get(k) ?? "") },
+            v_rendered.push(v_value)
+        },
         }
     }
-    text
+    .Ok(v_rendered)
 }
 
-pub fn Template.render_bounded(parsed: Template, args: Vec<(str, str)>, limit: u64) -> Result<Option<str>, TemplateRenderError> {
-    let variables = match validate(parsed, args) {
-        .Err(e) => { return .Err(move e) },
-        .Ok(values) => move values,
+pub fn push_literal(mut v_segments: Vec<Segment>, v_literal: str) {
+    if v_literal.is_empty() {
+        return
     }
-    let left = limit
-    for piece in parsed.pieces {
-        let size = match piece {
-            .VLiteral(s) => s.len(),
-            .VPlaceholder(k) => (variables.get(k) ?? "").len(),
+    if !v_segments.is_empty() && v_segments[v_segments.len()-1] is .VLiteral(_) {
+        let previous = v_segments.pop() catch { std.NotFound { .. } => { return } }
+        if previous is .VLiteral(text) {
+            text.push(v_literal)
+            v_segments.push(.VLiteral(move text))
         }
-        if size > left { return .Ok(.None) }
-        left -= size
-    }
-    .Ok(.Some(expand(parsed, variables)))
-}
-
-pub fn Template.render(t: Template, args: Vec<(str, str)>) -> Result<str, TemplateRenderError> {
-    match validate(t, args) {
-        .Err(e) => .Err(move e),
-        .Ok(values) => .Ok(expand(t, values)),
+    } else {
+        v_segments.push(Segment.VLiteral(v_literal.clone()))
     }
 }
 
-pub fn render(source: str, args: Vec<(str, str)>) -> Result<str, TemplateError> {
-    match Template.parse(source) {
+pub fn parse_placeholder(v_source: str, v_start: u64) -> Result<(str, u64), TemplateParseError> {
+    let v_placeholder_start = (v_start + "{{".len())
+    let v_cursor = v_placeholder_start
+    while (v_cursor < v_source.len()) {
+        let v_rest = v_source[v_cursor..v_source.len()]
+        if v_rest.starts_with("{{") {
+            return .Err(TemplateParseError.VNestedPlaceholder { f_start: v_start })
+        }
+        if v_rest.starts_with("}}") {
+            let v_placeholder = rust_trim_space(v_source[v_placeholder_start..v_cursor], true)
+            if v_placeholder.is_empty() {
+                return .Err(TemplateParseError.VEmptyPlaceholder { f_start: v_start })
+            }
+            return .Ok((v_placeholder.clone(), (v_cursor + "}}".len())))
+        }
+        let .Some(v_ch) = rust_first_scalar(v_rest) else {
+            break
+        }
+        v_cursor += rust_utf8_width(v_ch)
+    }
+    .Err(TemplateParseError.VUnterminatedPlaceholder { f_start: v_start })
+}
+
+pub fn build_variable_map(v_variables: Vec<(str, str)>) -> Result<Map<str, str>, TemplateRenderError> {
+    let v_map = Map.new<str, str>()
+    for rust_pair_2 in v_variables {
+        let v_name = rust_pair_2.0.clone()
+        let v_value = rust_pair_2.1.clone()
+        if rust_map_replace(mut v_map, v_name, v_value) {
+            return .Err(TemplateRenderError.VDuplicateValue { f_name: v_name })
+        }
+    }
+    .Ok(v_map)
+}
+
+pub fn TemplateParseError.display_text(v_self: TemplateParseError) -> str {
+    match v_self {
+        .VEmptyPlaceholder { f_start: v_start } => "template placeholder at byte ${v_start} is empty",
+        .VNestedPlaceholder { f_start: v_start } => "template placeholder starting at byte ${v_start} contains a nested `{`",
+        .VUnmatchedClosingDelimiter { f_start: v_start } => "template contains an unmatched `}` at byte ${v_start}",
+        .VUnterminatedPlaceholder { f_start: v_start } => "template placeholder starting at byte ${v_start} is missing `}`",
+    }
+}
+
+pub fn TemplateRenderError.display_text(v_self: TemplateRenderError) -> str {
+    match v_self {
+        .VDuplicateValue { f_name: v_name } => "template value `${v_name}` was provided more than once",
+        .VExtraValue { f_name: v_name } => "template value `${v_name}` is not used by this template",
+        .VMissingValue { f_name: v_name } => "template placeholder `${v_name}` is missing a value",
+    }
+}
+
+pub fn TemplateError.display_text(v_self: TemplateError) -> str {
+    match v_self {
+        .VParse(v_err) => v_err.display_text(),
+        .VRender(v_err) => v_err.display_text(),
+    }
+}
+
+priv fn rust_sorted_keys(move keys: Vec<str>) -> Vec<str> { keys.sort(); move keys }
+
+priv fn rust_map_replace(mut m: Map<str, str>, k: str, v: str) -> bool {
+    let existed = m.contains(k)
+    m.insert(k.clone(), v.clone())
+    existed
+}
+
+priv fn rust_first_scalar(s: str) -> Option<u32> {
+    if s.is_empty() { return .None }
+    .Some(std.text.scalar_at(s, 0))
+}
+
+priv fn rust_trim_space(s: str, both: bool) -> str {
+    let start: u64 = 0
+    let end: u64 = 0
+    let offset: u64 = 0
+    for c in s.chars() {
+        let space = (c >= 9 && c <= 13) || c == 32 || c == 133 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288
+        if !space && both && end == 0 { start = offset }
+        offset += rust_utf8_width(c)
+        if !space { end = offset }
+    }
+    s[start..end].clone()
+}
+
+priv fn rust_utf8_width(c: u32) -> u64 {
+    if c < 128 { 1 } else if c < 2048 { 2 } else if c < 65536 { 3 } else { 4 }
+}
+
+pub fn render(v_template: str, v_variables: Vec<(str, str)>) -> Result<str, TemplateError> {
+    match Template.parse(v_template) {
         .Err(e) => .Err(.VParse(move e)),
-        .Ok(t) => match t.render(args) {
+        .Ok(parsed) => match parsed.render(v_variables) {
             .Err(e) => .Err(.VRender(move e)),
             .Ok(text) => .Ok(move text),
         },
     }
 }
 
-test "reuse a parsed template with sorted distinct keys" {
-    let result = Template.parse("{{z}} {{a}} {{z}}")
-    assert result is .Ok(_)
-    if result is .Ok(t) {
-        assert t.placeholders() == ["a", "z"]
-        assert t.render([("z", "hello"), ("a", "猫")]) is .Ok("hello 猫 hello")
-        assert t.render([("a", "next"), ("z", "go")]) is .Ok("go next go")
-        assert t.render_bounded([("a", "next"), ("z", "go")], 9) is .Ok(.None)
-        assert t.render_bounded([("a", "next"), ("z", "go")], 10) is .Ok(.Some("go next go"))
+pub fn TemplateError.source_text(s: TemplateError) -> Option<str> {
+    match s {
+        .VParse(inner) => .Some(inner.display_text()),
+        .VRender(inner) => .Some(inner.display_text()),
     }
-}
-
-test "delegate template diagnostics to their typed cause" {
-    let parse = render("{{}}", [])
-    assert parse is .Err(.VParse(_))
-    if parse is .Err(e) { assert e.display_text() == "template placeholder at byte 0 is empty" }
-    let missing = render("{{x}}", [])
-    assert missing is .Err(.VRender(_))
-    if missing is .Err(e) { assert e.display_text() == "template placeholder `x` is missing a value" }
 }

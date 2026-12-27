@@ -34,14 +34,10 @@ with tempfile.TemporaryDirectory(dir=".") as tmp:
         subprocess.run(
             [
                 compiler,
-                "display",
-                source,
+                "package",
+                root,
+                "codex-utils-template",
                 "codex_utils_template",
-                "Segment",
-                "TemplateError",
-                "parse_placeholder",
-                "build_variable_map",
-                "TemplateRenderError",
             ],
             stdout=sink,
             check=True,
@@ -90,5 +86,5 @@ fn main() {
     dest = stage / "template_parity.blood"
     dest.write_text("\n".join(tests) + "\n")
     dest.replace(dest.name)
-    output.replace(Path("crates/codex_utils_template") / output.name)
+    output.replace(Path("crates/codex_utils_template/lib.blood"))
     print(len(cases), "template comparisons")
