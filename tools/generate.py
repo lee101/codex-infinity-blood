@@ -171,6 +171,20 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     identity = pathlib.Path(stage)/"identity.blood"
     with identity.open("w") as sink:
         subprocess.run([sys.argv[2],"wire",pathlib.Path(sys.argv[1])/"tool-call-id/src/lib.rs","codex_infinity_blood.identity","ToolCallId"],stdout=sink,check=True)
+    rpc_source = pathlib.Path(sys.argv[1]) / "app-server-protocol/src/protocol"
+    rpc = pathlib.Path(stage) / "rpc.blood"
+    with rpc.open("w") as sink:
+        for command, source, name in [
+            ("dispatch", "common.rs", "client_request_definitions"),
+            ("wire", "v1.rs", "ClientInfo"),
+            ("wire", "v1.rs", "GetAuthStatusParams"),
+        ]:
+            subprocess.run(
+                [sys.argv[2], command, rpc_source / source, "codex_infinity_blood.rpc", name],
+                stdout=sink,
+                check=True,
+            )
+    rpc.replace("rpc.blood")
     identity.replace("identity.blood")
     marker.replace("buffer_text.blood")
     continuation.replace("continuation.blood")

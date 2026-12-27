@@ -105,3 +105,12 @@ Regeneration needs Python 3.10+, Cargo and the pinned Nucleo dependency in tools
 `cib truncate stream N` reads binary stdin in chunks. It retains at most N input bytes divided between the beginning and end. When bytes are dropped it inserts the original Codex omission notice outside that budget. Retained ranges can split UTF-8. Use the text-oriented truncation modes when valid UTF-8 is required.
 
 `make wire-parity` compiles Serde reference declarations from the trusted source checkout and compares JSON round trips in a separate Blood package. On the reference checkout 470 structs and 370 enums passed 2,111 sample comparisons. These are a separate check from the shape inventory and can overlap it. The file tool uses the generated transparent ToolCallId wrapper to track calls.
+
+### Experimental app-server transport
+
+`cib app-server --native` reads newline-delimited JSON on stdin, up to 8 MiB
+per request. It implements initialize, initialized, account/read and
+getAuthStatus. Account status reports local OPENAI_API_KEY presence only.
+No token export, refresh, persisted auth, sockets or model requests are used.
+The generated method table recognizes 200 requests, with unsupported calls
+returning -32601. Use `cib app-server` for the existing Rust server.

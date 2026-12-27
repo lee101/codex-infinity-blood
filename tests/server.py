@@ -1,0 +1,86 @@
+"""Offline protocol checks. No credential lookup or backend process."""
+
+import json
+import subprocess
+import unittest
+from pathlib import Path
+
+BINARY = Path(__file__).resolve().parents[1] / "cib"
+INIT = {"clientInfo": {"name": "client", "version": "2"}}
+
+
+def request(method, params=None, key=1):
+    return json.dumps(
+        {"method": method, "params": {} if params is None else params, "id": key}
+    )
+
+
+def run(*lines, secret=""):
+    child = subprocess.run(
+        [BINARY, "app-server", "--native"],
+        input="\r\n".join(lines),
+        text=True,
+        capture_output=True,
+        timeout=5,
+        check=True,
+        env={"HOME": "/tmp/home", "CIB_CODEX": "/missing", "OPENAI_API_KEY": secret},
+    )
+    if secret and secret in child.stdout + child.stderr:
+        raise AssertionError("credential exposed")
+    return [json.loads(line) for line in child.stdout.splitlines()]
+
+
+class Server(unittest.TestCase):
+    def test_protocol(self):
+        key = 'a"🦀' * 3000
+        before, bad, init, duplicate, account, status = run(
+            request("account/read"),
+            request("initialize"),
+            request("initialize", INIT, key),
+            '{"method":"initialized"}',
+            request("initialize", INIT),
+            request("account/read"),
+            request("getAuthStatus"),
+        )
+        self.assertEqual(before["error"]["code"], -32600)
+        self.assertEqual(bad["error"]["code"], -32602)
+        self.assertEqual(init["id"], key)
+        self.assertEqual(init["result"]["codexHome"], "/tmp/home/.codex")
+        self.assertEqual(duplicate["error"]["code"], -32600)
+        self.assertIsNone(account["result"]["account"])
+        self.assertIsNone(status["result"]["authMethod"])
+
+    def test_credentials(self):
+        _, account, auth, export, refresh = run(
+            request("initialize", INIT),
+            request("account/read"),
+            request("getAuthStatus"),
+            request("getAuthStatus", {"includeToken": True}),
+            request("account/read", {"refreshToken": True}),
+            secret="unique-local-test-value",
+        )
+        self.assertEqual(account["result"]["account"], {"type": "apiKey"})
+        self.assertEqual(auth["result"]["authMethod"], "apikey")
+        self.assertIsNone(auth["result"]["authToken"])
+        for response in (export, refresh):
+            self.assertEqual(response["error"]["code"], -32602)
+
+    def test_errors(self):
+        responses = run(
+            "{",
+            "{}{}",
+            request("initialize", INIT, True),
+            request("initialize", INIT),
+            request("account/read", False),
+            request("thread/start"),
+            request("unknown"),
+        )
+        self.assertEqual(
+            [r.get("error", {}).get("code") for r in responses],
+            [-32700, -32700, -32600, None, -32602, -32601, -32601],
+        )
+        self.assertNotEqual(responses[-2]["error"], responses[-1]["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()

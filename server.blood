@@ -1,0 +1,101 @@
+namespace codex_infinity_blood
+
+priv fn rpc_error(id: str, code: i64, message: str) -> str {
+    let msg = std.json.encode(message)
+    "{\"id\":$id,\"error\":{\"code\":$code,\"message\":$msg}}"
+}
+
+priv fn rpc_result(id: str, result: str) -> str {
+    "{\"id\":$id,\"result\":$result}"
+}
+
+priv fn handle_rpc(mut ready: bool, id: str, method: codex_infinity_blood.rpc.Method, root: std.json.Cursor) -> str needs { std.sys.Env } fails { std.json.Bad } {
+    match method {
+        .VInitialize => {
+            if ready { return rpc_error(id, -32600, "Already initialized") }
+            let p = root.field("params")?
+            let client = p.field("clientInfo")?.decode<codex_infinity_blood.rpc.ClientInfo>()?
+            if client.f_name.trim().is_empty() { return rpc_error(id, -32602, "Invalid client name") }
+            if p.opt_field("capabilities")? is .Some(caps) {
+                if caps.bool_or("requiredHumanApproval", false)? || caps.bool_or("explicitGatewayOauth", false)? || caps.bool_or("requestAttestation", false)? {
+                    return rpc_error(id, -32602, "Unsupported capability")
+                }
+            }
+            let home = std.os.env("HOME") ?? ""
+            let dir = std.os.env("CODEX_HOME") ?? "$home/.codex"
+            if !dir.starts_with("/") || (home.is_empty() && dir == "/.codex") { return rpc_error(id, -32603, "Missing absolute Codex home") }
+            let w = std.json.Writer.new()
+            w.begin_object()
+            w.field_str("userAgent", "cib/0.1.0")
+            w.field_str("codexHome", dir)
+            w.field_str("platformFamily", "unix")
+            w.field_str("platformOs", if std.os.macos() { "macos" } else { "linux" })
+            w.end_object()
+            ready = true
+            return rpc_result(id, std.json.Writer.finish(move w))
+        }
+        _ => {}
+    }
+    if !ready { return rpc_error(id, -32600, "Not initialized") }
+    let keyed = !(std.os.env("OPENAI_API_KEY") ?? "").trim().is_empty()
+    match method {
+        .VGetAccount => {
+            let p = root.field("params")?
+            if p.bool_or("refreshToken", false)? { return rpc_error(id, -32602, "Refresh unavailable") }
+            if keyed { return rpc_result(id, r#"{"account":{"type":"apiKey"},"userId":null,"requiresOpenaiAuth":true,"workspaceRouting":null}"#) }
+            rpc_result(id, r#"{"account":null,"userId":null,"requiresOpenaiAuth":true,"workspaceRouting":null}"#)
+        }
+        .VGetAuthStatus => {
+            let p = root.field("params")?.decode<codex_infinity_blood.rpc.GetAuthStatusParams>()?
+            if (p.f_include_token ?? false) || (p.f_refresh_token ?? false) { return rpc_error(id, -32602, "Token export and refresh unavailable") }
+            if keyed { return rpc_result(id, r#"{"authMethod":"apikey","authToken":null,"requiresOpenaiAuth":true}"#) }
+            rpc_result(id, r#"{"authMethod":null,"authToken":null,"requiresOpenaiAuth":true}"#)
+        }
+        _ => rpc_error(id, -32601, "Method unavailable in native CIB"),
+    }
+}
+
+priv fn rpc_line(mut ready: bool, line: str) -> str needs { std.sys.Env } fails { std.json.Bad } {
+    let scan = std.json.Cursor.new(line)
+    scan.skip_value()?
+    if !scan.at_end() { return rpc_error("null", -32700, "Parse error") }
+    let root = std.json.Cursor.new(line)
+    let invalid = rpc_error("null", -32600, "Invalid Request")
+    let method = root.field("method")?.as_str() catch { std.json.Bad { .. } => { return invalid } }
+    let .Some(key) = root.get_field("id")? else { return "" }
+    let id = match key.kind()? {
+        .Str => std.json.encode(key.as_str()?),
+        .Number => std.json.encode(key.as_i64() catch { std.json.Bad { .. } => { return invalid } }),
+        _ => { return invalid }
+    }
+    let .Some(op) = codex_infinity_blood.rpc.lookup(method) else { return rpc_error(id, -32601, "Method not found") }
+    handle_rpc(mut ready, id, op, root) catch { std.json.Bad { .. } => rpc_error(id, -32602, "Invalid params") }
+}
+
+priv fn rpc_write(mut ready: bool, line: str) needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let reply = rpc_line(mut ready, line) catch { std.json.Bad { .. } => rpc_error("null", -32700, "Parse error") }
+    if !reply.is_empty() { std.sys.Stdio.write_out("$reply\n")? }
+}
+
+fn rpc_server() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let ready = false
+    let chunk = std.bytes.Bytes.new()
+    let line = std.bytes.Bytes.new()
+    loop {
+        chunk.clear()
+        if std.sys.Stdio.read_in(mut chunk)? == 0 {
+            if line.len() > 0 { rpc_write(mut ready, line.to_str() ?? "")? }
+            break
+        }
+        for byte in chunk.view_of() {
+            if byte == 10 {
+                rpc_write(mut ready, line.to_str() ?? "")?
+                line.clear()
+            } else {
+                if line.len() >= 8388608 { std.sys.Stdio.eprintln("cib: request exceeds 8 MiB"); return 2 }
+                line.push_byte(byte)
+            }
+        }
+    }
+    0
+}

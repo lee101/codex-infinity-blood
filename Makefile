@@ -24,6 +24,7 @@ test: cib
 	python3 tests/cli.py
 	python3 tests/native.py
 	python3 tests/preview.py
+	python3 tests/server.py
 clean:
 	rm -f cib
 
