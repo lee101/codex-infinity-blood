@@ -8,6 +8,7 @@ from pathlib import Path
 ROOTS = [
     "codex-build-info",
     "codex-utils-elapsed",
+    "codex-utils-path",
     "codex-direct-tool-timing",
     "codex-utils-string",
     "codex-utils-json-equality",

@@ -19,8 +19,8 @@ def translate(groups):
             subprocess.check_output([compiler, "libraries", root, *group])
         ):
             name = unit["namespace"]
-            if name in output:
-                raise ValueError(f"Duplicate package {name}")
+            if name in output and output[name] != unit:
+                raise ValueError(f"Inconsistent shared dependency {name}")
             output[name] = unit
     return time.perf_counter() - start, output
 

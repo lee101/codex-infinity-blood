@@ -89,6 +89,20 @@ missing children, symlink cycles and dangling links. It also compares the
 JSON schema and TypeScript declaration. `make test` checks the CLI with
 the backend unavailable and a deleted working directory.
 
+The generated POSIX path library handles bounded reads for file tools,
+plugin metadata and saved chats. Session writes replace the transcript
+atomically through a sibling file created with mode 0600 inside the
+existing private session directory. The session path still rejects final
+symlinks. The separate symlink-chain resolver tracks visited paths and
+falls back to the original write path on cycles.
+
+`make path-utils-parity` compares 38 cases, the trusted executable search
+path and nine write attempts with Codex. It uses temporary fixtures,
+including a writerless FIFO, 64 linked symlinks, a fake executable on
+PATH and an existing destination directory. The write-only replacement
+probe explicitly declares the libc `open` symbol. The CLI uses the
+filesystem service for bounded reads and atomic writes.
+
 ## Remove duplicate MCP output
 
 Pipe one serialized UTF-8 MCP tool result (up to 8 MiB) into
@@ -315,7 +329,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach d6ffc91ad3977e4c2eba57a1841da918b17c8db7
+git -C ../rust2blood checkout --detach 984768791b13ba7a06ab79463c5e629b1503f003
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -476,15 +490,15 @@ goes to stdout.
 
 ### Library translation time
 
-`make library-bench` compares separate compiler invocations for 12 roots
+`make library-bench` compares separate compiler invocations for 13 roots
 against a single `rust2blood libraries` invocation. Both produce the same
-16 library sources and dependency lists. Build metadata pulls in installation
+17 library sources and dependency lists. Build metadata pulls in installation
 detection, home and absolute-path handling. Generation writes individual
 Blood package manifests and verifies them again in `make workspace`.
 
 On an Apple M4 with Cargo 1.100.0 and the release compiler, median elapsed
-time over five warm runs was **2.078 s separately and 0.192 s batched**
-(10.8× faster). The benchmark alternates run order and checks output
+time over five warm runs was **2.271 s separately and 0.202 s batched**
+(11.2× faster). The benchmark alternates run order and checks output
 equality. This measures Rust-to-Blood library generation, excluding the
 Blood build, linking, and CLI execution.
 
@@ -493,10 +507,10 @@ Blood build, linking, and CLI execution.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 21 of 182 packages pass, including the fuzzy matcher
+reference checkout, 22 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 20 local libraries are
-codex-build-info, codex-direct-tool-timing, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 21 local libraries are
+codex-build-info, codex-direct-tool-timing, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-path, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.

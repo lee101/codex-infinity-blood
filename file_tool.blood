@@ -131,7 +131,7 @@ fn run_file_agent(paths: Vec<str>, prompt: str, model: str, usage: bool) -> u8 n
     let remaining: u64 = 1048576
     let catalog = ""
     for path in paths {
-        let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, 1048576) catch {
+        let bytes = codex_utils_path.read_bounded_nofollow(path, 1048576) catch {
             _ => { std.sys.Stdio.eprintln("cib: expected a regular file of at most 1 MiB"); return 2 }
         }
         if bytes.len() > remaining { std.sys.Stdio.eprintln("cib: files exceed 1 MiB combined"); return 2 }
