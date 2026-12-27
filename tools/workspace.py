@@ -9,6 +9,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from libraries import libraries
+
 root, compiler, blood = sys.argv[1:4]
 if sys.argv[4:] not in ([], ["--complete"]):
     raise SystemExit("Expected CODEX_RS COMPILER BLOOD [--complete]")
@@ -96,6 +98,14 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
     missing = set(committed) - translated
     if missing:
         raise SystemExit(f"Previously translated packages failed: {sorted(missing)}")
+    edges = {}
+    for directory, source, manifest, deps in libraries(root, compiler):
+        if (
+            (directory / "package.blood").read_text() != manifest
+            or (directory / "lib.blood").read_text() != source
+        ):
+            raise SystemExit(f"Stale generated package {directory}")
+        edges[directory.name] = deps
     for ns, path in committed.items():
         library = path.read_text().strip()
         qualified = f"codex_packages.p_{ns}"
@@ -103,6 +113,8 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
         if not library.startswith(f"namespace {original}\n"):
             raise SystemExit(f"Wrong generated namespace in {path}")
         target = library.replace(f"namespace {original}", f"namespace {qualified}", 1)
+        for dep in edges.get(ns, []):
+            target = target.replace(f"{dep}.", f"codex_packages.p_{dep}.")
         if target + "\n\n" not in combined + "\n":
             raise SystemExit(f"Generated library differs from workspace: {path}")
     subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)

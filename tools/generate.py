@@ -5,6 +5,8 @@ import subprocess
 import sys
 import tempfile
 
+from libraries import stage_libraries
+
 out = pathlib.Path("generated.blood")
 with tempfile.TemporaryDirectory(dir=".") as stage:
     tmp = pathlib.Path(stage) / out.name
@@ -18,58 +20,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
-    elapsed = pathlib.Path(stage) / "elapsed.blood"
-    with elapsed.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2],
-                "package",
-                sys.argv[1],
-                "codex-utils-elapsed",
-                "codex_utils_elapsed",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    absolute_path = pathlib.Path(stage) / "absolute_path.blood"
-    with absolute_path.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2],
-                "package",
-                sys.argv[1],
-                "codex-utils-absolute-path",
-                "codex_utils_absolute_path",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    text_utils = pathlib.Path(stage) / "string.blood"
-    with text_utils.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2],
-                "package",
-                sys.argv[1],
-                "codex-utils-string",
-                "codex_utils_string",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    json_equality = pathlib.Path(stage) / "json_equality.blood"
-    with json_equality.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2],
-                "package",
-                sys.argv[1],
-                "codex-utils-json-equality",
-                "codex_utils_json_equality",
-            ],
-            stdout=sink,
-            check=True,
-        )
+    libraries = stage_libraries(sys.argv[1], sys.argv[2], stage)
     routes = pathlib.Path(stage) / "routes.blood"
     with routes.open("w") as sink:
         for source, name in [
@@ -184,36 +135,9 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
-    marker = pathlib.Path(stage) / "buffer_text.blood"
-    with marker.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2],
-                "package",
-                sys.argv[1],
-                "codex-utils-head-tail-buffer",
-                "codex_utils_head_tail_buffer",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    identity = pathlib.Path(stage) / "identity.blood"
-    with identity.open("w") as sink:
-        subprocess.run(
-            [sys.argv[2], "package", sys.argv[1], "codex-tool-call-id",
-             "codex_tool_call_id"],
-            stdout=sink,
-            check=True,
-        )
     rpc_source = pathlib.Path(sys.argv[1]) / "app-server-protocol/src/protocol"
     derives_ns = "codex_app_server_protocol_noop_macros"
     derives_src = pathlib.Path(sys.argv[1]) / "app-server-protocol-noop-macros/src/lib.rs"
-    derives = pathlib.Path(stage) / "derives.blood"
-    with derives.open("w") as sink:
-        subprocess.run(
-            [sys.argv[2], "package", sys.argv[1], derives_ns.replace("_", "-"), derives_ns],
-            stdout=sink, check=True,
-        )
     rpc = pathlib.Path(stage) / "rpc.blood"
     with rpc.open("w") as sink:
         for command, source, name in [
@@ -323,34 +247,11 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
-    policy = pathlib.Path(stage) / "policy.blood"
-    with policy.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2],
-                "package",
-                sys.argv[1],
-                "codex-network-policy-types",
-                "codex_network_policy_types",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    chunks = pathlib.Path(stage) / "stream_text.blood"
-    with chunks.open("w") as sink:
-        subprocess.run(
-            [sys.argv[2], "package", sys.argv[1], "codex-utils-stream-parser",
-             "codex_utils_stream_parser"],
-            stdout=sink,
-            check=True,
-        )
     limit.replace("response_limit.blood")
     retry.replace("retry_after.blood")
     ids.replace("request_ids.blood")
     headers.replace("provider_headers.blood")
     provider.replace("bindings/codex_utils_rustls_provider/lib.blood")
-    policy.replace("crates/codex_network_policy_types/lib.blood")
-    chunks.replace("crates/codex_utils_stream_parser/lib.blood")
     guard.replace("prompt_guard.blood")
     ui.replace("ui_types.blood")
     endings.replace("endings.blood")
@@ -363,41 +264,14 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             check=True,
         )
     commands.replace("commands.blood")
-    derives.replace(pathlib.Path("crates") / derives_ns / "lib.blood")
     rpc.replace("rpc.blood")
-    identity.replace("crates/codex_tool_call_id/lib.blood")
-    marker.replace("crates/codex_utils_head_tail_buffer/lib.blood")
     ideas.replace("ideas.blood")
     continuation.replace("continuation.blood")
-    modes = pathlib.Path(stage) / "modes.blood"
-    with modes.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2],
-                "package",
-                sys.argv[1],
-                "codex-collaboration-mode-templates",
-                "codex_collaboration_mode_templates",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    process = pathlib.Path(stage) / "process.blood"
-    with process.open("w") as sink:
-        subprocess.run(
-            [sys.argv[2], "package", sys.argv[1], "codex-utils-process",
-             "codex_utils_process"],
-            stdout=sink,
-            check=True,
-        )
-    process.replace("crates/codex_utils_process/lib.blood")
-    modes.replace("crates/codex_collaboration_mode_templates/lib.blood")
     compact.replace("compact.blood")
     prompts.replace("prompts.blood")
     protocol.replace("wire.blood")
     routes.replace("routes.blood")
-    json_equality.replace("crates/codex_utils_json_equality/lib.blood")
-    text_utils.replace("crates/codex_utils_string/lib.blood")
-    absolute_path.replace("crates/codex_utils_absolute_path/lib.blood")
-    elapsed.replace("crates/codex_utils_elapsed/lib.blood")
+    for source, destination in libraries:
+        destination.parent.mkdir(exist_ok=True)
+        source.replace(destination)
     tmp.replace(out)

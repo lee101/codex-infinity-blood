@@ -1,0 +1,22 @@
+namespace codex_infinity_blood
+
+priv fn config_home(mode: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if mode == "--legacy" { return codex_utils_home_dir.find_legacy_codex_home()? }
+    if mode == "--migrate" { return codex_utils_home_dir.find_codex_home()?.display() }
+    codex_utils_home_dir.preview_codex_home()?.display()
+}
+
+fn home_command(a: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let usage = "Usage: cib home [--legacy|--migrate]\nBy default only print the path. --migrate copies config.toml and links legacy auth files on first use."
+    if a.len() == 2 && a[1] == "--help" { std.sys.Stdio.write_out("$usage\n")?; return 0 }
+    if a.len() > 2 || (a.len() == 2 && a[1] != "--legacy" && a[1] != "--migrate") {
+        std.sys.Stdio.eprintln(usage)
+        return 2
+    }
+    let mode = if a.len() == 2 { a[1].clone() } else { "" }
+    let path = config_home(mode) catch {
+        err => { std.sys.Stdio.eprintln("cib: cannot resolve configuration directory: $err"); return 1 }
+    }
+    std.sys.Stdio.write_out("$path\n")?
+    0
+}

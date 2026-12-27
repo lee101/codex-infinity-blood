@@ -36,6 +36,7 @@ test: cib
 	python3 tests/cli.py
 	python3 tests/mcp.py
 	python3 tests/path.py
+	python3 tests/home.py
 	python3 tests/config_toml.py
 	python3 tests/native.py
 	python3 tests/preview.py
@@ -148,3 +149,11 @@ string-parity:
 .PHONY: path-parity
 path-parity:
 	python3 tools/path_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: home-parity
+home-parity: cib
+	python3 tools/home_parity.py "$(CODEX_RS)" ./cib
+
+.PHONY: library-bench
+library-bench:
+	python3 tools/library_bench.py "$(CODEX_RS)" "$(RUST2BLOOD)"
