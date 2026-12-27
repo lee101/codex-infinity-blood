@@ -34,10 +34,11 @@ with tempfile.TemporaryDirectory(dir=".") as tmp:
         subprocess.run(
             [
                 compiler,
-                "slice",
+                "display",
                 source,
                 "codex_infinity_blood.templates",
                 "parse_placeholder",
+                "TemplateRenderError",
             ],
             stdout=sink,
             check=True,

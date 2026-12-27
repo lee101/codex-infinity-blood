@@ -3,15 +3,6 @@ namespace codex_infinity_blood
 priv enum Piece { Literal(str), Key(str) }
 priv struct ParsedTemplate { keys: Vec<str>, pieces: Vec<Piece> }
 
-priv fn parse_message(error: codex_infinity_blood.templates.TemplateParseError) -> str {
-    match error {
-        .VEmptyPlaceholder { f_start: at } => "template placeholder at byte $at is empty",
-        .VNestedPlaceholder { f_start: at } => "template placeholder starting at byte $at contains a nested `{`",
-        .VUnmatchedClosingDelimiter { f_start: at } => "template contains an unmatched `}` at byte $at",
-        .VUnterminatedPlaceholder { f_start: at } => "template placeholder starting at byte $at is missing `}`",
-    }
-}
-
 priv fn parse_template(source: str) -> Result<ParsedTemplate, str> {
     let pieces = Vec.new<Piece>()
     let unique = Map.new<str, bool>()
@@ -28,10 +19,10 @@ priv fn parse_template(source: str) -> Result<ParsedTemplate, str> {
             pieces.push(.Literal(source[i..i+2].clone()))
             i += 4
         } else if b == 125 {
-            return .Err(parse_message(codex_infinity_blood.templates.TemplateParseError.VUnmatchedClosingDelimiter { f_start: i }))
+            return .Err(codex_infinity_blood.templates.TemplateParseError.VUnmatchedClosingDelimiter { f_start: i }.display_text())
         } else {
             match codex_infinity_blood.templates.parse_placeholder(source, i) {
-                .Err(error) => { return .Err(parse_message(error)) }
+                .Err(error) => { return .Err(error.display_text()) }
                 .Ok(pair) => {
                     unique.insert(pair.0.clone(), true)
                     pieces.push(.Key(pair.0.clone()))
@@ -58,18 +49,18 @@ fn render_template(source: str, args: Vec<str>) -> Result<str, str> {
             std.NotFound { .. } => { return .Err("expected NAME=VALUE") }
         }
         let key = pair.before.clone()
-        if variables.contains(key) { return .Err("template value `$key` was provided more than once") }
+        if variables.contains(key) { return .Err(codex_infinity_blood.templates.TemplateRenderError.VDuplicateValue { f_name: key.clone() }.display_text()) }
         variables.insert(key.clone(), pair.after.clone())
     }
     let expected = Map.new<str, bool>()
     for key in parsed.keys {
-        if !variables.contains(key) { return .Err("template placeholder `$key` is missing a value") }
+        if !variables.contains(key) { return .Err(codex_infinity_blood.templates.TemplateRenderError.VMissingValue { f_name: key.clone() }.display_text()) }
         expected.insert(key.clone(), true)
     }
     let names = variables.keys()
     names.sort()
     for name in names {
-        if !expected.contains(name) { return .Err("template value `$name` is not used by this template") }
+        if !expected.contains(name) { return .Err(codex_infinity_blood.templates.TemplateRenderError.VExtraValue { f_name: name.clone() }.display_text()) }
     }
     let text = ""
     for piece in parsed.pieces {

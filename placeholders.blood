@@ -2,6 +2,8 @@ namespace codex_infinity_blood.templates
 
 pub enum TemplateParseError { VEmptyPlaceholder { f_start: u64 }, VNestedPlaceholder { f_start: u64 }, VUnmatchedClosingDelimiter { f_start: u64 }, VUnterminatedPlaceholder { f_start: u64 }, }
 
+pub enum TemplateRenderError { VDuplicateValue { f_name: str }, VExtraValue { f_name: str }, VMissingValue { f_name: str }, }
+
 pub fn parse_placeholder(v_source: str, v_start: u64) -> Result<(str, u64), TemplateParseError> {
     let v_placeholder_start = (v_start + "{{".len())
     let v_cursor = v_placeholder_start
@@ -23,6 +25,23 @@ pub fn parse_placeholder(v_source: str, v_start: u64) -> Result<(str, u64), Temp
         v_cursor += rust_utf8_width(v_ch)
     }
     .Err(TemplateParseError.VUnterminatedPlaceholder { f_start: v_start })
+}
+
+pub fn TemplateParseError.display_text(v_self: TemplateParseError) -> str {
+    match v_self {
+        .VEmptyPlaceholder { f_start: v_start } => "template placeholder at byte ${v_start} is empty",
+        .VNestedPlaceholder { f_start: v_start } => "template placeholder starting at byte ${v_start} contains a nested `{`",
+        .VUnmatchedClosingDelimiter { f_start: v_start } => "template contains an unmatched `}` at byte ${v_start}",
+        .VUnterminatedPlaceholder { f_start: v_start } => "template placeholder starting at byte ${v_start} is missing `}`",
+    }
+}
+
+pub fn TemplateRenderError.display_text(v_self: TemplateRenderError) -> str {
+    match v_self {
+        .VDuplicateValue { f_name: v_name } => "template value `${v_name}` was provided more than once",
+        .VExtraValue { f_name: v_name } => "template value `${v_name}` is not used by this template",
+        .VMissingValue { f_name: v_name } => "template placeholder `${v_name}` is missing a value",
+    }
 }
 
 priv fn rust_first_scalar(s: str) -> Option<u32> {
