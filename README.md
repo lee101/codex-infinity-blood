@@ -162,3 +162,8 @@ StreamTextParser trait and return StreamTextChunk values. In chat plan
 mode, standalone proposed_plan tags are displayed as a proposed plan.
 Inline examples remain literal. The Blood parser implementations are hand
 ports, with 390 citation and 358 proposed-plan split-point comparisons.
+
+Run `make async-parity` to compare the compiled device-auth selection helper
+and a two-child future with Rust. The harness checks child poll counts and
+every Pending and Ready response under 32 schedules. This exercises the
+compiler separately from CLI authentication.

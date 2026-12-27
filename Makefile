@@ -62,3 +62,7 @@ target-modules:
 .PHONY: workspace
 workspace:
 	python3 tools/workspace.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: async-parity
+async-parity:
+	python3 tools/async_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

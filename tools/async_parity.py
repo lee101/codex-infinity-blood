@@ -1,0 +1,122 @@
+"""Drive the same short-circuit decisions and child-poll sequences in Rust and Blood."""
+
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+root, compiler, blood = sys.argv[1:]
+source = Path(root) / "tui/src/device_login.rs"
+text = source.read_text()
+start = text.index("async fn should_use_device_auth(")
+end = text.index("\n}", start) + 2
+decision = text[start:end]
+chain = """
+async fn chain(left: impl Future<Output=bool>, right: impl Future<Output=bool>) -> bool {
+    left.await && !right.await
+}
+"""
+oracle = (
+    """
+use std::task::{Context,Poll,Waker};
+use std::cell::Cell;
+use std::pin::{pin,Pin};
+struct Probe<'a>{n:&'a Cell<u64>,wait:u64,value:bool}
+impl Future for Probe<'_>{
+    type Output=bool;
+    fn poll(self:Pin<&mut Self>,cx:&mut Context<'_>)->Poll<bool>{
+        self.n.set(self.n.get()+1);
+        if self.n.get()<=self.wait {cx.waker().wake_by_ref(); Poll::Pending}
+        else {Poll::Ready(self.value)}
+    }
+}
+"""
+    + decision
+    + chain
+    + """
+fn trace(f:impl Future<Output=bool>,a:&Cell<u64>,b:&Cell<u64>){
+    let mut f=pin!(f);
+    let mut cx=Context::from_waker(Waker::noop());
+    for _ in 0..10{
+        let p=f.as_mut().poll(&mut cx);
+        print!("{}-{}-{} ",a.get(),b.get(),match p{Poll::Pending=>"P",Poll::Ready(true)=>"T",Poll::Ready(false)=>"F"});
+        if p.is_ready(){println!();return}
+    }
+    panic!("poll bound exceeded")
+}
+fn main(){
+    for first in [false,true] {for second in [false,true] {for wait in 0..4{
+        let a=Cell::new(0);let b=Cell::new(0);
+        trace(should_use_device_auth(first,Probe{n:&b,wait,value:second}),&a,&b);
+        b.set(0);
+        trace(chain(Probe{n:&a,wait:1,value:first},Probe{n:&b,wait,value:second}),&a,&b);
+    }}}
+}
+"""
+)
+suite = [
+    """namespace decisions
+struct Probe { n: u64 = 0, wait: u64, value: bool }
+impl Future<bool> for Probe {
+    fn poll(mut s: Self) -> Poll<bool> {
+        s.n += 1
+        if s.n <= s.wait { return .Pending }
+        .Ready(s.value)
+    }
+}
+"""
+]
+out = Path(".migration")
+out.mkdir(exist_ok=True)
+with tempfile.TemporaryDirectory(dir=out.resolve()) as tmp:
+    stage = Path(tmp)
+    (stage / "package.blood").write_text('Package { name: "decisions" }\n')
+    path = stage / "test.rs"
+    path.write_text(decision + chain)
+    code = subprocess.check_output(
+        [compiler, "async", path, "decisions", "should_use_device_auth", "chain"]
+    )
+    (stage / "decisions.blood").write_bytes(code)
+    binary = stage / "oracle"
+    subprocess.run(
+        ["rustc", "--edition=2024", "-", "-o", binary],
+        input=oracle,
+        text=True,
+        check=True,
+    )
+    rows = iter(subprocess.check_output([binary], text=True).splitlines())
+    count = 0
+    for first in ["false", "true"]:
+        for second in ["false", "true"]:
+            for wait in range(4):
+                for direct in [True, False]:
+                    probe = f"Probe {{ wait: {wait}, value: {second} }}"
+                    expr = (
+                        f"should_use_device_auth({first}, {probe})"
+                        if direct
+                        else f"chain(Probe {{ wait: 1, value: {first} }}, {probe})"
+                    )
+                    suite += [
+                        f'test "decision {first} {second} wait {wait} direct {direct}" {{',
+                        f"    let task = {expr}",
+                    ]
+                    for step in next(rows).split():
+                        a, b, status = step.split("-")
+                        pattern = {
+                            "T": ".Ready(true)",
+                            "F": ".Ready(false)",
+                            "P": ".Pending",
+                        }[status]
+                        suite.append(f"    assert task.poll() is {pattern}")
+                        if not direct:
+                            suite.append(f"    assert task.arg_left.n == {a}")
+                        child = "prefer_device" if direct else "right"
+                        suite.append(f"    assert task.arg_{child}.n == {b}")
+                        count += 1
+                    suite += ["    assert task.poll() is .Complete", "}"]
+    (stage / "tests.blood").write_text("\n".join(suite) + "\n")
+    subprocess.run([blood, "check"], cwd=stage, check=True)
+    subprocess.run([blood, "test"], cwd=stage, check=True)
+    (stage / "decisions.blood").replace(out / "decisions.blood")
+    (stage / "tests.blood").replace(out / "decision_tests.blood")
+    print(f"32 schedules and {count} poll results matched Rust")
