@@ -1,6 +1,7 @@
 """Compare combined citation and plan parsing at every character boundary."""
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -41,6 +42,25 @@ for source in """
     + quote(cases)
     + r"""{
  for mode in [false,true]{
+    for (i,_) in source.char_indices().chain([(source.len(),' ')]) {
+        let mut parser=AssistantTextStreamParser::new(mode);
+        let mut trace=String::new();
+        for chunk in [parser.push_str(&source[..i]), parser.push_str(&source[i..]), parser.finish(), parser.finish()] {
+            trace.push_str(&format!("V{}:{}",chunk.visible_text.len(),chunk.visible_text));
+            for c in chunk.citations {trace.push_str(&format!("C{}:{c}",c.len()));}
+            for segment in chunk.plan_segments {
+                use ProposedPlanSegment::*;
+                match segment {
+                    Normal(t)=>trace.push_str(&format!("N{}:{t}",t.len())),
+                    ProposedPlanStart=>trace.push('S'),
+                    ProposedPlanDelta(t)=>trace.push_str(&format!("D{}:{t}",t.len())),
+                    ProposedPlanEnd=>trace.push('E'),
+                }
+            }
+            trace.push('/');
+        }
+        println!("{:?}",trace.as_bytes());
+    }
     let mut parser=AssistantTextStreamParser::new(mode);
     let mut visible=String::new();
     let mut shown=String::new();
@@ -83,8 +103,10 @@ def read():
 
 
 suite = ["namespace codex_infinity_blood"]
+traces = []
 for i, s in enumerate(cases):
     for mode in ("false", "true"):
+        traces.extend(bytes(json.loads(next(rows))).decode() for _ in range(len(s) + 1))
         visible, shown = read(), read()
         hidden = [read() for _ in range(int(next(rows)))]
         suite.append(f"""test "assistant text {i} planning {mode}" {{
@@ -111,3 +133,73 @@ for i, s in enumerate(cases):
 assert next(rows, None) is None
 Path("assistant_parity.blood").write_text("\n".join(suite) + "\n")
 print(2 * sum(len(s) + 1 for s in cases), "combined assistant splits")
+
+# Run an independent executable to compare the exact per-call stream. Length
+# prefixes keep text containing separators unambiguous. Do not ship the traces.
+driver = """namespace codex_infinity_blood
+fn record(mut trace: str, chunk: AssistantTextChunk) {
+    let v = chunk.visible_text
+    trace.push("V${v.len()}:$v")
+    for c in chunk.citations { trace.push("C${c.len()}:$c") }
+    for segment in chunk.plan_segments {
+        match segment {
+            .VNormal(t) => trace.push("N${t.len()}:$t"),
+            .VProposedPlanStart => trace.push("S"),
+            .VProposedPlanDelta(t) => trace.push("D${t.len()}:$t"),
+            .VProposedPlanEnd => trace.push("E"),
+        }
+    }
+    trace.push("/")
+}
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    for text in CASES {
+        for mode in [false,true] {
+            for i in 0..=text.len() {
+                if !text.is_char_boundary(i) { continue }
+                let parser = AssistantTextStreamParser.new(mode)
+                let trace = ""
+                record(mut trace, parser.push_str(text[0..i].clone()))
+                record(mut trace, parser.push_str(text[i..text.len()].clone()))
+                record(mut trace, parser.finish())
+                record(mut trace, parser.finish())
+                std.sys.Stdio.write_out("${trace.len()}:$trace")?
+            }
+        }
+    }
+}
+""".replace("CASES", quote(cases))
+with tempfile.TemporaryDirectory() as tmp:
+    stage = Path(tmp)
+    (stage / "package.blood").write_text(
+        'Package { name: "codex_infinity_blood", version: "0.1.0", entry: "codex_infinity_blood.main" }\n'
+    )
+    for name in [
+        "stream_text",
+        "plans",
+        "citations",
+        "inline",
+        "inline_types",
+        "tagged_lines",
+        "terminal",
+        "ui_types",
+    ]:
+        shutil.copy(name + ".blood", stage)
+    (stage / "main.blood").write_text(driver)
+    subprocess.run(
+        [sys.argv[2] if len(sys.argv) > 2 else "blood", "build", "-o", "probe"],
+        cwd=stage,
+        check=True,
+    )
+    actual = subprocess.check_output([stage / "probe"])
+    pos = 0
+    for i, trace in enumerate(traces):
+        payload = trace.encode()
+        want = str(len(payload)).encode() + b":" + payload
+        if not actual.startswith(want, pos):
+            raise SystemExit(
+                f"assistant stream mismatch at split case {i}: expected {want!r}, got {actual[pos : pos + len(want)]!r}"
+            )
+        pos += len(want)
+    if pos != len(actual):
+        raise SystemExit("unexpected extra assistant chunks")
+print(len(traces) * 4, "individual assistant push/flush results matched Rust")

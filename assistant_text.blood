@@ -1,39 +1,7 @@
 namespace codex_infinity_blood
 
-// Parse hidden citations before plan tags so hidden text cannot start a plan.
-struct AssistantTextStreamParser {
-    plan_mode: bool
-    citations: Citations
-    plan: PlanParser
-}
-
 fn assistant_parser(planning: bool) -> AssistantTextStreamParser {
-    AssistantTextStreamParser { plan_mode: planning, citations: new_citations(), plan: new_plan_parser() }
-}
-
-priv fn combine(mut p: AssistantTextStreamParser, move input: StreamTextChunk<str>, last: bool) -> AssistantTextChunk {
-    if !p.plan_mode {
-        return AssistantTextChunk { visible_text: move input.visible_text, citations: move input.extracted, plan_segments: [] }
-    }
-    let out = p.plan.push_str(input.visible_text)
-    if last {
-        let tail = p.plan.finish()
-        if !tail.is_empty() {
-            out.visible_text.push(tail.visible_text)
-            out.extracted.append_move(move tail.extracted)
-        }
-    }
-    AssistantTextChunk { visible_text: move out.visible_text, citations: move input.extracted, plan_segments: move out.extracted }
-}
-
-fn AssistantTextStreamParser.push_str(mut p: AssistantTextStreamParser, text: str) -> AssistantTextChunk {
-    let input = p.citations.push_str(text)
-    combine(mut p, move input, false)
-}
-
-fn AssistantTextStreamParser.finish(mut p: AssistantTextStreamParser) -> AssistantTextChunk {
-    let input = p.citations.finish()
-    combine(mut p, move input, true)
+    AssistantTextStreamParser.new(planning)
 }
 
 fn AssistantTextChunk.render(chunk: AssistantTextChunk) -> str {

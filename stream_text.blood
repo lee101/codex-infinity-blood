@@ -1,5 +1,14 @@
 namespace codex_infinity_blood
 
+@derive(Copy, std.Eq, std.Ord)
+pub enum PlanTag { VProposedPlan, }
+
+pub fn rust_const_OPEN_TAG() -> str { "<proposed_plan>" }
+
+pub fn rust_const_CLOSE_TAG() -> str { "</proposed_plan>" }
+
+namespace codex_infinity_blood
+
 @derive(std.Eq)
 pub struct StreamTextChunk<T> { pub visible_text: str, pub extracted: Vec<T> }
 
@@ -16,17 +25,6 @@ pub trait StreamTextParser<Extracted> {
     fn finish(mut v_self: Self) -> StreamTextChunk<Extracted> from {}
 }
 
-namespace codex_infinity_blood
-
-@derive(Copy, std.Eq, std.Ord)
-pub enum PlanTag { VProposedPlan, }
-
-pub fn rust_const_OPEN_TAG() -> str { "<proposed_plan>" }
-
-pub fn rust_const_CLOSE_TAG() -> str { "</proposed_plan>" }
-
-namespace codex_infinity_blood
-
 @derive(std.Eq)
 pub enum ProposedPlanSegment { VNormal(str), VProposedPlanStart, VProposedPlanDelta(str), VProposedPlanEnd, }
 
@@ -39,6 +37,62 @@ pub fn AssistantTextChunk.default() -> AssistantTextChunk {
 
 pub fn AssistantTextChunk.is_empty(v_self: AssistantTextChunk) -> bool {
     ((v_self.visible_text.is_empty() && v_self.citations.is_empty()) && v_self.plan_segments.is_empty())
+}
+
+pub struct AssistantTextStreamParser { pub plan_mode: bool, pub citations: CitationStreamParser, pub plan: ProposedPlanParser }
+
+pub fn AssistantTextStreamParser.default() -> AssistantTextStreamParser {
+    AssistantTextStreamParser { plan_mode: false, citations: CitationStreamParser.default(), plan: ProposedPlanParser.default() }
+}
+
+pub fn AssistantTextStreamParser.new(v_plan_mode: bool) -> AssistantTextStreamParser {
+    {
+        let update_plan_mode = v_plan_mode
+        let rust_base = AssistantTextStreamParser.default()
+        rust_base.plan_mode = move update_plan_mode
+        move rust_base
+    }
+}
+
+pub fn AssistantTextStreamParser.push_str(mut v_self: AssistantTextStreamParser, v_chunk: str) -> AssistantTextChunk {
+    let v_citation_chunk = v_self.citations.push_str(v_chunk)
+    let v_out = v_self.parse_visible_text(v_citation_chunk.visible_text)
+    v_out.citations = v_citation_chunk.extracted
+    v_out
+}
+
+pub fn AssistantTextStreamParser.finish(mut v_self: AssistantTextStreamParser) -> AssistantTextChunk {
+    let v_citation_chunk = v_self.citations.finish()
+    let v_out = v_self.parse_visible_text(v_citation_chunk.visible_text)
+    if v_self.plan_mode {
+        let v_tail = v_self.plan.finish()
+        if !v_tail.is_empty() {
+            v_out.visible_text.push(v_tail.visible_text)
+            v_out.plan_segments.append_move(std.mem.take(mut v_tail.extracted))
+        }
+    }
+    v_out.citations = v_citation_chunk.extracted
+    v_out
+}
+
+pub fn AssistantTextStreamParser.parse_visible_text(mut v_self: AssistantTextStreamParser, v_visible_text: str) -> AssistantTextChunk {
+    if !v_self.plan_mode {
+        return {
+            let update_visible_text = v_visible_text.clone()
+            let rust_base = AssistantTextChunk.default()
+            rust_base.visible_text = move update_visible_text
+            move rust_base
+        }
+    }
+    let v_plan_chunk: StreamTextChunk<ProposedPlanSegment> = v_self.plan.push_str(v_visible_text)
+    {
+        let update_visible_text = v_plan_chunk.visible_text
+        let update_plan_segments = v_plan_chunk.extracted
+        let rust_base = AssistantTextChunk.default()
+        rust_base.visible_text = move update_visible_text
+        rust_base.plan_segments = move update_plan_segments
+        move rust_base
+    }
 }
 
 namespace codex_infinity_blood

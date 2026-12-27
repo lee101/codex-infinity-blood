@@ -1,10 +1,12 @@
 namespace codex_infinity_blood
 
-struct Citations { inner: InlineHiddenTagParser<CitationTag> }
+pub struct CitationStreamParser { inner: InlineHiddenTagParser<CitationTag> }
 
-fn new_citations() -> Citations {
+fn new_citations() -> CitationStreamParser { CitationStreamParser.default() }
+
+pub fn CitationStreamParser.default() -> CitationStreamParser {
     let spec = InlineTagSpec<CitationTag> { tag: .VCitation, open: rust_const_CITATION_OPEN(), close: rust_const_CITATION_CLOSE() }
-    Citations { inner: InlineHiddenTagParser { specs: [move spec], pending: "", active: .None } }
+    CitationStreamParser { inner: InlineHiddenTagParser { specs: [move spec], pending: "", active: .None } }
 }
 
 priv fn unwrap_citations(move chunk: StreamTextChunk<ExtractedInlineTag<CitationTag>>) -> StreamTextChunk<str> {
@@ -13,7 +15,7 @@ priv fn unwrap_citations(move chunk: StreamTextChunk<ExtractedInlineTag<Citation
     StreamTextChunk { visible_text: move chunk.visible_text, extracted: move values }
 }
 
-impl StreamTextParser<str> for Citations {
+impl StreamTextParser<str> for CitationStreamParser {
     fn push_str(mut parser: Self, chunk: str) -> StreamTextChunk<str> {
         unwrap_citations(parser.inner.push_str(chunk))
     }

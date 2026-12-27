@@ -1,10 +1,12 @@
 namespace codex_infinity_blood
 
-struct PlanParser { inner: TaggedLines<PlanTag> }
+pub struct ProposedPlanParser { inner: TaggedLines<PlanTag> }
 
-fn new_plan_parser() -> PlanParser {
+fn new_plan_parser() -> ProposedPlanParser { ProposedPlanParser.default() }
+
+pub fn ProposedPlanParser.default() -> ProposedPlanParser {
     let spec = TagSpec<PlanTag> { tag: .VProposedPlan, open: rust_const_OPEN_TAG(), close: rust_const_CLOSE_TAG() }
-    PlanParser { inner: new_tagged_lines<PlanTag>([move spec]) }
+    ProposedPlanParser { inner: new_tagged_lines<PlanTag>([move spec]) }
 }
 
 priv fn map_plan_segments(move segments: Vec<TaggedLineSegment<PlanTag>>) -> StreamTextChunk<ProposedPlanSegment> {
@@ -23,7 +25,7 @@ priv fn map_plan_segments(move segments: Vec<TaggedLineSegment<PlanTag>>) -> Str
     move out
 }
 
-impl StreamTextParser<ProposedPlanSegment> for PlanParser {
+impl StreamTextParser<ProposedPlanSegment> for ProposedPlanParser {
     fn push_str(mut parser: Self, input: str) -> StreamTextChunk<ProposedPlanSegment> {
         map_plan_segments(tag_parse(mut parser.inner, input))
     }
