@@ -265,3 +265,8 @@ the Cargo cache for the host before running it. The traversal follows normal
 and build edges in the resolved workspace graph, excludes dev-only edges,
 and keeps separate versions distinct. Cargo can unify features across
 workspace members. The report does not measure what the linker retains.
+
+`make provider-parity` tests a separate executable against the rustls
+provider adapter from the sibling compiler repository. It builds a Rust
+static library and requires an AWS-LC build toolchain. It does not modify
+the native CLI's curl transport or count as an independent Blood package.

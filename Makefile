@@ -82,3 +82,7 @@ migration-check: check test
 .PHONY: dependencies
 dependencies:
 	python3 tools/dependencies.py "$(CODEX_RS)" codex-cli
+
+.PHONY: provider-parity
+provider-parity:
+	python3 ../rust2blood/runtime/rustls/check.py "$(CODEX_RS)/utils/rustls-provider/src/lib.rs" "$(RUST2BLOOD)"
