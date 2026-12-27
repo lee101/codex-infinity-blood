@@ -247,22 +247,23 @@ Use `cib config-fields agents` to list legacy config keys and `cib connector "Gi
 
 ## Apple Silicon release measurements
 
-On an Apple M4, the arm64 release of the partial Blood CLI at `ec33c1e`
-was 1,147,856 bytes (1.09 MiB). Five isolated builds using Blood 0.0.24,
-optimization level 3 and thin LTO gave these medians.
+The partial Blood CLI at `eeb1834` produced a 1,628,144-byte arm64
+executable (1.55 MiB) on an Apple M4. These medians cover five isolated
+builds with Blood 0.0.24, optimization level 3 and thin LTO.
 
 | Operation | Time | Peak RSS |
 | --- | ---: | ---: |
-| Clean build | 12.59 s | 886 MiB |
-| Rebuild after changing help text | 2.10 s | 297 MiB |
-| Unchanged rebuild | 152 ms | 21 MiB |
-| Check after release build | 3.24 s | 700 MiB |
+| Clean build | 7.03 s | 918 MiB |
+| Rebuild after changing help text | 1.17 s | 376 MiB |
+| Unchanged rebuild | 86 ms | 21 MiB |
+| Check after release build | 1.57 s | 764 MiB |
 
 Launching the executable and running `cib tokens "Hello, world!"` took
-5.75 ms including process startup. These [samples](benchmarks/macos-arm64-release.json)
-exclude the Rust agent, model requests and translation. The game session was live
-during sampling. The earlier measurements below used different source and
-compiler settings, so they cannot establish a speedup or regression.
+3.32 ms including process startup. The [five samples](benchmarks/macos-arm64-release-eeb1834.json)
+exclude the Rust agent, model requests and translation. The
+[older release samples](benchmarks/macos-arm64-release.json) cover revision
+`ec33c1e`. Machine load and package contents differ, so these figures
+cannot establish a speedup for a complete migration.
 
 ## Historical build speed and footprint
 

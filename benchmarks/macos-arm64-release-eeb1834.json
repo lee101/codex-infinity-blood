@@ -1,0 +1,155 @@
+{
+  "blood": "blood 0.0.24 (store vintage #e480e909)",
+  "system": "Darwin",
+  "architecture": "arm64",
+  "build_flags": [
+    "--release",
+    "--opt",
+    "3",
+    "--lto",
+    "thin",
+    "--target",
+    "aarch64-apple-darwin"
+  ],
+  "median": {
+    "clean": {
+      "ms": 7027.271,
+      "max_rss_bytes": 962936832
+    },
+    "executable_bytes": 1628144,
+    "unchanged": {
+      "ms": 85.863,
+      "max_rss_bytes": 22102016
+    },
+    "edited": {
+      "ms": 1165.033,
+      "max_rss_bytes": 394067968
+    },
+    "check": {
+      "ms": 1572.175,
+      "max_rss_bytes": 800735232
+    },
+    "tokens": {
+      "ms": 3.322,
+      "max_rss_bytes": 2195456
+    }
+  },
+  "samples": [
+    {
+      "clean": {
+        "ms": 7487.976,
+        "max_rss_bytes": 924565504
+      },
+      "executable_bytes": 1628144,
+      "unchanged": {
+        "ms": 104.807,
+        "max_rss_bytes": 22085632
+      },
+      "edited": {
+        "ms": 1165.033,
+        "max_rss_bytes": 396378112
+      },
+      "check": {
+        "ms": 1586.731,
+        "max_rss_bytes": 801472512
+      },
+      "tokens": {
+        "ms": 4.18,
+        "max_rss_bytes": 2195456
+      }
+    },
+    {
+      "clean": {
+        "ms": 7009.196,
+        "max_rss_bytes": 970129408
+      },
+      "executable_bytes": 1628144,
+      "unchanged": {
+        "ms": 89.236,
+        "max_rss_bytes": 22052864
+      },
+      "edited": {
+        "ms": 1153.628,
+        "max_rss_bytes": 396017664
+      },
+      "check": {
+        "ms": 1572.175,
+        "max_rss_bytes": 787267584
+      },
+      "tokens": {
+        "ms": 3.363,
+        "max_rss_bytes": 2195456
+      }
+    },
+    {
+      "clean": {
+        "ms": 6927.792,
+        "max_rss_bytes": 980746240
+      },
+      "executable_bytes": 1628144,
+      "unchanged": {
+        "ms": 85.105,
+        "max_rss_bytes": 22102016
+      },
+      "edited": {
+        "ms": 1162.052,
+        "max_rss_bytes": 379011072
+      },
+      "check": {
+        "ms": 1512.476,
+        "max_rss_bytes": 802258944
+      },
+      "tokens": {
+        "ms": 3.294,
+        "max_rss_bytes": 2195456
+      }
+    },
+    {
+      "clean": {
+        "ms": 7039.59,
+        "max_rss_bytes": 962936832
+      },
+      "executable_bytes": 1628144,
+      "unchanged": {
+        "ms": 85.863,
+        "max_rss_bytes": 22134784
+      },
+      "edited": {
+        "ms": 1187.048,
+        "max_rss_bytes": 394067968
+      },
+      "check": {
+        "ms": 1551.65,
+        "max_rss_bytes": 800735232
+      },
+      "tokens": {
+        "ms": 3.322,
+        "max_rss_bytes": 2195456
+      }
+    },
+    {
+      "clean": {
+        "ms": 7027.271,
+        "max_rss_bytes": 958611456
+      },
+      "executable_bytes": 1628144,
+      "unchanged": {
+        "ms": 81.92,
+        "max_rss_bytes": 22118400
+      },
+      "edited": {
+        "ms": 1177.799,
+        "max_rss_bytes": 380043264
+      },
+      "check": {
+        "ms": 1587.627,
+        "max_rss_bytes": 794492928
+      },
+      "tokens": {
+        "ms": 3.145,
+        "max_rss_bytes": 2195456
+      }
+    }
+  ],
+  "revision": "eeb18344f4f766a1ae4753dbb533ae73a5839ba2"
+}
