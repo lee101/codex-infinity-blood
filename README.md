@@ -51,6 +51,12 @@ Times include process launch. Peak resident memory comes from the OS via `wait4`
 
 ## Build
 
+On Apple Silicon, `make apple-release` builds an arm64 executable at optimization
+level 3 with thin LTO. The target checks the new binary before replacing `cib`.
+Run `python3 tools/bench.py --apple-release` for isolated clean, unchanged and
+edited builds using those flags. The samples measure this Blood package only.
+`cib agent` still launches the separately installed Rust agent.
+
 Install [Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24) and put `blood` on PATH. The generated source and test vectors are checked in. Building the CLI itself needs neither Rust nor a Codex checkout.
 
 ```sh

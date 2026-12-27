@@ -29,7 +29,7 @@ def measure(cmd, directory, env):
     return {"ms": round(elapsed / 1e6, 3), "max_rss_bytes": rss}
 
 
-def trial(blood):
+def trial(blood, flags):
     with tempfile.TemporaryDirectory(prefix="cib-bench-") as base:
         work = Path(base) / "src"
         work.mkdir()
@@ -39,7 +39,7 @@ def trial(blood):
         cache = Path(base) / "cache"
         env = dict(os.environ, BLOOD_CACHE_DIR=str(cache), BLOOD_DAEMON="0")
         env.pop("BLOOD_DB", None)
-        build = [blood, "build", "-o", "cib"]
+        build = [blood, "build", *flags, "-o", "cib"]
         result = {"clean": measure(build, work, env)}
         binary = work / "cib"
         result["executable_bytes"] = binary.stat().st_size
@@ -61,13 +61,27 @@ def trial(blood):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--apple-release", action="store_true")
     args = parser.parse_args()
+    flags = []
+    if args.apple_release:
+        if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
+            parser.error("--apple-release requires an Apple Silicon Mac")
+        flags = [
+            "--release",
+            "--opt",
+            "3",
+            "--lto",
+            "thin",
+            "--target",
+            "aarch64-apple-darwin",
+        ]
     if args.runs < 1:
         parser.error("--runs must be positive")
     blood = shutil.which(os.environ.get("BLOOD", "blood"))
     if not blood:
         parser.error("Put blood on PATH or set BLOOD to its executable path")
-    samples = [trial(blood) for _ in range(args.runs)]
+    samples = [trial(blood, flags) for _ in range(args.runs)]
     summary = {}
     for key, value in samples[0].items():
         if isinstance(value, dict):
@@ -85,6 +99,7 @@ def main():
                 ).strip(),
                 "system": platform.system(),
                 "architecture": platform.machine(),
+                "build_flags": flags,
                 "median": summary,
                 "samples": samples,
             },

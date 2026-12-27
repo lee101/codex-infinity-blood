@@ -96,3 +96,10 @@ host-parity:
 .PHONY: idea-parity
 idea-parity:
 	python3 tools/ideas_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: apple-release
+apple-release:
+	@test "$$(uname -sm)" = "Darwin arm64"
+	$(BLOOD) build --release --opt 3 --lto thin --target aarch64-apple-darwin -o cib.apple
+	./cib.apple --help >/dev/null
+	mv -f cib.apple cib
