@@ -21,6 +21,11 @@ def preview(source, body):
 class Preview(unittest.TestCase):
     def test_update(self):
         for source, body, expected in [
+            ("a\nb\n", "@@\n+last\n@@\n-a\n+A", "A\nb\nlast\n"),
+            ("a", "@@\n+first\n@@\n a\n+second", "a\nfirst\nsecond\n"),
+            ("a\r\nb", "@@ a\n+last\n@@\n-b\n+B", "a\r\nB\r\nlast\r\n"),
+            ("a", "@@\n-a\n-\n+A\n+", "A\n"),
+            ("a", "@@\n a\n \n+x", "a\n\nx\n"),
             ("old", "@@\n-old\n+new", "new\n"),
             ("a\r\nb\nc\r", "@@\n a\n-b\n+x\n c", "a\r\nx\r\nc\r"),
             ("a\nb\na\n", "@@\n-a\n+c\n*** End of File", "a\nb\nc\n"),
@@ -45,6 +50,7 @@ class Preview(unittest.TestCase):
         for body in [
             "@@",
             "-missing",
+            "🐈",
             "@@\n-a\n+b\n@@\n-missing",
             "*** Delete File: other",
             "-a\n*** Update File: other\n+b",

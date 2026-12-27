@@ -248,3 +248,7 @@ request-draft-parity:
 .PHONY: tls-parity
 tls-parity:
 	python3 tools/tls_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: preview-parity
+preview-parity: cib
+	python3 tools/preview_parity.py "$(CODEX_RS)" ./cib

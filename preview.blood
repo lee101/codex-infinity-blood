@@ -44,6 +44,7 @@ pub fn preview_update(input: str, patch: str) -> Option<str> {
     if lines.len() < 4 || lines[0] != "*** Begin Patch" || !lines[1].starts_with("*** Update File: ") || lines[1].len() <= 17 || lines[lines.len()-1] != "*** End Patch" { return .None }
     let source = source_lines(input)
     let out = ""
+    let appended = ""
     let start: u64 = 0
     let copied: u64 = 0
     let j: u64 = 2
@@ -59,39 +60,62 @@ pub fn preview_update(input: str, patch: str) -> Option<str> {
         } else if j != 2 { return .None }
         let first = j
         let old = Vec.new<str>()
+        let fresh = Vec.new<str>()
+        let contexts = Vec.new<(u64, u64)>()
         while j < last && lines[j] != "@@" && !lines[j].starts_with("@@ ") && lines[j] != "*** End of File" {
             let line = lines[j].clone()
-            if line.is_empty() { old.push("") }
-            else if line.starts_with("-") || line.starts_with(" ") { old.push(line[1..line.len()].clone()) }
-            else if !line.starts_with("+") { return .None }
+            if !line.is_empty() && !line.starts_with(" ") && !line.starts_with("+") && !line.starts_with("-") { return .None }
+            let text = if line.is_empty() { "" } else { line[1..line.len()].clone() }
+            if line.starts_with("-") { old.push(text) }
+            else if line.starts_with("+") { fresh.push(text) }
+            else {
+                contexts.push((old.len(), fresh.len()))
+                old.push(text.clone())
+                fresh.push(text)
+            }
             j += 1
         }
         if first == j { return .None }
-        let end = j
         let eof = j < last && lines[j] == "*** End of File"
         if eof { j += 1 }
-        let found: Option<u64> = if old.is_empty() { .Some(source.text.len()) } else { codex_infinity_blood.patch.seek_sequence(source.text, old, start, eof) }
-        if found is .None && !old.is_empty() && old[old.len()-1].is_empty() {
+        // Rust sorts replacements by source position. Pure additions go to
+        // EOF without advancing the next chunk's source search.
+        if old.is_empty() {
+            for line in fresh {
+                appended.push(line)
+                appended.push(source.preferred.as_str())
+            }
+            continue
+        }
+        let found = codex_infinity_blood.patch.seek_sequence(source.text, old, start, eof)
+        if found is .None && old[old.len()-1].is_empty() {
             let _ = old.pop() ?? ""
-            if lines[end-1] == " " || lines[end-1].is_empty() || lines[end-1] == "-" { end -= 1 }
+            if !fresh.is_empty() && fresh[fresh.len()-1].is_empty() { let _ = fresh.pop() ?? "" }
             found = codex_infinity_blood.patch.seek_sequence(source.text, old, start, eof)
         }
         let .Some(at) = found else { return .None }
-        if at < copied { return .None }
+        if at < copied || at + old.len() > source.text.len() { return .None }
         copy_lines(mut out, source, copied, at)
-        copied = at
-        for k in first..end {
-            if lines[k].starts_with("+") {
-                out.push(lines[k][1..lines[k].len()])
-                out.push(source.preferred.as_str())
+        let context: u64 = 0
+        let segment = at
+        for k in 0..fresh.len() {
+            if context < contexts.len() && contexts[context].0 < old.len() && contexts[context].1 == k {
+                let pos = at + contexts[context].0
+                copy_lines(mut out, source, pos, pos + 1)
+                segment = pos + 1
+                context += 1
+            } else if segment == source.text.len() {
+                appended.push(fresh[k])
+                appended.push(source.preferred.as_str())
             } else {
-                if copied >= source.text.len() { return .None }
-                if !lines[k].starts_with("-") { copy_lines(mut out, source, copied, copied + 1) }
-                copied += 1
+                out.push(fresh[k])
+                out.push(source.preferred.as_str())
             }
         }
+        copied = at + old.len()
         start = copied
     }
     copy_lines(mut out, source, copied, source.text.len())
+    out.push(appended)
     .Some(move out)
 }

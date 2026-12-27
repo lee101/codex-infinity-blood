@@ -452,6 +452,10 @@ cib patch-preview "$(cat change.patch)" < original.py > candidate.py
 
 Always choose a different output path. Shell redirection truncates the destination before cib starts. The edit command sends the input to the model, checks its patch in memory and allows one retry with feedback. The preview command runs offline. Both accept a single Update File operation. They never use model-provided paths for filesystem access. Review the candidate before replacing your original. Multi-file patches and shell execution are still part of the Rust agent.
 
+Run `make preview-parity` to compare 84 updates against the Rust streaming
+parser and file update code. The cases cover interleaved appends and
+replacements, missing final newlines, mixed line endings and rejected chunks.
+
 Use `cib config-fields agents` to list legacy config keys and `cib connector "GitHub PRs"` to see the normalized plugin slug and name.
 
 ## Apple Silicon release measurements
@@ -577,7 +581,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 4cdcce8b15a2893ce9d2132d7c9df76f52a5c31b
+git -C ../rust2blood checkout --detach 59f4c459d79c459e6ae4b9e5fdd3a66a64f40be9
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
