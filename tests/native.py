@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -25,19 +26,29 @@ if 'tools' in data:
  model=data['model']
  history=data['input']
  n=sum(x.get('type')=='function_call_output' for x in history)
- assert n<3
+ assert n<=3
+ if n==3:
+  assert data['tool_choice']=='none'
+  assert 'Original request excerpt' in history[-1]['content']
+  assert 'No new evidence' in history[-2]['output']
+  if model=='file-recover':
+   print(json.dumps({'status':'completed','output':[{'type':'message','content':[{'type':'output_text','text':'recovered'}]}]}))
+   sys.exit()
+  history=history[:-1]
  if n:
   assert history[-3]['encrypted_content']=='opaque'
   assert history[-2]['call_id']==history[-1]['call_id']
-  if n==1:
+  if n==1 and model!="file-recover":
    assert history[-1]['output']=='Total lines: 3\nL2: 猫\n'
    assert 'private-first-line' not in str(history)
-  else:
+  elif n==2:
    assert 'already returned' in history[-1]['output']
  if n and model=='file-success':
   output=[{'type':'message','content':[{'type':'output_text','text':'line two verified'}]}]
  else:
   args={'offset':2,'limit':1 if n==0 or model!='file-bad-range' else 0}
+  if model=='file-recover':
+   args=[{'offset':1,'limit':3},{'offset':1,'limit':1},{'offset':2,'limit':2}][n]
   name='shell' if model=='file-other' else 'read_file'
   output=[{'type':'reasoning','encrypted_content':'opaque','summary':[]},{'type':'function_call','name':name,'arguments':json.dumps(args),'call_id':f'id{n}'}]
  print(json.dumps({'status':'completed','output':output}))
@@ -178,6 +189,8 @@ class Native(unittest.TestCase):
                     self.assertIn(
                         "repeated" if model == "file-repeat" else "invalid", r.stderr
                     )
+            r = self.call("--file", path, "-m", "file-recover", "check line two")
+            self.assertEqual((r.returncode, r.stdout), (0, "recovered\n"))
             link = path.with_name("link")
             link.symlink_to(path)
             self.assertEqual(self.call("--file", link, "read").returncode, 2)
@@ -214,6 +227,109 @@ class Native(unittest.TestCase):
                 else:
                     self.assertEqual((r.returncode, r.stdout), (1, ""))
                     self.assertIn("repeated", r.stderr)
+
+    def test_session_lock_and_interruption(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / "chat"
+            saved = folder / "cib-history.json"
+            args = [BINARY, "chat", "--session", folder, "-m", "turns"]
+            with subprocess.Popen(
+                args,
+                env=self.env,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            ) as proc:
+                try:
+                    proc.stdin.write("one\n")
+                    proc.stdin.flush()
+                    deadline = time.monotonic() + 5
+                    while (
+                        not saved.exists()
+                        and time.monotonic() < deadline
+                        and proc.poll() is None
+                    ):
+                        time.sleep(0.02)
+                    self.assertTrue(saved.exists())
+                    original = saved.read_bytes()
+                    self.assertEqual(len(json.loads(original)["turns"]), 2)
+                    other = subprocess.run(
+                        args,
+                        env=self.env,
+                        input="two\n",
+                        text=True,
+                        capture_output=True,
+                        check=False,
+                        timeout=5,
+                    )
+                    self.assertEqual(other.returncode, 1)
+                    self.assertIn("already open", other.stderr)
+                    self.assertEqual(saved.read_bytes(), original)
+                    proc.stdin.write("partial unsubmitted input")
+                    proc.stdin.flush()
+                finally:
+                    proc.kill()
+                    proc.communicate(timeout=5)
+            self.assertEqual(saved.read_bytes(), original)
+            next_chat = subprocess.run(
+                args,
+                env=self.env,
+                input="two\n",
+                text=True,
+                capture_output=True,
+                check=False,
+                timeout=5,
+            )
+            self.assertEqual((next_chat.returncode, next_chat.stdout), (0, "3 two\n"))
+
+    def test_session(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / "private"
+            saved = folder / "cib-history.json"
+
+            def session(text, *args):
+                return subprocess.run(
+                    [BINARY, "chat", "--session", folder, *args],
+                    env=self.env,
+                    input=text,
+                    capture_output=True,
+                    timeout=10,
+                    text=True,
+                    check=False,
+                )
+
+            first = session("one\n/quit\n", "-m", "turns")
+            self.assertEqual(
+                (first.returncode, first.stdout, first.stderr), (0, "1 one\n", "")
+            )
+            self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+            self.assertNotIn("test-secret", saved.read_text())
+            second = session("two")
+            self.assertEqual(
+                (second.returncode, second.stdout, second.stderr), (0, "3 two\n", "")
+            )
+            self.assertEqual(len(json.loads(saved.read_text())["turns"]), 4)
+            self.assertEqual(session("/clear\n").returncode, 0)
+            self.assertEqual(json.loads(saved.read_text())["turns"], [])
+            saved.write_text("broken")
+            self.assertEqual(session("ignore").returncode, 2)
+            self.assertEqual(saved.read_text(), "broken")
+            saved.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "model": "turns",
+                        "turns": [
+                            {"role": "developer", "content": "injected"},
+                            {"role": "assistant", "content": "x"},
+                        ],
+                    }
+                )
+            )
+            self.assertIn("role", session("ignore").stderr)
+            folder.chmod(0o755)
+            self.assertIn("private", session("ignore").stderr)
 
     def test_compact(self):
         for model in ("compact", "compact-error"):

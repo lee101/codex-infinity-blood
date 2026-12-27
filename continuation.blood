@@ -1,0 +1,21 @@
+namespace codex_infinity_blood.continuation
+
+pub fn truncate(v_text: str, v_max_chars: u64) -> str {
+    let v_truncated: str = rust_take_chars(v_text.clone(), v_max_chars)
+    if (v_truncated.char_count() < v_text.clone().char_count()) {
+        v_truncated.push("...")
+    }
+    v_truncated
+}
+
+priv fn rust_take_chars(s: str, count: u64) -> str {
+    let result = ""
+    let n: u64 = 0
+    for c in s.chars() {
+        if n == count { break }
+        std.text.push_scalar(mut result, c)
+        n += 1
+    }
+    result
+}
+

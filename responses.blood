@@ -1,6 +1,6 @@
 namespace codex_infinity_blood
 
-// Non-streaming Responses transport. Neither prompts nor tokens go on argv.
+// The transport sends prompts on stdin and reads credentials from the environment.
 @derive(std.Json)
 struct Turn {
     role: str
@@ -202,19 +202,82 @@ priv fn chat_line(mut history: Vec<Turn>, model: str, line: str) -> bool needs {
     true
 }
 
-pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+@derive(std.Json)
+priv struct Transcript {
+    version: u64
+    model: str
+    turns: Vec<Turn>
+}
+
+pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
-    if args.len() == 3 && (args[1] == "-m" || args[1] == "--model") {
-        model = args[2].clone()
-    } else if args.len() != 1 {
-        std.sys.Stdio.eprintln("Usage: cib chat [-m MODEL]   /compact summarizes history, /clear resets it, /quit exits.")
-        return if args.len() == 2 && args[1] == "--help" { 0 } else { 2 }
+    let dir = ""
+    let explicit = false
+    let i: u64 = 1
+    while i < args.len() {
+        if args[i] == "--help" || args[i] == "-h" {
+            std.sys.Stdio.eprintln("Usage: cib chat [-m MODEL] [--session DIR]\nSave or resume a plaintext transcript in a private directory. /compact summarizes, /clear resets, /quit exits.")
+            return 0
+        }
+        if i + 1 >= args.len() || args[i+1].is_empty() { std.sys.Stdio.eprintln("cib: missing chat option value"); return 2 }
+        if args[i] == "-m" || args[i] == "--model" {
+            model = args[i+1].clone()
+            explicit = true
+        } else if args[i] == "--session" && dir.is_empty() {
+            dir = args[i+1].clone()
+        } else { std.sys.Stdio.eprintln("cib: invalid chat option"); return 2 }
+        i += 2
     }
     if (std.os.env("OPENAI_API_KEY") ?? "").trim().is_empty() {
         std.sys.Stdio.eprintln("cib: native chat requires OPENAI_API_KEY")
         return 1
     }
-    let history = Vec.new<Turn>()
+    if dir.is_empty() { return chat_loop(model, "", [])? }
+    if !std.sys.Fs.exists(dir)? { std.sys.Fs.create_dir_mode(dir, 448)? }
+    let info = std.sys.Fs.lstat(dir)?
+    if !(info.kind is .Dir) || (info.mode & 63) != 0 {
+        std.sys.Stdio.eprintln("cib: session directory must be private (mode 0700) and cannot be a symlink")
+        return 2
+    }
+    let .Some(lock) = std.sys.Fs.try_lock_path("$dir/.cib.lock")? else {
+        std.sys.Stdio.eprintln("cib: session is already open")
+        return 1
+    }
+    let code = resume_chat(model, explicit, "$dir/cib-history.json") catch {
+        err => { std.sys.Fs.Lock.release(move lock); fail err }
+    }
+    std.sys.Fs.Lock.release(move lock)
+    code
+}
+
+priv fn resume_chat(model: str, explicit: bool, path: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { return chat_loop(model, path, [])? }
+    let data = std.sys.Fs.read_regular_bounded_nofollow(path, 33554432)?
+    let saved = std.json.decode_bytes<Transcript>(data.view_of()) catch {
+        _ => { std.sys.Stdio.eprintln("cib: invalid transcript, original left intact"); return 2 }
+    }
+    if saved.version != 1 || saved.model.is_empty() || saved.turns.len() % 2 != 0 {
+        std.sys.Stdio.eprintln("cib: unsupported or incomplete transcript")
+        return 2
+    }
+    for n in 0..saved.turns.len() {
+        let role = if n % 2 == 0 { "user" } else { "assistant" }
+        if saved.turns[n].role != role { std.sys.Stdio.eprintln("cib: unexpected saved role"); return 2 }
+    }
+    let chosen = if explicit { model.clone() } else { saved.model.clone() }
+    chat_loop(chosen, path, saved.turns)?
+}
+
+priv fn save_history(model: str, path: str, history: Vec<Turn>) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if path.is_empty() { return true }
+    let data = std.json.encode(Transcript { version: 1, model: model.clone(), turns: history.clone() })
+    if data.len() > 33554432 { std.sys.Stdio.eprintln("cib: session too large to save, original left intact"); return false }
+    std.sys.Fs.write_atomic(path, data)?
+    true
+}
+
+priv fn chat_loop(model: str, path: str, saved: Vec<Turn>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let history = saved.clone()
     let chunk = std.bytes.Bytes.new()
     let line = std.bytes.Bytes.new()
     let tty = std.sys.Stdio.is_tty(0)
@@ -224,13 +287,14 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Process, s
         let count = std.sys.Stdio.read_in(mut chunk)?
         if count == 0 {
             if line.len() != 0 {
-                let _ = chat_line(mut history, model, line.to_str() ?? "")?
+                if chat_line(mut history, model, line.to_str() ?? "")? && !save_history(model, path, history)? { return 1 }
             }
             break
         }
         for byte in chunk.view_of() {
             if byte == 10 {
                 if !chat_line(mut history, model, line.to_str() ?? "")? { return 0 }
+                if !save_history(model, path, history)? { return 1 }
                 line.clear()
                 if tty { std.sys.Stdio.write_out("> ")? }
             } else {

@@ -4,11 +4,11 @@ A native Blood CLI and an incremental port of [Codex Infinity](https://github.co
 
 ## Native requests
 
-Use `cib exec --stream` to print text as it arrives. A missing completion event returns a failure status even after partial output. Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY and curl 8.3+. These commands send text to the OpenAI Responses API and may incur charges. Use `/compact` in chat to summarize prior turns while retaining the initial prompt. A failed summary leaves history unchanged. Chat keeps history in memory until /clear or /quit. Plain text output strips terminal controls. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
+Use `cib exec --stream` to print text as it arrives. A missing completion event returns a failure status even after partial output. Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY and curl 8.3+. These commands send text to the OpenAI Responses API and may incur charges. Use `/compact` in chat to summarize prior turns while retaining the initial prompt. A failed summary leaves history unchanged. By default, chat keeps history in memory. To save and resume a native conversation, use `cib chat --session DIR` with a dedicated private directory. The CLI creates it with mode 0700 and writes plaintext JSON after each turn. Reopen with the same directory to resume. One process can use a session at a time. /clear resets saved turns. This format is separate from Rust Codex rollouts. Plain text output strips terminal controls. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
 
 Pass `--usage` to print the API's token counts on stderr for text, streamed or raw responses. The compiler generates selected JSON fields from Codex's event, function call and usage types.
 
-`cib exec --file path/to/source.rs "Explain the error handling"` lets the model request lines from one UTF-8 file up to 1 MiB. The client snapshots the file locally and sends requested ranges to the API. It can send the whole file over multiple calls. Only use files you can share. This mode makes up to eight API requests and accepts plain output. Repeated reads get corrective feedback and then stop. No shell or write tool is exposed.
+`cib exec --file path/to/source.rs "Explain the error handling"` lets the model request lines from one UTF-8 file up to 1 MiB. The client snapshots the file locally and sends requested ranges to the API. It can send the whole file over multiple calls. Only use files you can share. This mode makes up to eight API requests and accepts plain output. Reads that add no new lines get corrective feedback. After two such reads the final request disables tools. No shell or write tool is exposed.
 
 Offline commands include `cib truncate bytes 16 "some long output here"`, `cib elapsed 61000`, `cib provider host chatgpt.com`, `cib provider ollama http://localhost:11434/v1` and `cib provider key-marker`. The marker check examines an environment variable locally and only reports whether a prefix is present. It cannot authenticate a key.
 
@@ -92,7 +92,7 @@ Apache-2.0. See LICENSE and NOTICE for attribution.
 
 ### Independent function checks
 
-Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 154 independent functions with 709 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
+Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 179 functions with their same-file dependencies and 829 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
 
 ### Fuzzy matching
 

@@ -142,6 +142,20 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    continuation = pathlib.Path(stage) / "continuation.blood"
+    with continuation.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "slice",
+                pathlib.Path(sys.argv[1]) / "core/src/auto_next_prompt.rs",
+                "codex_infinity_blood.continuation",
+                "truncate",
+            ],
+            stdout=sink,
+            check=True,
+        )
+    continuation.replace("continuation.blood")
     compact.replace("compact.blood")
     prompts.replace("prompts.blood")
     fuzzy.replace("fuzzy.blood")
