@@ -1,7 +1,7 @@
 namespace codex_infinity_blood
 
 priv fn usage() -> str {
-    "cib 0.1.0 | Codex Infinity Blood\n\nNative commands\n  cib config-fields PATH   Show accepted legacy config keys\n  cib connector NAME    Normalize a plugin name\n  cib edit INSTRUCTION   Send stdin for editing and print the candidate\n  cib patch-preview PATCH   Read original text on stdin and print the updated text\n  cib provider host NAME | ollama URL | key-marker   Offline routing diagnostics\n  cib chat            Text chat with in-memory history\n  cib exec PROMPT|-   Text response using OPENAI_API_KEY\n  cib elapsed MS      Format an elapsed time\n  cib truncate MODE N TEXT   Trim UTF-8 using a byte or token budget\n  cib tokens TEXT     Estimate tokens in UTF-8 text\n  cib budget N        Show byte and split budgets for N tokens\n  cib estimate N      Estimate context sizes from N bytes\n  cib defaults [--all]  Show compiled Codex defaults\n  cib inspect TEXT    Report token and syntax highlighting limits\n\nAgent commands (requires Codex Infinity)\n  cib agent [ARGS...] Forward arguments and terminal to Codex Infinity\n  cib [PROMPT|FLAGS]  Shorthand for cib agent\n\nSet CIB_CODEX to the backend executable.\n"
+    "cib 0.1.0 | Codex Infinity Blood\n\nNative commands\n  cib fold TEXT   Normalize text for case-insensitive matching\n  cib fuzzy NEEDLE TEXT   Report match score and character indices\n  cib config-fields PATH   Show accepted legacy config keys\n  cib connector NAME    Normalize a plugin name\n  cib edit INSTRUCTION   Send stdin for editing and print the candidate\n  cib patch-preview PATCH   Read original text on stdin and print the updated text\n  cib provider host NAME | ollama URL | key-marker   Offline routing diagnostics\n  cib chat            Text chat with in-memory history\n  cib exec PROMPT|-   Text response using OPENAI_API_KEY\n  cib elapsed MS      Format an elapsed time\n  cib truncate MODE N TEXT   Trim UTF-8 using a byte or token budget\n  cib tokens TEXT     Estimate tokens in UTF-8 text\n  cib budget N        Show byte and split budgets for N tokens\n  cib estimate N      Estimate context sizes from N bytes\n  cib defaults [--all]  Show compiled Codex defaults\n  cib inspect TEXT    Report token and syntax highlighting limits\n\nAgent commands (requires Codex Infinity)\n  cib agent [ARGS...] Forward arguments and terminal to Codex Infinity\n  cib [PROMPT|FLAGS]  Shorthand for cib agent\n\nSet CIB_CODEX to the backend executable.\n"
 }
 
 priv fn word(s: str) -> std.bytes.Bytes {
@@ -88,6 +88,19 @@ priv fn inspect(text: str) -> str {
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let a = std.os.args()
+    if !a.is_empty() && a[0] == "fold" {
+        if a.len() != 2 { std.sys.Stdio.eprintln("Usage: cib fold TEXT"); return 2 }
+        let text = sanitize_terminal_text(codex_infinity_blood.fuzzy.fold_for_match(a[1]))
+        std.sys.Stdio.write_out("$text\n")?
+        return 0
+    }
+    if !a.is_empty() && a[0] == "fuzzy" {
+        if a.len() != 3 { std.sys.Stdio.eprintln("Usage: cib fuzzy NEEDLE TEXT"); return 2 }
+        let .Some(result) = codex_infinity_blood.fuzzy.fuzzy_match(a[2], a[1]) else { return 1 }
+        let indices = std.json.encode(result.0)
+        std.sys.Stdio.write_out("score=${result.1} indices=$indices\n")?
+        return 0
+    }
     if !a.is_empty() && a[0] == "config-fields" {
         if a.len() != 2 { std.sys.Stdio.eprintln("Usage: cib config-fields PATH"); return 2 }
         let fields = codex_infinity_blood.legacy.fields(a[1])

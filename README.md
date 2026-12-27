@@ -73,7 +73,7 @@ The default backend name is `codex-infinity`. Use `CIB_CODEX` for one trusted ex
 
 ## Regenerate from trusted source
 
-Use Python 3.9+, a 64-bit Rust 1.99+ toolchain and sibling directories named `rust2blood`, `codex-infinity` and `codex-infinity-blood`. The reference Codex revision is recorded in NOTICE.
+Use Python 3.10+, a 64-bit Rust 1.99+ toolchain and sibling directories named `rust2blood`, `codex-infinity` and `codex-infinity-blood`. The reference Codex revision is recorded in NOTICE.
 
 ```sh
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -92,4 +92,10 @@ Apache-2.0. See LICENSE and NOTICE for attribution.
 
 ### Independent function checks
 
-Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 140 independent functions with 630 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
+Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 142 independent functions with 637 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
+
+### Fuzzy matching
+
+`cib fuzzy is İstanbul` prints the match score and zero-based original character positions. A missing match returns exit code 1. `cib fold TEXT` prints the case-folded text. The compiler translates the two public functions of codex-utils-fuzzy-match. The private fold_char function uses a generated Unicode table instead of a runtime Rust dependency. This extra module requires an explicit binding and is tracked separately from automatic module candidates.
+
+Regeneration needs Python 3.10+, Cargo and the pinned Nucleo dependency in tools/fuzzy/Cargo.lock. Run `make check-fold` to compare all Unicode scalars in a compiled Blood probe with the original Rust implementation. The toolchain's Unicode data can change across Rust versions.

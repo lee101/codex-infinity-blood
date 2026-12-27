@@ -14,6 +14,7 @@ generate:
 	python3 tools/elapsed_parity.py "$(CODEX_RS)"
 	python3 tools/routes_parity.py "$(CODEX_RS)"
 	python3 tools/seek_parity.py "$(CODEX_RS)"
+	python3 tools/fuzzy_parity.py "$(CODEX_RS)"
 check:
 	$(BLOOD) check
 test: cib
@@ -34,3 +35,8 @@ coverage:
 .PHONY: differential
 differential:
 	python3 tools/differential.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: check-fold
+check-fold:
+	python3 tools/fuzzy_parity.py "$(CODEX_RS)"
+	python3 tools/check_fold.py "$(BLOOD)"

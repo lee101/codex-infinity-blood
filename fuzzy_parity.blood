@@ -1,0 +1,117 @@
+namespace codex_infinity_blood.fuzzy
+
+test "Codex fuzzy match score and original indices" {
+    assert fold_for_match("hello") == "hello"
+    let v0 = fuzzy_match("hello", "hl") ?? (Vec.new<u64>(), -999)
+    assert v0.1 == -99
+    assert v0.0.len() == 2
+    assert v0.0[0] == 0
+    assert v0.0[1] == 2
+    assert fold_for_match("İstanbul") == "i̇stanbul"
+    let v1 = fuzzy_match("İstanbul", "is") ?? (Vec.new<u64>(), -999)
+    assert v1.1 == -99
+    assert v1.0.len() == 2
+    assert v1.0[0] == 0
+    assert v1.0[1] == 1
+    assert fold_for_match("straße") == "straße"
+    assert fuzzy_match("straße", "strasse") is .None
+    assert fold_for_match("abc") == "abc"
+    let v3 = fuzzy_match("abc", "abc") ?? (Vec.new<u64>(), -999)
+    assert v3.1 == -100
+    assert v3.0.len() == 3
+    assert v3.0[0] == 0
+    assert v3.0[1] == 1
+    assert v3.0[2] == 2
+    assert fold_for_match("a-b-c") == "a-b-c"
+    let v4 = fuzzy_match("a-b-c", "abc") ?? (Vec.new<u64>(), -999)
+    assert v4.1 == -98
+    assert v4.0.len() == 3
+    assert v4.0[0] == 0
+    assert v4.0[1] == 2
+    assert v4.0[2] == 4
+    assert fold_for_match("file_name") == "file_name"
+    let v5 = fuzzy_match("file_name", "file") ?? (Vec.new<u64>(), -999)
+    assert v5.1 == -100
+    assert v5.0.len() == 4
+    assert v5.0[0] == 0
+    assert v5.0[1] == 1
+    assert v5.0[2] == 2
+    assert v5.0[3] == 3
+    assert fold_for_match("my_file_name") == "my_file_name"
+    let v6 = fuzzy_match("my_file_name", "file") ?? (Vec.new<u64>(), -999)
+    assert v6.1 == 0
+    assert v6.0.len() == 4
+    assert v6.0[0] == 3
+    assert v6.0[1] == 4
+    assert v6.0[2] == 5
+    assert v6.0[3] == 6
+    assert fold_for_match("anything") == "anything"
+    let v7 = fuzzy_match("anything", "") ?? (Vec.new<u64>(), -999)
+    assert v7.1 == 2147483647
+    assert v7.0.len() == 0
+    assert fold_for_match("FooBar") == "foobar"
+    let v8 = fuzzy_match("FooBar", "foO") ?? (Vec.new<u64>(), -999)
+    assert v8.1 == -100
+    assert v8.0.len() == 3
+    assert v8.0[0] == 0
+    assert v8.0[1] == 1
+    assert v8.0[2] == 2
+    assert fold_for_match("ΟΣ") == "οσ"
+    let v9 = fuzzy_match("ΟΣ", "ΟΣ") ?? (Vec.new<u64>(), -999)
+    assert v9.1 == -100
+    assert v9.0.len() == 2
+    assert v9.0[0] == 0
+    assert v9.0[1] == 1
+    assert fold_for_match("ΟΣ") == "οσ"
+    let v10 = fuzzy_match("ΟΣ", "ος") ?? (Vec.new<u64>(), -999)
+    assert v10.1 == -100
+    assert v10.0.len() == 2
+    assert v10.0[0] == 0
+    assert v10.0[1] == 1
+    assert fold_for_match("ος") == "οσ"
+    let v11 = fuzzy_match("ος", "σ") ?? (Vec.new<u64>(), -999)
+    assert v11.1 == 0
+    assert v11.0.len() == 1
+    assert v11.0[0] == 1
+    assert fold_for_match("ſ") == "s"
+    let v12 = fuzzy_match("ſ", "s") ?? (Vec.new<u64>(), -999)
+    assert v12.1 == -100
+    assert v12.0.len() == 1
+    assert v12.0[0] == 0
+    assert fold_for_match("İ") == "i̇"
+    let v13 = fuzzy_match("İ", "i̇") ?? (Vec.new<u64>(), -999)
+    assert v13.1 == -100
+    assert v13.0.len() == 1
+    assert v13.0[0] == 0
+    assert fold_for_match("") == ""
+    let v14 = fuzzy_match("", "") ?? (Vec.new<u64>(), -999)
+    assert v14.1 == 2147483647
+    assert v14.0.len() == 0
+    assert fold_for_match("") == ""
+    assert fuzzy_match("", "x") is .None
+    assert fold_for_match("🐈.Hello猫") == "🐈.hello猫"
+    let v16 = fuzzy_match("🐈.Hello猫", "🐈猫") ?? (Vec.new<u64>(), -999)
+    assert v16.1 == -94
+    assert v16.0.len() == 2
+    assert v16.0[0] == 0
+    assert v16.0[1] == 7
+    assert fold_for_match("шКОЛА") == "школа"
+    let v17 = fuzzy_match("шКОЛА", "Ша") ?? (Vec.new<u64>(), -999)
+    assert v17.1 == -97
+    assert v17.0.len() == 2
+    assert v17.0[0] == 0
+    assert v17.0[1] == 4
+    assert fold_for_match("Aİz") == "ai̇z"
+    let v18 = fuzzy_match("Aİz", "iz") ?? (Vec.new<u64>(), -999)
+    assert v18.1 == 1
+    assert v18.0.len() == 2
+    assert v18.0[0] == 1
+    assert v18.0[1] == 2
+    assert fold_for_match("Éclair") == "éclair"
+    assert fuzzy_match("Éclair", "E") is .None
+    assert fold_for_match("中華") == "中華"
+    let v20 = fuzzy_match("中華", "中") ?? (Vec.new<u64>(), -999)
+    assert v20.1 == -100
+    assert v20.0.len() == 1
+    assert v20.0[0] == 0
+}

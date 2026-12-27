@@ -40,6 +40,13 @@ class Cli(unittest.TestCase):
         )
         self.assertEqual((result.stdout, result.stderr), ("fedramp_marker=true\n", ""))
 
+    def test_fuzzy(self):
+        self.assertEqual(
+            cli("fuzzy", "is", "İstanbul").stdout, "score=-99 indices=[0,1]\n"
+        )
+        self.assertEqual(cli("fuzzy", "strasse", "straße").returncode, 1)
+        self.assertEqual(cli("fuzzy", "i̇", "İ").stdout, "score=-100 indices=[0]\n")
+
     def test_native(self):
         self.assertEqual(cli("tokens", "é猫").stdout, "2\n")
         self.assertEqual(cli("tokens", "").stdout, "0\n")

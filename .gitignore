@@ -10,3 +10,5 @@
 /cib
 
 /.migration/
+
+/tools/fuzzy/target/

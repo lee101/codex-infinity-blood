@@ -102,6 +102,21 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 stdout=sink,
                 check=True,
             )
+    fuzzy = pathlib.Path(stage) / "fuzzy.blood"
+    with fuzzy.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "module",
+                pathlib.Path(sys.argv[1]) / "utils/fuzzy-match/src/lib.rs",
+                "codex_infinity_blood.fuzzy",
+                "--char-binding",
+                "fold_char",
+            ],
+            stdout=sink,
+            check=True,
+        )
+    fuzzy.replace("fuzzy.blood")
     protocol.replace("wire.blood")
     routes.replace("routes.blood")
     elapsed.replace("elapsed.blood")

@@ -10,3 +10,8 @@ The generated Blood source and reference tests adapt functions from
 lee101/codex-infinity, revision f1a40d6deb1c34dbd6c1516f9d5f61b0c49613f2.
 See port.tsv for source files and selected symbols. The translation changes
 namespaces, argument names, string ownership and integer operations.
+
+The generated fold.blood data records the behavior of the Codex fuzzy matcher,
+including nucleo revision 4253de9faabb4e5c6d81d946a5e35a90f87347ee.
+Nucleo is available under MPL-2.0 at
+https://github.com/helix-editor/nucleo/tree/4253de9faabb4e5c6d81d946a5e35a90f87347ee

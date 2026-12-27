@@ -1,0 +1,8 @@
+namespace codex_infinity_blood.fuzzy
+
+// Backed by the exhaustive Rust-generated mapping for this exact source version.
+fn fold_char(c: u32) -> Vec<u32> {
+    let first = fold_scalar(c)
+    if second_scalar(c) is .Some(next) { return [first, next] }
+    [first]
+}

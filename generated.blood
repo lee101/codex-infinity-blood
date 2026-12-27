@@ -315,7 +315,7 @@ pub fn assemble_truncated_output(v_prefix: str, v_suffix: str, v_marker: str) ->
     v_out
 }
 
-@derive(Copy) pub struct RustU64Range { pub start: u64, pub end: u64 }
+@derive(Copy, std.Eq) pub struct RustU64Range { pub start: u64, pub end: u64 }
 
 priv fn rust_ceil_boundary(s: str, at: u64) -> u64 {
     let i = if at > s.len() { s.len() } else { at }
