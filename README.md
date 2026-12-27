@@ -152,8 +152,8 @@ Blood handles the bounded file read and checks the metadata version.
 `make workspace` uses Cargo metadata and the host release settings to
 translate whole library packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 5 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The CLI consumes
-codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-process and codex-collaboration-mode-templates
+reference checkout, 6 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The CLI consumes
+codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-process and codex-collaboration-mode-templates
 as local Blood workspace libraries under `crates/`. This count excludes partial ports and treats
 development-only targets separately. The main agent still requires Rust.
 
@@ -194,3 +194,10 @@ translated from tui/src/render/mod.rs, with an explicit four-field binding
 for Ratatui Rect. There are 58 Rust comparisons including u16 saturation.
 The terminal height bounds the number of history entries displayed, with
 a fallback of 12 when dimensions are unknown. Long entries can still wrap.
+
+The byte buffer package is generated from the production Rust source.
+Its constructor accepts a runtime capacity. Merging buffers with unequal
+capacities returns false without modifying the destination. Checks include
+88 comparisons with Rust, 1,225 additional merge cases and binary CLI
+inputs. The generic budget and deque lowering are specialized to this
+class of byte stores.

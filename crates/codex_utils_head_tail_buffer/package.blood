@@ -1,0 +1,5 @@
+Package {
+    name: "codex_utils_head_tail_buffer"
+    version: "0.1.0"
+    caps: []
+}

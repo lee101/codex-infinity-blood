@@ -6,6 +6,7 @@ Package {
         Dep { name: "codex_collaboration_mode_templates", caps: [] }
         Dep { name: "codex_tool_call_id", caps: [] }
         Dep { name: "codex_utils_elapsed", caps: [] }
+        Dep { name: "codex_utils_head_tail_buffer", caps: [] }
         Dep { name: "codex_utils_fuzzy_match", caps: [] }
         Dep { name: "codex_utils_process", caps: [] }
         Dep { name: "codex_utils_template", caps: [] }

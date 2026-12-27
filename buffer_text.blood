@@ -1,6 +1,0 @@
-namespace codex_infinity_blood.buffer_text
-
-pub fn format_output_omission_marker(v_omitted_bytes: u64) -> str {
-    "... ${v_omitted_bytes} bytes omitted ..."
-}
-

@@ -147,10 +147,10 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
         subprocess.run(
             [
                 sys.argv[2],
-                "slice",
-                pathlib.Path(sys.argv[1]) / "utils/head-tail-buffer/src/lib.rs",
-                "codex_infinity_blood.buffer_text",
-                "format_output_omission_marker",
+                "package",
+                sys.argv[1],
+                "codex-utils-head-tail-buffer",
+                "codex_utils_head_tail_buffer",
             ],
             stdout=sink,
             check=True,
@@ -233,7 +233,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     endings.replace("endings.blood")
     rpc.replace("rpc.blood")
     identity.replace("crates/codex_tool_call_id/lib.blood")
-    marker.replace("buffer_text.blood")
+    marker.replace("crates/codex_utils_head_tail_buffer/lib.blood")
     continuation.replace("continuation.blood")
     modes = pathlib.Path(stage) / "modes.blood"
     with modes.open("w") as sink:
