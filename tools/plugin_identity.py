@@ -1,4 +1,4 @@
-"""Build identity constructors and check both variants against trusted Rust."""
+"""Generate package-level plugin identity and validation tests against Rust."""
 
 import json
 import subprocess
@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 base = Path(sys.argv[1]) / "core-plugin-common/src"
-namespace = "codex_infinity_blood.plugin"
+namespace = "codex_infinity_blood"
 adapters = """
 pub fn local(plugin_id: String) -> PluginIdentity {
     PluginIdentity::Local { plugin_id }
@@ -20,18 +20,7 @@ with tempfile.TemporaryDirectory(dir=".") as tmp:
     stage = Path(tmp).resolve()
     source = stage / "identity.rs"
     source.write_text((base / "identity.rs").read_text() + adapters)
-    compiler = sys.argv[2]
-    code = subprocess.check_output([compiler, "module", source, namespace], text=True)
-    code += subprocess.check_output(
-        [
-            compiler,
-            "wire",
-            base / "installed.rs",
-            namespace,
-            "RemotePluginInstallMetadata",
-        ],
-        text=True,
-    )
+    code = ""
     cases = [
         (ctor, value)
         for ctor in ("remote", "local")
@@ -57,11 +46,11 @@ with tempfile.TemporaryDirectory(dir=".") as tmp:
         check=True,
     )
     results = subprocess.check_output([binary], text=True).splitlines()
-    code += f'\nnamespace {namespace}\n\ntest "plugin identities match Codex" {{\n'
+    code += f'namespace {namespace}\n\ntest "plugin identities match Codex" {{\n'
     for (ctor, value), expected in zip(cases, results, strict=True):
         key = json.dumps(value, ensure_ascii=False)
         result = json.dumps(expected, ensure_ascii=False)
-        code += f"    assert {ctor}({key}).as_str() == {result}\n"
+        code += f"    assert codex_core_plugin_common.{ctor}({key}).as_str() == {result}\n"
     dest = stage / "plugin_identity.blood"
     dest.write_text(code + "}\n")
     dest.replace(dest.name)
@@ -79,10 +68,15 @@ pub fn validate_key(plugin: &str, market: &str) -> Result<(), String> {
     Ok(())
 }
 """
-    source.write_text(rust + wrapper)
-    code = subprocess.check_output(
-        [compiler, "slice", source, namespace, "validate_key"], text=True
-    )
+    code = """namespace codex_infinity_blood
+
+priv fn validate_key(plugin: str, market: str) -> Result<(),str> {
+    match codex_core_plugin_common.PluginId.new(plugin,market) {
+        .Ok(_) => .Ok(()),
+        .Err(.Invalid(reason)) => .Err(move reason),
+    }
+}
+"""
     checks = [
         ("acme.tools", "marketplace"),
         ("acme", "market.place"),

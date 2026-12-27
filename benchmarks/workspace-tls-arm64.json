@@ -1,61 +1,61 @@
 {
   "platform": "arm64 Darwin 27.0.0",
   "blood": "blood 0.0.24 (store vintage #e480e909)",
-  "rust2blood": "07aeaa42752bde9ded05c2fa89c925b9dd81fcb7",
+  "rust2blood": "5a3601bfbd62185a7747afdb857038a325207c11",
   "codex": "f33f1afa66cf4f4f18d3401693a16e54afde00bf",
   "scope": "Release workspace probes only, warm toolchain, fresh project per build. Excludes generation, runtime preparation and testing.",
   "runs": [
     {
       "backend": "rustls ABI",
-      "translated": 32,
+      "translated": 33,
       "packages": 182,
       "link_input_archive_bytes": 26573144,
       "release_probe_bytes": 2589618,
-      "blood_build_seconds": 0.6176
+      "blood_build_seconds": 0.4779
     },
     {
       "backend": "OpenSSL 3",
-      "translated": 32,
+      "translated": 33,
       "packages": 182,
       "link_input_archive_bytes": 9807240,
       "release_probe_bytes": 4342386,
-      "blood_build_seconds": 0.5852
+      "blood_build_seconds": 0.4635
     },
     {
       "backend": "OpenSSL 3",
-      "translated": 32,
+      "translated": 33,
       "packages": 182,
       "link_input_archive_bytes": 9807240,
       "release_probe_bytes": 4342386,
-      "blood_build_seconds": 0.4598
+      "blood_build_seconds": 0.4791
     },
     {
       "backend": "rustls ABI",
-      "translated": 32,
+      "translated": 33,
       "packages": 182,
       "link_input_archive_bytes": 26573144,
       "release_probe_bytes": 2589618,
-      "blood_build_seconds": 0.4616
+      "blood_build_seconds": 0.5282
     },
     {
       "backend": "rustls ABI",
-      "translated": 32,
+      "translated": 33,
       "packages": 182,
       "link_input_archive_bytes": 26573144,
       "release_probe_bytes": 2589618,
-      "blood_build_seconds": 0.4669
+      "blood_build_seconds": 0.4469
     },
     {
       "backend": "OpenSSL 3",
-      "translated": 32,
+      "translated": 33,
       "packages": 182,
       "link_input_archive_bytes": 9807240,
       "release_probe_bytes": 4342386,
-      "blood_build_seconds": 0.4484
+      "blood_build_seconds": 0.589
     }
   ],
   "median_seconds": {
-    "OpenSSL 3": 0.4598,
-    "rustls ABI": 0.4669
+    "OpenSSL 3": 0.4791,
+    "rustls ABI": 0.4779
   }
 }

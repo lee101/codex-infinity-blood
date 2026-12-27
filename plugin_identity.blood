@@ -1,45 +1,18 @@
-namespace codex_infinity_blood.plugin
-
-pub enum PluginIdentity { VRemote { f_remote_plugin_id: str }, VLocal { f_plugin_id: str }, }
-
-pub fn PluginIdentity.as_str(v_self: PluginIdentity) -> str {
-    match v_self {
-        .VRemote { f_remote_plugin_id: v_remote_plugin_id } => v_remote_plugin_id.clone(),
-        .VLocal { f_plugin_id: v_plugin_id } => v_plugin_id.clone(),
-    }
-}
-
-pub fn local(v_plugin_id: str) -> PluginIdentity {
-    PluginIdentity.VLocal { f_plugin_id: v_plugin_id.clone() }
-}
-
-pub fn remote(v_remote_plugin_id: str) -> PluginIdentity {
-    PluginIdentity.VRemote { f_remote_plugin_id: v_remote_plugin_id.clone() }
-}
-
-namespace codex_infinity_blood.plugin
-
-@derive(std.Json)
-pub struct RemotePluginInstallMetadata {
-    @std.Json(rename: "schema_version") pub f_schema_version: u8
-    @std.Json(rename: "remote_plugin_id") pub f_remote_plugin_id: str
-}
-
-namespace codex_infinity_blood.plugin
+namespace codex_infinity_blood
 
 test "plugin identities match Codex" {
-    assert remote("").as_str() == ""
-    assert remote("app@market").as_str() == "app@market"
-    assert remote("猫").as_str() == "猫"
-    assert remote("emoji 🦀").as_str() == "emoji 🦀"
-    assert remote("a-b").as_str() == "a-b"
-    assert remote("plugins.example").as_str() == "plugins.example"
-    assert remote("q\"r").as_str() == "q\"r"
-    assert local("").as_str() == ""
-    assert local("app@market").as_str() == "app@market"
-    assert local("猫").as_str() == "猫"
-    assert local("emoji 🦀").as_str() == "emoji 🦀"
-    assert local("a-b").as_str() == "a-b"
-    assert local("plugins.example").as_str() == "plugins.example"
-    assert local("q\"r").as_str() == "q\"r"
+    assert codex_core_plugin_common.remote("").as_str() == ""
+    assert codex_core_plugin_common.remote("app@market").as_str() == "app@market"
+    assert codex_core_plugin_common.remote("猫").as_str() == "猫"
+    assert codex_core_plugin_common.remote("emoji 🦀").as_str() == "emoji 🦀"
+    assert codex_core_plugin_common.remote("a-b").as_str() == "a-b"
+    assert codex_core_plugin_common.remote("plugins.example").as_str() == "plugins.example"
+    assert codex_core_plugin_common.remote("q\"r").as_str() == "q\"r"
+    assert codex_core_plugin_common.local("").as_str() == ""
+    assert codex_core_plugin_common.local("app@market").as_str() == "app@market"
+    assert codex_core_plugin_common.local("猫").as_str() == "猫"
+    assert codex_core_plugin_common.local("emoji 🦀").as_str() == "emoji 🦀"
+    assert codex_core_plugin_common.local("a-b").as_str() == "a-b"
+    assert codex_core_plugin_common.local("plugins.example").as_str() == "plugins.example"
+    assert codex_core_plugin_common.local("q\"r").as_str() == "q\"r"
 }

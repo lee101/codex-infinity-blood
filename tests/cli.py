@@ -85,6 +85,41 @@ class Cli(unittest.TestCase):
         key = "acme.tools@marketplace-1"
         self.assertEqual(json.loads(cli("plugin-id", "local", key).stdout), key)
 
+    def test_active_plugin_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def active():
+                result = cli("plugin-id", "active", root)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return json.loads(result.stdout)
+
+            self.assertIsNone(active())
+            (root / "foo bar").mkdir()
+            (root / "999.0.0").symlink_to(root)
+            (root / "999.0.1").touch()
+            self.assertIsNone(active())
+            for name in ["1.2.0", "1.10.0-rc.2", "1.10.0-rc.10"]:
+                (root / name).mkdir()
+            self.assertEqual(active(), "1.10.0-rc.10")
+            (root / "1.10.0").mkdir()
+            self.assertEqual(active(), "1.10.0")
+            (root / "local").mkdir()
+            self.assertEqual(active(), "local")
+
+    def test_plugin_metadata_boundaries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "metadata"
+            row = b'[1,"ok"]'
+            path.write_bytes(row.ljust(16384))
+            self.assertEqual(json.loads(cli("plugin-id", "remote", path).stdout), "ok")
+            for data in [row.ljust(16385), row+b"junk", b'[1,"ok",false]',
+                         b'{"schema_version":1,"schema_version":1,"remote_plugin_id":"x"}']:
+                path.write_bytes(data)
+                self.assertEqual(cli("plugin-id", "remote", path).returncode, 1)
+            path.unlink()
+            os.mkfifo(path)
+            self.assertEqual(cli("plugin-id", "remote", path).returncode, 1)
+
     def test_plugin_identity(self):
         self.assertEqual(json.loads(cli("plugin-id", "local", "a@b").stdout), "a@b")
         with tempfile.TemporaryDirectory() as tmp:
@@ -223,6 +258,19 @@ class Cli(unittest.TestCase):
         self.assertEqual(cli("budget").returncode, 2)
         self.assertEqual(cli("agent").returncode, 127)
         self.assertEqual(cli("agent", backend=binary).returncode, 2)
+
+    def test_backend_alias_cannot_reenter_cib(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            alias = Path(tmp) / "renamed-agent"
+            alias.symlink_to(binary)
+            # A native subcommand keeps this bounded even if the guard breaks.
+            self.assertEqual(cli("agent", "--version", backend=alias).returncode, 2)
+            result = subprocess.run(
+                [binary, "agent", "--version"],
+                env={"PATH": tmp, "CIB_CODEX": alias.name},
+                capture_output=True, timeout=5,
+            )
+            self.assertEqual(result.returncode, 2)
 
     def test_agent(self):
         with tempfile.TemporaryDirectory() as d:

@@ -7,6 +7,7 @@ Package {
         common: Link { c_sources: ["http_driver.c", "patch_fs.c"], libs: ["curl"] }
     }
     deps: [
+        Dep { name: "codex_core_plugin_common", caps: [] }
         Dep { name: "codex_terminal_detection", caps: [] }
         Dep { name: "codex_async_utils", caps: [] }
         Dep { name: "codex_utils_cached_str", caps: [] }

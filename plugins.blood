@@ -1,38 +1,30 @@
 namespace codex_infinity_blood
 
-// Match core-plugin-common's persisted metadata limits. Files are never executed.
-priv fn remote_identity(path: str) -> Option<codex_infinity_blood.plugin.PluginIdentity> needs { std.sys.Fs } {
-    let bytes = codex_utils_path.read_bounded_nofollow(path, 16384) catch {
-        std.sys.IoError { .. } => { return .None }
-    }
-    let metadata = std.json.decode_bytes<codex_infinity_blood.plugin.RemotePluginInstallMetadata>(bytes.view_of()) catch {
-        std.json.Bad { .. } => { return .None }
-    }
-    let id = metadata.f_remote_plugin_id.trim()
-    if metadata.f_schema_version != 1 || id.is_empty() || id.len() > 1024 { return .None }
-    .Some(codex_infinity_blood.plugin.remote(id))
-}
-
-fn plugin_id(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    if args.len() != 3 || (args[1] != "remote" && args[1] != "local") || args[2].trim().is_empty() {
-        std.sys.Stdio.eprintln("Usage: cib plugin-id remote METADATA_FILE | local KEY")
+fn plugin_id(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if args.len() != 3 || (args[1] != "remote" && args[1] != "local" && args[1] != "active") || args[2].trim().is_empty() {
+        std.sys.Stdio.eprintln("Usage: cib plugin-id remote METADATA_FILE | local KEY | active PLUGIN_DIRECTORY")
         return 2
     }
-    if args[1] == "local" {
-        let pair = std.text.rsplit_once(args[2], "@") catch {
-            std.NotFound { .. } => { std.sys.Stdio.eprintln("cib: expected plugin@marketplace"); return 2 }
-        }
-        if codex_infinity_blood.plugin.validate_key(pair.before, pair.after) is .Err(message) {
-            std.sys.Stdio.eprintln("cib: $message")
+    if args[1] == "active" {
+        let root = codex_utils_absolute_path.AbsolutePathBuf.try_from(args[2])?
+        let version = codex_core_plugin_common.active_plugin_version(root)
+        std.sys.Stdio.write_out("${std.json.encode(version)}\n")?
+        return 0
+    }
+    let identity = if args[1] == "local" {
+        let .Ok(id) = codex_core_plugin_common.PluginId.parse(args[2]) else {
+            std.sys.Stdio.eprintln("cib: invalid plugin@marketplace key")
             return 2
         }
+        codex_core_plugin_common.local(id.as_key())
+    } else {
+        let value = codex_core_plugin_common.read_remote_plugin_id(args[2]) ?? .None
+        let .Some(id) = move value else {
+            std.sys.Stdio.eprintln("cib: unreadable or invalid remote plugin metadata")
+            return 1
+        }
+        codex_core_plugin_common.remote(id)
     }
-    let key: Option<codex_infinity_blood.plugin.PluginIdentity> = if args[1] == "remote" { remote_identity(args[2]) } else { .Some(codex_infinity_blood.plugin.local(args[2])) }
-    let .Some(identity) = key else {
-        std.sys.Stdio.eprintln("cib: unreadable or invalid remote plugin metadata")
-        return 1
-    }
-    let result = std.json.encode(identity.as_str())
-    std.sys.Stdio.write_out("$result\n")?
+    std.sys.Stdio.write_out("${std.json.encode(identity.as_str())}\n")?
     0
 }

@@ -11,7 +11,7 @@ generate:
 	python3 tools/generate.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/hook_names.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/account_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
-	python3 tools/plugin_identity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
+	python3 tools/plugin_identity.py "$(CODEX_RS)"
 	python3 tools/template_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/redacted_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/json_toml_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
@@ -257,6 +257,10 @@ tls-parity:
 .PHONY: preview-parity
 preview-parity: cib
 	python3 tools/preview_parity.py "$(CODEX_RS)" ./cib
+
+.PHONY: plugin-parity
+plugin-parity:
+	python3 tools/plugin_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
 .PHONY: terminal-parity
 terminal-parity: cib
