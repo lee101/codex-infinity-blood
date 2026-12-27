@@ -114,7 +114,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach c6a60d134f4eec83cb5ba27926fdba25b4645c18
+git -C ../rust2blood checkout --detach 621748b4b4503704d69ae90d2f68041e5c18308a
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 9b1ef4ffc4745ad805cbaca6fdcb6fdf8c4847e0
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -275,8 +275,9 @@ Inline examples remain literal. The compiler translates the production
 `stream_text.rs`, `assistant_text.rs` and `citation.rs` modules together.
 Generated code constructs the assistant and citation parsers, strips
 citations before processing plan tags, and flushes pending text at EOF.
-The compiler also translates the inline tag constructor and its UTF-8
-suffix check. The inline scanning loop and ProposedPlanParser still use
+The compiler also translates the inline tag constructor, opening tag
+selection, visible prefix writer and UTF-8 suffix checks. The loop that
+consumes chunks, its EOF handler and ProposedPlanParser still use
 handwritten Blood implementations. The line
 parser keeps byte offsets alongside the generated TaggedLineParser state
 so it can skip rescanning leading whitespace.
@@ -286,7 +287,10 @@ to compare both modes against the Rust implementation. The harness builds
 a temporary Blood executable and compares the visible text, ordered
 citations and plan segments from each push and flush. Each of 854 split
 cases has two pushes and two flushes, including a second flush that must
-produce no additional output. The release probe also compares valid
+produce no additional output. A second set of 92 splits compares 368
+individual calls with competing tags, including identical openings,
+different closing tags, split Unicode delimiters and empty input.
+The release probe also compares valid
 delimiters, an empty spec list, an empty opening tag and an empty closing
 tag with Rust. Invalid specs must trip an assertion even in release builds.
 

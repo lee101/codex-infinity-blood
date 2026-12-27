@@ -115,6 +115,38 @@ pub fn InlineHiddenTagParser.new<T: std.Clone + std.Eq>(move v_specs: Vec<Inline
     InlineHiddenTagParser { specs: move v_specs, pending: "", active: .None }
 }
 
+pub fn InlineHiddenTagParser.push_visible_prefix<T: std.Clone + std.Eq>(mut v_out: StreamTextChunk<ExtractedInlineTag<T>>, v_pending: str) {
+    if !v_pending.is_empty() {
+        v_out.visible_text.push(v_pending)
+    }
+}
+
+pub fn InlineHiddenTagParser.find_next_open<T: std.Clone + std.Eq>(v_self: InlineHiddenTagParser<T>, v_pending: str) -> Option<(u64, u64)> {
+    { let matched = false; let ordinal: u64 = 0; let best0: u64 = 0; let best1: u64 = 0; let best2: u64 = 0; for element in v_self.specs { let position = std.text.find_from(v_pending, element.open, 0) ?? (v_pending.len() + 1); if position <= v_pending.len() { let candidate0: u64 = position; let candidate1: u64 = element.open.len(); let candidate2: u64 = ordinal; if !matched || (candidate0 < best0 || (candidate0 == best0 && (candidate1 > best1 || (candidate1 == best1 && (candidate2 < best2))))) { best0 = candidate0; best1 = candidate1; best2 = candidate2; matched = true } }; ordinal += 1 }; if matched { .Some((best0, best2)) } else { .None } }
+}
+
+pub fn InlineHiddenTagParser.max_open_prefix_suffix_len<T: std.Clone + std.Eq>(v_self: InlineHiddenTagParser<T>, v_pending: str) -> u64 {
+    { let maximum: u64 = 0; for element in v_self.specs { let mapped: u64 = longest_suffix_prefix_len(v_pending, element.open); if mapped > maximum { maximum = mapped } }; maximum }
+}
+
+pub fn longest_suffix_prefix_len(v_s: str, v_needle: str) -> u64 {
+    let v_max = rust_min(v_s.len(), std.u64.saturating_sub(v_needle.len(), 1))
+    {
+        let reverse_low: u64 = 1
+        let reverse_at: u64 = v_max
+        let reverse_more = reverse_at >= reverse_low
+        while reverse_more {
+            let v_k = reverse_at
+            reverse_more = reverse_at > reverse_low
+            if reverse_more { reverse_at -= 1 }
+            if (v_needle.is_char_boundary(v_k) && v_s.ends_with(v_needle[0..v_k])) {
+                return v_k
+            }
+        }
+    }
+    0
+}
+
 @derive(std.Eq)
 pub enum CitationTag { VCitation, }
 
@@ -152,6 +184,8 @@ pub fn strip_citations(v_text: str) -> (str, Vec<str>) {
     (v_out.visible_text, v_out.extracted)
 }
 
+priv fn rust_min(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+
 namespace codex_infinity_blood
 
 @derive(std.Eq)
@@ -165,26 +199,4 @@ pub struct TaggedLineParser<T: std.Copy + std.Eq> { pub specs: Vec<TagSpec<T>>, 
 pub fn TaggedLineParser.default<T: std.Copy + std.Eq>() -> TaggedLineParser<T> {
     TaggedLineParser { specs: [], active_tag: .None, detect_tag: false, line_buffer: "" }
 }
-
-namespace codex_infinity_blood
-
-pub fn longest_suffix_prefix_len(v_s: str, v_needle: str) -> u64 {
-    let v_max = rust_min(v_s.len(), std.u64.saturating_sub(v_needle.len(), 1))
-    {
-        let reverse_low: u64 = 1
-        let reverse_at: u64 = v_max
-        let reverse_more = reverse_at >= reverse_low
-        while reverse_more {
-            let v_k = reverse_at
-            reverse_more = reverse_at > reverse_low
-            if reverse_more { reverse_at -= 1 }
-            if (v_needle.is_char_boundary(v_k) && v_s.ends_with(v_needle[0..v_k])) {
-                return v_k
-            }
-        }
-    }
-    0
-}
-
-priv fn rust_min(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
 

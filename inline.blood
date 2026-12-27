@@ -25,33 +25,18 @@ impl<T: std.Clone + std.Eq + std.Storable> StreamTextParser<ExtractedInlineTag<T
                 cursor = end
                 break
             }
-            let best = p.pending.len()
-            let width: u64 = 0
-            let pick: u64 = 0
-            let keep: u64 = 0
-            for i in 0..p.specs.len() {
-                let spec = p.specs[i]
-                let pos = std.text.find_from(p.pending, spec.open, cursor) ?? p.pending.len()
-                if pos < p.pending.len() {
-                    if pos < best || (pos == best && spec.open.len() > width) {
-                        best = pos
-                        width = spec.open.len()
-                        pick = i
-                    }
-                } else if width == 0 {
-                    let k = longest_suffix_prefix_len(p.pending[cursor..p.pending.len()], spec.open)
-                    if k > keep { keep = k }
-                }
-            }
-            if width == 0 {
+            let .Some(hit) = p.find_next_open(p.pending[cursor..p.pending.len()]) else {
+                let keep = p.max_open_prefix_suffix_len(p.pending[cursor..p.pending.len()])
                 let end = p.pending.len() - keep
-                out.visible_text.push(p.pending[cursor..end])
+                InlineHiddenTagParser.push_visible_prefix(mut out, p.pending[cursor..end])
                 cursor = end
                 break
             }
-            out.visible_text.push(p.pending[cursor..best])
-            cursor = best + width
+            let (offset, pick) = hit
+            let best = cursor + offset
+            InlineHiddenTagParser.push_visible_prefix(mut out, p.pending[cursor..best])
             let .Some(chosen) = p.specs.get_cloned(pick) else { break }
+            cursor = best + chosen.open.len()
             p.active = .Some(activate_tag(move chosen))
         }
         p.pending = p.pending[cursor..p.pending.len()].clone()

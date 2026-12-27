@@ -257,6 +257,10 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
              inline, "ActiveTag",
              inline, "InlineHiddenTagParser",
              inline, "InlineHiddenTagParser::new",
+             inline, "InlineHiddenTagParser::push_visible_prefix",
+             inline, "InlineHiddenTagParser::find_next_open",
+             inline, "InlineHiddenTagParser::max_open_prefix_suffix_len",
+             inline, "longest_suffix_prefix_len",
              "--module", stream_src / "citation.rs"],
             stdout=sink,
             check=True,
@@ -265,11 +269,6 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             [sys.argv[2], "slice",
              pathlib.Path(sys.argv[1]) / "utils/stream-parser/src/tagged_line_parser.rs",
              "codex_infinity_blood", "TagSpec", "TaggedLineSegment", "TaggedLineParser"],
-            stdout=sink,
-            check=True,
-        )
-        subprocess.run(
-            [sys.argv[2], "slice", inline, "codex_infinity_blood", "longest_suffix_prefix_len"],
             stdout=sink,
             check=True,
         )

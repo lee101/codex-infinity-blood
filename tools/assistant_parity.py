@@ -8,6 +8,15 @@ import tempfile
 from pathlib import Path
 
 src = Path(sys.argv[1]).resolve() / "utils/stream-parser/src"
+inline_cases = [
+    "a<b>one</b>b<c>猫猫test犬犬",
+    "猫猫first犬犬<b>later</b>",
+    "猫猫犬犬猫猫犬犬",
+    "<b>x</c>y</b>尾猫",
+    "unclosed<b>日本語",
+    "🐾猫犬猫",
+    "",
+]
 cases = [
     "猫<oai-mem-citation>hidden</oai-mem-citation>🙂\n",
     "<proposed_plan>\nA<oai-mem-citation>a</oai-mem-citation>B\n</proposed_plan>\nnext",
@@ -51,7 +60,26 @@ fn main(){
         println!("{}",std::panic::catch_unwind(||InlineHiddenTagParser::new(specs)).is_ok());
     }
     std::panic::set_hook(original);
-for source in """
+for source in INLINE_INPUTS {
+    for (i,_) in source.char_indices().chain([(source.len(),' ')]) {
+        let mut parser=InlineHiddenTagParser::new(vec![
+            InlineTagSpec{tag:1u64,open:"<",close:">"},
+            InlineTagSpec{tag:2,open:"<b>",close:"</b>"},
+            InlineTagSpec{tag:3,open:"<b>",close:"</c>"},
+            InlineTagSpec{tag:4,open:"猫猫",close:"犬犬"},
+        ]);
+        let mut trace=String::new();
+        for chunk in [parser.push_str(&source[..i]),parser.push_str(&source[i..]),parser.finish(),parser.finish()] {
+            trace.push_str(&format!("V{}:{}",chunk.visible_text.len(),chunk.visible_text));
+            for hidden in chunk.extracted {
+                trace.push_str(&format!("T{}:{}:{}",hidden.tag,hidden.content.len(),hidden.content));
+            }
+            trace.push('/');
+        }
+        println!("{:?}",trace.as_bytes());
+    }
+}
+for source in """.replace("INLINE_INPUTS", quote(inline_cases))
     + quote(cases)
     + r"""{
  for mode in [false,true]{
@@ -119,7 +147,8 @@ def read():
 
 
 suite = ["namespace codex_infinity_blood"]
-traces = []
+inline_count = sum(len(s) + 1 for s in inline_cases)
+traces = [bytes(json.loads(next(rows))).decode() for _ in range(inline_count)]
 for i, s in enumerate(cases):
     for mode in ("false", "true"):
         traces.extend(bytes(json.loads(next(rows))).decode() for _ in range(len(s) + 1))
@@ -181,6 +210,27 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
         std.sys.Stdio.write_out("${parser.specs.len()}")?
         return
     }
+    for text in INLINE_INPUTS {
+        for i in 0..=text.len() {
+            if !text.is_char_boundary(i) { continue }
+            let specs = Vec.new<InlineTagSpec<u64>>()
+            specs.push(InlineTagSpec { tag: 1, open: "<", close: ">" })
+            specs.push(InlineTagSpec { tag: 2, open: "<b>", close: "</b>" })
+            specs.push(InlineTagSpec { tag: 3, open: "<b>", close: "</c>" })
+            specs.push(InlineTagSpec { tag: 4, open: "猫猫", close: "犬犬" })
+            let parser = InlineHiddenTagParser.new<u64>(move specs)
+            let trace = ""
+            for n in 0..4 {
+                let chunk = if n == 0 { parser.push_str(text[0..i].clone()) } else if n == 1 { parser.push_str(text[i..text.len()].clone()) } else { parser.finish() }
+                trace.push("V${chunk.visible_text.len()}:${chunk.visible_text}")
+                for h in chunk.extracted {
+                    trace.push("T${h.tag}:${h.content.len()}:${h.content}")
+                }
+                trace.push("/")
+            }
+            std.sys.Stdio.write_out("${trace.len()}:$trace")?
+        }
+    }
     for text in CASES {
         for mode in [false,true] {
             for i in 0..=text.len() {
@@ -196,7 +246,7 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
         }
     }
 }
-""".replace("CASES", quote(cases))
+""".replace("CASES", quote(cases)).replace("INLINE_INPUTS", quote(inline_cases))
 with tempfile.TemporaryDirectory() as tmp:
     stage = Path(tmp)
     (stage / "package.blood").write_text(
@@ -251,4 +301,8 @@ with tempfile.TemporaryDirectory() as tmp:
         pos += len(want)
     if pos != len(actual):
         raise SystemExit("unexpected extra assistant chunks")
-print(len(traces) * 4, "individual assistant push/flush results matched Rust")
+print(inline_count * 4, "competing tag push/flush results matched Rust")
+print(
+    (len(traces) - inline_count) * 4,
+    "individual assistant push/flush results matched Rust",
+)
