@@ -10,6 +10,7 @@ cib: $(wildcard *.blood)
 generate:
 	python3 tools/generate.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/plugin_identity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
+	python3 tools/template_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/parity.py "$(CODEX_RS)"
 	python3 tools/truncate_parity.py "$(CODEX_RS)"
 	python3 tools/elapsed_parity.py "$(CODEX_RS)"

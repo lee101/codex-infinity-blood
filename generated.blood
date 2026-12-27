@@ -297,9 +297,9 @@ pub fn split_string(v_s: str, v_beginning_bytes: u64, v_end_bytes: u64) -> (u64,
     if (v_suffix_start < v_prefix_end) {
         v_suffix_start = v_prefix_end
     }
-    let v_before = v_s[0..v_prefix_end].clone()
-    let v_after = v_s[v_suffix_start..v_s.len()].clone()
-    (v_removed_chars, v_before, v_after)
+    let v_before = v_s[0..v_prefix_end]
+    let v_after = v_s[v_suffix_start..v_s.len()]
+    (v_removed_chars, v_before.clone(), v_after.clone())
 }
 
 pub fn split_budget(v_budget: u64) -> (u64, u64) {

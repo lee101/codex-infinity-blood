@@ -23,6 +23,19 @@ def cli(*args, backend="/nonexistent/cib-test-backend", stdin=""):
 
 
 class Cli(unittest.TestCase):
+    def test_templates(self):
+        output = cli("render", "key=a=b", stdin="🧪{{key}}/{{ key }}")
+        self.assertEqual((output.returncode, output.stdout), (0, "🧪a=b/a=b"))
+        for source, args, error in [
+            ("🧪{{", [], "byte 4"),
+            ("{{foo}}", ["foo=1", "foo=2"], "more than once"),
+            ("{{foo}}", ["bar=1"], "missing a value"),
+            ("literal", ["bar=1"], "is not used"),
+        ]:
+            result = cli("render", *args, stdin=source)
+            self.assertEqual((result.returncode, result.stdout), (2, ""))
+            self.assertIn(error, result.stderr)
+
     def test_local_plugins(self):
         for key in ("plugin", "acme@a.b", "a..b@market", "a@b@c", "../a@b", "@b"):
             result = cli("plugin-id", "local", key)

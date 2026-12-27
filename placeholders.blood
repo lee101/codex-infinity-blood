@@ -1,0 +1,49 @@
+namespace codex_infinity_blood.templates
+
+pub enum TemplateParseError { VEmptyPlaceholder { f_start: u64 }, VNestedPlaceholder { f_start: u64 }, VUnmatchedClosingDelimiter { f_start: u64 }, VUnterminatedPlaceholder { f_start: u64 }, }
+
+pub fn parse_placeholder(v_source: str, v_start: u64) -> Result<(str, u64), TemplateParseError> {
+    let v_placeholder_start = (v_start + "{{".len())
+    let v_cursor = v_placeholder_start
+    while (v_cursor < v_source.len()) {
+        let v_rest = v_source[v_cursor..v_source.len()]
+        if v_rest.starts_with("{{") {
+            return .Err(TemplateParseError.VNestedPlaceholder { f_start: v_start })
+        }
+        if v_rest.starts_with("}}") {
+            let v_placeholder = rust_trim_space(v_source[v_placeholder_start..v_cursor], true)
+            if v_placeholder.is_empty() {
+                return .Err(TemplateParseError.VEmptyPlaceholder { f_start: v_start })
+            }
+            return .Ok((v_placeholder.clone(), (v_cursor + "}}".len())))
+        }
+        let .Some(v_ch) = rust_first_scalar(v_rest) else {
+            break
+        }
+        v_cursor += rust_utf8_width(v_ch)
+    }
+    .Err(TemplateParseError.VUnterminatedPlaceholder { f_start: v_start })
+}
+
+priv fn rust_first_scalar(s: str) -> Option<u32> {
+    if s.is_empty() { return .None }
+    .Some(std.text.scalar_at(s, 0))
+}
+
+priv fn rust_trim_space(s: str, both: bool) -> str {
+    let start: u64 = 0
+    let end: u64 = 0
+    let offset: u64 = 0
+    for c in s.chars() {
+        let space = (c >= 9 && c <= 13) || c == 32 || c == 133 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288
+        if !space && both && end == 0 { start = offset }
+        offset += rust_utf8_width(c)
+        if !space { end = offset }
+    }
+    s[start..end].clone()
+}
+
+priv fn rust_utf8_width(c: u32) -> u64 {
+    if c < 128 { 1 } else if c < 2048 { 2 } else if c < 65536 { 3 } else { 4 }
+}
+
