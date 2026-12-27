@@ -67,7 +67,7 @@ if data['stream']:
     part=part[cut:]
   os.write(1,part)
  os.write(1,b': ping\r\n\r\nevent: response.created\ndata: {"type":\ndata: "response.created"}\n\n')
- for delta in ['猫\x1b','[31','mhi\x1b]8;;https://example.com','\x07link\x1b]8;;\x1b','\\!']:
+ for delta in ['<oai-mem-', 'citation>hidden</oai-mem-citation>', '猫\x1b','[31','mhi\x1b]8;;https://example.com','\x07link\x1b]8;;\x1b','\\!']:
   emit({'type':'response.output_text.delta','delta':delta})
  if data['model']=='closed': sys.exit()
  if data['model']=='invalid':
@@ -92,6 +92,12 @@ if model.startswith('edit-'):
  text=f'*** Begin Patch\n*** Update File: {target}\n@@\n-{old}\n+new\n*** End Patch'
  print(json.dumps({'output':[{'type':'message','content':[{'type':'output_text','text':text}]}]}))
  sys.exit()
+if model=='modes':
+ first=data['input'][0]
+ assert first['role']=='developer'
+ assert '## Plan Mode vs update_plan tool' not in first['content']
+ assert 'No tools' in first['content']
+ model='planning' if '# Plan Mode (Conversational)' in first['content'] else 'default'
 if model.startswith('compact'):
  history=data['input']
  if 'CONTEXT CHECKPOINT COMPACTION' in history[-1]['content']:
@@ -330,6 +336,18 @@ class Native(unittest.TestCase):
             self.assertIn("role", session("ignore").stderr)
             folder.chmod(0o755)
             self.assertIn("private", session("ignore").stderr)
+
+    def test_modes(self):
+        r = subprocess.run(
+            [BINARY, "chat", "-m", "modes"],
+            input="/plan\none\n/default\ntwo\n/quit\n",
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=10,
+            env=self.env,
+        )
+        self.assertEqual((r.returncode, r.stdout), (0, "planning one\ndefault two\n"))
 
     def test_compact(self):
         for model in ("compact", "compact-error"):

@@ -93,7 +93,7 @@ priv fn file_step(raw: str, lines: Vec<str>, mut history: Vec<str>, mut progress
     }
     let answer = response_text(raw)?
     if answer.is_empty() { return .Invalid }
-    .Answer(sanitize_terminal_text(answer))
+    .Answer(visible_answer(answer))
 }
 
 fn run_file_agent(path: str, prompt: str, model: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {

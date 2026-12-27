@@ -1,0 +1,56 @@
+namespace codex_infinity_blood
+
+// Literal, non-nesting tag semantics from utils/stream-parser. Retain a
+// possible delimiter prefix between chunks, including at UTF-8 boundaries.
+struct Citations {
+    pending: str
+    active: bool
+    body: str
+    extracted: Vec<str>
+}
+
+fn new_citations() -> Citations {
+    Citations { pending: "", active: false, body: "", extracted: [] }
+}
+
+fn citation_chunk(mut parser: Citations, text: str, finish: bool) -> str {
+    let visible = ""
+    parser.pending.push(text)
+    let offset: u64 = 0
+    loop {
+        let tag = if parser.active { "</oai-mem-citation>" } else { "<oai-mem-citation>" }
+        let index = std.text.find_from(parser.pending, tag, offset) ?? parser.pending.len()
+        let more = index < parser.pending.len()
+        let end = index
+        if !more && !finish {
+            let left = index - offset
+            let keep = if left < tag.len() { left } else { tag.len() - 1 }
+            while keep > 0 {
+                if parser.pending.is_char_boundary(index - keep) && parser.pending[index-keep..index] == tag[0..keep] {
+                    end -= keep
+                    break
+                }
+                keep -= 1
+            }
+        }
+        if parser.active { parser.body.push(parser.pending[offset..end]) }
+        else { visible.push(parser.pending[offset..end]) }
+        if parser.active && (more || finish) {
+            parser.extracted.push(parser.body.clone())
+            parser.body = ""
+        }
+        if !more {
+            parser.pending = parser.pending[end..index].clone()
+            if finish { parser.active = false }
+            break
+        }
+        parser.active = !parser.active
+        offset = index + tag.len()
+    }
+    visible
+}
+
+fn visible_answer(text: str) -> str {
+    let parser = new_citations()
+    sanitize_terminal_text(citation_chunk(mut parser, text, true))
+}

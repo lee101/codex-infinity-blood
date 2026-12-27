@@ -14,6 +14,7 @@ generate:
 	python3 tools/elapsed_parity.py "$(CODEX_RS)"
 	python3 tools/routes_parity.py "$(CODEX_RS)"
 	python3 tools/seek_parity.py "$(CODEX_RS)"
+	python3 tools/citation_parity.py "$(CODEX_RS)"
 	python3 tools/fuzzy_parity.py "$(CODEX_RS)"
 check:
 	$(BLOOD) check

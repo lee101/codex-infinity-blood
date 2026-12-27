@@ -156,6 +156,21 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             check=True,
         )
     continuation.replace("continuation.blood")
+    templates = pathlib.Path(sys.argv[1]) / "collaboration-mode-templates"
+    modes = pathlib.Path(stage) / "modes.blood"
+    with modes.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "resources",
+                templates,
+                templates / "src/lib.rs",
+                "codex_infinity_blood.modes",
+            ],
+            stdout=sink,
+            check=True,
+        )
+    modes.replace("modes.blood")
     compact.replace("compact.blood")
     prompts.replace("prompts.blood")
     fuzzy.replace("fuzzy.blood")
