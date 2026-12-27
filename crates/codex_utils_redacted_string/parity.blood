@@ -1,0 +1,29 @@
+namespace codex_utils_redacted_string
+
+test "transparent JSON and hidden debug output match Rust" {
+    let sample = "fixture-only 猫"
+    let inner = RedactedString.from_str(sample)
+    assert std.text.show(inner) == "<redacted>"
+    assert std.json.encode(inner) == "\"fixture-only 猫\""
+    assert RedactedString.json_schema() == r#"{"$schema":"http://json-schema.org/draft-07/schema#","title":"String","type":"string"}"#
+    let changed = RedactedString.default()
+    changed.replace(sample.clone())
+    assert changed == inner
+    assert changed.deref() == sample
+    assert RedactedString.into_inner(move changed) == sample
+    let outer = SerdeRedactedString.wrap(move inner)
+    assert SerdeRedactedString.placeholder() == "[redacted]"
+    assert std.text.show(outer) == "SerdeRedactedString(<redacted>)"
+    assert std.json.encode(outer) == "\"[redacted]\""
+    let input = std.json.decode<SerdeRedactedString>("\"fixture-only 猫\"")?
+    assert input == outer
+    assert std.json.encode(input) == "\"[redacted]\""
+}
+
+@derive(std.Json)
+priv struct Envelope { value: SerdeRedactedString }
+
+test "custom serialization is preserved inside another record" {
+    let item = std.json.decode<Envelope>(r#"{"value":"fixture"}"#)?
+    assert std.json.encode(item) == r#"{"value":"[redacted]"}"#
+}

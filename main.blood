@@ -128,9 +128,9 @@ pub fn main() -> u8 needs { std.sys.Tty, std.sys.Fs, std.sys.Env, std.sys.Proces
     }
     if !a.is_empty() && a[0] == "provider" {
         if a.len() == 2 && a[1] == "key-marker" {
-            let key = std.os.env("OPENAI_API_KEY") ?? ""
-            if key.is_empty() { std.sys.Stdio.eprintln("cib: OPENAI_API_KEY is unset"); return 1 }
-            let marked = codex_infinity_blood.api_key.is_fedramp_api_key(key)
+            let key = api_key()
+            if key.deref().is_empty() { std.sys.Stdio.eprintln("cib: OPENAI_API_KEY is unset"); return 1 }
+            let marked = codex_infinity_blood.api_key.is_fedramp_api_key(key.deref())
             std.sys.Stdio.write_out("fedramp_marker=$marked\n")?
         } else if a.len() == 3 && a[1] == "originator" {
             let catalog = codex_infinity_blood.originator.ModelCatalogOriginator.from_originator(a[2])

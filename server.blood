@@ -37,7 +37,7 @@ priv fn handle_rpc(mut ready: bool, id: str, method: codex_infinity_blood.rpc.Me
         _ => {}
     }
     if !ready { return rpc_error(id, -32600, "Not initialized") }
-    let keyed = !(std.os.env("OPENAI_API_KEY") ?? "").trim().is_empty()
+    let keyed = key_configured()
     match method {
         .VGetAccount => {
             let p = root.field("params")?
