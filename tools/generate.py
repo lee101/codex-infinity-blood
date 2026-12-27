@@ -31,6 +31,19 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    absolute_path = pathlib.Path(stage) / "absolute_path.blood"
+    with absolute_path.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "package",
+                sys.argv[1],
+                "codex-utils-absolute-path",
+                "codex_utils_absolute_path",
+            ],
+            stdout=sink,
+            check=True,
+        )
     text_utils = pathlib.Path(stage) / "string.blood"
     with text_utils.open("w") as sink:
         subprocess.run(
@@ -385,5 +398,6 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     routes.replace("routes.blood")
     json_equality.replace("crates/codex_utils_json_equality/lib.blood")
     text_utils.replace("crates/codex_utils_string/lib.blood")
+    absolute_path.replace("crates/codex_utils_absolute_path/lib.blood")
     elapsed.replace("crates/codex_utils_elapsed/lib.blood")
     tmp.replace(out)

@@ -35,6 +35,7 @@ test: cib
 	$(BLOOD) test
 	python3 tests/cli.py
 	python3 tests/mcp.py
+	python3 tests/path.py
 	python3 tests/config_toml.py
 	python3 tests/native.py
 	python3 tests/preview.py
@@ -143,3 +144,7 @@ header-parity: cib
 .PHONY: string-parity
 string-parity:
 	python3 tools/string_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: path-parity
+path-parity:
+	python3 tools/path_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

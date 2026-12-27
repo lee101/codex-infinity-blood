@@ -2,6 +2,32 @@
 
 A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text requests, chat and offline helpers in Blood. The interactive coding agent, shell execution, sandboxing, account login and autonomous continuation still require Rust Codex Infinity.
 
+## Inspect paths locally
+
+`cib path` uses the generated POSIX path library. It runs offline without
+an API key or agent backend.
+
+| Command | Behavior |
+| --- | --- |
+| `cib path resolve PATH [BASE]` | Expand a leading tilde and normalize against an absolute base or the working directory. |
+| `cib path literal PATH BASE` | Join without tilde expansion. |
+| `cib path checked PATH` | Reject relative paths after home expansion. |
+| `cib path canonical PATH` | Follow symlinks in the normalized path and require an existing target. |
+| `cib path logical PATH` | Preserve user symlinks and allow missing leaves. |
+| `cib path existing PATH` | Preserve user symlinks and require an existing target. |
+| `cib path aliases PATH` | Resolve only a top-level alias such as macOS /tmp. |
+
+These commands report paths. They do not authorize file access. The file
+tool continues to reject symlinks at the selected file. The adapter uses
+UTF-8 POSIX paths, HOME for tilde expansion and explicit JSON decoding
+guards. Windows filesystem behavior, raw non-UTF-8 names and the account
+database fallback when HOME is missing are outside this implementation.
+
+`make path-parity` compares 7,882 results with Rust, including real files,
+missing children, symlink cycles and dangling links. It also compares the
+JSON schema and TypeScript declaration. `make test` checks the CLI with
+the backend unavailable and a deleted working directory.
+
 ## Remove duplicate MCP output
 
 Pipe one serialized UTF-8 MCP tool result (up to 8 MiB) into
@@ -170,7 +196,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach f33e9ff2b1876b00b440cbba5b42bab251aa659c
+git -C ../rust2blood checkout --detach 97f4080c2694ce760f5f24f1177ea66376bbbef1
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -312,10 +338,10 @@ separate continuation-generation request.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 15 of 182 packages pass, including the fuzzy matcher
+reference checkout, 16 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 14 local libraries are
-codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 15 local libraries are
+codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.

@@ -1,0 +1,35 @@
+namespace codex_infinity_blood
+
+priv fn resolve_path(mode: str, path: str, base: str) -> str needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    if mode == "logical" { return codex_utils_absolute_path.canonicalize_preserving_symlinks(path)? }
+    if mode == "existing" { return codex_utils_absolute_path.canonicalize_existing_preserving_symlinks(path)? }
+    if mode == "checked" { return codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked(path)?.display() }
+    if mode == "resolve" && !base.is_empty() {
+        let root = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked(base)?
+        return root.join(path).display()
+    }
+    if mode == "literal" {
+        let root = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked(base)?
+        return root.join_literal(path).display()
+    }
+    let p = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path(path)?
+    if mode == "canonical" { return p.canonicalize()?.display() }
+    if mode == "aliases" { return p.normalize_system_aliases()?.display() }
+    p.display()
+}
+
+fn path_command(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let usage = "Usage: cib path resolve PATH [ABSOLUTE_BASE] | literal PATH ABSOLUTE_BASE | checked|canonical|logical|existing|aliases PATH"
+    if a.len() == 2 && a[1] == "--help" { std.sys.Stdio.write_out("$usage\n")?; return 0 }
+    if a.len() < 3 || a.len() > 4 { std.sys.Stdio.eprintln(usage); return 2 }
+    let mode = a[1]
+    let valid = if mode == "resolve" { true } else if mode == "literal" { a.len() == 4 }
+        else { a.len() == 3 && (mode == "checked" || mode == "canonical" || mode == "logical" || mode == "existing" || mode == "aliases") }
+    if !valid || (a.len() == 4 && a[3].is_empty()) { std.sys.Stdio.eprintln(usage); return 2 }
+    let base = if a.len() == 4 { a[3].clone() } else { "" }
+    let out = resolve_path(mode, a[2], base) catch {
+        err => { std.sys.Stdio.eprintln("cib: path resolution failed (${err.kind})"); return 1 }
+    }
+    std.sys.Stdio.write_out("$out\n")?
+    0
+}

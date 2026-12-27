@@ -1,0 +1,29 @@
+namespace codex_utils_absolute_path
+
+test "guarded JSON can use a nested home without changing its parent" {
+    let outer = AbsolutePathBufGuard { base: .Some("/repo"), home: .Some("/home/one") }
+    let inner = outer.with_home_directory("/home/two")
+    assert inner.deserialize(r#""~///work""#)?.display() == "/home/two/work"
+    assert outer.deserialize(r#""~/work""#)?.display() == "/home/one/work"
+    assert outer.deserialize(r#""src/../tool""#)?.display() == "/repo/tool"
+    assert inner.deserialize(r#""~other/file""#)?.display() == "/repo/~other/file"
+}
+
+test "literal joins, component ordering and root" {
+    let root = std.json.decode<AbsolutePathBuf>(r#""/""#)?
+    assert root.join_literal("../../file").display() == "/file"
+    assert root.join_literal("~/file").display() == "/~/file"
+    assert root.join_literal("a/b").ancestors().len() == 3
+    assert root.join_literal("a/b") < root.join_literal("a-b")
+    assert root.parent() is .None
+    assert std.json.encode(root.join_literal("猫/../🚀")) == r#""/🚀""#
+}
+
+test "an unguarded decode rejects home-relative and ordinary relative paths" {
+    let plain = AbsolutePathBufGuard { base: .None, home: .Some("/home/a") }
+    for raw in [r#""~/x""#, r#""x""#] {
+        let _ = plain.deserialize(raw) catch { std.json.Bad { .. } => { continue } }
+        assert false
+    }
+    assert plain.deserialize(r#""/a/b/../c""#)?.display() == "/a/c"
+}
