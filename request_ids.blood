@@ -37,3 +37,7 @@ pub fn preferred_request_id(headers: Map<str, str>) -> Option<str> {
     if ms_request_id(headers) is .Some(value) { return .Some(value.clone()) }
     .None
 }
+
+pub fn preferred_header_names() -> Vec<str> {
+    ["x-request-id", "x-oai-request-id", "x-openai-request-id", "x-ms-request-id"]
+}

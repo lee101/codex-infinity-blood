@@ -524,7 +524,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 5b8d78ff46fc00c4de07c9d050de6fe0adc3661f
+git -C ../rust2blood checkout --detach cb338d7bf96ce4874bb780f1c48c450259e6597d
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml

@@ -1,0 +1,17 @@
+namespace codex_infinity_blood
+
+test "response error IDs use the generated fallback chain and exclude cf-ray" {
+    let names = codex_infinity_blood.request_ids.preferred_header_names()
+    assert names.len() == 4
+    let headers = Map.new<str,str>()
+    headers.insert("cf-ray","edge")
+    assert codex_infinity_blood.request_ids.preferred_request_id(headers) is .None
+    for i in 0..names.len() {
+        headers.insert(names[i].clone(),"id-$i")
+        assert (codex_infinity_blood.request_ids.preferred_request_id(headers) ?? "") == "id-$i"
+        headers.insert(names[i].clone(),"")
+    }
+    headers.insert(names[0].clone(),"unreadable\n")
+    headers.insert(names[1].clone(),"fallback")
+    assert (codex_infinity_blood.request_ids.preferred_request_id(headers) ?? "") == "fallback"
+}

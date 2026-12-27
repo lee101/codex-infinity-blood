@@ -101,7 +101,7 @@ priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: Authoriz
 priv fn error_request_id(raw: str) -> str needs { std.sys.Env } fails { std.json.Bad } {
     let root = std.json.Cursor.new(raw)
     let first = Map.new<str, str>()
-    let names: Vec<str> = ["x-request-id", "x-oai-request-id", "x-openai-request-id", "x-ms-request-id"]
+    let names = codex_infinity_blood.request_ids.preferred_header_names()
     for name in names {
         let .Some(values) = root.opt_field(name)? else { continue }
         let .Some(value) = values.next_elem()? else { continue }
