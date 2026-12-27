@@ -2,6 +2,25 @@
 
 A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). The first version compiles 34 Rust functions to Blood. Native commands run offline. Interactive sessions, model inference, execution, authentication, sandboxing and autonomous continuation still use a separately installed Rust Codex Infinity executable.
 
+## Build speed and footprint
+
+The native `cib` executable came in under 550 KiB on both machines. These measurements cover the Blood CLI and its 34 translated functions at revision `78bab5a`. They exclude Rust-to-Blood regeneration, the separate Rust agent backend and any model requests.
+
+| Median of five runs | Apple M4 · macOS 27.0.1 | Xeon E5-2697 v4 · Ubuntu 24.04 |
+| --- | ---: | ---: |
+| Clean build | 1.29 s | 3.20 s |
+| Rebuild after a one-line edit | 572 ms | 1.52 s |
+| Rebuild with no changes | 62 ms | 58 ms |
+| Warm `blood check` | 165 ms | 676 ms |
+| Clean build peak RSS | 424 MiB | 322 MiB |
+| Edited rebuild peak RSS | 173 MiB | 221 MiB |
+| Executable on disk | 428 KiB | 542 KiB |
+| Launch and run `cib tokens "Hello, world!"` | 3.83 ms | 1.74 ms |
+
+Run `make bench` on macOS or Linux with Python 3.9+ to print JSON. Each trial copies the package to a temporary directory with an empty Blood cache, disables the compiler daemon and runs Blood 0.0.24 with default build settings. The OS file cache stays warm. The harness invokes `blood build -o cib` directly even for unchanged builds. It then changes a help string and checks the rebuilt binary for that change.
+
+Times include process launch. Peak resident memory comes from the OS via `wait4` and does not sum simultaneous processes. Timing depends on machine load. See the raw samples for [macOS arm64](benchmarks/macos-arm64.json) and [Linux x86-64](benchmarks/linux-x86_64.json).
+
 ## Build
 
 Install [Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24) and put `blood` on PATH. The generated source and test vectors are checked in. Building the CLI itself needs neither Rust nor a Codex checkout.

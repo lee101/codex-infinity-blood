@@ -1,0 +1,145 @@
+{
+  "blood": "blood 0.0.24 (store vintage #e480e909)",
+  "system": "Linux",
+  "architecture": "x86_64",
+  "median": {
+    "clean": {
+      "ms": 3196.963,
+      "max_rss_bytes": 337846272
+    },
+    "executable_bytes": 555424,
+    "unchanged": {
+      "ms": 58.026,
+      "max_rss_bytes": 70189056
+    },
+    "edited": {
+      "ms": 1518.168,
+      "max_rss_bytes": 231329792
+    },
+    "check": {
+      "ms": 676.164,
+      "max_rss_bytes": 111476736
+    },
+    "tokens": {
+      "ms": 1.744,
+      "max_rss_bytes": 14745600
+    }
+  },
+  "samples": [
+    {
+      "clean": {
+        "ms": 3196.963,
+        "max_rss_bytes": 334700544
+      },
+      "executable_bytes": 555424,
+      "unchanged": {
+        "ms": 52.281,
+        "max_rss_bytes": 70189056
+      },
+      "edited": {
+        "ms": 1564.358,
+        "max_rss_bytes": 230682624
+      },
+      "check": {
+        "ms": 1015.673,
+        "max_rss_bytes": 112656384
+      },
+      "tokens": {
+        "ms": 1.731,
+        "max_rss_bytes": 14745600
+      }
+    },
+    {
+      "clean": {
+        "ms": 3370.77,
+        "max_rss_bytes": 337846272
+      },
+      "executable_bytes": 555424,
+      "unchanged": {
+        "ms": 53.685,
+        "max_rss_bytes": 70189056
+      },
+      "edited": {
+        "ms": 1509.76,
+        "max_rss_bytes": 231763968
+      },
+      "check": {
+        "ms": 766.253,
+        "max_rss_bytes": 111476736
+      },
+      "tokens": {
+        "ms": 1.744,
+        "max_rss_bytes": 14745600
+      }
+    },
+    {
+      "clean": {
+        "ms": 3220.783,
+        "max_rss_bytes": 338169856
+      },
+      "executable_bytes": 555424,
+      "unchanged": {
+        "ms": 58.026,
+        "max_rss_bytes": 70189056
+      },
+      "edited": {
+        "ms": 1479.006,
+        "max_rss_bytes": 231878656
+      },
+      "check": {
+        "ms": 676.164,
+        "max_rss_bytes": 110886912
+      },
+      "tokens": {
+        "ms": 1.704,
+        "max_rss_bytes": 14745600
+      }
+    },
+    {
+      "clean": {
+        "ms": 3043.116,
+        "max_rss_bytes": 335716352
+      },
+      "executable_bytes": 555424,
+      "unchanged": {
+        "ms": 60.43,
+        "max_rss_bytes": 70189056
+      },
+      "edited": {
+        "ms": 1518.168,
+        "max_rss_bytes": 230174720
+      },
+      "check": {
+        "ms": 544.119,
+        "max_rss_bytes": 112656384
+      },
+      "tokens": {
+        "ms": 2.357,
+        "max_rss_bytes": 15335424
+      }
+    },
+    {
+      "clean": {
+        "ms": 2982.764,
+        "max_rss_bytes": 340131840
+      },
+      "executable_bytes": 555424,
+      "unchanged": {
+        "ms": 58.361,
+        "max_rss_bytes": 70189056
+      },
+      "edited": {
+        "ms": 1523.064,
+        "max_rss_bytes": 231329792
+      },
+      "check": {
+        "ms": 445.046,
+        "max_rss_bytes": 109117440
+      },
+      "tokens": {
+        "ms": 1.983,
+        "max_rss_bytes": 15335424
+      }
+    }
+  ]
+}
