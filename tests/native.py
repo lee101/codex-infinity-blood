@@ -17,7 +17,29 @@ assert argv[argv.index('--data-binary')+1]=='@-'
 assert '--expand-header' in argv
 assert os.environ["OPENAI_API_KEY"] not in " ".join(argv)
 data=json.load(sys.stdin)
-assert data['stream'] is False and data['store'] is False
+assert data['store'] is False
+if data['stream']:
+ import time
+ assert '--no-buffer' in argv
+ def emit(obj):
+  body=('data: '+json.dumps(obj,ensure_ascii=False)+'\r\n\r\n').encode()
+  part=body
+  if b'\xe7' in part:
+    cut=part.index(b'\xe7')+1
+    os.write(1,part[:cut])
+    time.sleep(0.01)
+    part=part[cut:]
+  os.write(1,part)
+ os.write(1,b': ping\r\n\r\nevent: response.created\ndata: {"type":\ndata: "response.created"}\n\n')
+ for delta in ['猫\x1b','[31','mhi\x1b]8;;https://example.com','\x07link\x1b]8;;\x1b','\\!']:
+  emit({'type':'response.output_text.delta','delta':delta})
+ if data['model']=='closed': sys.exit()
+ if data['model']=='invalid':
+  os.write(1,b'data: bad\n\n')
+  sys.exit()
+ emit({'type':data['model']})
+ sys.exit()
+assert data['stream'] is False
 assert data['input'][-1]['role']=='user'
 assert data['input'][-1]['content'] not in argv
 model=data['model']
@@ -81,6 +103,15 @@ class Native(unittest.TestCase):
                 (r.returncode, r.stdout, r.stderr),
                 (0, "default-test " + prompt + "\n", ""),
             )
+
+    def test_stream(self):
+        r = self.call("--stream", "-m", "response.completed", "hi")
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "猫hilink!\n", ""))
+        for kind in ("response.incomplete", "response.failed", "closed", "invalid"):
+            r = self.call("--stream", "-m", kind, "hi")
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("incomplete", r.stderr)
+        self.assertEqual(self.call("--raw-response", "--stream", "hi").returncode, 2)
 
     def test_edit(self):
         for model in ("edit-good", "edit-recover", "edit-stuck", "edit-other"):

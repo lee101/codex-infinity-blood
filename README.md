@@ -4,7 +4,7 @@ A native Blood CLI and an incremental port of [Codex Infinity](https://github.co
 
 ## Native requests
 
-Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY and curl 8.3+. These commands send text to the OpenAI Responses API and may incur charges. Chat keeps history in memory until /clear or /quit. Plain text output strips terminal controls. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
+Use `cib exec --stream` to print text as it arrives. A missing completion event returns a failure status even after partial output. Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY and curl 8.3+. These commands send text to the OpenAI Responses API and may incur charges. Chat keeps history in memory until /clear or /quit. Plain text output strips terminal controls. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
 
 Offline commands include `cib truncate bytes 16 "some long output here"`, `cib elapsed 61000`, `cib provider host chatgpt.com`, `cib provider ollama http://localhost:11434/v1` and `cib provider key-marker`. The marker check examines an environment variable locally and only reports whether a prefix is present. It cannot authenticate a key.
 

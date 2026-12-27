@@ -1,0 +1,48 @@
+namespace codex_infinity_blood
+
+// Frame events before decoding text. Transport reads can split a UTF-8 scalar.
+fn consume_sse(mut child: std.sys.IoChild) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let bytes = std.bytes.Bytes.new()
+    let line = std.bytes.Bytes.new()
+    let data = ""
+    let state = Escape.Text
+    let short_osc = false
+    let emitted = false
+    let total: u64 = 0
+    loop {
+        bytes.clear()
+        let n = child.read_stdout_some(mut bytes)?
+        if n == 0 { return false }
+        total += n
+        if total > 16777216 { return false }
+        for b in bytes.view_of() {
+            if b == 13 { continue }
+            if b != 10 { line.push_byte(b); continue }
+            let field = line.to_str() catch { _ => { std.sys.Stdio.eprintln("cib: invalid UTF-8 in response stream"); return false } }
+            line.clear()
+            if field.starts_with("data:") {
+                if !data.is_empty() { data.push("\n") }
+                let offset: u64 = if field.starts_with("data: ") { 6 } else { 5 }
+                data.push(field[offset..field.len()])
+                continue
+            }
+            if !field.is_empty() || data.is_empty() { continue }
+            let event = std.json.Cursor.new(data)
+            let kind = event.str_or("type", "") ?? ""
+            if kind == "response.output_text.delta" || kind == "response.refusal.delta" {
+                let delta = event.str_or("delta", "") ?? ""
+                if !delta.is_empty() {
+                    let safe = filter_delta(delta, mut state, mut short_osc, false)
+                    if !safe.is_empty() { std.sys.Stdio.write_out(safe)?; emitted = true }
+                }
+            } else if kind == "response.completed" {
+                let tail = filter_delta("", mut state, mut short_osc, true)
+                if !tail.is_empty() { std.sys.Stdio.write_out(tail)?; emitted = true }
+                return emitted
+            } else if kind == "" || kind == "error" || kind == "response.failed" || kind == "response.incomplete" {
+                return false
+            }
+            data = ""
+        }
+    }
+}

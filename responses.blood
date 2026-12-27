@@ -19,9 +19,9 @@ priv fn body(model: str, turns: Vec<Turn>) -> str {
     std.json.encode(Request { model: model.clone(), stream: false, input: turns.clone(), store: false })
 }
 
-priv fn send_request(payload: str) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = std.sys.argv_command([
-        "curl", "--disable", "--silent", "--show-error", "--fail-with-body",
+        "curl", "--disable", "--no-buffer", "--silent", "--show-error", "--fail-with-body",
         "--proto", "=https", "--connect-timeout", "15", "--max-time", "300",
         "--max-filesize", "16777216", "--variable", "%OPENAI_API_KEY",
         "--expand-header", "Authorization: Bearer {{OPENAI_API_KEY}}",
@@ -29,7 +29,7 @@ priv fn send_request(payload: str) -> std.sys.Output needs { std.sys.Process } f
         "https://api.openai.com/v1/responses",
     ])
     let opts = std.sys.SpawnOptions {
-        stdin: .Pipe, stdout: .Capture, stderr: .Capture,
+        stdin: .Pipe, stdout: .Capture, stderr: .Null,
         own_group: false, reset_sigpipe: true,
     }
     let child = std.sys.spawn_io(cmd, opts)?
@@ -39,6 +39,12 @@ priv fn send_request(payload: str) -> std.sys.Output needs { std.sys.Process } f
             fail err
         }
     }
+    child.close_stdin()
+    move child
+}
+
+priv fn send_request(payload: str) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let child = start_request(payload)?
     std.sys.IoChild.close(move child)?
 }
 
@@ -83,14 +89,16 @@ priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.s
 
 pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
+    let stream = false
     let json = false
     let i: u64 = 1
     while i < a.len() {
         if a[i] == "--" { i += 1; break }
         if a[i] == "--help" || a[i] == "-h" {
-            std.sys.Stdio.write_out("cib exec [-m MODEL] [--raw-response] PROMPT|-\nText only. Set OPENAI_API_KEY. Use cib agent exec for Codex tools.\n")?
+            std.sys.Stdio.write_out("cib exec [-m MODEL] [--stream | --raw-response] PROMPT|-\nText only. Set OPENAI_API_KEY. Use cib agent exec for Codex tools.\n")?
             return 0
         }
+        if a[i] == "--stream" { stream = true; i += 1; continue }
         if a[i] == "--raw-response" { json = true; i += 1; continue }
         if (a[i] == "-m" || a[i] == "--model") && i + 1 < a.len() {
             model = a[i + 1].clone()
@@ -115,6 +123,17 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Process, std.
     if (std.os.env("OPENAI_API_KEY") ?? "").trim().is_empty() {
         std.sys.Stdio.eprintln("cib: native exec requires OPENAI_API_KEY")
         return 1
+    }
+    if stream {
+        if json { std.sys.Stdio.eprintln("cib: choose --stream or --raw-response"); return 2 }
+        let payload = std.json.encode(Request { model: move model, stream: true, input: [Turn { role: "user", content: move prompt }], store: false })
+        let child = start_request(payload)?
+        let ok = consume_sse(mut child) catch { err => { std.sys.IoChild.abort(move child); fail err } }
+        if !ok { std.sys.IoChild.abort(move child); std.sys.Stdio.eprintln("cib: failed or incomplete response stream"); return 1 }
+        let status = std.sys.IoChild.close_exit(move child)?
+        if !(status is .Code(0)) { std.sys.Stdio.eprintln("cib: stream transport failed"); return 1 }
+        std.sys.Stdio.write_out("\n")?
+        return 0
     }
     let result = run_prompt(model, [Turn { role: "user", content: move prompt }], json)
     if result.is_empty() { return 1 }

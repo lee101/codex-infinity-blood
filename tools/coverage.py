@@ -8,7 +8,7 @@ from pathlib import Path
 root, compiler, blood = sys.argv[1:]
 out = Path(".migration")
 out.mkdir(exist_ok=True)
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory(dir=out.resolve()) as tmp:
     stage = Path(tmp)
     for mode in ("modules", "shapes", "inventory"):
         project = stage / mode

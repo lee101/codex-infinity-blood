@@ -2,12 +2,16 @@ namespace codex_infinity_blood
 
 // Port of utils/cli/src/terminal_text.rs. Keep the state across adjacent
 // controls so malformed/unfinished CSI and hyperlink sequences are discarded.
-@derive(Copy) priv enum Escape { Text, Esc, Osc, Eight, Csi, Link, LinkEsc }
+@derive(Copy) enum Escape { Text, Esc, Osc, Eight, Csi, Link, LinkEsc }
 
 pub fn sanitize_terminal_text(text: str) -> str {
-    let out = ""
     let short_osc = false
     let state = Escape.Text
+    filter_delta(text, mut state, mut short_osc, true)
+}
+
+fn filter_delta(text: str, mut state: Escape, mut short_osc: bool, last: bool) -> str {
+    let out = ""
     for c in text.chars() {
         if state is .Esc {
             state = .Text
@@ -43,8 +47,7 @@ pub fn sanitize_terminal_text(text: str) -> str {
             std.text.push_scalar(mut out, c)
         }
     }
-    if state is .Osc && !short_osc { out.push("]") }
-    if state is .Eight { if !short_osc { out.push("]") }
-            out.push("8") }
+    if last && !short_osc && (state is .Osc || state is .Eight) { out.push("]") }
+    if last && state is .Eight { out.push("8") }
     out
 }
