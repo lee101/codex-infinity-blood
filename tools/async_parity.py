@@ -37,6 +37,16 @@ chain = """
 async fn chain(left: impl Future<Output=bool>, right: impl Future<Output=bool>) -> bool {
     left.await && !right.await
 }
+async fn saved(left: impl Future<Output=bool>, right: impl Future<Output=bool>) -> bool {
+    let first: bool = left.await;
+    let second = right.await;
+    first && !second
+}
+async fn guarded(left: impl Future<Output=bool>, right: impl Future<Output=bool>) -> bool {
+    let first = left.await;
+    if !first { return false; }
+    return right.await;
+}
 """
 oracle = (
     """
@@ -73,6 +83,10 @@ fn main(){
         trace(should_use_device_auth(first,Probe{n:&b,wait,value:second}),&a,&b);
         b.set(0);
         trace(chain(Probe{n:&a,wait:1,value:first},Probe{n:&b,wait,value:second}),&a,&b);
+        a.set(0);b.set(0);
+        trace(saved(Probe{n:&a,wait:1,value:first},Probe{n:&b,wait,value:second}),&a,&b);
+        a.set(0);b.set(0);
+        trace(guarded(Probe{n:&a,wait:1,value:first},Probe{n:&b,wait,value:second}),&a,&b);
     }}}
     use GatewayOAuthStatus::*;
     for required in [false,true]{for supports_device_auth in [false,true]{for status in [None,Some(NotReady),Some(Started),Some(Succeeded),Some(Failed)]{for value in [false,true]{for wait in [0,2]{
@@ -113,6 +127,8 @@ with tempfile.TemporaryDirectory(dir=out.resolve()) as tmp:
             "should_use_device_auth",
             "needs_device_login",
             "chain",
+            "saved",
+            "guarded",
         ]
     )
     (stage / "decisions.blood").write_bytes(code)
@@ -128,15 +144,16 @@ with tempfile.TemporaryDirectory(dir=out.resolve()) as tmp:
     for first in ["false", "true"]:
         for second in ["false", "true"]:
             for wait in range(4):
-                for direct in [True, False]:
+                for name in ["direct", "chain", "saved", "guarded"]:
+                    direct = name == "direct"
                     probe = f"Probe {{ wait: {wait}, value: {second} }}"
                     expr = (
                         f"should_use_device_auth({first}, {probe})"
                         if direct
-                        else f"chain(Probe {{ wait: 1, value: {first} }}, {probe})"
+                        else f"{name}(Probe {{ wait: 1, value: {first} }}, {probe})"
                     )
                     suite += [
-                        f'test "decision {first} {second} wait {wait} direct {direct}" {{',
+                        f'test "decision {first} {second} wait {wait} {name}" {{',
                         f"    let task = {expr}",
                     ]
                     for step in next(rows).split():
@@ -183,4 +200,4 @@ with tempfile.TemporaryDirectory(dir=out.resolve()) as tmp:
     subprocess.run([blood, "test"], cwd=stage, check=True)
     (stage / "decisions.blood").replace(out / "decisions.blood")
     (stage / "tests.blood").replace(out / "decision_tests.blood")
-    print(f"112 schedules and {count} poll results matched Rust")
+    print(f"144 schedules and {count} poll results matched Rust")
