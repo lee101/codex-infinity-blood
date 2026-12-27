@@ -1,0 +1,43 @@
+namespace codex_infinity_blood
+
+// curl reads its CA file after spawn. Keep the private directory until the
+// response is consumed or the child is aborted, including on stream failure.
+priv fn prepare_bundle(bundle: codex_infinity_blood.custom_ca.ConfiguredCaBundle) -> std.r#test.TempDir needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(bundle.path, 16777216)?
+    let .Some(pem) = codex_infinity_blood.custom_ca.normalize(raw) else {
+        fail std.sys.io(.Invalid, "invalid CA bundle")
+    }
+    let dir = std.r#test.TempDir.with_prefix("cib-ca")?
+    let file = std.path.join(dir.path(), "roots.pem")
+    std.sys.Fs.write(file, std.bytes.of_str(pem)) catch {
+        err => { std.r#test.TempDir.close_quiet(move dir); fail err }
+    }
+    move dir
+}
+
+fn request_bundle() -> Option<std.r#test.TempDir> needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let .Some(bundle) = codex_infinity_blood.custom_ca.configured_ca_bundle() else { return .None }
+    let dir = prepare_bundle(bundle) catch {
+        std.sys.IoError { .. } => { fail std.sys.io(.Invalid, "cannot load CA bundle from ${bundle.source_env}") }
+    }
+    .Some(move dir)
+}
+
+fn bundle_path(tmp: Option<std.r#test.TempDir>) -> str {
+    if tmp is .Some(dir) { return std.path.join(dir.path(), "roots.pem") }
+    ""
+}
+
+fn close_bundle(move tmp: Option<std.r#test.TempDir>) needs { std.sys.Fs } {
+    match move tmp {
+        .Some(dir) => std.r#test.TempDir.close_quiet(move dir),
+        .None => {},
+    }
+}
+
+test "trusted certificate file omits OpenSSL auxiliary data and non-certificate sections" {
+    let pem = "notes\r-----BEGIN TRUSTED CERTIFICATE-----\rMAMBAgMEBQ==\r-----END TRUSTED CERTIFICATE-----\r-----BEGIN X509 CRL-----\rAQID\r-----END X509 CRL-----"
+    assert codex_infinity_blood.custom_ca.normalize(pem) == .Some("-----BEGIN CERTIFICATE-----\nMAMBAgM=\n-----END CERTIFICATE-----\n")
+    assert codex_infinity_blood.custom_ca.normalize("-----BEGIN CERTIFICATE-----\n???\n-----END CERTIFICATE-----") is .None
+    assert codex_infinity_blood.custom_ca.normalize("-----BEGIN TRUSTED CERTIFICATE-----\nMIA=\n-----END TRUSTED CERTIFICATE-----") is .None
+}

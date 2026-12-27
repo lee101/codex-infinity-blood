@@ -149,6 +149,42 @@ The CLI tests also exercise the 16 MiB boundary with a transport that ignores
 curl's limit. The loopback tests exercise real curl on oversized responses
 with both Content-Length and chunked encoding.
 
+### Custom certificate authorities
+
+For native requests, `CODEX_CA_CERTIFICATE` selects a PEM file, falling
+back to `SSL_CERT_FILE` when unset or empty. A selected file must be a
+regular file of at most 16 MiB. Symlinks to regular files are allowed.
+A read or parse error stops the request. Use only trusted CA files.
+CIB extracts certificate blocks and removes auxiliary metadata from
+OpenSSL trusted certificates. Other sections, including CRLs, are omitted.
+The generated parser checks framing and lengths. curl handles X.509
+validation and hostname verification.
+
+CIB stages the normalized roots in a private directory for the lifetime
+of each request and removes it on normal completion or error. It passes
+`--ca-native` and `--cacert` to curl. The underlying curl TLS backend
+determines how native roots and environment settings are combined.
+With neither variable set, curl retains its default trust configuration.
+
+`make ca-parity` compares 917 PEM and DER fixtures and 60 environment
+combinations with the original Rust functions. It then runs 26 local TLS
+checks with synthetic credentials and temporary OpenSSL certificates.
+They cover buffered and streamed requests, a wrong root, a hostname
+mismatch, file errors and cleanup. No system trust settings are changed.
+
+`make ca-bench` compares borrowing each line with splitting the entire
+input. The M4 results below are medians from nine runs after warm-up,
+alternating order and verifying identical output. Both probes use
+optimization level 3 and thin LTO. Times include process launch and
+file I/O. They exclude TLS and other CLI work.
+
+| Synthetic PEM input | Split time | Borrowed time | Split peak RSS | Borrowed peak RSS |
+|---|---:|---:|---:|---:|
+| 224 blocks, 323,456 bytes | 5.33 ms | 5.07 ms | 3.66 MiB | 3.42 MiB |
+| Same plus 1,048,576 blank lines | 10.66 ms | 7.37 ms | 31.34 MiB | 5.44 MiB |
+
+### Request headers
+
 Native requests honor `OPENAI_ORGANIZATION` and `OPENAI_PROJECT` when
 set. They can change which organization or project receives usage.
 CIB passes only the variable names to curl, which expands the values into
@@ -279,7 +315,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 999d7e375a35cbfe75b3c31d81ff2f16d743fcaf
+git -C ../rust2blood checkout --detach 5d96ec0b5b5b37fe415136e14b10b67e61e50c23
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml

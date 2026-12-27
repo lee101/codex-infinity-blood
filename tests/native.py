@@ -260,6 +260,31 @@ class Native(unittest.TestCase):
             check=False,
         )
 
+    def test_ca_failure_does_not_leak_paths_or_leave_staged_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pem = root / "sensitive-file-name"
+            scratch = root / "scratch"
+            scratch.mkdir()
+            self.env.update(
+                CODEX_CA_CERTIFICATE=str(pem),
+                TMPDIR=str(scratch),
+                PATH=str(scratch),
+            )
+            for data in (
+                b"invalid",
+                b"-----BEGIN CERTIFICATE-----\nMAMBAgM=\n-----END CERTIFICATE-----\n",
+            ):
+                pem.write_bytes(data)
+                for flags in [[], ["--stream"]]:
+                    result = self.call(*flags, "hello")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertNotIn(str(root), result.stderr)
+                    self.assertNotIn("test-secret", result.stderr)
+                    if data == b"invalid":
+                        self.assertIn("CODEX_CA_CERTIFICATE", result.stderr)
+                    self.assertEqual(list(scratch.iterdir()), [])
+
     def test_region_transport(self):
         for region in ("us", "eu", "au", "jp", "ca", "kr", "gb", "sg", "ae", "in"):
             self.env["CIB_OPENAI_REGION"] = region

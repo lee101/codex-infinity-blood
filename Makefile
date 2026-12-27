@@ -167,3 +167,12 @@ build-info-parity: cib
 .PHONY: endpoint-parity
 endpoint-parity:
 	python3 tools/endpoint_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: ca-parity
+ca-parity: cib
+	python3 tools/ca_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+	python3 tools/ca_transport.py ./cib
+
+.PHONY: ca-bench
+ca-bench:
+	python3 tools/ca_bench.py "$(BLOOD)"

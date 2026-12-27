@@ -25,7 +25,7 @@ fn report_response_limit() needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("cib: response exceeds the ${response_limit_bytes()/1048576} MiB byte limit")
 }
 
-priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+priv fn start_request(payload: str, ca: str) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     let .Some(destination) = response_endpoint() else {
         fail std.sys.io(.Invalid, "invalid CIB_OPENAI_REGION")
     }
@@ -37,6 +37,11 @@ priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Env, std.
         "--expand-header", "Authorization: Bearer {{OPENAI_API_KEY}}",
         "--header", "Content-Type: application/json", "--data-binary", "@-",
     ]
+    if !ca.is_empty() {
+        args.push("--ca-native")
+        args.push("--cacert")
+        args.push(ca.clone())
+    }
     let variables = codex_infinity_blood.provider_headers.create_openai_provider_env_http_headers()
     let selectors = codex_infinity_blood.provider_headers.build_header_map(Map.new<str, str>(), variables)
     for name in selectors.keys_view() {
@@ -112,8 +117,11 @@ fn request_error_suffix(response: std.sys.Output) -> str needs { std.sys.Clock, 
     "$id$retry"
 }
 
-fn send_request(payload: str) -> Option<std.sys.Output> needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
-    let child = start_request(payload)?
+fn send_request(payload: str) -> Option<std.sys.Output> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let tmp = request_bundle()?
+    let ca = bundle_path(tmp)
+    defer close_bundle(move tmp)
+    let child = start_request(payload, ca)?
     // curl checks Content-Length. Count actual stdout bytes even if the
     // length is unavailable, incorrect, or the transport ignores its cap.
     let result = codex_infinity_blood.response_limit.bounded_response_bytes(mut child, .None, response_limit_bytes()) catch {
@@ -145,12 +153,14 @@ fn response_text(raw: str) -> str fails { std.json.Bad } {
     answer
 }
 
-priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+fn report_request_failure(err: std.sys.IoError) needs { std.sys.Stdio } {
+    if err.path.starts_with("cannot load CA bundle from ") { std.sys.Stdio.eprintln("cib: ${err.path}") }
+    else { std.sys.Stdio.eprintln("cib: could not run curl 8.3+") }
+}
+
+priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let result = send_request(body(model, turns)) catch {
-        std.sys.IoError { .. } => {
-            std.sys.Stdio.eprintln("cib: could not run curl 8.3+")
-            return ""
-        }
+        err => { report_request_failure(err); return "" }
     }
     let .Some(response) = result else {
         report_response_limit()
@@ -244,7 +254,10 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys
     if stream {
         if json { std.sys.Stdio.eprintln("cib: choose --stream or --raw-response"); return 2 }
         let payload = std.json.encode(Request { model: move model, stream: true, input: move turns, store: false })
-        let child = start_request(payload)?
+        let tmp = request_bundle() catch { err => { report_request_failure(err); return 1 } }
+        let ca = bundle_path(tmp)
+        defer close_bundle(move tmp)
+        let child = start_request(payload, ca) catch { err => { report_request_failure(err); return 1 } }
         let outcome = consume_sse(mut child, usage, planning) catch { err => { std.sys.IoChild.abort(move child); fail err } }
         if outcome is .Empty {
             let response = std.sys.IoChild.close(move child)?
@@ -526,7 +539,7 @@ priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infin
 }
 
 // The caller retains control of file writes.
-pub fn native_edit(args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn native_edit(args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if args.len() != 2 || args[1].trim().is_empty() || args[1] == "--help" {
         std.sys.Stdio.eprintln("Usage: cib edit INSTRUCTION < original > candidate\nSends stdin to the model. May retry one invalid patch. Write to a separate output file.")
         return if args.len() == 2 && args[1] == "--help" { 0 } else { 2 }

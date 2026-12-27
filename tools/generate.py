@@ -206,6 +206,17 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    ca = pathlib.Path(stage) / "custom_ca.blood"
+    with ca.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2], "custom-ca",
+                pathlib.Path(sys.argv[1]) / "http-client/src/custom_ca.rs",
+                "codex_infinity_blood.custom_ca",
+            ],
+            stdout=sink,
+            check=True,
+        )
     retry = pathlib.Path(stage) / "retry_after.blood"
     with retry.open("w") as sink:
         subprocess.run(
@@ -256,6 +267,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             check=True,
         )
     limit.replace("response_limit.blood")
+    ca.replace("custom_ca.blood")
     retry.replace("retry_after.blood")
     ids.replace("request_ids.blood")
     headers.replace("provider_headers.blood")
