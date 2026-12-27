@@ -214,6 +214,17 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    tls = pathlib.Path(stage) / "tls_fallback.blood"
+    with tls.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2], "tls-fallback",
+                pathlib.Path(sys.argv[1]) / "http-client/src",
+                "codex_infinity_blood.tls_fallback",
+            ],
+            stdout=sink,
+            check=True,
+        )
     draft = pathlib.Path(stage) / "request_draft.blood"
     with draft.open("w") as sink:
         subprocess.run(
@@ -314,6 +325,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     network.replace("network_policy.blood")
     redirect.replace("redirect.blood")
     limit.replace("response_limit.blood")
+    tls.replace("tls_fallback.blood")
     draft.replace("request_draft.blood")
     request_body.replace("request_body.blood")
     ca.replace("custom_ca.blood")

@@ -321,6 +321,24 @@ file I/O. They exclude TLS and other CLI work.
 | 224 blocks, 323,456 bytes | 5.33 ms | 5.07 ms | 3.66 MiB | 3.42 MiB |
 | Same plus 1,048,576 blank lines | 10.66 ms | 7.37 ms | 31.34 MiB | 5.44 MiB |
 
+### Route-aware TLS fallback
+
+The generated Blood policy allows one rustls retry after a recognized native
+TLS protocol negotiation failure on a replayable HTTPS request. Timeouts
+and certificate or hostname errors block fallback. The cache holds up to
+16 destination and route combinations. A successful connection can share
+a transport with other destinations using that route. Each destination
+must qualify separately. Blood evicts the oldest destination when full.
+
+Run `make tls-parity` with cached Cargo dependencies. It runs the upstream
+Rust cache and classifier tests with a local client factory, checks 26
+message cases in Blood and starts a temporary server on 127.0.0.1 with
+an in-memory certificate. The server rejects the first native handshake.
+Blood decides whether to replay and which client to reuse. The test's
+Rust harness performs both TLS transports and checks the received bodies
+and the private request's 307 response. Live CIB API requests still use
+curl and have no automatic TLS retry.
+
 ### Request headers
 
 Native requests honor `OPENAI_ORGANIZATION` and `OPENAI_PROJECT` when
@@ -528,7 +546,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach fd6389adfc038672d3a7aaccbf396f94e5ed35b8
+git -C ../rust2blood checkout --detach e3533fc480d48420361694e4d0038d367ddd7eb8
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml

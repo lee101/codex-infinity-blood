@@ -1,0 +1,133 @@
+namespace codex_infinity_blood.tls_fallback
+
+priv fn reason(message: str) -> Cause { Cause { message: message.clone(), raw_os_error: .None } }
+priv fn protocol() -> Failure {
+    Failure { connect: true, timeout: false, sources: [reason("TLSv1 ALERT protocol version")] }
+}
+
+test "trust errors anywhere in the source chain block protocol fallback" {
+    let f = protocol()
+    assert should_retry_with_rustls(f)
+    f.timeout = true
+    assert !should_retry_with_rustls(f)
+    f.timeout = false
+    f.connect = false
+    assert !should_retry_with_rustls(f)
+    assert !has_retryable_tls_error([])
+    for marker in ["certificate","unknown issuer","unknown CA","UNTRUSTED","self signed","self-signed","hostname","expired","revoked"] {
+        assert !has_retryable_tls_error([reason("bad protocol version"),reason(marker)])
+        assert !has_retryable_tls_error([reason(marker),reason("0x80090302")])
+    }
+    assert has_retryable_tls_error([Cause { message: "", raw_os_error: .Some(-2146893054) }])
+    assert !has_retryable_tls_error([Cause { message: "", raw_os_error: .Some(-2146893007) }])
+}
+
+test "cache isolates origins, no-proxy rules and routes and releases unshared clients" {
+    let c = RustlsClientCache.new<u64>()
+    defer RustlsClientCache.close(move c)
+    let url = std.url.parse("https://EXAMPLE.com/a")?
+    let route = Route.Proxy { url:"http://proxy.example",no_proxy:.None }
+    let other = Route.Proxy { url:"http://proxy.example",no_proxy:.Some("internal") }
+    c.remember(url,route,1)
+    c.remember(url,route,2)
+    assert c.select(std.url.parse("https://example.com:443/b")?,route) == .Some(1)
+    assert c.select(std.url.parse("https://example.com:8443/b")?,route) is .None
+    assert c.select(std.url.parse("http://example.com/b")?,route) is .None
+    assert c.select(url,other) is .None
+    assert c.select(url,.Direct) is .None
+    for i in 0..capacity() {
+        let u = std.url.parse("https://origin-$i.example")?
+        c.remember(u,.Direct,i)
+    }
+    assert c.counts().0 == capacity() && c.counts().1 == 1
+    assert c.client_for_route(route) is .None
+    assert c.client_for_route(.Direct) == .Some(0)
+}
+
+test "retry reuses the request and commits only successful non-pipe clients" {
+    let c = RustlsClientCache.new<u64>()
+    defer RustlsClientCache.close(move c)
+    let url = std.url.parse("https://example.com/path")?
+    let d = codex_infinity_blood.request_draft.Draft.new("POST",url.clone(),true)
+    d.body([0,255])
+    d.mark_private()
+    d.timeout(100)
+    let .Ok(built) = codex_infinity_blood.request_draft.Draft.build(move d) else { assert false; return }
+    let replay: Option<codex_infinity_blood.request_draft.Built> = .Some(built.clone())
+    let calls: u64 = 0
+    let builds: u64 = 0
+    for i in 0..7 {
+        let backend = Backend.TransportDefault
+        if i == 0 { backend = .RustlsFallback }
+        let err = protocol()
+        if i == 1 { err.sources.push(reason("unknown CA")) }
+        let result: RetryResult<u64,str> = c.retry(.Direct,backend,replay,err,i == 4,
+            { route,pipe => builds += 1; assert route == .Direct; assert pipe == (i == 4); .Ok(i) },
+            { => if i == 2 { 100u64 } else { 37u64 } },
+            { client,req =>
+                calls += 1
+                assert req.request.timeout_ns == .Some(63)
+                assert req.request.url == url
+                let .Some(body) = req.request.body else { return .Err("missing body") }
+                assert body.len() == 2 && body[1] == 255
+                assert c.counts().0 <= 1
+                if i == 3 { return .Err("execution failed") }
+                .Ok(client)
+            })
+        if i < 2 { assert result is .OriginalError }
+        if i == 2 { assert result is .TimedOut }
+        if i == 3 { assert result is .Failed(_) }
+        if i >= 4 {
+            let .Response(value) = result else { assert false; return }
+            assert value == (if i == 4 { 4 } else { 5 })
+        }
+        if i < 5 { assert c.select(url,.Direct) is .None }
+    }
+    assert c.select(url,.Direct) == .Some(5)
+    assert builds == 4 && calls == 4
+}
+
+test "concurrent updates preserve one route client and bound every destination" {
+    provide { std.tasks.PoolTasks } {
+        let c = RustlsClientCache.new<u64>()
+        defer RustlsClientCache.close(move c)
+        let shared = c.share()
+        defer RustlsClientCache.close(move shared)
+        let url = std.url.parse("https://same.example/")?
+        scope {
+            let worker = fork {
+                for i in 0..256 {
+                    let r = Route.Proxy { url: "http://proxy-$i.example", no_proxy: .None }
+                    shared.remember(url,r,i)
+                    assert shared.counts().0 <= capacity()
+                }
+                true
+            }
+            for i in 0..256 {
+                let r = Route.Proxy { url: "http://other-$i.example", no_proxy: .None }
+                c.remember(url,r,i)
+            }
+            assert std.tasks.Task.join_ok(move worker)
+        }
+        assert c.counts().0 == capacity() && c.counts().1 == capacity()
+        assert shared.counts().1 == capacity()
+    }
+}
+
+test "unavailable replays, plain HTTP and failed factories never dispatch a retry" {
+    let c = RustlsClientCache.new<str>()
+    defer RustlsClientCache.close(move c)
+    for i in 0..3 {
+        let dest = if i == 1 { "http://example.com" } else { "https://example.com" }
+        let d = codex_infinity_blood.request_draft.Draft.new("GET",std.url.parse(dest)?,false)
+        let .Ok(built) = codex_infinity_blood.request_draft.Draft.build(move d) else { assert false; return }
+        let replay: Option<codex_infinity_blood.request_draft.Built> = .None
+        if i > 0 { replay = .Some(built.clone()) }
+        let r: RetryResult<u64,str> = c.retry(.TransportDefault,.TransportDefault,replay,protocol(),false,
+            { route,pipe => assert i == 2; .Err("factory") },
+            { => assert false; 0u64 },
+            { client,request => assert false; .Ok(0u64) })
+        if i == 2 { assert r is .Failed(_) } else { assert r is .OriginalError }
+    }
+    assert c.counts().0 == 0
+}

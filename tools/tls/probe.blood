@@ -1,0 +1,51 @@
+namespace codex_infinity_blood.tls_fallback
+
+@derive(std.Json)
+struct Event { url: str, messages: Vec<str>, codes: Vec<Option<i32>>, connect: bool, timeout: bool }
+
+priv fn send(client: u64, request: codex_infinity_blood.request_draft.Built) -> Result<u64,str> needs { std.sys.Stdio } {
+    let .Some(bytes) = request.request.body else { return .Err("body") }
+    let body = std.text.from_utf8_slice(bytes) catch { _ => { return .Err("encoding") } }
+    std.sys.Stdio.write_out("$client $body\n") catch { _ => { return .Err("write") } }
+    let reply = std.bytes.Bytes.new()
+    let n = std.sys.Stdio.read_in(mut reply) catch { _ => { return .Err("read") } }
+    if n != 1 || reply.view_of()[0] != 49 { return .Err("transport") }
+    .Ok(200)
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad, codex_infinity_blood.request_draft.HopError } {
+    let input = std.bytes.Bytes.new()
+    let chunk = std.bytes.Bytes.new()
+    loop {
+        chunk.clear()
+        let count = std.sys.Stdio.read_in(mut chunk)?
+        if count == 0 || input.len()+count > 65536 { return 1 }
+        input.push_bytes(chunk.view_of())
+        if chunk.view_of()[count-1] == 10 { break }
+    }
+    let event = std.json.decode<Event>(input.to_str()?)?
+    let sources = Vec.new<Cause>()
+    if event.messages.len() != event.codes.len() { return 2 }
+    for i in 0..event.messages.len() {
+        sources.push(Cause { message: event.messages[i].clone(), raw_os_error: event.codes[i] })
+    }
+    let error = Failure { connect: event.connect, timeout: event.timeout, sources: move sources }
+    let url = std.url.parse(event.url)?
+    let d = codex_infinity_blood.request_draft.Draft.new("POST",url.clone(),true)
+    d.timeout(5000000000)
+    d.body(std.bytes.of_str("mcp-initialize"))
+    let .Ok(req) = codex_infinity_blood.request_draft.Draft.build(move d) else { return 3 }
+    let c = RustlsClientCache.new<u64>()
+    defer RustlsClientCache.close(move c)
+    let result: RetryResult<u64,str> = c.retry(.Direct,.TransportDefault,.Some(req.clone()),error,false,
+        { route,pipe => .Ok(1u64) }, { => 1000u64 }, { client,request => send(client,request) })
+    if !(result is .Response(_)) { return 4 }
+    let .Some(client) = c.select(url,.Direct) else { return 5 }
+    let again = codex_infinity_blood.request_draft.Draft.new("POST",url.clone(),true)
+    again.body(std.bytes.of_str("private-initialize"))
+    again.mark_private()
+    let .Ok(second) = codex_infinity_blood.request_draft.Draft.build(move again) else { return 6 }
+    if !(send(client,second) is .Ok(_)) { return 7 }
+    if codex_infinity_blood.request_draft.Built.redirect(second.clone(),307,"/redirected")? is .Some(_) { return 8 }
+    0
+}

@@ -241,3 +241,7 @@ model-tokens: cib
 .PHONY: request-draft-parity
 request-draft-parity:
 	python3 tools/request_draft_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: tls-parity
+tls-parity:
+	python3 tools/tls_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
