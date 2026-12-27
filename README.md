@@ -1,6 +1,6 @@
 # Codex Infinity Blood (cib)
 
-A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text requests, chat and offline helpers in Blood. The interactive coding agent, shell execution, sandboxing, account login and autonomous continuation still require Rust Codex Infinity.
+A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text and image requests, chat and offline helpers in Blood. The interactive coding agent, shell execution, sandboxing, account login and autonomous continuation still require Rust Codex Infinity.
 
 ## Configuration directory
 
@@ -324,6 +324,29 @@ The complete HTTP client package remains untranslated.
 
 Pass `--usage` to print the API's token counts on stderr for text, streamed or raw responses. The compiler generates selected JSON fields from Codex's event, function call and usage types.
 
+### Image inputs
+
+`cib exec -i first.png --image second.jpg "Compare these screenshots"`
+sends images to the configured API alongside the text prompt. Supply up
+to 16 paths with repeated flags or a comma-separated list. Use a model
+that accepts images. Streaming, plan mode and a prompt from stdin work.
+The file-reading tool cannot be combined with images.
+
+CIB reads regular PNG and JPEG files without following a final symlink.
+The limits are 16 MiB total input, 16,777,216 pixels per image and 16 MiB
+total for encoded URLs. CIB fits each image within 2048 × 2048 pixels
+without enlarging it, then re-encodes the pixels. Paths and container
+metadata stay local. Visible content is sent. JPEG re-encoding is lossy
+and EXIF orientation is not applied. The native implementation uses
+Blood's image codecs and can produce different pixels from the Rust CLI.
+
+The generated `codex-attachment-store` provides inline uploads, opaque
+reference retention, metadata and redacted diagnostic output.
+`make attachment-parity` runs five original Rust tests and compares 393
+wire and debug cases. The inline store cannot download external files.
+
+### File inputs
+
 `cib exec --file path/to/source.rs "Explain the error handling"` lets the model request lines from a UTF-8 file. Repeat `--file` to select up to 16 files totaling at most 1 MiB. The client snapshots the files before any API request. It sends line counts and requested ranges using file numbers in argument order. Local paths stay out of the tool catalog. The model can read all supplied contents over multiple calls. Only use files you can share. This mode makes up to eight API requests and accepts plain output. Reads that add no new lines get corrective feedback. After two such reads the final request disables tools. No shell or write tool is exposed.
 
 Offline commands include `cib truncate bytes 16 "some long output here"`, `cib elapsed 61000`, `cib provider host chatgpt.com`, `cib provider ollama http://localhost:11434/v1` and `cib provider key-marker`. The marker check examines an environment variable locally and only reports whether a prefix is present. It cannot authenticate a key.
@@ -340,6 +363,16 @@ Always choose a different output path. Shell redirection truncates the destinati
 Use `cib config-fields agents` to list legacy config keys and `cib connector "GitHub PRs"` to see the normalized plugin slug and name.
 
 ## Apple Silicon release measurements
+
+With native image input, a single M4 release run produced a 2,587,360-byte
+binary. A clean build took 9.43 s with 1,044 MiB peak RSS. An unchanged
+build took 112 ms and changing the help text took 1.27 s. Dependency
+fetching happened before timing. Calling just the PNG and JPEG decoders
+reduced executable size by 281,072 bytes compared with the initial
+image-enabled build using the general decoder. The [two individual samples](benchmarks/macos-arm64-image-input.json)
+do not establish a timing advantage or measure the full Rust agent.
+
+### Earlier text-only build
 
 The partial Blood CLI at `eeb1834` produced a 1,628,144-byte arm64
 executable (1.55 MiB) on an Apple M4. These medians cover five isolated
@@ -374,7 +407,7 @@ The native `cib` executable came in under 550 KiB on both machines. These measur
 | Executable on disk | 428 KiB | 542 KiB |
 | Launch and run `cib tokens "Hello, world!"` | 3.83 ms | 1.74 ms |
 
-Run `make bench` on macOS or Linux with Python 3.9+ to print JSON. Each trial copies the package to a temporary directory with an empty Blood cache, disables the compiler daemon and runs Blood 0.0.24 with default build settings. The OS file cache stays warm. The harness invokes `blood build -o cib` directly even for unchanged builds. It then changes a help string and checks the rebuilt binary for that change.
+Run `make bench` on macOS or Linux with Python 3.9+ to print JSON. Each trial copies the package to a temporary directory with an empty Blood cache, fetches locked dependencies before timing, disables the compiler daemon and runs Blood 0.0.24 with default build settings. The OS file cache stays warm. The harness invokes `blood build -o cib` directly even for unchanged builds. It then changes a help string and checks the rebuilt binary for that change.
 
 Times include process launch. Peak resident memory comes from the OS via `wait4` and does not sum simultaneous processes. Timing depends on machine load. See the raw samples for [macOS arm64](benchmarks/macos-arm64.json) and [Linux x86-64](benchmarks/linux-x86_64.json).
 
@@ -386,9 +419,10 @@ Run `python3 tools/bench.py --apple-release` for isolated clean, unchanged and
 edited builds using those flags. The samples measure this Blood package only.
 `cib agent` still launches the separately installed Rust agent.
 
-Install [Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24) and put `blood` on PATH. The generated source and test vectors are checked in. Building the CLI itself needs neither Rust nor a Codex checkout.
+Install [Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24) and put `blood` on PATH. The generated source and test vectors are checked in. The first build fetches the Blood image package pinned in `package.lock`. Building the CLI itself needs neither Rust nor a Codex checkout.
 
 ```sh
+blood pkg fetch
 blood check
 blood test
 blood build -o cib
@@ -424,7 +458,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach a865b9bee5f6d8fe86558d93c4485377a4e2918e
+git -C ../rust2blood checkout --detach 931092d0b88fdfbedf21d8c2b128dae8c37ff2c0
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -610,10 +644,10 @@ Blood build, linking, and CLI execution.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 27 of 182 packages pass, including the fuzzy matcher
+reference checkout, 28 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 26 local libraries are
-codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 27 local libraries are
+codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.

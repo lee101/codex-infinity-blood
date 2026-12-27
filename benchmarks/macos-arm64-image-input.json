@@ -1,0 +1,126 @@
+{
+  "all_decoders": {
+    "blood": "blood 0.0.24 (store vintage #e480e909)",
+    "system": "Darwin",
+    "architecture": "arm64",
+    "build_flags": [
+      "--release",
+      "--opt",
+      "3",
+      "--lto",
+      "thin",
+      "--target",
+      "aarch64-apple-darwin"
+    ],
+    "median": {
+      "clean": {
+        "ms": 10304.888,
+        "max_rss_bytes": 1117028352
+      },
+      "executable_bytes": 2868432,
+      "unchanged": {
+        "ms": 118.0,
+        "max_rss_bytes": 25772032
+      },
+      "edited": {
+        "ms": 1229.654,
+        "max_rss_bytes": 588349440
+      },
+      "check": {
+        "ms": 2547.708,
+        "max_rss_bytes": 1041891328
+      },
+      "tokens": {
+        "ms": 3.504,
+        "max_rss_bytes": 2277376
+      }
+    },
+    "samples": [
+      {
+        "clean": {
+          "ms": 10304.888,
+          "max_rss_bytes": 1117028352
+        },
+        "executable_bytes": 2868432,
+        "unchanged": {
+          "ms": 118.0,
+          "max_rss_bytes": 25772032
+        },
+        "edited": {
+          "ms": 1229.654,
+          "max_rss_bytes": 588349440
+        },
+        "check": {
+          "ms": 2547.708,
+          "max_rss_bytes": 1041891328
+        },
+        "tokens": {
+          "ms": 3.504,
+          "max_rss_bytes": 2277376
+        }
+      }
+    ]
+  },
+  "png_jpeg": {
+    "blood": "blood 0.0.24 (store vintage #e480e909)",
+    "system": "Darwin",
+    "architecture": "arm64",
+    "build_flags": [
+      "--release",
+      "--opt",
+      "3",
+      "--lto",
+      "thin",
+      "--target",
+      "aarch64-apple-darwin"
+    ],
+    "median": {
+      "clean": {
+        "ms": 9432.91,
+        "max_rss_bytes": 1094565888
+      },
+      "executable_bytes": 2587360,
+      "unchanged": {
+        "ms": 112.228,
+        "max_rss_bytes": 25673728
+      },
+      "edited": {
+        "ms": 1266.017,
+        "max_rss_bytes": 540983296
+      },
+      "check": {
+        "ms": 2649.705,
+        "max_rss_bytes": 1036386304
+      },
+      "tokens": {
+        "ms": 3.876,
+        "max_rss_bytes": 2293760
+      }
+    },
+    "samples": [
+      {
+        "clean": {
+          "ms": 9432.91,
+          "max_rss_bytes": 1094565888
+        },
+        "executable_bytes": 2587360,
+        "unchanged": {
+          "ms": 112.228,
+          "max_rss_bytes": 25673728
+        },
+        "edited": {
+          "ms": 1266.017,
+          "max_rss_bytes": 540983296
+        },
+        "check": {
+          "ms": 2649.705,
+          "max_rss_bytes": 1036386304
+        },
+        "tokens": {
+          "ms": 3.876,
+          "max_rss_bytes": 2293760
+        }
+      }
+    ]
+  }
+}

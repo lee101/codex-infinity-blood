@@ -1,0 +1,48 @@
+namespace codex_infinity_blood
+
+priv fn sample_image(move bytes: Vec<u8>) -> codex_attachment_store.UploadRequest {
+    codex_attachment_store.UploadRequest {
+        thread_id: "thread-1", ephemeral: false,
+        content: .Image { file_name: .Some("image.png"), tags: Map.new<str,str>(), data: move bytes },
+    }
+}
+
+test "attachment store moves image and audio bytes unchanged" {
+    let store = codex_attachment_store.InlineAttachmentStore {}
+    let bytes: Vec<u8> = [137,80,78,71,13,10,26,10,0,255]
+    let image = sample_image(bytes.clone())
+    let info = codex_attachment_store.PreparedImageInfo { width: 1, height: 2, sanitized_color: .Some(.Rgba8) }
+    let prepared = store.upload_prepared_image(move image,info)
+    assert prepared == .Ok(.Inline { bytes: bytes.clone() })
+    let audio = codex_attachment_store.UploadRequest {
+        thread_id: "thread-1", ephemeral: true,
+        content: .ToolAudio { declared_mime_type: "audio/wav", data: bytes.clone() },
+    }
+    assert store.upload(move audio) == .Ok(.Inline { bytes: bytes.clone() })
+    assert store.upload(sample_image([])) == .Ok(.Inline { bytes: [] })
+}
+
+test "inline store retains opaque ids but cannot resolve them" {
+    let store = codex_attachment_store.InlineAttachmentStore {}
+    assert store.is_resolvable("file_123")
+    let request = codex_attachment_store.ResolveRequest {
+        file_id: "file_123", tags: Map.new<str,str>(), download_url_ttl: .None,
+    }
+    let .Err(err) = store.resolve(request) else { assert false; return }
+    assert err.kind() is .NotFound
+    assert "$err" == "attachment `file_123` was not found"
+}
+
+test "attachment diagnostics hide media bytes and signed URLs" {
+    let req = sample_image([115,101,99,114,101,116])
+    assert "$req" == r#"UploadRequest { thread_id: "thread-1", ephemeral: false, content: Image { file_name: Some("image.png"), tags: {}, data: "<redacted>" } }"#
+    let audio = codex_attachment_store.UploadContent.ToolAudio { declared_mime_type: "audio/wav", data: [255] }
+    assert "$audio" == r#"ToolAudio { declared_mime_type: "audio/wav", data: "<redacted>" }"#
+    let result = codex_attachment_store.UploadResult.Inline { bytes: [255] }
+    assert "$result" == r#"Inline { bytes: "<redacted>" }"#
+    let metadata = codex_attachment_store.AttachmentMetadata.default()
+    metadata.file_url = .Some("https://example.test/file?signed=secret")
+    assert "$metadata".contains("<redacted>")
+    assert !"$metadata".contains("secret")
+    assert std.json.encode(metadata).contains("signed=secret")
+}

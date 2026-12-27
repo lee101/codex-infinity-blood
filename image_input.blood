@@ -1,0 +1,77 @@
+namespace codex_infinity_blood
+
+enum ImageInputError { EncodedLimit, Store }
+
+// Decode then re-encode the pixels. Never send the source container, its
+// metadata, the path, or trailing bytes from an otherwise valid image.
+priv fn inline_image(bytes: [u8], budget: u64) -> str fails { image.Error, ImageInputError } {
+    let caps = image.Caps { max_pixels: 16777216 }
+    // Select just the two codecs accepted by the CLI. Both decoders still
+    // validate the whole image and enforce the pixel limit.
+    if bytes.len < 2 { fail image.Error.Unsupported }
+    let jpeg = bytes[0] == 255 && bytes[1] == 216
+    let pixels = if jpeg {
+        image.jpeg_decode_with(bytes,caps,image.JpegOptions {})?
+    } else {
+        if bytes[0] != 137 || bytes[1] != 80 { fail image.Error.Unsupported }
+        image.png_decode(bytes,caps,.Libpng)?
+    }
+    let longest = if pixels.w > pixels.h { pixels.w.to_u64() } else { pixels.h.to_u64() }
+    if longest > 2048 {
+        let width = std.num.max(1,(pixels.w.to_u64()*2048 + longest/2)/longest)
+        let height = std.num.max(1,(pixels.h.to_u64()*2048 + longest/2)/longest)
+        pixels = image.resize(pixels,width.to_u32(),height.to_u32())?
+    }
+    let data = if jpeg {
+        image.jpeg_encode(pixels,90)?
+    } else {
+        image.png_encode(pixels)?
+    }
+    let prefix: u64 = if jpeg { 23 } else { 22 }
+    if image.base64_len(data.len()) + prefix > budget { fail ImageInputError.EncodedLimit }
+    let request = codex_attachment_store.UploadRequest {
+        thread_id: "", ephemeral: true,
+        content: .Image { file_name: .None, tags: Map.new<str,str>(), data: move data },
+    }
+    let info = codex_attachment_store.PreparedImageInfo {
+        width: pixels.w, height: pixels.h,
+        sanitized_color: if jpeg { .Some(.Rgb8) } else { .Some(.Rgba8) },
+    }
+    let store = codex_attachment_store.InlineAttachmentStore {}
+    let .Ok(.Inline { bytes: payload }) = store.upload_prepared_image(move request,info) else { fail ImageInputError.Store }
+    let mime = if jpeg { "image/jpeg" } else { "image/png" }
+    "data:$mime;base64,${std.enc.base64_str(payload,.Standard)}"
+}
+
+fn image_urls(paths: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, image.Error, ImageInputError } {
+    let source_budget: u64 = 16777216
+    let budget: u64 = 16777216
+    let urls = Vec.new<str>()
+    for path in paths {
+        let data = codex_utils_path.read_bounded_nofollow(path,source_budget)?
+        source_budget -= data.len()
+        let url = inline_image(data.view_of(),budget)?
+        budget -= url.len()
+        urls.push(move url)
+    }
+    move urls
+}
+
+fn image_turn(mut w: std.json.Writer, urls: Vec<str>, prompt: str) {
+    w.begin_object()
+    w.field_str("role","user")
+    w.key("content")
+    w.begin_array()
+    for url in urls {
+        w.begin_object()
+        w.field_str("type","input_image")
+        w.field_str("image_url",url)
+        w.end_object()
+    }
+    w.begin_object()
+    w.field_str("type","input_text")
+    w.field_str("text",prompt)
+    w.end_object()
+    w.end_array()
+    w.end_object()
+}

@@ -40,6 +40,7 @@ if not blood:
     raise SystemExit("Cannot find Blood compiler")
 with tempfile.TemporaryDirectory(dir=root, prefix=".release-") as tmp:
     stage = Path(tmp)
+    shutil.copyfile(root / "package.lock", stage / "package.lock")
     for path in root.glob("*.blood"):
         shutil.copyfile(path, stage / path.name)
     shutil.copytree(root / "crates", stage / "crates")

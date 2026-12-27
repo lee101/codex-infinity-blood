@@ -4,7 +4,7 @@ RUST2BLOOD ?= ../rust2blood/target/release/rust2blood
 
 .PHONY: all generate check test bench clean
 all: cib
-cib: $(wildcard *.blood crates/*/*.blood)
+cib: package.lock $(wildcard *.blood crates/*/*.blood)
 	$(BLOOD) build -o cib
 
 generate:
@@ -222,3 +222,7 @@ extension-parity:
 .PHONY: network-parity
 network-parity:
 	python3 tools/network_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: attachment-parity
+attachment-parity:
+	python3 tools/attachment_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

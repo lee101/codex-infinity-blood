@@ -3,6 +3,8 @@ Package {
     version: "0.1.0"
     entry: "codex_infinity_blood.main"
     deps: [
+        Dep { name: "image", source: .Blood }
+        Dep { name: "codex_attachment_store", caps: [] }
         Dep { name: "codex_environment_id", caps: [] }
         Dep { name: "codex_extension_items", caps: [] }
         Dep { name: "codex_utils_model_facing_id", caps: [] }

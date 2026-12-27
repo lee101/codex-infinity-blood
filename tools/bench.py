@@ -34,11 +34,14 @@ def trial(blood, flags):
         work = Path(base) / "src"
         work.mkdir()
         shutil.copytree(ROOT / "crates", work / "crates")
+        shutil.copyfile(ROOT / "package.lock", work / "package.lock")
         for src in ROOT.glob("*.blood"):
             shutil.copyfile(src, work / src.name)
         cache = Path(base) / "cache"
         env = dict(os.environ, BLOOD_CACHE_DIR=str(cache), BLOOD_DAEMON="0")
         env.pop("BLOOD_DB", None)
+        # Keep dependency downloads out of compiler timing.
+        subprocess.run([blood, "pkg", "fetch"], cwd=work, env=env, check=True, stdout=sys.stderr)
         build = [blood, "build", *flags, "-o", "cib"]
         result = {"clean": measure(build, work, env)}
         binary = work / "cib"

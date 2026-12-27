@@ -8,6 +8,10 @@ struct Turn {
 }
 
 priv fn body(model: str, mode: ChatMode, history: Vec<Turn>, stream: bool, auto: bool, extra: Option<Turn>) -> std.bytes.Bytes {
+    request_body(model,mode,history,stream,auto,extra,[])
+}
+
+priv fn request_body(model: str, mode: ChatMode, history: Vec<Turn>, stream: bool, auto: bool, extra: Option<Turn>, urls: Vec<str>) -> std.bytes.Bytes {
     let w = std.json.Writer.new()
     w.begin_object()
     w.field_str("model", model)
@@ -16,7 +20,9 @@ priv fn body(model: str, mode: ChatMode, history: Vec<Turn>, stream: bool, auto:
     w.begin_array()
     if !(mode is .Plain) { w.value(developer_turn(mode)) }
     for i in 0..history.len() {
-        if auto && i+1 == history.len() {
+        if !urls.is_empty() && i+1 == history.len() {
+            image_turn(mut w,urls,history[i].content)
+        } else if auto && i+1 == history.len() {
             let turn = history[i].clone()
             turn.content.push("\n\n[Automatic follow-ups. Done, stopped or awaiting input: end [auto-next-stop].]")
             w.value(turn)
@@ -263,6 +269,7 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.tasks.Tasks, std.sys.Clock, st
     let append_stdin = false
     let usage = false
     let files = Vec.new<str>()
+    let images = Vec.new<str>()
     let stream = false
     let planning = false
     let json = false
@@ -270,8 +277,17 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.tasks.Tasks, std.sys.Clock, st
     while i < a.len() {
         if a[i] == "--" { i += 1; break }
         if a[i] == "--help" || a[i] == "-h" {
-            std.sys.Stdio.write_out("cib exec [--stdin-context] [-m MODEL] [--stream | --raw-response] [--usage] [--plan | --file PATH] PROMPT|-\nSet OPENAI_API_KEY. Repeat --file for up to 16 snapshots (1 MiB combined, eight requests). Use cib agent exec for shell tools.\n")?
+            std.sys.Stdio.write_out("cib exec [--stdin-context] [-m MODEL] [--stream | --raw-response] [--usage] [--plan] [-i PATH | --file PATH] PROMPT|-\nSet OPENAI_API_KEY. Repeat -i/--image for PNG or JPEG (16 MiB total). Repeat --file for up to 16 snapshots (1 MiB combined, eight requests). Use cib agent exec for shell tools.\n")?
             return 0
+        }
+        if a[i] == "--image" || a[i] == "-i" {
+            if i+1 >= a.len() { std.sys.Stdio.eprintln("cib: missing image path"); return 2 }
+            for path in a[i+1].split(",") {
+                if path.is_empty() || images.len() >= 16 { std.sys.Stdio.eprintln("cib: expected up to 16 image paths"); return 2 }
+                images.push(path.clone())
+            }
+            i += 2
+            continue
         }
         if a[i] == "--file" {
             if files.len() >= 16 || i + 1 >= a.len() || a[i+1].is_empty() { std.sys.Stdio.eprintln("cib: expected up to 16 files"); return 2 }
@@ -325,10 +341,18 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.tasks.Tasks, std.sys.Clock, st
         return 1
     }
     if !files.is_empty() {
+        if !images.is_empty() { std.sys.Stdio.eprintln("cib: --image cannot be combined with --file"); return 2 }
         if stream || json || planning { std.sys.Stdio.eprintln("cib: --file requires plain output"); return 2 }
         return run_file_agent(files, prompt, model, usage)?
     }
-    let payload = body(model, if planning { ChatMode.Planning } else { ChatMode.Plain }, [Turn { role: "user", content: move prompt }], stream, false, .None)
+    let urls = image_urls(images) catch {
+        std.sys.IoError { .. } => { std.sys.Stdio.eprintln("cib: expected regular image files totaling at most 16 MiB"); return 2 },
+        image.Error.PixelLimit { .. } => { std.sys.Stdio.eprintln("cib: image exceeds 16777216 pixels"); return 2 },
+        ImageInputError.EncodedLimit => { std.sys.Stdio.eprintln("cib: encoded images exceed 16 MiB"); return 2 },
+        ImageInputError.Store => { std.sys.Stdio.eprintln("cib: inline image storage failed"); return 1 },
+        _ => { std.sys.Stdio.eprintln("cib: expected valid PNG or JPEG images"); return 2 },
+    }
+    let payload = request_body(model, if planning { ChatMode.Planning } else { ChatMode.Plain }, [Turn { role: "user", content: move prompt }], stream, false, .None, urls)
     if stream {
         if json { std.sys.Stdio.eprintln("cib: choose --stream or --raw-response"); return 2 }
         let outcome = request(move payload,.Some(StreamOptions { usage: usage, planning: planning })) catch { err => { report_request_failure(err); return 1 } }

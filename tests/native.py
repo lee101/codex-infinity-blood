@@ -1,5 +1,6 @@
 """Exercise the real Blood subprocess and JSON paths without network access."""
 
+import base64
 import fcntl
 import json
 import os
@@ -10,6 +11,7 @@ import tempfile
 import termios
 import time
 import unittest
+import zlib
 from pathlib import Path
 
 BINARY = Path(__file__).resolve().parents[1] / "cib"
@@ -38,6 +40,26 @@ for key,header in [('OPENAI_ORGANIZATION','openai-organization'),('OPENAI_PROJEC
   assert argv[argv.index(header+': {{'+key+'}}')-1]=='--expand-header'
   assert value not in ' '.join(argv) and value not in json.dumps(data,ensure_ascii=False)
 assert argv[argv.index('--max-filesize')+1]=='16777216'
+if data['model']=='image-check':
+ import base64,struct
+ assert 'private-name' not in json.dumps(data) and 'private-name' not in str(argv)
+ items=data['input'][-1]['content']
+ assert items[-1]=={'type':'input_text','text':'inspect'}
+ for part,spec in zip(items[:-1],os.environ['EXPECTED_IMAGES'].split(','),strict=True):
+  assert part['type']=='input_image'
+  prefix,raw=part['image_url'].split(',',1)
+  encoded=base64.b64decode(raw,validate=True)
+  assert b'private-comment' not in encoded
+  if spec=='jpeg':
+   assert prefix=='data:image/jpeg;base64' and encoded.startswith(b'\xff\xd8') and encoded.endswith(b'\xff\xd9')
+  else:
+   assert prefix=='data:image/png;base64' and encoded.startswith(b'\x89PNG\r\n\x1a\n')
+   assert struct.unpack('>II',encoded[16:24])==(int(spec),1)
+ if data['stream']:
+  print('data: {"type":"response.output_text.delta","delta":"accepted"}\n\ndata: {"type":"response.completed"}\n')
+ else:
+  print('{"output":[{"type":"message","content":[{"type":"output_text","text":"accepted"}]}]}')
+ sys.exit()
 if data['model'].startswith('bounded-'):
  # Deliberately ignore --max-filesize and return an unknown-length body.
  if data['stream']:
@@ -274,6 +296,55 @@ class Native(unittest.TestCase):
             timeout=10,
             check=False,
         )
+
+    def test_image_inputs(self):
+        def chunk(name, body):
+            return (struct.pack(">I", len(body)) + name + body
+                    + struct.pack(">I", zlib.crc32(name + body)))
+
+        def png(width):
+            header = struct.pack(">IIBBBBB", width, 1, 8, 6, 0, 0, 0)
+            row = b"\0" + b"\xff\0\0\xff" * width
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+                    + chunk(b"tEXt", b"Comment\0private-comment")
+                    + chunk(b"IDAT", zlib.compress(row)) + chunk(b"IEND", b""))
+
+        root = Path(self.env["PATH"].split(os.pathsep)[0])
+        small, wide, jpg = [root / f"private-name{i}" for i in range(3)]
+        small.write_bytes(png(3))
+        wide.write_bytes(png(4096))
+        # A solid blue 3x2 JPEG. Append data outside the image container.
+        jpg.write_bytes(base64.b64decode(
+            "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgK"
+            "CgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkL"
+            "EBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAAR"
+            "CAACAAMDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAA"
+            "AAAAAAD/xAAVAQEBAAAAAAAAAAAAAAAAAAAGCf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAM"
+            "AwEAAhEDEQA/AD3VTB3/2Q=="
+        ) + b"private-comment")
+        self.env.update(OPENAI_MODEL="image-check", EXPECTED_IMAGES="3,jpeg,2048")
+        for flags in [[], ["--stream"], ["--plan"]]:
+            result = self.call(*flags, "--image", f"{small},{jpg}", "-i", wide, "inspect")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "accepted\n")
+        self.env["EXPECTED_IMAGES"] = "3"
+        result = self.call("-i", small, "-", stdin="inspect")
+        self.assertEqual(result.stdout, "accepted\n", result.stderr)
+
+        link = root / "link"
+        link.symlink_to(small)
+        bad = root / "bad.png"
+        bad.write_bytes(png(2)[:28])
+        large = root / "large"
+        with large.open("wb") as f:
+            f.truncate(16777217)
+        (root / "curl").write_text("#!/bin/sh\ntouch " + str(root / "sent") + "\n")
+        for args in [[link], [bad], [large], [root], [small, "--file", small],
+                     [",".join([str(small)] * 17)]]:
+            result = self.call("-i", *args, "inspect")
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertNotIn("private-name", result.stderr)
+            self.assertFalse((root / "sent").exists())
 
     def test_ca_failure_does_not_leak_paths_or_leave_staged_files(self):
         with tempfile.TemporaryDirectory() as directory:
