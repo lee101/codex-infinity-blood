@@ -180,3 +180,7 @@ ca-bench:
 .PHONY: request-body-parity
 request-body-parity:
 	python3 tools/request_body_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: critical-path-parity
+critical-path-parity:
+	python3 tools/critical_path_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

@@ -8,6 +8,7 @@ from pathlib import Path
 ROOTS = [
     "codex-build-info",
     "codex-utils-elapsed",
+    "codex-utils-critical-path",
     "codex-utils-string",
     "codex-utils-json-equality",
     "codex-utils-head-tail-buffer",
@@ -50,6 +51,8 @@ def libraries(root, compiler):
             for dep in deps:
                 manifest += f'        Dep {{ name: "{dep}", caps: [] }}\n'
             manifest += "    ]\n"
+        if ns == "codex_utils_critical_path":
+            manifest += "    test_caps: [.Scheduler]\n"
         manifest += "    caps: []\n}\n"
         yield Path("crates", ns), unit["source"], manifest, deps
 

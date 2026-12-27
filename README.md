@@ -315,7 +315,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 1fd7e67418c7ad2b8332379712d6450fb9ba3538
+git -C ../rust2blood checkout --detach 0ab18066a73a108121da6d509a0ff31f6a7cb50d
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -455,15 +455,15 @@ separate continuation-generation request.
 
 ### Library translation time
 
-`make library-bench` compares separate compiler invocations for 11 roots
+`make library-bench` compares separate compiler invocations for 12 roots
 against a single `rust2blood libraries` invocation. Both produce the same
-14 library sources and dependency lists. Build metadata pulls in installation
+15 library sources and dependency lists. Build metadata pulls in installation
 detection, home and absolute-path handling. Generation writes individual
 Blood package manifests and verifies them again in `make workspace`.
 
 On an Apple M4 with Cargo 1.100.0 and the release compiler, median elapsed
-time over five warm runs was **1.957 s separately and 0.214 s batched**
-(9.1× faster). The benchmark alternates run order and checks output
+time over five warm runs was **2.082 s separately and 0.189 s batched**
+(11.0× faster). The benchmark alternates run order and checks output
 equality. This measures Rust-to-Blood library generation, excluding the
 Blood build, linking, and CLI execution.
 
@@ -472,14 +472,24 @@ Blood build, linking, and CLI execution.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 19 of 182 packages pass, including the fuzzy matcher
+reference checkout, 20 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 18 local libraries are
-codex-build-info, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 19 local libraries are
+codex-build-info, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.
 The main agent still requires Rust.
+
+`make critical-path-parity` compares 4,132 duration breakdowns with the
+original Rust timing library. Cases include a branch tie, overlapping
+reviews, dropped submissions, partial engine measurements and history
+collapse after 16,384 segments. Blood uses one timeline per turn, with
+nanoseconds measured from the same origin. Keep handles within that
+timeline. Branches share prefixes, and discarded branches retain their
+storage until the timeline is released. Callers must finish or cancel
+each linear review attempt. The concurrency test uses a mutex around
+the timeline and checks the union of two workers' review intervals.
 
 The generated `codex-utils-string` library supplies the CLI's truncation
 and token estimates. Chat session saves measure serialized UTF-8 before
