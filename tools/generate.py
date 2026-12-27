@@ -246,7 +246,23 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
         subprocess.run(
             [sys.argv[2], "slice",
              pathlib.Path(sys.argv[1]) / "utils/stream-parser/src/proposed_plan.rs",
-             "codex_infinity_blood", "ProposedPlanSegment", "OPEN_TAG", "CLOSE_TAG"],
+             "codex_infinity_blood", "PlanTag", "OPEN_TAG", "CLOSE_TAG"],
+            stdout=sink,
+            check=True,
+        )
+        stream_src = pathlib.Path(sys.argv[1]) / "utils/stream-parser/src"
+        subprocess.run(
+            [sys.argv[2], "types", "codex_infinity_blood",
+             stream_src / "proposed_plan.rs", "ProposedPlanSegment",
+             stream_src / "assistant_text.rs", "AssistantTextChunk",
+             stream_src / "assistant_text.rs", "AssistantTextChunk::is_empty"],
+            stdout=sink,
+            check=True,
+        )
+        subprocess.run(
+            [sys.argv[2], "slice",
+             pathlib.Path(sys.argv[1]) / "utils/stream-parser/src/tagged_line_parser.rs",
+             "codex_infinity_blood", "TagSpec", "TaggedLineSegment", "TaggedLineParser"],
             stdout=sink,
             check=True,
         )

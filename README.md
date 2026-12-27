@@ -114,7 +114,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 4781267f86c8545de4a58f1c8a0aa05be04a47e7
+git -C ../rust2blood checkout --detach e2f1d0facbb5b9cbd51db04d5719864b71e2c0ba
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach b9ed713c7527d7ddeb03055400510acf799811a2
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -235,8 +235,16 @@ cases with codex-utils-template.
 The citation and proposed-plan parsers implement the generated
 StreamTextParser trait and return StreamTextChunk values. In chat plan
 mode, standalone proposed_plan tags are displayed as a proposed plan.
-Inline examples remain literal. The Blood parser implementations are hand
-ports, with 390 citation and 358 proposed-plan split-point comparisons.
+Inline examples remain literal. The compiler generates TagSpec,
+TaggedLineSegment, TaggedLineParser, AssistantTextChunk and its is_empty
+method from the Rust sources. The Blood implementation of the line parser
+keeps byte offsets alongside the generated state so it can skip rescanning
+leading whitespace. Its parsing logic and the citation parser are hand ports.
+
+The tests compare 390 citation and 358 proposed-plan split points. Another
+101 two-tag comparisons verify the exact segments produced on each push
+and both flushes against Rust, including mismatched closing tags, partial
+tags, Unicode whitespace and an open block at end of input.
 
 Run `make async-parity` to compare the compiled device-auth selection helper
 and gateway sign-in decision plus three two-child futures with Rust. The harness checks saved local values,

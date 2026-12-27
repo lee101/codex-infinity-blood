@@ -91,7 +91,7 @@ for j, text in enumerate(cases):
     assert extract_proposed_plan_text(text{j}) == {expected}
     for i in 0..=text{j}.len() {{
         if !text{j}.is_char_boundary(i) {{ continue }}
-        let parser = PlanParser {{}}
+        let parser = new_plan_parser()
         let first = parser.push_str(text{j}[0..i].clone())
         let last = parser.push_str(text{j}[i..text{j}.len()].clone())
         let tail = parser.finish()

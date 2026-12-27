@@ -1,0 +1,137 @@
+namespace codex_infinity_blood
+
+priv fn trace_tags(mut trace: str, parts: Vec<TaggedLineSegment<u64>>) {
+    for part in parts {
+        match part {
+            .VNormal(s) => trace.push("N$s|"),
+            .VTagStart(t) => trace.push("S$t|"),
+            .VTagDelta(t, s) => trace.push("D$t$s|"),
+            .VTagEnd(t) => trace.push("E$t|"),
+        }
+    }
+    trace.push("/")
+}
+
+test "tagged lines match Rust per push and flush" {
+    let expected = [
+        "/N猫\n|S1|D1x\n</b>\n|E1|S2|D2y|/E2|//",
+        "N猫|/N\n|S1|D1x\n</b>\n|E1|S2|D2y|/E2|//",
+        "N猫\n|/S1|D1x\n</b>\n|E1|S2|D2y|/E2|//",
+        "N猫\n|/S1|D1x\n</b>\n|E1|S2|D2y|/E2|//",
+        "N猫\n|/S1|D1x\n</b>\n|E1|S2|D2y|/E2|//",
+        "N猫\n|/S1|D1x\n</b>\n|E1|S2|D2y|/E2|//",
+        "N猫\n|S1|/D1x\n</b>\n|E1|S2|D2y|/E2|//",
+        "N猫\n|S1|D1x|/D1\n</b>\n|E1|S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n|/D1</b>\n|E1|S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n|/D1</b>\n|E1|S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n|/D1</b>\n|E1|S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n|/D1</b>\n|E1|S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n|/D1</b>\n|E1|S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n</b>\n|/E1|S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n</b>\n|/E1|S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n</b>\n|/E1|S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n</b>\n|/E1|S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n</b>\n|/E1|S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n</b>\n|E1|/S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n</b>\n|E1|/S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n</b>\n|E1|/S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n</b>\n|E1|/S2|D2y|/E2|//",
+        "N猫\n|S1|D1x\n</b>\n|E1|S2|/D2y|/E2|//",
+        "N猫\n|S1|D1x\n</b>\n|E1|S2|D2y|//E2|//",
+        "/S2|D2<a>\n|/E2|//",
+        "/S2|D2<a>\n|/E2|//",
+        "/S2|D2<a>\n|/E2|//",
+        "/S2|D2<a>\n|/E2|//",
+        "/S2|D2<a>\n|/E2|//",
+        "/S2|D2<a>\n|/E2|//",
+        "S2|/D2<a>\n|/E2|//",
+        "S2|/D2<a>\n|/E2|//",
+        "S2|/D2<a>\n|/E2|//",
+        "S2|/D2<a>\n|/E2|//",
+        "S2|D2<a>\n|//E2|//",
+        "S2|D2<a>\n|//E2|//",
+        "S2|D2<a>\n|//E2|//",
+        "S2|D2<a>\n|//E2|//",
+        "S2|D2<a>\n|//E2|//",
+        "S2|D2<a>\n|//E2|//",
+        "S2|D2<a>\n|//E2|//",
+        "/N</a>\n|S1|E1|/S1|E1|//",
+        "/N</a>\n|S1|E1|/S1|E1|//",
+        "/N</a>\n|S1|E1|/S1|E1|//",
+        "/N</a>\n|S1|E1|/S1|E1|//",
+        "/N</a>\n|S1|E1|/S1|E1|//",
+        "N</a>\n|/S1|E1|/S1|E1|//",
+        "N</a>\n|/S1|E1|/S1|E1|//",
+        "N</a>\n|/S1|E1|/S1|E1|//",
+        "N</a>\n|/S1|E1|/S1|E1|//",
+        "N</a>\n|S1|/E1|/S1|E1|//",
+        "N</a>\n|S1|/E1|/S1|E1|//",
+        "N</a>\n|S1|/E1|/S1|E1|//",
+        "N</a>\n|S1|/E1|/S1|E1|//",
+        "N</a>\n|S1|/E1|/S1|E1|//",
+        "N</a>\n|S1|E1|//S1|E1|//",
+        "N</a>\n|S1|E1|//S1|E1|//",
+        "N</a>\n|S1|E1|//S1|E1|//",
+        "N</a>\n|S1|E1|//S1|E1|//",
+        "/N<a> inline\n\n|S2|D2🦀\n|/D2</|E2|//",
+        "/N<a> inline\n\n|S2|D2🦀\n|/D2</|E2|//",
+        "/N<a> inline\n\n|S2|D2🦀\n|/D2</|E2|//",
+        "/N<a> inline\n\n|S2|D2🦀\n|/D2</|E2|//",
+        "/N<a> inline\n\n|S2|D2🦀\n|/D2</|E2|//",
+        "N<a> i|/Nnline\n\n|S2|D2🦀\n|/D2</|E2|//",
+        "N<a> in|/Nline\n\n|S2|D2🦀\n|/D2</|E2|//",
+        "N<a> inl|/Nine\n\n|S2|D2🦀\n|/D2</|E2|//",
+        "N<a> inli|/Nne\n\n|S2|D2🦀\n|/D2</|E2|//",
+        "N<a> inlin|/Ne\n\n|S2|D2🦀\n|/D2</|E2|//",
+        "N<a> inline|/N\n\n|S2|D2🦀\n|/D2</|E2|//",
+        "N<a> inline\n|/N\n|S2|D2🦀\n|/D2</|E2|//",
+        "N<a> inline\n\n|/S2|D2🦀\n|/D2</|E2|//",
+        "N<a> inline\n\n|/S2|D2🦀\n|/D2</|E2|//",
+        "N<a> inline\n\n|/S2|D2🦀\n|/D2</|E2|//",
+        "N<a> inline\n\n|/S2|D2🦀\n|/D2</|E2|//",
+        "N<a> inline\n\n|S2|/D2🦀\n|/D2</|E2|//",
+        "N<a> inline\n\n|S2|D2🦀|/D2\n|/D2</|E2|//",
+        "N<a> inline\n\n|S2|D2🦀\n|//D2</|E2|//",
+        "N<a> inline\n\n|S2|D2🦀\n|//D2</|E2|//",
+        "N<a> inline\n\n|S2|D2🦀\n|//D2</|E2|//",
+        "/S1|E1|Nplain|///",
+        "/S1|E1|Nplain|///",
+        "/S1|E1|Nplain|///",
+        "/S1|E1|Nplain|///",
+        "/S1|E1|Nplain|///",
+        "/S1|E1|Nplain|///",
+        "/S1|E1|Nplain|///",
+        "/S1|E1|Nplain|///",
+        "S1|/E1|Nplain|///",
+        "S1|/E1|Nplain|///",
+        "S1|/E1|Nplain|///",
+        "S1|/E1|Nplain|///",
+        "S1|/E1|Nplain|///",
+        "S1|/E1|Nplain|///",
+        "S1|/E1|Nplain|///",
+        "S1|E1|/Nplain|///",
+        "S1|E1|Np|/Nlain|///",
+        "S1|E1|Npl|/Nain|///",
+        "S1|E1|Npla|/Nin|///",
+        "S1|E1|Nplai|/Nn|///",
+        "S1|E1|Nplain|////"
+]
+    let n: u64 = 0
+    for text in ["猫\n<a>\nx\n</b>\n</a>\n<b>\ny", " <b>\r\n<a>\n</b>  ", "</a>\n<a>\n</a>\n<a>", "<a> inline\n\n<b>\n🦀\n</", "  <a>  \n  </a>\nplain"] {
+        for i in 0..=text.len() {
+            if !text.is_char_boundary(i) { continue }
+            let parser = new_tagged_lines<u64>([
+                TagSpec { open: "<a>", close: "</a>", tag: 1 },
+                TagSpec { open: "<b>", close: "</b>", tag: 2 }
+            ])
+            let trace = ""
+            trace_tags(mut trace, tag_parse(mut parser, text[0..i]))
+            trace_tags(mut trace, tag_parse(mut parser, text[i..text.len()]))
+            trace_tags(mut trace, tag_finish(mut parser))
+            trace_tags(mut trace, tag_finish(mut parser))
+            assert trace == expected[n]
+            n += 1
+        }
+    }
+    assert n == expected.len()
+}

@@ -18,11 +18,42 @@ pub trait StreamTextParser<Extracted> {
 
 namespace codex_infinity_blood
 
-pub enum ProposedPlanSegment { VNormal(str), VProposedPlanStart, VProposedPlanDelta(str), VProposedPlanEnd, }
+@derive(Copy, std.Eq, std.Ord)
+pub enum PlanTag { VProposedPlan, }
 
 pub fn rust_const_OPEN_TAG() -> str { "<proposed_plan>" }
 
 pub fn rust_const_CLOSE_TAG() -> str { "</proposed_plan>" }
+
+namespace codex_infinity_blood
+
+@derive(std.Eq)
+pub enum ProposedPlanSegment { VNormal(str), VProposedPlanStart, VProposedPlanDelta(str), VProposedPlanEnd, }
+
+@derive(std.Eq)
+pub struct AssistantTextChunk { pub visible_text: str, pub citations: Vec<str>, pub plan_segments: Vec<ProposedPlanSegment> }
+
+pub fn AssistantTextChunk.default() -> AssistantTextChunk {
+    AssistantTextChunk { visible_text: "", citations: [], plan_segments: [] }
+}
+
+pub fn AssistantTextChunk.is_empty(v_self: AssistantTextChunk) -> bool {
+    ((v_self.visible_text.is_empty() && v_self.citations.is_empty()) && v_self.plan_segments.is_empty())
+}
+
+namespace codex_infinity_blood
+
+@derive(std.Eq)
+pub struct TagSpec<T> { pub open: str, pub close: str, pub tag: T }
+
+@derive(std.Eq)
+pub enum TaggedLineSegment<T> { VNormal(str), VTagStart(T), VTagDelta(T, str), VTagEnd(T), }
+
+pub struct TaggedLineParser<T: std.Copy + std.Eq> { pub specs: Vec<TagSpec<T>>, pub active_tag: Option<T>, pub detect_tag: bool, pub line_buffer: str }
+
+pub fn TaggedLineParser.default<T: std.Copy + std.Eq>() -> TaggedLineParser<T> {
+    TaggedLineParser { specs: [], active_tag: .None, detect_tag: false, line_buffer: "" }
+}
 
 namespace codex_infinity_blood
 

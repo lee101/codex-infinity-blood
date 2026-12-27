@@ -1,78 +1,34 @@
 namespace codex_infinity_blood
 
-// Hold a possible tag line until it is disambiguated. Emit all other text
-// immediately, including lines which contain inline examples of the tags.
-struct PlanParser {
-    pending: str = ""
-    active: bool = false
-    detect: bool = true
-    first: u64 = 0
-    last: u64 = 0
+struct PlanParser { inner: TaggedLines<PlanTag> }
+
+fn new_plan_parser() -> PlanParser {
+    let spec = TagSpec<PlanTag> { tag: .VProposedPlan, open: rust_const_OPEN_TAG(), close: rust_const_CLOSE_TAG() }
+    PlanParser { inner: new_tagged_lines<PlanTag>([move spec]) }
 }
 
-priv fn plan_flush(mut out: StreamTextChunk<ProposedPlanSegment>, mut run: str, active: bool) {
-    if run.is_empty() { return }
-    if active {
-        out.extracted.push(.VProposedPlanDelta(std.mem.take(mut run)))
-    } else {
-        out.visible_text.push(run)
-        out.extracted.push(.VNormal(std.mem.take(mut run)))
+priv fn map_plan_segments(move segments: Vec<TaggedLineSegment<PlanTag>>) -> StreamTextChunk<ProposedPlanSegment> {
+    let out = StreamTextChunk.default<ProposedPlanSegment>()
+    for segment in move segments {
+        match move segment {
+            .VNormal(text) => {
+                out.visible_text.push(text)
+                out.extracted.push(.VNormal(move text))
+            },
+            .VTagStart(_) => out.extracted.push(.VProposedPlanStart),
+            .VTagEnd(_) => out.extracted.push(.VProposedPlanEnd),
+            .VTagDelta(_, text) => out.extracted.push(.VProposedPlanDelta(move text)),
+        }
     }
-}
-
-priv fn plan_line(mut parser: PlanParser, mut out: StreamTextChunk<ProposedPlanSegment>, mut run: str) {
-    let tag = parser.pending[parser.first..parser.last]
-    if !parser.active && tag == rust_const_OPEN_TAG() {
-        plan_flush(mut out, mut run, false)
-        out.extracted.push(.VProposedPlanStart)
-        parser.active = true
-    } else if parser.active && tag == rust_const_CLOSE_TAG() {
-        plan_flush(mut out, mut run, true)
-        out.extracted.push(.VProposedPlanEnd)
-        parser.active = false
-    } else { run.push(parser.pending) }
-    parser.pending.clear()
-    parser.first = 0
-    parser.last = 0
+    move out
 }
 
 impl StreamTextParser<ProposedPlanSegment> for PlanParser {
     fn push_str(mut parser: Self, input: str) -> StreamTextChunk<ProposedPlanSegment> {
-        let out = StreamTextChunk.default<ProposedPlanSegment>()
-        let run = ""
-        for c in input.chars() {
-            if parser.detect {
-                let offset = parser.pending.len()
-                std.text.push_scalar(mut parser.pending, c)
-                if c == 10 { plan_line(mut parser, mut out, mut run); continue }
-                let space = (c >= 9 && c <= 13) || c == 32 || c == 133 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288
-                if space { continue }
-                if parser.last == 0 { parser.first = offset }
-                parser.last = parser.pending.len()
-                let slug = parser.pending[parser.first..parser.last]
-                if rust_const_OPEN_TAG().starts_with(slug) || rust_const_CLOSE_TAG().starts_with(slug) { continue }
-                run.push(parser.pending)
-                parser.pending.clear()
-                parser.first = 0
-                parser.last = 0
-                parser.detect = false
-            } else {
-                std.text.push_scalar(mut run, c)
-                if c == 10 { parser.detect = true }
-            }
-        }
-        plan_flush(mut out, mut run, parser.active)
-        out
+        map_plan_segments(tag_parse(mut parser.inner, input))
     }
     fn finish(mut parser: Self) -> StreamTextChunk<ProposedPlanSegment> {
-        let out = StreamTextChunk.default<ProposedPlanSegment>()
-        let run = ""
-        if !parser.pending.is_empty() { plan_line(mut parser, mut out, mut run) }
-        plan_flush(mut out, mut run, parser.active)
-        if parser.active { out.extracted.push(.VProposedPlanEnd) }
-        parser.active = false
-        parser.detect = true
-        out
+        map_plan_segments(tag_finish(mut parser.inner))
     }
 }
 
@@ -88,7 +44,7 @@ fn append_plan(mut text: str, parts: Vec<ProposedPlanSegment>) {
 }
 
 fn present_plan(answer: str) -> str {
-    let parser = PlanParser {}
+    let parser = new_plan_parser()
     let first = parser.push_str(answer)
     let tail = parser.finish()
     let text = ""
@@ -98,7 +54,7 @@ fn present_plan(answer: str) -> str {
 }
 
 fn strip_proposed_plan_blocks(text: str) -> str {
-    let parser = PlanParser {}
+    let parser = new_plan_parser()
     let chunk = parser.push_str(text)
     chunk.visible_text.push(parser.finish().visible_text)
     move chunk.visible_text
@@ -117,7 +73,7 @@ priv fn collect_plan(mut text: str, parts: Vec<ProposedPlanSegment>) -> bool {
 }
 
 fn extract_proposed_plan_text(text: str) -> Option<str> {
-    let parser = PlanParser {}
+    let parser = new_plan_parser()
     let result = ""
     let started = collect_plan(mut result, parser.push_str(text).extracted)
     let tail = collect_plan(mut result, parser.finish().extracted)

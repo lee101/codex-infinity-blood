@@ -1,0 +1,97 @@
+namespace codex_infinity_blood
+
+// Hold a possible tag line until it is disambiguated. Emit all other text
+// immediately, including lines which contain inline examples of the tags.
+// Preserve byte offsets alongside the generated state to avoid rescanning
+// whitespace on every push, even for a long, indented line.
+struct TaggedLines<T: std.Copy + std.Eq> {
+    state: TaggedLineParser<T>
+    first: u64 = 0
+    last: u64 = 0
+}
+
+fn new_tagged_lines<T: std.Copy + std.Eq + std.Storable>(move specs: Vec<TagSpec<T>>) -> TaggedLines<T> {
+    let state = TaggedLineParser.default<T>()
+    state.specs = move specs
+    state.detect_tag = true
+    TaggedLines { state: move state }
+}
+
+priv fn tag_flush<T: std.Copy + std.Eq + std.Storable>(mut out: Vec<TaggedLineSegment<T>>, mut run: str, active: Option<T>) {
+    if run.is_empty() { return }
+    if active is .Some(tag) {
+        out.push(.VTagDelta(tag.clone(), std.mem.take(mut run)))
+    } else {
+        out.push(.VNormal(std.mem.take(mut run)))
+    }
+}
+
+priv fn tag_line<T: std.Copy + std.Eq + std.Storable>(mut parser: TaggedLines<T>, mut out: Vec<TaggedLineSegment<T>>, mut run: str) {
+    let slug = parser.state.line_buffer[parser.first..parser.last]
+    let matched = false
+    for spec in parser.state.specs {
+        if parser.state.active_tag is .Some(tag) {
+            if slug == spec.close {
+                if spec.tag == tag {
+                    tag_flush(mut out, mut run, parser.state.active_tag)
+                    out.push(.VTagEnd(tag.clone()))
+                    parser.state.active_tag = .None
+                    matched = true
+                }
+                break
+            }
+        } else if slug == spec.open {
+            tag_flush(mut out, mut run, parser.state.active_tag)
+            out.push(.VTagStart(spec.tag.clone()))
+            parser.state.active_tag = .Some(spec.tag.clone())
+            matched = true
+            break
+        }
+    }
+    if !matched { run.push(parser.state.line_buffer) }
+    parser.state.line_buffer.clear()
+    parser.first = 0
+    parser.last = 0
+}
+
+priv fn tag_parse<T: std.Copy + std.Eq + std.Storable>(mut parser: TaggedLines<T>, input: str) -> Vec<TaggedLineSegment<T>> {
+    let out = Vec.new<TaggedLineSegment<T>>()
+    let run = ""
+    for c in input.chars() {
+        if parser.state.detect_tag {
+            let offset = parser.state.line_buffer.len()
+            std.text.push_scalar(mut parser.state.line_buffer, c)
+            if c == 10 { tag_line(mut parser, mut out, mut run); continue }
+            let space = (c >= 9 && c <= 13) || c == 32 || c == 133 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288
+            if space { continue }
+            if parser.last == 0 { parser.first = offset }
+            parser.last = parser.state.line_buffer.len()
+            let slug = parser.state.line_buffer[parser.first..parser.last]
+            let possible = false
+            for spec in parser.state.specs {
+                if spec.open.starts_with(slug) || spec.close.starts_with(slug) { possible = true; break }
+            }
+            if possible { continue }
+            run.push(parser.state.line_buffer)
+            parser.state.line_buffer.clear()
+            parser.first = 0
+            parser.last = 0
+            parser.state.detect_tag = false
+        } else {
+            std.text.push_scalar(mut run, c)
+            if c == 10 { parser.state.detect_tag = true }
+        }
+    }
+    tag_flush(mut out, mut run, parser.state.active_tag)
+    out
+}
+priv fn tag_finish<T: std.Copy + std.Eq + std.Storable>(mut parser: TaggedLines<T>) -> Vec<TaggedLineSegment<T>> {
+    let out = Vec.new<TaggedLineSegment<T>>()
+    let run = ""
+    if !parser.state.line_buffer.is_empty() { tag_line(mut parser, mut out, mut run) }
+    tag_flush(mut out, mut run, parser.state.active_tag)
+    if parser.state.active_tag is .Some(tag) { out.push(.VTagEnd(tag.clone())) }
+    parser.state.active_tag = .None
+    parser.state.detect_tag = true
+    out
+}
