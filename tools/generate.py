@@ -256,6 +256,16 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    inline = pathlib.Path(stage) / "inline_types.blood"
+    with inline.open("w") as sink:
+        subprocess.run(
+            [sys.argv[2], "slice",
+             pathlib.Path(sys.argv[1]) / "utils/stream-parser/src/inline_hidden_tag.rs",
+             "codex_infinity_blood", "ExtractedInlineTag", "InlineHiddenTagParser"],
+            stdout=sink,
+            check=True,
+        )
+    inline.replace("inline_types.blood")
     process.replace("crates/codex_utils_process/lib.blood")
     modes.replace("crates/codex_collaboration_mode_templates/lib.blood")
     compact.replace("compact.blood")

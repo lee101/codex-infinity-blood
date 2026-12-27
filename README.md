@@ -180,3 +180,8 @@ Invalid bytes reject the current chunk before any of its text is emitted.
 The event parser accepts LF, CRLF and CR delimiters. The decoder is a Blood
 port with generated Rust error variants and messages. `make generate`
 checks in expectations from the Rust parser for 59 byte streams.
+
+The inline tag scanner uses four generic record definitions generated
+from `inline_hidden_tag.rs`. Its Blood scanning methods specialize tag
+identifiers to u64. They support multiple Unicode delimiters, prioritize
+the earliest and longest match, and return unfinished content at EOF.

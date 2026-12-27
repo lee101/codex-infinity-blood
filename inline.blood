@@ -1,0 +1,109 @@
+namespace codex_infinity_blood
+
+priv fn inline_parser<T: std.Clone + std.Eq + std.Storable>(move specs: Vec<InlineTagSpec<T>>) -> Option<InlineHiddenTagParser<T>> {
+    if specs.is_empty() { return .None }
+    for spec in specs {
+        if spec.open.is_empty() || spec.close.is_empty() { return .None }
+    }
+    .Some(InlineHiddenTagParser { specs: move specs, pending: "", active: .None })
+}
+
+priv fn prefix_suffix(s: str, start: u64, tag: str) -> u64 {
+    let left = s.len() - start
+    let keep = if left < tag.len() { left } else { tag.len() - 1 }
+    while keep > 0 {
+        if tag.is_char_boundary(keep) && s.is_char_boundary(s.len()-keep) && s[s.len()-keep..s.len()] == tag[0..keep] { return keep }
+        keep -= 1
+    }
+    0
+}
+
+impl StreamTextParser<ExtractedInlineTag<u64>> for InlineHiddenTagParser<u64> {
+    fn push_str(mut p: Self, chunk: str) -> StreamTextChunk<ExtractedInlineTag<u64>> {
+        let out = StreamTextChunk.default<ExtractedInlineTag<u64>>()
+        p.pending.push(chunk)
+        let cursor: u64 = 0
+        loop {
+            if std.mem.take(mut p.active) is .Some(active) {
+                let found = std.text.find_from(p.pending, active.close, cursor) ?? p.pending.len()
+                if found < p.pending.len() {
+                    let end = found
+                    active.content.push(p.pending[cursor..end])
+                    cursor = end + active.close.len()
+                    out.extracted.push(ExtractedInlineTag { tag: move active.tag, content: move active.content })
+                    continue
+                }
+                let end = p.pending.len() - prefix_suffix(p.pending, cursor, active.close)
+                active.content.push(p.pending[cursor..end])
+                p.active = .Some(move active)
+                cursor = end
+                break
+            }
+            let best = p.pending.len()
+            let width: u64 = 0
+            let pick: u64 = 0
+            let keep: u64 = 0
+            for i in 0..p.specs.len() {
+                let spec = p.specs[i]
+                let pos = std.text.find_from(p.pending, spec.open, cursor) ?? p.pending.len()
+                if pos < p.pending.len() {
+                    if pos < best || (pos == best && spec.open.len() > width) {
+                        best = pos
+                        width = spec.open.len()
+                        pick = i
+                    }
+                } else if width == 0 {
+                    let k = prefix_suffix(p.pending, cursor, spec.open)
+                    if k > keep { keep = k }
+                }
+            }
+            if width == 0 {
+                let end = p.pending.len() - keep
+                out.visible_text.push(p.pending[cursor..end])
+                cursor = end
+                break
+            }
+            out.visible_text.push(p.pending[cursor..best])
+            cursor = best + width
+            p.active = .Some(ActiveTag { tag: p.specs[pick].tag, close: p.specs[pick].close.clone(), content: "" })
+        }
+        p.pending = p.pending[cursor..p.pending.len()].clone()
+        out
+    }
+
+    fn finish(mut p: Self) -> StreamTextChunk<ExtractedInlineTag<u64>> {
+        let out = StreamTextChunk.default<ExtractedInlineTag<u64>>()
+        if std.mem.take(mut p.active) is .Some(active) {
+            active.content.push(p.pending)
+            p.pending.clear()
+            out.extracted.push(ExtractedInlineTag { tag: move active.tag, content: move active.content })
+        } else {
+            out.visible_text = std.mem.take(mut p.pending)
+        }
+        out
+    }
+}
+
+test "choose earliest then longest then first, and close partial tags at EOF" {
+    let specs = Vec.new<InlineTagSpec<u64>>()
+    specs.push(InlineTagSpec { tag: 1, open: "<", close: ">" })
+    specs.push(InlineTagSpec { tag: 2, open: "<b>", close: "</b>" })
+    specs.push(InlineTagSpec { tag: 3, open: "<b>", close: "</c>" })
+    specs.push(InlineTagSpec { tag: 4, open: "猫猫", close: "犬犬" })
+    let selected = inline_parser<u64>(move specs)
+    assert selected is .Some(_)
+    if selected is .Some(p) {
+        let a = p.push_str("a<b>one</b>b<c>猫")
+        assert a.visible_text == "ab"
+        assert a.extracted.len() == 2
+        assert a.extracted[0].tag == 2 && a.extracted[0].content == "one"
+        assert a.extracted[1].tag == 1 && a.extracted[1].content == "c"
+        let b = p.push_str("猫test犬")
+        assert b.is_empty()
+        let c = p.finish()
+        assert c.extracted.len() == 1
+        assert c.extracted[0].tag == 4 && c.extracted[0].content == "test犬"
+        assert p.finish().is_empty()
+    }
+    assert inline_parser<u64>([]) is .None
+}

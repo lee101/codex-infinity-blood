@@ -28,8 +28,10 @@ priv fn combine(mut p: AssistantTextStreamParser, move input: StreamTextChunk<st
     let out = p.plan.push_str(input.visible_text)
     if last {
         let tail = p.plan.finish()
-        out.visible_text.push(tail.visible_text)
-        for part in tail.extracted { out.extracted.push(part.clone()) }
+        if !tail.is_empty() {
+            out.visible_text.push(tail.visible_text)
+            for part in tail.extracted { out.extracted.push(part.clone()) }
+        }
     }
     AssistantTextChunk { visible_text: move out.visible_text, citations: move input.extracted, plan_segments: move out.extracted }
 }
@@ -45,6 +47,7 @@ fn AssistantTextStreamParser.finish(mut p: AssistantTextStreamParser) -> Assista
 }
 
 fn AssistantTextChunk.render(chunk: AssistantTextChunk) -> str {
+    if chunk.is_empty() { return "" }
     if chunk.plan_segments.is_empty() { return chunk.visible_text.clone() }
     let text = ""
     append_plan(mut text, chunk.plan_segments)
