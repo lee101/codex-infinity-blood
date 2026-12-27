@@ -111,7 +111,7 @@ Regeneration needs Python 3.10+, Cargo and the pinned Nucleo dependency in tools
 
 `cib truncate stream N` reads binary stdin in chunks. It retains at most N input bytes divided between the beginning and end. When bytes are dropped it inserts the original Codex omission notice outside that budget. Retained ranges can split UTF-8. Use the text-oriented truncation modes when valid UTF-8 is required.
 
-`make wire-parity` compiles Serde reference declarations from the trusted source checkout and compares JSON round trips in a separate Blood package. On the reference checkout 470 structs and 370 enums passed 2,111 sample comparisons. These are a separate check from the shape inventory and can overlap it. The file tool uses the generated transparent ToolCallId wrapper to track calls.
+`make wire-parity` compiles Serde reference declarations from the trusted source checkout and compares JSON round trips in a separate Blood package. On the reference checkout 1,064 records and enums passed 2,559 sample comparisons. These are a separate check from the shape inventory and can overlap it. The inbound server uses generated InitializeParams, InitializeCapabilities and GetAccountParams decoders. The file tool uses the generated transparent ToolCallId wrapper to track calls.
 
 ### Experimental app-server transport
 

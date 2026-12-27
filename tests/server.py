@@ -50,6 +50,31 @@ class Server(unittest.TestCase):
         self.assertIsNone(account["result"]["account"])
         self.assertIsNone(status["result"]["authMethod"])
 
+    def test_nested_parameters(self):
+        invalid = [
+            {"experimentalApi": "true"},
+            {"requiredHumanApproval": None},
+            {"extensions": []},
+            {"optOutNotificationMethods": [5]},
+            {"explicitGatewayOauth": True},
+            {"requestAttestation": True},
+        ]
+        valid = {
+            "experimentalApi": True,
+            "extensions": {"example": {"nested": [42, None, "ok"]}},
+            "optOutNotificationMethods": ["thread/started"],
+        }
+        replies = run(
+            *(request("initialize", {**INIT, "capabilities": c}) for c in invalid),
+            request("initialize", {**INIT, "capabilities": valid}),
+            request("account/read", {"refreshToken": "false"}),
+            '{"id":1,"method":"account/read","params":{"refreshToken":false,"refreshToken":true}}',
+        )
+        self.assertEqual(
+            [r.get("error", {}).get("code") for r in replies],
+            [-32602] * len(invalid) + [None, -32602, -32602],
+        )
+
     def test_credentials(self):
         _, account, auth, export, refresh = run(
             request("initialize", INIT),

@@ -168,7 +168,8 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     with rpc.open("w") as sink:
         for command, source, name in [
             ("dispatch", "common.rs", "client_request_definitions"),
-            ("wire", "v1.rs", "ClientInfo"),
+            ("wire-read", "v1.rs", "InitializeParams"),
+            ("wire-read", "v2/account.rs", "GetAccountParams"),
             ("wire", "v1.rs", "GetAuthStatusParams"),
         ]:
             subprocess.run(

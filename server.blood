@@ -13,11 +13,10 @@ priv fn handle_rpc(mut ready: bool, id: str, method: codex_infinity_blood.rpc.Me
     match method {
         .VInitialize => {
             if ready { return rpc_error(id, -32600, "Already initialized") }
-            let p = root.field("params")?
-            let client = p.field("clientInfo")?.decode<codex_infinity_blood.rpc.ClientInfo>()?
-            if client.f_name.trim().is_empty() { return rpc_error(id, -32602, "Invalid client name") }
-            if p.opt_field("capabilities")? is .Some(caps) {
-                if caps.bool_or("requiredHumanApproval", false)? || caps.bool_or("explicitGatewayOauth", false)? || caps.bool_or("requestAttestation", false)? {
+            let p = root.field("params")?.decode<codex_infinity_blood.rpc.InitializeParams>()?
+            if p.f_client_info.f_name.trim().is_empty() { return rpc_error(id, -32602, "Invalid client name") }
+            if p.f_capabilities is .Some(caps) {
+                if caps.f_required_human_approval || caps.f_explicit_gateway_oauth || caps.f_request_attestation {
                     return rpc_error(id, -32602, "Unsupported capability")
                 }
             }
@@ -40,8 +39,8 @@ priv fn handle_rpc(mut ready: bool, id: str, method: codex_infinity_blood.rpc.Me
     let keyed = key_configured()
     match method {
         .VGetAccount => {
-            let p = root.field("params")?
-            if p.bool_or("refreshToken", false)? { return rpc_error(id, -32602, "Refresh unavailable") }
+            let p = root.field("params")?.decode<codex_infinity_blood.rpc.GetAccountParams>()?
+            if p.f_refresh_token { return rpc_error(id, -32602, "Refresh unavailable") }
             if keyed { return rpc_result(id, r#"{"account":{"type":"apiKey"},"userId":null,"requiresOpenaiAuth":true,"workspaceRouting":null}"#) }
             rpc_result(id, r#"{"account":null,"userId":null,"requiresOpenaiAuth":true,"workspaceRouting":null}"#)
         }
