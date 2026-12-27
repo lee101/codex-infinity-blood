@@ -200,3 +200,11 @@ openapi-parity:
 .PHONY: redirect-parity
 redirect-parity:
 	python3 tools/redirect_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: model-id-parity
+model-id-parity:
+	python3 tools/model_id_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: model-id-tokens
+model-id-tokens:
+	uv run --with tiktoken==0.14.0 python tools/model_id_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --tokens

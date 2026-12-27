@@ -346,7 +346,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach f68fe60067ebb58cb093bbc261e82f7db730c768
+git -C ../rust2blood checkout --detach 2b305c063ffb80555e5ff4c5c1cc76c0b47a1e91
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -508,15 +508,15 @@ goes to stdout.
 
 ### Library translation time
 
-`make library-bench` compares separate compiler invocations for 14 roots
+`make library-bench` compares separate compiler invocations for 15 roots
 against a single `rust2blood libraries` invocation. Both produce the same
-18 library sources and dependency lists. Build metadata pulls in installation
+20 library sources and dependency lists. Build metadata pulls in installation
 detection, home and absolute-path handling. Generation writes individual
 Blood package manifests and verifies them again in `make workspace`.
 
 On an Apple M4 with Cargo 1.100.0 and the release compiler, median elapsed
-time over five warm runs was **2.441 s separately and 0.203 s batched**
-(12.0× faster). The benchmark alternates run order and checks output
+time over five warm runs was **2.631 s separately and 0.199 s batched**
+(13.2× faster). The benchmark alternates run order and checks output
 equality. This measures Rust-to-Blood library generation, excluding the
 Blood build, linking, and CLI execution.
 
@@ -525,14 +525,27 @@ Blood build, linking, and CLI execution.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 23 of 182 packages pass, including the fuzzy matcher
+reference checkout, 25 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 22 local libraries are
-codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-path, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 24 local libraries are
+codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.
 The main agent still requires Rust.
+
+`make model-id-parity` checks the generated model ID and environment
+libraries against the original Rust crates. The 16,442 comparisons cover
+decimal pool transitions, saved state, version errors, wraparound, Unicode
+salts, canonical key ordering and repeated environment registrations.
+Tests serialize the namespace maps between requests. The SQLite session
+store remains in Rust.
+
+`make model-id-tokens` runs the same probes and counts each generated
+alias in isolation with tiktoken 0.14.0 and `o200k_base`. All first 1,000
+distinct `env` aliases cost two tokens each. The next two cost three each.
+The aliases preserve Rust's token costs. Actual prompt totals depend on
+surrounding text and the model's tokenizer.
 
 `make openapi-parity` compares the 45 generated records and two enums
 against the Rust Serde crate. The 809 cases exercise constructors, defaults,

@@ -1,0 +1,47 @@
+namespace codex_infinity_blood
+
+test "environment IDs reuse the saved namespace without invoking the seed again" {
+    provide { std.Log.Null } {
+        let calls: u64 = 0
+        let maps = Vec.new<codex_utils_model_facing_id.ModelIdMap>()
+        for registered in ["remote", "local", "remote"] {
+            let key = codex_utils_model_facing_id.RegisteredEnvironmentId.new(registered)
+            let stored = codex_utils_model_facing_id.ModelIdKey.new(codex_environment_id.EnvironmentIdPair.prefix(), key)?
+            let id = codex_utils_model_facing_id.ModelIdKey.get_or_assign(move stored, mut maps, { => calls += 1; 42 })?
+            let pair = codex_environment_id.EnvironmentIdPair.from_parts(move key, codex_utils_model_facing_id.ModelEnvironmentId.from_id(id))
+            assert pair.registered().as_str() == registered
+            if registered == "remote" { assert "${pair.model()}" == "env920" }
+            let saved = std.json.encode(maps)
+            maps = std.json.decode<Vec<codex_utils_model_facing_id.ModelIdMap>>(saved)?
+        }
+        assert calls == 1
+        assert maps.len() == 1
+        assert maps[0].keys.len() == 2
+    }
+}
+
+test "invalid saved model ID versions cannot allocate keys or corrupt other namespaces" {
+    provide { std.Log.Null } {
+        let raw = r#"[{"initial":{"version":99,"seed":1,"salt":"env","next_ordinal":0},"keys":["\"old\""]}]"#
+        let maps = std.json.decode<Vec<codex_utils_model_facing_id.ModelIdMap>>(raw)?
+        for name in ["old","new"] {
+            let key = codex_utils_model_facing_id.ModelIdKey.new("env", name)?
+            let failed = false
+            try {
+                codex_utils_model_facing_id.ModelIdKey.get_or_assign(move key, mut maps, { => 0 })?
+                assert false
+            } catch {
+                codex_utils_model_facing_id.RestoreError.UnsupportedVersion { version: v } => { assert v == 99; failed = true },
+                codex_utils_model_facing_id.RestoreError.InvalidSalt => { assert false },
+            }
+            assert failed
+            assert std.json.encode(maps) == raw
+        }
+        let key = codex_utils_model_facing_id.ModelIdKey.new("other", "old")?
+        assert key.lookup(maps)? is .None
+        let id = codex_utils_model_facing_id.ModelIdKey.get_or_assign(move key, mut maps, { => 1 })?
+        assert id.salt() == "other"
+        assert id.ordinal() == 0
+        assert maps.len() == 2
+    }
+}

@@ -17,3 +17,4 @@
 /tools/json-toml/target/
 /target/openapi/
 /target/redirect/
+/target/model-id/

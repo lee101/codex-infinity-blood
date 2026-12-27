@@ -1,0 +1,16 @@
+namespace codex_environment_id
+
+@derive(std.Eq, std.Hash, std.Show)
+pub struct EnvironmentIdPair {
+    registered: codex_utils_model_facing_id.RegisteredEnvironmentId,
+    model: codex_utils_model_facing_id.ModelEnvironmentId,
+}
+pub fn EnvironmentIdPair.registered(x: EnvironmentIdPair) -> view codex_utils_model_facing_id.RegisteredEnvironmentId { x.registered }
+pub fn EnvironmentIdPair.model(x: EnvironmentIdPair) -> codex_utils_model_facing_id.ModelEnvironmentId { x.model }
+
+impl codex_utils_model_facing_id.ModelIdKind for EnvironmentIdPair {
+    fn prefix() -> str { codex_utils_model_facing_id.ModelEnvironmentId.prefix() }
+}
+pub fn EnvironmentIdPair.from_parts(move registered: codex_utils_model_facing_id.RegisteredEnvironmentId, model: codex_utils_model_facing_id.ModelEnvironmentId) -> EnvironmentIdPair {
+    EnvironmentIdPair { registered: move registered, model }
+}

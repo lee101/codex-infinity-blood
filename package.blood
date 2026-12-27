@@ -3,6 +3,8 @@ Package {
     version: "0.1.0"
     entry: "codex_infinity_blood.main"
     deps: [
+        Dep { name: "codex_environment_id", caps: [] }
+        Dep { name: "codex_utils_model_facing_id", caps: [] }
         Dep { name: "codex_build_info", caps: [] }
         Dep { name: "codex_backend_openapi_models", caps: [] }
         Dep { name: "codex_install_context", caps: [] }

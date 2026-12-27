@@ -1,0 +1,8 @@
+Package {
+    name: "codex_environment_id"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_utils_model_facing_id", caps: [] }
+    ]
+    caps: []
+}

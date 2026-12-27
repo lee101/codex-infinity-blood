@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOTS = [
     "codex-build-info",
+    "codex-environment-id",
     "codex-backend-openapi-models",
     "codex-utils-elapsed",
     "codex-utils-path",
@@ -23,6 +24,7 @@ ROOTS = [
 ]
 EXPECTED = {
     *ROOTS,
+    "codex-utils-model-facing-id",
     "codex-utils-critical-path",
     "codex-install-context",
     "codex-utils-home-dir",
