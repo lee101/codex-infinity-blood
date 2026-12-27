@@ -100,14 +100,16 @@ priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: Authoriz
 // Only consume the first value per name. Never print curl diagnostics or bodies.
 priv fn error_request_id(raw: str) -> str needs { std.sys.Env } fails { std.json.Bad } {
     let root = std.json.Cursor.new(raw)
-    let first = Map.new<str, str>()
+    let first = codex_infinity_blood.request_ids.CodexHeaderMap.default()
     let names = codex_infinity_blood.request_ids.preferred_header_names()
     for name in names {
         let .Some(values) = root.opt_field(name)? else { continue }
         let .Some(value) = values.next_elem()? else { continue }
-        first.insert(name.clone(), value.as_str()?)
+        first.append(codex_infinity_blood.request_ids.Header {
+            name: name.clone(), bytes: std.bytes.of_str(value.as_str()?), sensitive: false
+        })
     }
-    let .Some(id) = codex_infinity_blood.request_ids.preferred_request_id(first) else { return "" }
+    let .Some(id) = first.preferred_request_id() else { return "" }
     if id.len() > 128 { return "" }
     for c in id.chars() {
         if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57)

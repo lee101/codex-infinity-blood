@@ -75,6 +75,23 @@ fn main(){
         println!("{}",serde_json::to_string(&ids.preferred_request_id()).unwrap());
     }
     for n in 0..=255u8 {
+        for sensitive in [false,true] {
+            let mut map=HeaderMap::new();
+            let mut value=HeaderValue::from_bytes(&[n]).unwrap_or_else(|_|HeaderValue::from_static(""));
+            value.set_sensitive(sensitive);
+            map.append("x-request-id",value);
+            map.append("x-request-id",HeaderValue::from_static("duplicate"));
+            map.append("x-ms-request-id",HeaderValue::from_static("ms"));
+            map.append("cf-ray",HeaderValue::from_static("ray"));
+            map.append("authorization",HeaderValue::from_static("excluded"));
+            let ids=header_map::CodexHeaderMap::from(map);
+            let summary=ids.request_id_summary();
+            let copy=ids.copy_request_id_headers().into_http();
+            let values=copy.get_all("x-request-id").iter().map(|v|(v.as_bytes(),v.is_sensitive())).collect::<Vec<_>>();
+            println!("{}",serde_json::json!([ids.preferred_request_id(),summary.to_string(),format!("{summary:?}"),copy.len(),values]));
+        }
+    }
+    for n in 0..=255u8 {
         let c=char::from(n);
         run(format!("x{c}key"),"ok".into(),"MISSING".into());
         run("X-Key".into(),format!("a{c}b"),"MISSING".into());
@@ -106,6 +123,38 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
         std.sys.Stdio.write_out("${std.json.encode(id)}\n")?
     }
     for n in 0..=255 {
+        for k in 0..2 {
+            let h = codex_infinity_blood.request_ids.CodexHeaderMap.default()
+            let bytes = Vec.new<u8>()
+            if n == 9 || (n >= 32 && n != 127) { bytes.push(n.to_u8()) }
+            h.append(codex_infinity_blood.request_ids.Header { name:"X-Request-ID",bytes:move bytes,sensitive:k==1 })
+            h.append(codex_infinity_blood.request_ids.Header { name:"x-request-id",bytes:std.bytes.of_str("duplicate"),sensitive:false })
+            h.append(codex_infinity_blood.request_ids.Header { name:"x-ms-request-id",bytes:std.bytes.of_str("ms"),sensitive:false })
+            h.append(codex_infinity_blood.request_ids.Header { name:"cf-ray",bytes:std.bytes.of_str("ray"),sensitive:false })
+            h.append(codex_infinity_blood.request_ids.Header { name:"authorization",bytes:std.bytes.of_str("excluded"),sensitive:false })
+            let summary = h.request_id_summary()
+            let copy = codex_infinity_blood.request_ids.CodexHeaderMap.into_http(h.copy_request_id_headers())
+            let w = std.json.Writer.new()
+            w.begin_array()
+            w.value(h.preferred_request_id() ?? "")
+            w.value("$summary")
+            w.value(summary.debug())
+            w.value(copy.len())
+            w.begin_array()
+            for v in copy {
+                if std.text.eq_ignore_ascii_case(v.name,"x-request-id") {
+                    w.begin_array()
+                    w.value(v.bytes)
+                    w.value(v.sensitive)
+                    w.end_array()
+                }
+            }
+            w.end_array()
+            w.end_array()
+            std.sys.Stdio.write_out("${std.json.Writer.finish(move w)}\n")?
+        }
+    }
+    for n in 0..=255 {
         let c = ""
         std.text.push_scalar(mut c,n.to_u32())
         run("x${c}key","ok","MISSING")?
@@ -130,8 +179,14 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     (stage / "src").mkdir()
     shutil.copyfile(root / "http-client/src/header_map.rs", stage / "src/header_map.rs")
-    shutil.copyfile("request_ids.blood", stage / "request_ids.blood")
+    shutil.copyfile(
+        root / "http-client/src/header_map_tests.rs", stage / "src/header_map_tests.rs"
+    )
+    with (stage / "Cargo.toml").open("a") as f:
+        f.write('[dev-dependencies]\npretty_assertions="1"\n')
     (stage / "src/main.rs").write_text(rust)
+    subprocess.run(["cargo", "test", "--offline", "--quiet"], cwd=stage, check=True)
+    shutil.copyfile("request_ids.blood", stage / "request_ids.blood")
     target = stage / "target"
     subprocess.run(
         ["cargo", "build", "--release", "--offline", "--target-dir", target],
@@ -156,7 +211,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     expected = results(target / "release/header-oracle")
     actual = results(stage / "probe")
-    if len(expected) != 768 + len(values) + 4:
+    if len(expected) != 1280 + len(values) + 4:
         raise ValueError("unexpected fixture size")
     for i, (a, b) in enumerate(zip(expected, actual, strict=True)):
         if a != b:

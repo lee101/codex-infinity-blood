@@ -15,3 +15,30 @@ test "response error IDs use the generated fallback chain and exclude cf-ray" {
     headers.insert(names[1].clone(),"fallback")
     assert (codex_infinity_blood.request_ids.preferred_request_id(headers) ?? "") == "fallback"
 }
+
+test "typed headers preserve empty text, non-ASCII bytes and sensitive first values" {
+    let h = codex_infinity_blood.request_ids.CodexHeaderMap.default()
+    h.append(codex_infinity_blood.request_ids.Header { name: "X-Openai-Authorization-Error", bytes: [], sensitive: false })
+    h.append(codex_infinity_blood.request_ids.Header { name: "x-error-json", bytes: [255], sensitive: false })
+    h.append(codex_infinity_blood.request_ids.Header { name: "x-codex-active-limit", bytes: std.bytes.of_str("primary"), sensitive: false })
+    h.append(codex_infinity_blood.request_ids.Header { name: "x-codex-imagegen-request-id", bytes: [], sensitive: false })
+    h.append(codex_infinity_blood.request_ids.Header { name: "x-request-id", bytes: std.bytes.of_str("private"), sensitive: true })
+    h.append(codex_infinity_blood.request_ids.Header { name: "X-REQUEST-ID", bytes: std.bytes.of_str("later"), sensitive: false })
+    assert (h.authorization_error() ?? "absent") == ""
+    assert h.encoded_error_json() is .None
+    assert (h.active_limit() ?? "") == "primary"
+    assert h.imagegen_request_id() is .None
+    assert (h.preferred_request_id() ?? "") == "private"
+    let empty = h.request_id_summary()
+    assert "$empty" == "none" && empty.debug() == "{}"
+    h.append(codex_infinity_blood.request_ids.Header { name: "cf-ray", bytes: std.bytes.of_str("edge"), sensitive: false })
+    h.append(codex_infinity_blood.request_ids.Header { name: "x-ms-request-id", bytes: std.bytes.of_str("ms"), sensitive: false })
+    let s = h.request_id_summary()
+    let fields = ""
+    s.record_on { key,value => fields.push("$key=$value ") }
+    assert fields == "ms_request_id=ms cf_ray=edge "
+    assert "$s" == "x-ms-request-id: ms, cf-ray: edge"
+    assert s.debug() == r#"{"x-ms-request-id": "ms", "cf-ray": "edge"}"#
+    let raw = codex_infinity_blood.request_ids.CodexHeaderMap.into_http(move h)
+    assert raw.len() == 8 && raw[1].bytes[0] == 255
+}

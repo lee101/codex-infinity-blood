@@ -331,8 +331,12 @@ selectors. A malformed API key stops the request before curl starts.
 Unset both selectors to use the API key's defaults.
 
 `make header-parity` checks the resolver against the Rust provider method
-and the locked HTTP crate. It also compares the generated request ID
-accessors with Rust and sends 32 synthetic requests through
+and the locked HTTP crate. The generated response header map preserves
+duplicate and binary values for forwarding. Its diagnostic summary omits
+unreadable, empty and sensitive IDs. The CLI reads the first value of each
+preferred ID from curl's error metadata. The parity suite runs the Rust
+header map tests, compares 1,299 cases including each possible byte with
+both sensitivity settings, and sends 32 synthetic requests through
 curl to a temporary loopback server. It uses no account credentials. The
 test requires curl 8.3+ and cached Rust dependencies. On HTTP errors,
 buffered and streamed requests can show a request ID of up to 128 ASCII letters, digits,
@@ -524,7 +528,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach cb338d7bf96ce4874bb780f1c48c450259e6597d
+git -C ../rust2blood checkout --detach a6578b9ea73605cb4504b080babf5e752af4ffc6
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
