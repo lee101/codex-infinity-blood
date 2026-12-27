@@ -64,7 +64,7 @@ priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: Authoriz
     let selectors = codex_infinity_blood.provider_headers.build_header_map(Map.new<str, str>(), variables)
     let mode = std.os.env("CIB_HTTP_TRANSPORT") ?? "native"
     if mode == "native" {
-        return codex_infinity_blood.transport.native(move built,ca,selectors,response_limit_bytes())?
+        return codex_infinity_blood.transport.native(move built,ca,selectors,response_limit_bytes(),endpoint.file is .None)?
     }
     if mode != "curl" { fail std.sys.io(.Invalid,"invalid CIB_HTTP_TRANSPORT") }
     let .Some(data) = built.request.body else { fail std.sys.io(.Invalid,"missing request body") }
@@ -177,9 +177,8 @@ priv fn request(move payload: std.bytes.Bytes, stream: Option<StreamOptions>) ->
     let endpoint = authorize_endpoint()?
     defer AuthorizedEndpoint.close(move endpoint)
     let tmp = request_bundle()?
-    let ca = bundle_path(tmp)
     defer close_bundle(move tmp)
-    if endpoint.file is .None { return exchange(move payload,ca,endpoint,stream)? }
+    if endpoint.file is .None { return exchange(move payload,tmp.arg,endpoint,stream)? }
     if !endpoint.refresh() { fail std.sys.io(.Invalid,"application network policy revoked") }
     // Only managed requests need a watcher. Keep cancellation outside the
     // inner scope so it also interrupts a blocked pipe in the calling task.
@@ -195,7 +194,7 @@ priv fn request(move payload: std.bytes.Bytes, stream: Option<StreamOptions>) ->
                     if !endpoint.refresh() { stop.cancel(); break }
                 }
             }
-            outcome = .Some(try exchange(move payload,ca,endpoint,stream))
+            outcome = .Some(try exchange(move payload,tmp.arg,endpoint,stream))
             delay.notify_all()
             std.tasks.Task.join_ok(move watcher)
         }

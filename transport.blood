@@ -3,11 +3,12 @@ namespace codex_infinity_blood.transport
 @repr(transparent)
 priv struct Handle { priv raw: u64 }
 pub extern service Driver {
-    fn open(url: [u8], ca: [u8], length: u64, maximum: u64, seconds: u64) -> Option<Handle> = "cib_http_new"
+    fn open(url: [u8], ca: [u8], length: u64, maximum: u64, seconds: u64, reuse: u8) -> Option<Handle> = "cib_http_new"
     fn header(h: Handle, line: [u8]) -> u8 = "cib_http_header"
     fn poll(h: Handle, data: [u8], mut out: [u8]) -> i64 = "cib_http_poll"
     fn first(h: Handle, key: [u8], mut out: [u8]) -> u64 = "cib_http_first"
     fn status(h: Handle) -> u8 = "cib_http_status"
+    fn recycle(h: Handle) = "cib_http_recycle"
     fn free(h: Handle) = "cib_http_free"
 }
 
@@ -25,11 +26,12 @@ priv fn add(h: Handle, name: str, value: str) needs { Driver } fails { std.sys.I
     if !codex_infinity_blood.provider_headers.valid_header_value(value)
         || Driver.header(h,std.bytes.of_str("$name: $value")) == 0 { fail problem() }
 }
-pub fn native(move built: codex_infinity_blood.request_draft.Built, ca: str, selectors: Map<str,str>, maximum: u64) -> Transfer needs { Driver, std.sys.Env } fails { std.sys.IoError } {
+pub fn native(move built: codex_infinity_blood.request_draft.Built, ca: str, selectors: Map<str,str>, maximum: u64, unmanaged: bool) -> Transfer needs { Driver, std.sys.Env } fails { std.sys.IoError } {
     let .Some(key) = std.sys.Env.var("OPENAI_API_KEY") else { fail problem() }
     let .Some(timeout) = built.request.timeout_ns else { fail problem() }
     let .Some(data) = move built.request.body else { fail problem() }
-    let .Some(h) = Driver.open(std.bytes.of_str(built.request.url.text),std.bytes.of_str(ca),data.len(),maximum,timeout/1000000000) else { fail problem() }
+    let reuse: u8 = if unmanaged && (std.os.env("CIB_HTTP_REUSE") ?? "1") == "1" { 1 } else { 0 }
+    let .Some(h) = Driver.open(std.bytes.of_str(built.request.url.text),std.bytes.of_str(ca),data.len(),maximum,timeout/1000000000,reuse) else { fail problem() }
     errdefer Driver.free(h)
     add(h,"Authorization","Bearer $key")?
     for field in built.request.headers {
@@ -103,8 +105,8 @@ priv fn diagnostics(h: Handle, mut scratch: Vec<u8>) -> str needs { Driver } {
 pub fn Transfer.close(move t: Transfer) -> std.sys.Output needs { Driver, std.sys.Process } fails { std.sys.IoError } {
     if move t.child is .Some(child) { return std.sys.IoChild.close(move child)? }
     let .Some(h) = t.handle else { fail problem() }
-    defer Driver.free(h)
     let status = Driver.status(h)
     let metadata = if status == 22 { diagnostics(h,mut t.scratch) } else { "" }
+    if status == 0 { Driver.recycle(h) } else { Driver.free(h) }
     std.sys.Output { status: .Code(status), stdout: "", stderr: move metadata }
 }

@@ -11,11 +11,39 @@
 #endif
 
 enum { HEAD_LIMIT = 262144, BODY_WINDOW = 65536 };
+// A multi owns its connection and TLS session caches. Only idle multis
+// cross requests. Never retain an easy handle, headers or a POST buffer.
 typedef struct {
-    CURL *easy;
     CURLM *multi;
+    char *url;
+    unsigned char *roots;
+    size_t len;
+} Session;
+
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static Session idle;
+
+static void discard(Session s) {
+    if (s.multi) curl_multi_cleanup(s.multi);
+    free(s.url);
+    free(s.roots);
+}
+
+static Session swap_idle(Session next) {
+    pthread_mutex_lock(&lock);
+    Session old = idle;
+    idle = next;
+    pthread_mutex_unlock(&lock);
+    return old;
+}
+
+static void drain(void) { discard(swap_idle((Session){0})); }
+
+typedef struct {
+    Session session;
+    CURL *easy;
     struct curl_slist *headers;
-    int attached, started, paused, done, status, body_started;
+    int attached, started, paused, done, status, body_started, authorized;
     const unsigned char *upload; // borrowed only while inside cib_http_poll
     size_t total, sent, received_headers, begin, end;
     unsigned char pending[HEAD_LIMIT + BODY_WINDOW];
@@ -27,15 +55,53 @@ static void init_curl(void) {
     if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) return;
     const curl_version_info_data *info = curl_version_info(CURLVERSION_NOW);
     initialized = info && info->version_num >= 0x075500 &&
-                  (info->features & CURL_VERSION_ASYNCHDNS);
+                  (info->features & CURL_VERSION_ASYNCHDNS) && atexit(drain) == 0;
 }
 
-void cib_http_free(Transfer *t) {
-    if (t->attached) curl_multi_remove_handle(t->multi, t->easy);
+static void destroy(Transfer *t, int recycle) {
+    long code = 0;
+    int keep = recycle && t->session.url && t->attached && t->done &&
+               t->status == CURLE_OK && t->begin == t->end && t->sent == t->total &&
+               !curl_easy_getinfo(t->easy, CURLINFO_RESPONSE_CODE, &code) &&
+               code >= 200 && code < 300;
+    if (t->attached && curl_multi_remove_handle(t->session.multi, t->easy)) keep = 0;
     if (t->easy) curl_easy_cleanup(t->easy);
-    if (t->multi) curl_multi_cleanup(t->multi);
     curl_slist_free_all(t->headers);
+    discard(keep ? swap_idle(t->session) : t->session);
     free(t);
+}
+
+void cib_http_free(Transfer *t) { destroy(t, 0); }
+void cib_http_recycle(Transfer *t) { destroy(t, 1); }
+
+static int acquire(Session *s, const char *url, const char *ca, size_t len, int reuse) {
+    Session old = swap_idle((Session){0});
+    if (reuse && old.url && !strcmp(old.url,url) && old.len == len &&
+        (!len || !memcmp(old.roots,ca,len))) {
+        *s = old;
+        return 1;
+    }
+    discard(old);
+    if (reuse) {
+        if (!(s->url = strdup(url))) return 0;
+        if (len) {
+            if (!(s->roots = malloc(len))) return 0;
+            memcpy(s->roots,ca,len);
+            s->len = len;
+        }
+    }
+    s->multi = curl_multi_init();
+    return s->multi && !curl_multi_setopt(s->multi,CURLMOPT_MAXCONNECTS,1L);
+}
+
+// libcurl may reconnect after an empty reply on a reused connection.
+// Refuse any second request before it can send headers, even for an empty POST.
+static int before_send(void *arg, char *remote, char *local, int port, int local_port) {
+    (void)remote; (void)local; (void)port; (void)local_port;
+    Transfer *t = arg;
+    if (t->authorized) return CURL_PREREQFUNC_ABORT;
+    t->authorized = 1;
+    return CURL_PREREQFUNC_OK;
 }
 
 static size_t upload(char *dst, size_t size, size_t count, void *arg) {
@@ -82,18 +148,16 @@ static char *text(const char *src, size_t n) {
 }
 
 Transfer *cib_http_new(const char *url, size_t url_len, const char *ca, size_t ca_len,
-                       uint64_t total, uint64_t limit, uint64_t timeout) {
+                       uint64_t total, uint64_t limit, uint64_t timeout, uint8_t reuse) {
     if (pthread_once(&once, init_curl) || !initialized || total > INT64_MAX ||
         limit > INT64_MAX || timeout == 0 || timeout > 300) return NULL;
     Transfer *t = calloc(1,sizeof *t);
     if (!t) return NULL;
     char *dest = text(url,url_len);
-    char *bundle = text(ca,ca_len);
-    if (!dest || (ca_len && !bundle)) goto fail;
+    if (!dest || !acquire(&t->session,dest,ca,ca_len,reuse)) goto fail;
     t->total = total;
     t->easy = curl_easy_init();
-    t->multi = curl_multi_init();
-    if (!t->easy || !t->multi) goto fail;
+    if (!t->easy) goto fail;
 #define SET(opt, val) if (curl_easy_setopt(t->easy, CURLOPT_##opt, val) != CURLE_OK) goto fail
     SET(URL,dest);
     SET(PROTOCOLS_STR,"https");
@@ -106,6 +170,8 @@ Transfer *cib_http_new(const char *url, size_t url_len, const char *ca, size_t c
     SET(TIMEOUT,(long)timeout);
     SET(MAXFILESIZE_LARGE,(curl_off_t)limit);
     SET(FAILONERROR,1L);
+    SET(PREREQFUNCTION,before_send);
+    SET(PREREQDATA,t);
     SET(POST,1L);
     SET(POSTFIELDSIZE_LARGE,(curl_off_t)total);
     SET(READFUNCTION,upload);
@@ -114,17 +180,18 @@ Transfer *cib_http_new(const char *url, size_t url_len, const char *ca, size_t c
     SET(HEADERDATA,t);
     SET(WRITEFUNCTION,receive);
     SET(WRITEDATA,t);
-    if (bundle) {
+    SET(MAXAGE_CONN,30L);
+    SET(MAXLIFETIME_CONN,120L);
+    if (ca_len) {
+        struct curl_blob bundle = { (void *)ca, ca_len, CURL_BLOB_COPY };
         SET(SSL_OPTIONS,(long)CURLSSLOPT_NATIVE_CA);
-        SET(CAINFO,bundle);
+        SET(CAINFO_BLOB,&bundle);
     }
 #undef SET
     free(dest);
-    free(bundle);
     return t;
 fail:
     free(dest);
-    free(bundle);
     cib_http_free(t);
     return NULL;
 }
@@ -151,16 +218,16 @@ int64_t cib_http_poll(Transfer *t, const unsigned char *data, size_t len,
         if (!t->started) {
             t->started = 1;
             if (curl_easy_setopt(t->easy,CURLOPT_HTTPHEADER,t->headers) ||
-                curl_multi_add_handle(t->multi,t->easy)) goto error;
+                curl_multi_add_handle(t->session.multi,t->easy)) goto error;
             t->attached = 1;
         } else if (t->paused) {
             t->paused = 0;
             if (curl_easy_pause(t->easy,CURLPAUSE_CONT)) goto error;
-        } else if (curl_multi_poll(t->multi,NULL,0,50,NULL)) goto error;
-        if (curl_multi_perform(t->multi,&running)) goto error;
+        } else if (curl_multi_poll(t->session.multi,NULL,0,50,NULL)) goto error;
+        if (curl_multi_perform(t->session.multi,&running)) goto error;
         t->upload = NULL;
         CURLMsg *msg;
-        while ((msg = curl_multi_info_read(t->multi,&queued))) {
+        while ((msg = curl_multi_info_read(t->session.multi,&queued))) {
             if (msg->msg == CURLMSG_DONE) {
                 t->done = 1;
                 t->status = msg->data.result;
