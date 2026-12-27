@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.fuzzy
+namespace codex_utils_fuzzy_match
 
 test "Codex fuzzy match score and original indices" {
     assert fold_for_match("hello") == "hello"

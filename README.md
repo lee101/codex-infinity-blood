@@ -145,8 +145,8 @@ Blood handles the bounded file read and checks the metadata version.
 `make workspace` uses Cargo metadata and the host release settings to
 translate whole library packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 4 of 182 packages pass this check. The CLI consumes
-codex-tool-call-id, codex-utils-elapsed, codex-utils-process and codex-collaboration-mode-templates
+reference checkout, 5 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The CLI consumes
+codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-process and codex-collaboration-mode-templates
 as local Blood workspace libraries under `crates/`. This count excludes partial ports and treats
 development-only targets separately. The main agent still requires Rust.
 

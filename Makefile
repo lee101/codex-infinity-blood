@@ -18,7 +18,7 @@ generate:
 	python3 tools/seek_parity.py "$(CODEX_RS)"
 	python3 tools/citation_parity.py "$(CODEX_RS)"
 	python3 tools/buffer_parity.py "$(CODEX_RS)"
-	python3 tools/fuzzy_parity.py "$(CODEX_RS)"
+	python3 tools/fuzzy_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 check:
 	$(BLOOD) check
 test: cib
@@ -43,7 +43,7 @@ differential:
 
 .PHONY: check-fold
 check-fold:
-	python3 tools/fuzzy_parity.py "$(CODEX_RS)"
+	python3 tools/fuzzy_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/check_fold.py "$(BLOOD)"
 
 .PHONY: wire-parity

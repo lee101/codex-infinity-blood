@@ -17,7 +17,19 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
     report = stage / "packages.tsv"
     with code.open("w") as output, report.open("w") as log:
         result = subprocess.run(
-            [compiler, "workspace", root], stdout=output, stderr=log, check=False
+            [
+                compiler,
+                "workspace",
+                root,
+                "--char-map",
+                "codex-utils-fuzzy-match",
+                "nucleo",
+                "fold_char",
+                "tools/fuzzy/fold.tsv",
+            ],
+            stdout=output,
+            stderr=log,
+            check=False,
         )
     if result.returncode:
         raise SystemExit(report.read_text()[-1024:])

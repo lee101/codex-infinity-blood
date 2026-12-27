@@ -103,20 +103,6 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 stdout=sink,
                 check=True,
             )
-    fuzzy = pathlib.Path(stage) / "fuzzy.blood"
-    with fuzzy.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2],
-                "module",
-                pathlib.Path(sys.argv[1]) / "utils/fuzzy-match/src/lib.rs",
-                "codex_infinity_blood.fuzzy",
-                "--char-binding",
-                "fold_char",
-            ],
-            stdout=sink,
-            check=True,
-        )
     base = pathlib.Path(sys.argv[1]) / "prompts"
     compact = pathlib.Path(stage) / "compact.blood"
     with compact.open("w") as sink:
@@ -257,7 +243,6 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     modes.replace("crates/codex_collaboration_mode_templates/lib.blood")
     compact.replace("compact.blood")
     prompts.replace("prompts.blood")
-    fuzzy.replace("fuzzy.blood")
     protocol.replace("wire.blood")
     routes.replace("routes.blood")
     elapsed.replace("crates/codex_utils_elapsed/lib.blood")

@@ -29,9 +29,9 @@ with tempfile.TemporaryDirectory() as tmp:
         'Package {\n    name: "checkfold"\n    version: "0.1.0"\n    entry: "checkfold.main"\n}\n'
     )
     (d / "main.blood").write_text(
-        pathlib.Path("fold.blood")
+        pathlib.Path("crates/codex_utils_fuzzy_match/lib.blood")
         .read_text()
-        .replace("namespace codex_infinity_blood.fuzzy", "namespace checkfold")
+        .replace("namespace codex_utils_fuzzy_match", "namespace checkfold")
         + main
     )
     subprocess.run([sys.argv[1], "build", "-o", "probe"], cwd=d, check=True)

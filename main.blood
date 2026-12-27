@@ -91,13 +91,13 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.St
     if a.len() == 2 && a[0] == "app-server" && a[1] == "--native" { return rpc_server()? }
     if !a.is_empty() && a[0] == "fold" {
         if a.len() != 2 { std.sys.Stdio.eprintln("Usage: cib fold TEXT"); return 2 }
-        let text = sanitize_terminal_text(codex_infinity_blood.fuzzy.fold_for_match(a[1]))
+        let text = sanitize_terminal_text(codex_utils_fuzzy_match.fold_for_match(a[1]))
         std.sys.Stdio.write_out("$text\n")?
         return 0
     }
     if !a.is_empty() && a[0] == "fuzzy" {
         if a.len() != 3 { std.sys.Stdio.eprintln("Usage: cib fuzzy NEEDLE TEXT"); return 2 }
-        let .Some(result) = codex_infinity_blood.fuzzy.fuzzy_match(a[2], a[1]) else { return 1 }
+        let .Some(result) = codex_utils_fuzzy_match.fuzzy_match(a[2], a[1]) else { return 1 }
         let indices = std.json.encode(result.0)
         std.sys.Stdio.write_out("score=${result.1} indices=$indices\n")?
         return 0
