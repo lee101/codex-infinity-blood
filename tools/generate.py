@@ -41,6 +41,19 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    json_equality = pathlib.Path(stage) / "json_equality.blood"
+    with json_equality.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "package",
+                sys.argv[1],
+                "codex-utils-json-equality",
+                "codex_utils_json_equality",
+            ],
+            stdout=sink,
+            check=True,
+        )
     routes = pathlib.Path(stage) / "routes.blood"
     with routes.open("w") as sink:
         for source, name in [
@@ -355,5 +368,6 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     prompts.replace("prompts.blood")
     protocol.replace("wire.blood")
     routes.replace("routes.blood")
+    json_equality.replace("crates/codex_utils_json_equality/lib.blood")
     elapsed.replace("crates/codex_utils_elapsed/lib.blood")
     tmp.replace(out)

@@ -1,0 +1,5 @@
+Package {
+    name: "codex_utils_json_equality"
+    version: "0.1.0"
+    caps: []
+}

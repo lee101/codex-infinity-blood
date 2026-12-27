@@ -1,0 +1,13 @@
+namespace codex_utils_json_equality
+
+test "preserve precision, signed zero and ambiguous object keys" {
+    assert(!equivalent("9007199254740992", "9007199254740993"))
+    assert(!equivalent("-0", "0.0"))
+    assert(!equivalent(r#"{"a":1,"a":2}"#, r#"{"a":2}"#))
+    assert(equivalent(r#"{"a":10,"b":true}"#, r#"{"b":true,"\u0061":1e1}"#))
+}
+
+test "validate input even for identical bytes" {
+    assert(!equivalent("[1,]", "[1,]"))
+    assert(!equivalent("0 1", "0 1"))
+}

@@ -2,6 +2,20 @@
 
 A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text requests, chat and offline helpers in Blood. The interactive coding agent, shell execution, sandboxing, account login and autonomous continuation still require Rust Codex Infinity.
 
+## Remove duplicate MCP output
+
+Pipe one serialized UTF-8 MCP tool result (up to 8 MiB) into
+`cib mcp-compact`. It removes `content` only for a single plain text block
+that duplicates non-null `structuredContent`. Errors, extra annotations,
+ambiguous envelope keys and unequal JSON pass through unchanged. This
+offline filter runs separately from the agent.
+
+`make prompt-tokens` measures a synthetic 100-file result with tiktoken
+0.14.0 and o200k_base. Removing its duplicate text reduces the serialized
+result from 2,524 to 1,208 tokens (52%). This excludes API framing.
+`make json-equality-parity` replays the Rust package tests and boundary cases
+in both directions, including signed zero, large decimals and deep arrays.
+
 ## Native requests
 
 Use `cib exec --plan --stream "Plan the migration"` to request a text-only
@@ -143,7 +157,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach d9ad5c51389c911f0472180632e222a4847fe370
+git -C ../rust2blood checkout --detach 4b381d995de4a493759f44a460cd346078e948f0
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -285,10 +299,10 @@ separate continuation-generation request.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 13 of 182 packages pass, including the fuzzy matcher
+reference checkout, 14 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 12 local libraries are
-codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-template and codex-collaboration-mode-templates
+library. The 13 local libraries are
+codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.

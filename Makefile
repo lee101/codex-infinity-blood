@@ -34,6 +34,7 @@ check:
 test: cib
 	$(BLOOD) test
 	python3 tests/cli.py
+	python3 tests/mcp.py
 	python3 tests/config_toml.py
 	python3 tests/native.py
 	python3 tests/preview.py
@@ -121,6 +122,10 @@ prompt-tokens: cib idea-parity
 .PHONY: domain-parity
 domain-parity:
 	python3 tools/domain_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+.PHONY: json-equality-parity
+json-equality-parity:
+	python3 tools/json_equality_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
 .PHONY: retry-parity
 retry-parity:

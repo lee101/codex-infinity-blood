@@ -1,6 +1,7 @@
 namespace codex_packages
 
 pub fn main() -> u8 {
+    if !codex_packages.p_codex_utils_json_equality.equivalent("[1]", "[1.0]") { return 6 }
     provide { codex_packages.p_codex_utils_rustls_provider.Rustls } {
         if codex_packages.p_codex_utils_rustls_provider.Rustls.has_default() != 0 { return 1 }
         for _ in 0..3 {

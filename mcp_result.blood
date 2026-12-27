@@ -1,0 +1,48 @@
+namespace codex_infinity_blood
+
+// Work on one serialization. Leave ambiguous or enriched envelopes intact.
+priv fn without_fallback(input: str) -> str fails { std.json.Bad } {
+    let obj = std.json.Cursor.new(input)
+    let seen = Map.new<str, bool>()
+    let w = std.json.Writer.new()
+    w.begin_object()
+    let structured = ""
+    let text = ""
+    loop {
+        let .Some(field) = obj.next_field()? else { break }
+        let key = field.key_str()?
+        if seen.contains(key) { return "" }
+        seen.insert(key.clone(), true)
+        if key == "content" {
+            let items = field.value
+            let .Some(block) = items.next_elem()? else { return "" }
+            if items.next_elem()? is .Some(_) { return "" }
+            let typed = false
+            let found = false
+            loop {
+                let .Some(part) = block.next_field()? else { break }
+                let k = part.key_str()?
+                if k == "type" && !typed {
+                    if (std.bytes.to_str(part.value.raw()?) ?? "") != "\"text\"" { return "" }
+                    typed = true
+                } else if k == "text" && !found {
+                    text = part.value.as_str()?.clone()
+                    found = true
+                } else { return "" }
+            }
+            if !typed || !found { return "" }
+        } else {
+            let raw = std.bytes.to_str(field.value.raw()?) ?? ""
+            if key == "isError" && raw != "false" { return "" }
+            if key == "structuredContent" {
+                if raw == "null" { return "" }
+                structured = raw.clone()
+            }
+            w.field_raw(key, raw)?
+        }
+    }
+    if !obj.at_end() || structured.is_empty() || text.is_empty() { return "" }
+    if !codex_utils_json_equality.equivalent(structured, text) { return "" }
+    w.end_object()
+    std.json.Writer.finish(move w)
+}

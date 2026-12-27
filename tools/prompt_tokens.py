@@ -33,7 +33,11 @@ def rust_prompts(root, reference=False):
     ideas = src / "idea_prompts.rs"
     if reference:
         strategies = subprocess.check_output(
-            ["git", "show", "9b1ef4ffc4745ad805cbaca6fdcb6fdf8c4847e0:codex-rs/tui/src/chatwidget/idea_prompts.rs"],
+            [
+                "git",
+                "show",
+                "9b1ef4ffc4745ad805cbaca6fdcb6fdf8c4847e0:codex-rs/tui/src/chatwidget/idea_prompts.rs",
+            ],
             cwd=root,
             text=True,
         )
@@ -132,7 +136,9 @@ print(json.dumps({"output":[{"type":"message","content":[{"type":"output_text","
             raise ValueError("Prior turns changed during auto-next")
         if legacy:
             matched = any(
-                msg == "Automated continuation. Text only. Use supplied evidence. Never claim tool use or file edits. " + p
+                msg
+                == "Automated continuation. Text only. Use supplied evidence. Never claim tool use or file edits. "
+                + p
                 for p in prompts[:30]
             )
         elif not i:
@@ -174,7 +180,22 @@ def main():
     )
     args = parser.parse_args()
     prompts, bounds = rust_prompts(args.codex_rs)
+    # Measure only the serialized result, before any provider framing.
+    data = {
+        "files": [{"path": f"src/module_{i}.rs", "lines": i + 1} for i in range(100)]
+    }
+    fallback = json.dumps(data, separators=(",", ":"))
+    message = json.dumps(
+        {"content": [{"type": "text", "text": fallback}], "structuredContent": data},
+        separators=(",", ":"),
+    )
+    compact = subprocess.check_output(
+        [args.binary.resolve(), "mcp-compact"], input=message, text=True
+    )
+    if json.loads(compact) != {"structuredContent": data}:
+        raise SystemExit("MCP compaction changed the structured result")
     result = {
+        "mcp_duplicate": {"before": tokens(message), "after": tokens(compact)},
         "encoding": encoding.name,
         "tiktoken": tiktoken.__version__,
         "rust": {},
@@ -201,6 +222,7 @@ def main():
     if args.check:
         counts = [n for group in result["rust"].values() for n in group]
         budgets = {
+            "MCP duplicate": (tokens(compact), tokens(message) // 2),
             "longest Rust prompt": (max(counts), 62),
             "all Rust prompts": (sum(counts), 2140),
             "CIB priority cycle": (
