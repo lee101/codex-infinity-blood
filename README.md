@@ -84,7 +84,7 @@ blood lint
 
 Override `CODEX_RS` and `RUST2BLOOD` for other layouts. `make generate` translates the selected functions in `port.tsv` into `generated.blood`. It also compiles and **executes** the original selected Rust functions with rustc to produce 116 reference cases in `parity.blood`. Only regenerate from trusted sources. The fixture extractor assumes the reviewed functions retain their source layout. Review diffs before refreshing expected results.
 
-Run `make coverage` to check all tracked Rust files. The local .migration directory contains inventory counts, generated data declarations, whole-file candidates and per-file diagnostics. On the reference checkout twelve files with functions translate completely out of 6,829 Rust files including tests. The 5,052 separate data declarations have passed type checking only. They exclude serialization and methods. Test fixtures additionally exercise UTF-8 truncation, elapsed time, routing and a hand-written Blood port of terminal sanitization against Rust. Blood is pre-alpha.
+Run `make coverage` to check all tracked Rust files. The local .migration directory contains inventory counts, generated data declarations, whole-file candidates and per-file diagnostics. On the reference checkout thirteen files with functions translate completely out of 6,829 Rust files including tests. The 5,052 separate data declarations have passed type checking only. They exclude serialization and methods. Test fixtures additionally exercise UTF-8 truncation, elapsed time, routing and a hand-written Blood port of terminal sanitization against Rust. Blood is pre-alpha.
 
 ## License
 
@@ -132,3 +132,10 @@ to switch it for subsequent turns. Saved sessions remember the selection.
 `cib chat --alt-screen` redraws the last twelve messages on a compatible
 terminal. Piped input and output use plain text. Use /quit to restore the
 previous screen. Abrupt termination may leave the alternate screen active.
+
+`cib plugin-id remote FILE` reads a version-1 remote installation metadata
+record and prints its trimmed ID as JSON. The file must be a regular file
+up to 16 KiB and the ID must fit in 1024 UTF-8 bytes. `cib plugin-id local KEY`
+returns the supplied local identity as JSON without validating a cache path.
+The compiler translates the identity enum, as_str and two fixture constructors.
+Blood handles the bounded file read and checks the metadata version.

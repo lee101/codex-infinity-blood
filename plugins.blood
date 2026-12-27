@@ -1,0 +1,29 @@
+namespace codex_infinity_blood
+
+// Match core-plugin-common's persisted metadata limits. Files are never executed.
+priv fn remote_identity(path: str) -> Option<codex_infinity_blood.plugin.PluginIdentity> needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, 16384) catch {
+        std.sys.IoError { .. } => { return .None }
+    }
+    let metadata = std.json.decode_bytes<codex_infinity_blood.plugin.RemotePluginInstallMetadata>(bytes.view_of()) catch {
+        std.json.Bad { .. } => { return .None }
+    }
+    let id = metadata.f_remote_plugin_id.trim()
+    if metadata.f_schema_version != 1 || id.is_empty() || id.len() > 1024 { return .None }
+    .Some(codex_infinity_blood.plugin.remote(id))
+}
+
+fn plugin_id(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if args.len() != 3 || (args[1] != "remote" && args[1] != "local") || args[2].trim().is_empty() {
+        std.sys.Stdio.eprintln("Usage: cib plugin-id remote METADATA_FILE | local KEY")
+        return 2
+    }
+    let key: Option<codex_infinity_blood.plugin.PluginIdentity> = if args[1] == "remote" { remote_identity(args[2]) } else { .Some(codex_infinity_blood.plugin.local(args[2])) }
+    let .Some(identity) = key else {
+        std.sys.Stdio.eprintln("cib: unreadable or invalid remote plugin metadata")
+        return 1
+    }
+    let result = std.json.encode(identity.as_str())
+    std.sys.Stdio.write_out("$result\n")?
+    0
+}

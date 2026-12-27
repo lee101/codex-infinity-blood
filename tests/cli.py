@@ -1,5 +1,6 @@
 """Offline CLI checks. No real agent or API credentials needed."""
 
+import json
 import os
 import subprocess
 import tempfile
@@ -22,6 +23,31 @@ def cli(*args, backend="/nonexistent/cib-test-backend", stdin=""):
 
 
 class Cli(unittest.TestCase):
+    def test_plugin_identity(self):
+        self.assertEqual(json.loads(cli("plugin-id", "local", "a@b").stdout), "a@b")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "metadata"
+            alias = Path(tmp) / "link"
+            alias.symlink_to(path)
+            for version, value, valid in [
+                (1, "  plugin 🦀  ", True),
+                (1, "a" * 1024, True),
+                (1, " ", False),
+                (1, "猫" * 342, False),
+                (2, "other", False),
+            ]:
+                path.write_text(
+                    json.dumps({"schema_version": version, "remote_plugin_id": value})
+                )
+                result = cli("plugin-id", "remote", path)
+                self.assertEqual(result.returncode, 0 if valid else 1)
+                if valid:
+                    self.assertEqual(json.loads(result.stdout), value.strip())
+                    self.assertEqual(cli("plugin-id", "remote", alias).returncode, 1)
+            for bad in [b"{}", b"\xff", b" " * 16385]:
+                path.write_bytes(bad)
+                self.assertEqual(cli("plugin-id", "remote", path).returncode, 1)
+
     def test_originator(self):
         for key in (
             "codex_work_cca",
