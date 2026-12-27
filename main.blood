@@ -16,8 +16,8 @@ priv fn same_executable(backend: str) -> bool needs { std.sys.Fs, std.sys.Env, s
     let current = std.sys.Process.self_path() catch { _ => { return false } }
     let path = if backend.contains("/") { backend.clone() } else { std.sys.which(backend,.AllowScripts) ?? "" }
     if path.is_empty() { return false }
-    let ours = std.sys.Fs.stat(current) catch { _ => { return false } }
-    let other = std.sys.Fs.stat(path) catch { _ => { return false } }
+    let ours = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(current)) catch { _ => { return false } }
+    let other = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) catch { _ => { return false } }
     ours.inode != 0 && ours.inode == other.inode && ours.dev == other.dev
 }
 
