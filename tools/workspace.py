@@ -1,5 +1,6 @@
 """Check workspace packages and detect regressions in checked-in translations."""
 
+import itertools
 import json
 import os
 import shutil
@@ -125,15 +126,26 @@ if strict:
         )
     if "CIB_CODEX" in Path("main.blood").read_text():
         issues.append("CLI still has a Rust backend fallback")
+    cli = next(
+        p for p in metadata["packages"]
+        if p["id"] in members and p["name"] == "codex-cli"
+    )
+    binaries = sorted(t["name"] for t in cli["targets"] if "bin" in t["kind"])
+    if cli.get("default_run") != "codex" or not {"codex", "logs_client"} <= set(binaries):
+        raise SystemExit("Expected Codex and its companion logs_client in Cargo metadata")
     # Even complete library coverage cannot prove the CLI is linkable.
     # Exercise the actual translated executable without Codex on PATH.
     with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
         sandbox = Path(temp)
-        for label, binary, flags in [
-            ("Standalone", "cib", []),
-            ("With rustls ABI", "cib-abi", ["--rustls-library", archive]),
-        ]:
-            executable = sandbox / binary
+        variants = [
+            ("Standalone", []),
+            ("With rustls ABI", ["--rustls-library", archive]),
+        ]
+        for i, (binary, (variant, flags)) in enumerate(itertools.product(binaries, variants)):
+            label = f"{variant} codex-cli/{binary}"
+            executable = sandbox / f"probe-{i}"
+            # Keep testing default-run selection for the primary executable.
+            selection = [] if binary == cli["default_run"] else ["--bin", binary]
             build = subprocess.run(
                 [
                     compiler,
@@ -141,6 +153,7 @@ if strict:
                     root,
                     "codex-cli",
                     executable,
+                    *selection,
                     "--char-map",
                     "codex-utils-fuzzy-match",
                     "nucleo",
@@ -154,7 +167,7 @@ if strict:
             )
             if build.returncode or not executable.is_file():
                 issues.append(
-                    f"{label} codex-cli build failed. "
+                    f"{label} build failed. "
                     + (build.stderr or build.stdout)[-1000:].strip()
                 )
             else:
@@ -164,10 +177,10 @@ if strict:
                     "LANG": "C",
                     "CIB_CODEX": str(sandbox / "missing"),
                 }
-                for option, expected in [
-                    ("--help", ("usage",)),
-                    ("--version", ("codex", "cib")),
-                ]:
+                checks = [("--help", ("usage",))]
+                if binary == "codex":
+                    checks.append(("--version", ("codex", "cib")))
+                for option, expected in checks:
                     try:
                         result = subprocess.run(
                             [executable, option],
@@ -181,8 +194,11 @@ if strict:
                     except (OSError, subprocess.TimeoutExpired) as exc:
                         issues.append(f"{label} {option} failed. {exc}")
                         continue
-                    if result.returncode or not any(
-                        token in result.stdout.lower() for token in expected
+                    output = result.stdout.lower()
+                    if (
+                        result.returncode
+                        or not any(token in output for token in expected)
+                        or (binary == "logs_client" and "tail codex logs" not in output)
                     ):
                         issues.append(f"{label} {option} failed without a backend")
     if issues:

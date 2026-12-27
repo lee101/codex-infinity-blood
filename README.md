@@ -131,7 +131,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 0ccb37a714ccc35c37d434b7bd86e2e2becc6329
+git -C ../rust2blood checkout --detach c795dc6e895b2ffa055a67e6bfe22718e8fc9f93
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -411,12 +411,14 @@ traits and emit no schema code.
 
 `make migration-check` also runs the CLI tests and fails while packages
 remain unsupported, generated libraries are missing, or main.blood references
-CIB_CODEX. It tries to build codex-cli twice with the Unicode table,
-first without an adapter and then with the pinned rustls library.
-Both must pass. The first stops at rustls. The second reaches the
-unresolved HTTP client dependencies. For a successful build it runs
---help and --version with a temporary home, an isolated PATH and an
-unavailable Codex backend. Passing these checks is only a
+CIB_CODEX. It enumerates the codex-cli executables in Cargo metadata
+and checks both the default `codex` and explicit `--bin logs_client` targets.
+Each must build with the Unicode table alone and with the pinned rustls
+library. The standalone builds currently stop at rustls. The adapter builds
+reach the unresolved HTTP client dependencies. The check runs each successful
+build with `--help` and checks `--version` on the primary CLI. It verifies the
+log viewer's own help text to detect accidental selection of the main CLI.
+The checks use a temporary home, isolated PATH and unavailable Codex backend. Passing these checks is only a
 prerequisite for full command and runtime equivalence testing.
 
 Account responses use the generated tagged Account enum and the PlanType
