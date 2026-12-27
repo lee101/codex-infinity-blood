@@ -22,13 +22,25 @@ Unset both selectors to use the API key's defaults.
 
 `make header-parity` checks the resolver against the Rust provider method
 and the locked HTTP crate. It also compares the generated request ID
-accessors with Rust and sends eight synthetic requests through
+accessors with Rust and sends 13 synthetic requests through
 curl to a temporary loopback server. It uses no account credentials. The
 test requires curl 8.3+ and cached Rust dependencies. On HTTP errors,
-buffered requests can show a request ID of up to 128 ASCII letters, digits,
+buffered and streamed requests can show a request ID of up to 128 ASCII letters, digits,
 dots, underscores or hyphens. The diagnostic omits IDs containing the API
-key. It never prints the raw header block or response body. Streamed
-requests omit IDs. The complete HTTP client package remains untranslated.
+key. curl suppresses HTTP error bodies before the event decoder sees them.
+
+CIB prints valid `Retry-After` advice on HTTP failures and reads header
+objects on failed Responses events and overload notifications. The wait
+rounds up to whole seconds. The CLI never resends a POST on this advice.
+An expired deadline displays zero. A missing or malformed value produces
+no hint. CIB does not extract delays from free-form error messages.
+
+`make retry-parity` compares the checked-in generated parser with
+`http-client/src/retry_after.rs` using the locked http, httpdate and Tokio
+versions. It fixes the Rust wall-clock sample, pauses Tokio time and advances
+it by 2.75 seconds. The 1,082 cases compare both original and remaining
+delays with Blood, including all three HTTP date formats and invalid input.
+The complete HTTP client package remains untranslated.
 
 Pass `--usage` to print the API's token counts on stderr for text, streamed or raw responses. The compiler generates selected JSON fields from Codex's event, function call and usage types.
 
@@ -131,7 +143,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 4752cfa00310c23a0dacc7aadbc960ca3f547ec9
+git -C ../rust2blood checkout --detach d9ad5c51389c911f0472180632e222a4847fe370
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml

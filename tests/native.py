@@ -118,6 +118,15 @@ if data['stream']:
     time.sleep(0.01)
     part=part[cut:]
   os.write(1,part)
+ if data['model'].startswith('retry-'):
+  headers={'Retry-After':'5','retry-after':'30'}
+  event={'type':'response.failed','response':{'error':{'code':'server_is_overloaded','message':'fixture-secret','headers':headers}}}
+  if data['model']=='retry-invalid': headers.update({'Retry-After':'\n5\n','retry-after':[]})
+  if data['model']=='retry-numeric': headers['retry-after']=7
+  if data['model']=='retry-outer': event={'type':'error','error':{'code':'server_is_overloaded','headers':{'Retry-After':'bad'}},'headers':{'Retry-After':'14'}}
+  if data['model']=='retry-inner': event={'type':'error','error':{'code':'policy_capacity_unavailable','headers':{'Retry-After':'8'}},'headers':{'Retry-After':'14'}}
+  emit(event)
+  sys.exit()
  os.write(1,b': ping\r\n\r\nevent: response.created\ndata: {"type":\ndata: "response.created"}\n\n')
  for delta in ['<oai-mem-', 'citation>hidden</oai-mem-citation>', '猫\x1b','[31','mhi\x1b]8;;https://example.com','\x07link\x1b]8;;\x1b','\\!']:
   emit({'type':'response.output_text.delta','delta':delta})
@@ -450,6 +459,18 @@ class Native(unittest.TestCase):
             self.assertEqual(r.returncode, 1)
             self.assertIn("incomplete", r.stderr)
         self.assertEqual(self.call("--raw-response", "--stream", "hi").returncode, 2)
+
+    def test_streamed_retry_advice(self):
+        for name, seconds in [("mixed", 30), ("invalid", None), ("numeric", 7), ("outer", 14), ("inner", 8)]:
+            with self.subTest(name=name):
+                result = self.call("--stream", "-m", "retry-" + name, "hi")
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertNotIn("fixture-secret", result.stderr)
+                if seconds is None:
+                    self.assertNotIn("Retry-After", result.stderr)
+                else:
+                    self.assertIn(f"Retry-After: {seconds}s", result.stderr)
 
     def test_edit(self):
         for model in ("edit-good", "edit-recover", "edit-stuck", "edit-other"):

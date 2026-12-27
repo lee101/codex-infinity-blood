@@ -19,18 +19,15 @@ priv fn body(model: str, turns: Vec<Turn>) -> str {
     std.json.encode(Request { model: model.clone(), stream: false, input: turns.clone(), store: false })
 }
 
-priv fn start_request(payload: str, buffered: bool) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+priv fn start_request(payload: str) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     let args: Vec<str> = [
-        "curl", "--disable", "--no-buffer", "--silent", "--fail-with-body",
+        "curl", "--disable", "--no-buffer", "--silent", "--fail",
+        "--write-out", "%{onerror}%{stderr}%{header_json}",
         "--proto", "=https", "--connect-timeout", "15", "--max-time", "300",
         "--max-filesize", "16777216", "--variable", "%OPENAI_API_KEY",
         "--expand-header", "Authorization: Bearer {{OPENAI_API_KEY}}",
         "--header", "Content-Type: application/json", "--data-binary", "@-",
     ]
-    if buffered {
-        args.push("--write-out")
-        args.push("%{onerror}%{stderr}%{header_json}")
-    }
     let variables = codex_infinity_blood.provider_headers.create_openai_provider_env_http_headers()
     let selectors = codex_infinity_blood.provider_headers.build_header_map(Map.new<str, str>(), variables)
     for name in selectors.keys_view() {
@@ -46,7 +43,7 @@ priv fn start_request(payload: str, buffered: bool) -> std.sys.IoChild needs { s
     args.push("https://api.openai.com/v1/responses")
     let cmd = std.sys.argv_command(args)
     let opts = std.sys.SpawnOptions {
-        stdin: .Pipe, stdout: .Capture, stderr: if buffered { .Capture } else { .Null },
+        stdin: .Pipe, stdout: .Capture, stderr: .Capture,
         own_group: false, reset_sigpipe: true,
     }
     let child = std.sys.spawn_io(cmd, opts)?
@@ -62,7 +59,6 @@ priv fn start_request(payload: str, buffered: bool) -> std.sys.IoChild needs { s
 
 // Only consume the first value per name. Never print curl diagnostics or bodies.
 priv fn error_request_id(raw: str) -> str needs { std.sys.Env } fails { std.json.Bad } {
-    if raw.is_empty() || raw.len() > 65536 { return "" }
     let root = std.json.Cursor.new(raw)
     let first = Map.new<str, str>()
     let names: Vec<str> = ["x-request-id", "x-oai-request-id", "x-openai-request-id", "x-ms-request-id"]
@@ -83,13 +79,32 @@ priv fn error_request_id(raw: str) -> str needs { std.sys.Env } fails { std.json
     " (request ID $id)"
 }
 
-fn request_error_suffix(response: std.sys.Output) -> str needs { std.sys.Env } {
-    if response.status is .Code(22) { return error_request_id(response.stderr) ?? "" }
-    ""
+// Server advice is informational. Never replay a POST on an HTTP error.
+priv fn retry_suffix(raw: str) -> str needs { std.sys.Clock } fails { std.json.Bad } {
+    let root = std.json.Cursor.new(raw)
+    let .Some(values) = root.opt_field("retry-after")? else { return "" }
+    let .Some(value) = values.next_elem()? else { return "" }
+    let first = Map.new<str, str>()
+    first.insert("retry-after", value.as_str()?)
+    retry_message(first)
+}
+
+fn retry_message(first: Map<str, str>) -> str needs { std.sys.Clock } {
+    let .Some(advice) = codex_infinity_blood.retry_after.from_headers(first) else { return "" }
+    let delay = codex_infinity_blood.retry_after.remaining_delay(advice)
+    let seconds = if delay.nanos > 0 { delay.seconds + 1 } else { delay.seconds }
+    " (Retry-After: ${seconds}s)"
+}
+
+fn request_error_suffix(response: std.sys.Output) -> str needs { std.sys.Clock, std.sys.Env } {
+    if !(response.status is .Code(22)) || response.stderr.is_empty() || response.stderr.len() > 65536 { return "" }
+    let retry = retry_suffix(response.stderr) ?? ""
+    let id = error_request_id(response.stderr) ?? ""
+    "$id$retry"
 }
 
 fn send_request(payload: str) -> std.sys.Output needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
-    let child = start_request(payload, true)?
+    let child = start_request(payload)?
     std.sys.IoChild.close(move child)?
 }
 
@@ -112,7 +127,7 @@ fn response_text(raw: str) -> str fails { std.json.Bad } {
     answer
 }
 
-priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.sys.Env, std.sys.Process, std.sys.Stdio } {
+priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } {
     let response = send_request(body(model, turns)) catch {
         std.sys.IoError { .. } => {
             std.sys.Stdio.eprintln("cib: could not run curl 8.3+")
@@ -133,7 +148,7 @@ priv fn run_prompt(model: str, turns: Vec<Turn>, raw: bool) -> str needs { std.s
     visible_answer(text)
 }
 
-pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
     let append_stdin = false
     let usage = false
@@ -206,9 +221,15 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.P
     if stream {
         if json { std.sys.Stdio.eprintln("cib: choose --stream or --raw-response"); return 2 }
         let payload = std.json.encode(Request { model: move model, stream: true, input: move turns, store: false })
-        let child = start_request(payload, false)?
-        let ok = consume_sse(mut child, usage, planning) catch { err => { std.sys.IoChild.abort(move child); fail err } }
-        if !ok { std.sys.IoChild.abort(move child); std.sys.Stdio.eprintln("cib: failed or incomplete response stream"); return 1 }
+        let child = start_request(payload)?
+        let outcome = consume_sse(mut child, usage, planning) catch { err => { std.sys.IoChild.abort(move child); fail err } }
+        if outcome is .Empty {
+            let response = std.sys.IoChild.close(move child)?
+            let suffix = request_error_suffix(response)
+            std.sys.Stdio.eprintln("cib: failed or incomplete response stream$suffix")
+            return 1
+        }
+        if outcome is .Invalid { std.sys.IoChild.abort(move child); std.sys.Stdio.eprintln("cib: failed or incomplete response stream"); return 1 }
         let status = std.sys.IoChild.close_exit(move child)?
         if !(status is .Code(0)) { std.sys.Stdio.eprintln("cib: stream transport failed"); return 1 }
         std.sys.Stdio.write_out("\n")?
@@ -253,7 +274,7 @@ priv fn request_turns(mode: ChatMode, history: Vec<Turn>) -> Vec<Turn> {
 @derive(Copy) priv enum ChatAction { Next, Exit, Failed }
 
 // Failed requests never enter history.
-priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_infinity_blood.session_header.SessionHeader, display: codex_infinity_blood.transcript_mode.TranscriptMode, line: str, limit: u64, path: str) -> ChatAction needs { std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_infinity_blood.session_header.SessionHeader, display: codex_infinity_blood.transcript_mode.TranscriptMode, line: str, limit: u64, path: str) -> ChatAction needs { std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let prompt = line.trim()
     if prompt == "/quit" || prompt == "/exit" { return .Exit }
     if prompt == "/model" || prompt.starts_with("/model ") {
@@ -316,7 +337,7 @@ priv struct Transcript {
     turns: Vec<Turn>
 }
 
-pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Tty, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
     let dir = ""
     let explicit = false
@@ -369,7 +390,7 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { std.sys.Tty, std.sys.Fs, std.sy
     code
 }
 
-priv fn resume_chat(model: str, explicit: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn resume_chat(model: str, explicit: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if !std.sys.Fs.exists(path)? { return chat_loop(model, path, [], display, limit)? }
     let data = std.sys.Fs.read_regular_bounded_nofollow(path, 33554432)?
     let saved = std.json.decode_bytes<Transcript>(data.view_of()) catch {
@@ -395,7 +416,7 @@ priv fn save_history(model: str, path: str, history: Vec<Turn>) -> bool needs { 
     true
 }
 
-priv fn chat_loop(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_loop(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if !display.is_owned() { return chat_input(model, path, saved, display, limit)? }
     std.sys.Stdio.write_out("\u{1b}[?1049h")?
     let code = chat_input(model, path, saved, display, limit) catch {
@@ -430,7 +451,7 @@ priv fn draw_chat(model: str, history: Vec<Turn>) needs { std.sys.Tty, std.sys.F
     }
 }
 
-priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let header = codex_infinity_blood.session_header.SessionHeader.new(model)
     let history = saved.clone()
     let mode = ChatMode.Plain
@@ -475,7 +496,7 @@ priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infin
 }
 
 // The caller retains control of file writes.
-pub fn native_edit(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn native_edit(args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if args.len() != 2 || args[1].trim().is_empty() || args[1] == "--help" {
         std.sys.Stdio.eprintln("Usage: cib edit INSTRUCTION < original > candidate\nSends stdin to the model. May retry one invalid patch. Write to a separate output file.")
         return if args.len() == 2 && args[1] == "--help" { 0 } else { 2 }

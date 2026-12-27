@@ -1,7 +1,46 @@
 namespace codex_infinity_blood
 
+enum StreamResult { Complete, Invalid, Empty }
+
+// Responses events carry a JSON object, unlike curl's arrays of header values.
+priv fn event_retry(obj: std.json.Cursor) -> str needs { std.sys.Clock } fails { std.json.Bad } {
+    let .Some(headers) = obj.opt_field("headers")? else { return "" }
+    let mapped = Map.new<str, str>()
+    loop {
+        let .Some(field) = headers.next_field()? else { break }
+        let key = field.key_str()?
+        if key.len() != 11 { continue }
+        let name = ""
+        for c in key.chars() {
+            std.text.push_scalar(mut name, if c >= 65 && c <= 90 { c + 32 } else { c })
+        }
+        if name != "retry-after" { continue }
+        let value = match field.value.kind()? {
+            .Str => field.value.as_str()?,
+            .Number => std.bytes.to_str(field.value.raw()?) ?? "",
+            .Bool => if field.value.as_bool()? { "true" } else { "false" },
+            _ => { continue },
+        }
+        if codex_infinity_blood.provider_headers.valid_header_value(value) {
+            mapped.insert(move name, move value)
+        }
+    }
+    retry_message(mapped)
+}
+
+priv fn stream_retry(event: std.json.Cursor, kind: str) -> str needs { std.sys.Clock } fails { std.json.Bad } {
+    if kind == "response.failed" { return event_retry(event.field("response")?.field("error")?)? }
+    if kind != "error" { return "" }
+    let error = event.field("error")?
+    let code = error.str_or("code", "")?
+    if code != "policy_capacity_unavailable" && code != "server_is_overloaded" { return "" }
+    let nested = event_retry(error) ?? ""
+    if !nested.is_empty() { return move nested }
+    event_retry(event)?
+}
+
 // Decode each transport read atomically and keep partial scalars across reads.
-fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> StreamResult needs { std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
     let bytes = std.bytes.Bytes.new()
     let line = ""
     let decoder = new_utf8()
@@ -16,13 +55,14 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> bool 
         bytes.clear()
         let n = child.read_stdout_some(mut bytes)?
         if n == 0 {
+            if total == 0 { return .Empty }
             if finish_decoding(mut decoder) is .Err(err) { std.sys.Stdio.eprintln(err.display_text()) }
-            return false
+            return .Invalid
         }
         total += n
-        if total > 16777216 { return false }
+        if total > 16777216 { return .Invalid }
         let text = match decode_chunk(mut decoder, bytes.view_of()) {
-            .Err(err) => { std.sys.Stdio.eprintln(err.display_text()); return false },
+            .Err(err) => { std.sys.Stdio.eprintln(err.display_text()); return .Invalid },
             .Ok(decoded) => move decoded,
         }
         let start: u64 = 0
@@ -46,10 +86,10 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> bool 
             }
             if !field.is_empty() || data.is_empty() { continue }
             let event = std.json.Cursor.new(data)
-            let decoded = codex_infinity_blood.event.decode(event) catch { _ => { std.sys.Stdio.eprintln("cib: invalid event"); return false } }
+            let decoded = codex_infinity_blood.event.decode(event) catch { _ => { std.sys.Stdio.eprintln("cib: invalid event"); return .Invalid } }
             let kind = decoded.f_kind.clone()
             if kind == "response.output_text.delta" || kind == "response.refusal.delta" {
-                let .Some(delta) = decoded.f_delta else { return false }
+                let .Some(delta) = decoded.f_delta else { return .Invalid }
                 if !delta.is_empty() {
                     let safe = filter_delta(render_assistant(tags.push_str(delta)), mut state, mut short_osc, false)
                     if !safe.is_empty() { std.sys.Stdio.write_out(safe)?; emitted = true }
@@ -61,9 +101,12 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> bool 
                 }
                 let tail = filter_delta(render_assistant(tags.finish()), mut state, mut short_osc, true)
                 if !tail.is_empty() { std.sys.Stdio.write_out(tail)?; emitted = true }
-                return emitted
+                if emitted { return .Complete }
+                return .Invalid
             } else if kind == "" || kind == "error" || kind == "response.failed" || kind == "response.incomplete" {
-                return false
+                let hint = stream_retry(event, kind) ?? ""
+                if !hint.is_empty() { std.sys.Stdio.eprintln("cib: server retry advice$hint") }
+                return .Invalid
             }
             data = ""
         }

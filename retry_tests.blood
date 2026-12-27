@@ -1,0 +1,40 @@
+namespace codex_infinity_blood.retry_after
+
+test "retry advice keeps its deadline across multiple callers" {
+    provide { std.sys.Clock.Test } {
+        let first = Map.new<str, str>()
+        first.insert("retry-after", "10")
+        let .Some(advice) = from_headers(first) else { assert false; return }
+        let original = deadline(advice)
+        assert remaining_delay(advice).seconds == 10
+        std.sys.Clock.Test.advance(std.time.seconds(4))
+        assert remaining_delay(advice).seconds == 6
+        std.sys.Clock.Test.advance(std.time.seconds(7))
+        assert remaining_delay(advice).seconds == 0
+        assert remaining_delay(advice).nanos == 0
+        assert deadline(advice).seconds == original.seconds
+        assert deadline(advice).nanos == original.nanos
+    }
+}
+
+test "retry delay checks overflow and normalizes fractional seconds" {
+    let .Some(advice) = from_delay_at(TimeParts { seconds: 2, nanos: 750000000 }, 1500000000) else { assert false; return }
+    assert deadline(advice).seconds == 4
+    assert deadline(advice).nanos == 250000000
+    assert remaining_at(advice, 4250000000).seconds == 0
+    assert remaining_at(advice, 4249999999).nanos == 1
+    assert from_delay_at(TimeParts { seconds: 9223372036854775807u64, nanos: 1 }, 999999999) is .None
+    assert from_delay_at(TimeParts { seconds: 0, nanos: 1000000000 }, 0) is .None
+}
+
+test "an unreadable first header differs from streamed text" {
+    provide { std.sys.Clock.Fixed } {
+        let first = Map.new<str, str>()
+        first.insert("retry-after", "　2　")
+        assert from_headers(first) is .None
+        let .Some(advice) = from_header("　2　") else { assert false; return }
+        assert remaining_delay(advice).seconds == 2
+        let .Some(before) = from_header_at("Thu, 01 Jan 1970 00:00:00 GMT", -1, 0) else { assert false; return }
+        assert deadline(before).nanos == 1
+    }
+}

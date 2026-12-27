@@ -15,7 +15,22 @@ curl = shutil.which("curl")
 if not curl:
     raise SystemExit("curl 8.3+ required")
 received = []
-errors = [("abc_123-4", "abc_123-4"), ("", "backup"), ("fixture-credential", ""), ("bad value", ""), ("a"*129, "")]
+errors = [
+    ("abc_123-4", "abc_123-4"),
+    ("", "backup"),
+    ("fixture-credential", ""),
+    ("bad value", ""),
+    ("a" * 129, ""),
+]
+
+
+advice = [
+    ("12", b"(Retry-After: 12s)"),
+    ("Thu, 01 Jan 1970 00:00:00 GMT", b"(Retry-After: 0s)"),
+    ("fixture-credential", None),
+    ("18446744073709551615", None),
+    ("-1", None),
+]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -32,12 +47,17 @@ class Handler(BaseHTTPRequestHandler):
         )
         if len(received) > 3:
             self.send_response(429)
+            case = (len(received) - 4) % len(errors)
             self.send_header("Set-Cookie", "fixture-cookie")
-            self.send_header("X-Request-ID", errors[len(received)-4][0])
+            self.send_header("Retry-After", advice[case][0])
+            self.send_header("Retry-After", "999")
+            self.send_header("X-Request-ID", errors[case][0])
             self.send_header("X-Request-ID", "fixture-duplicate")
             self.send_header("X-OAI-Request-ID", "backup")
             self.end_headers()
-            self.wfile.write(b"fixture-body")
+            self.wfile.write(
+                b'data: {"type":"response.output_text.delta","delta":"fixture-body"}\n\ndata: {"type":"response.completed"}\n\n'
+            )
             return
         self.send_response(200)
         self.end_headers()
@@ -82,26 +102,38 @@ os.execv({curl!r},[{curl!r},*args])
             )
             if result.stdout.strip() != b"ok" or b"fixture-" in result.stderr:
                 raise SystemExit("unexpected native request output")
-        for _, expected in errors:
-            result = subprocess.run(
-                [binary, "exec", "hello"],
-                env={**env, "OPENAI_PROJECT": ""},
-                capture_output=True,
-                timeout=15,
-            )
-            if (result.returncode != 1 or result.stdout or b"fixture-" in result.stderr
-                or (b"request ID " in result.stderr) != bool(expected)
-                or expected.encode() not in result.stderr):
-                raise SystemExit(f"unexpected synthetic HTTP error output {result!r}")
+        for flags in ([], ["--stream"]):
+            for (_, expected), (_, wait) in zip(errors, advice, strict=True):
+                result = subprocess.run(
+                    [binary, "exec", *flags, "hello"],
+                    check=False,
+                    env={**env, "OPENAI_PROJECT": ""},
+                    capture_output=True,
+                    timeout=15,
+                )
+                if (
+                    result.returncode != 1
+                    or result.stdout
+                    or b"fixture-" in result.stderr
+                    or (b"request ID " in result.stderr) != bool(expected)
+                    or expected.encode() not in result.stderr
+                    or (b"Retry-After" in result.stderr) != bool(wait)
+                    or (wait and wait not in result.stderr)
+                    or b"999s" in result.stderr
+                ):
+                    raise SystemExit(
+                        f"unexpected synthetic HTTP error output {result!r}"
+                    )
     finally:
         server.shutdown()
         worker.join()
-if len(received) != 3 + len(errors):
+if len(received) != 3 + 2 * len(errors):
     raise SystemExit("missing local requests")
 for i, (path, headers, payload) in enumerate(received):
     if (
         path != "/v1/responses"
         or json.loads(payload)["input"][-1]["content"] != "hello"
+        or json.loads(payload)["stream"] != (i >= 3 + len(errors))
         or b"fixture-" in payload
     ):
         raise SystemExit("unexpected request target or body")

@@ -234,6 +234,17 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    retry = pathlib.Path(stage) / "retry_after.blood"
+    with retry.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2], "retry-after",
+                pathlib.Path(sys.argv[1]) / "http-client/src/retry_after.rs",
+                "codex_infinity_blood.retry_after",
+            ],
+            stdout=sink,
+            check=True,
+        )
     ids = pathlib.Path(stage) / "request_ids.blood"
     with ids.open("w") as sink:
         subprocess.run(
@@ -293,6 +304,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    retry.replace("retry_after.blood")
     ids.replace("request_ids.blood")
     headers.replace("provider_headers.blood")
     provider.replace("bindings/codex_utils_rustls_provider/lib.blood")
