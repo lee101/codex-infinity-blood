@@ -222,6 +222,24 @@ if model.startswith('idea-'):
    result=['initial','ranked A B','A finished','B open','B finished','verified [priorities-verified]','done [auto-next-stop]'][n]
  print(json.dumps({'output':[{'type':'message','content':[{'type':'output_text','text':result}]}]}))
  sys.exit()
+if model.startswith('selected-'):
+ assert 'private-' not in json.dumps(data)
+ assert 'file1:\nold\n' in data['input'][1]['content']
+ assert 'file2:\nsecond\n' in data['input'][1]['content']
+ first='*** Update File: file1\n@@\n-old\n+new\n'
+ last='*** Update File: file2\n@@\n-second\n+changed\n'
+ if model=='selected-race':
+  with open('private-b','w') as f: f.write('external\n')
+ if model=='selected-escape': last='*** Update File: private-c\n@@\n-third\n+oops\n'
+ if model=='selected-delete': last='*** Delete File: file2\n'
+ if model=='selected-move': last='*** Update File: file2\n*** Move to: file3\n-second\n+oops\n'
+ if model=='selected-repeat': last=first
+ if model=='selected-recover':
+  if len(data['input'])==2: last=last.replace('-second','-wrong')
+  else: first=''
+ text='*** Begin Patch\n'+first+last+'*** End Patch'
+ print(json.dumps({'output':[{'type':'message','content':[{'type':'output_text','text':text}]}]}))
+ sys.exit()
 if model.startswith('edit-'):
  assert data['input'][0]['role']=='developer'
  assert 'Source:\nold\n' in data['input'][1]['content']
@@ -784,6 +802,28 @@ data=json.load(sys.stdin)
                     self.assertNotIn("Retry-After", result.stderr)
                 else:
                     self.assertIn(f"Retry-After: {seconds}s", result.stderr)
+
+    def test_selected_edits(self):
+        for case in ("good", "recover", "escape", "delete", "move", "repeat", "race"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as root:
+                files = [Path(root) / f"private-{letter}" for letter in "abc"]
+                for path, value in zip(files, ["old", "second", "third"], strict=True):
+                    path.write_text(value + "\n")
+                result = subprocess.run(
+                    [BINARY, "edit", "--write-file", files[0].name,
+                     "--write-file", files[1].name, "update the selected files"],
+                    env={**self.env, "OPENAI_MODEL": "selected-" + case},
+                    cwd=root, text=True, capture_output=True, timeout=10, check=False,
+                )
+                success = case in ("good", "recover")
+                self.assertEqual(result.returncode, 0 if success else 1, result)
+                self.assertEqual(files[0].read_text(), "new\n" if case == "good" else "old\n")
+                second = "external" if case == "race" else "changed" if success else "second"
+                self.assertEqual(files[1].read_text(), second + "\n")
+                self.assertEqual(files[2].read_text(), "third\n")
+                self.assertEqual(set(Path(root).iterdir()), set(files))
+                if case == "race":
+                    self.assertIn("changed since request", result.stderr)
 
     def test_edit(self):
         for model in ("edit-good", "edit-recover", "edit-stuck", "edit-other"):

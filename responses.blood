@@ -637,10 +637,15 @@ priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infin
     0
 }
 
+fn selected_response(model: str, history: Vec<Turn>) -> str needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let raw = run_prompt(body(model, .Plain, history, false, false, .None), true)
+    response_text(raw) ?? ""
+}
+
 // The caller retains control of file writes.
 pub fn native_edit(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if args.len() != 2 || args[1].trim().is_empty() || args[1] == "--help" {
-        std.sys.Stdio.eprintln("Usage: cib edit INSTRUCTION < original > candidate\nSends stdin to the model. May retry one invalid patch. Write to a separate output file.")
+        std.sys.Stdio.eprintln("Usage: cib edit INSTRUCTION < original > candidate\n       cib edit --write-file PATH [--write-file PATH ...] INSTRUCTION\nThe second form sends the selected files and writes validated changes directly.\nThe first form sends stdin to the model. May retry one invalid patch. Write to a separate output file.")
         return if args.len() == 2 && args[1] == "--help" { 0 } else { 2 }
     }
     if !check_endpoint() { return 2 }

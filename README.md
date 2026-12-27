@@ -473,6 +473,25 @@ Limits are 256 hunks, 8 MiB per patch or file and 64 MiB of cumulative
 source and candidate text. The interactive coding agent still delegates
 tool execution to Rust.
 
+## Edit selected files in place
+
+```sh
+cib edit --write-file src/a.rs --write-file tests/a.rs "Fix the edge case and update the test"
+```
+
+This opt-in form sends the instruction and the full contents of up to eight
+existing text files (1 MiB combined) to the model. Each file gets a numbered
+label in selection order. CIB omits the filesystem paths from the request.
+The model can update each label once per response. CIB rejects unknown
+labels, duplicate headers, additions, deletions, moves and unmatched edits.
+It allows one retry and discards all changes from the failed attempt.
+It checks the selected files against the original snapshots before writing.
+
+**Valid edits are written immediately.** The local patch command's path
+restrictions and partial write caveat apply. Review the resulting diff and
+run tests. Use the stdin form below to review a candidate before writing.
+`cib exec --file` remains read-only.
+
 ## Single-file editing
 
 ```sh
