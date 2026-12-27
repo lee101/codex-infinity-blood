@@ -20,3 +20,16 @@ namespace codex_infinity_blood
 
 pub enum ProposedPlanSegment { VNormal(str), VProposedPlanStart, VProposedPlanDelta(str), VProposedPlanEnd, }
 
+pub fn rust_const_OPEN_TAG() -> str { "<proposed_plan>" }
+
+pub fn rust_const_CLOSE_TAG() -> str { "</proposed_plan>" }
+
+namespace codex_infinity_blood
+
+@derive(Copy, std.Eq, std.Ord)
+pub enum CitationTag { VCitation, }
+
+pub fn rust_const_CITATION_OPEN() -> str { "<oai-mem-citation>" }
+
+pub fn rust_const_CITATION_CLOSE() -> str { "</oai-mem-citation>" }
+

@@ -33,6 +33,19 @@ class Cli(unittest.TestCase):
         self.assertEqual("app" in names, sys.platform in ("darwin", "win32"))
         self.assertEqual(len(names), len(set(names)))
 
+    def test_plan_text(self):
+        source = (
+            "before\n<proposed_plan>\na\n</proposed_plan>\n"
+            "<oai-mem-citation>hidden</oai-mem-citation>after\n"
+            "<proposed_plan>\n猫\n</proposed_plan>\n"
+        )
+        result = cli("plan-text", stdin=source)
+        self.assertEqual((result.returncode, result.stdout), (0, "猫\n"))
+        self.assertEqual(cli("plan-text", "--visible", stdin=source).stdout, "before\nafter\n")
+        self.assertEqual(cli("plan-text", stdin="plain").returncode, 1)
+        self.assertEqual(cli("plan-text", stdin="<proposed_plan>").returncode, 0)
+        self.assertEqual(cli("plan-text", "--bad").returncode, 2)
+
     def test_templates(self):
         output = cli("render", "key=a=b", stdin="🧪{{key}}/{{ key }}")
         self.assertEqual((output.returncode, output.stdout), (0, "🧪a=b/a=b"))

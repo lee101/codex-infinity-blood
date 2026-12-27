@@ -18,9 +18,13 @@ priv fn prefix_suffix(s: str, start: u64, tag: str) -> u64 {
     0
 }
 
-impl StreamTextParser<ExtractedInlineTag<u64>> for InlineHiddenTagParser<u64> {
-    fn push_str(mut p: Self, chunk: str) -> StreamTextChunk<ExtractedInlineTag<u64>> {
-        let out = StreamTextChunk.default<ExtractedInlineTag<u64>>()
+priv fn activate_tag<T: std.Clone + std.Eq + std.Storable>(move spec: InlineTagSpec<T>) -> ActiveTag<T> {
+    ActiveTag { tag: move spec.tag, close: move spec.close, content: "" }
+}
+
+impl<T: std.Clone + std.Eq + std.Storable> StreamTextParser<ExtractedInlineTag<T>> for InlineHiddenTagParser<T> {
+    fn push_str(mut p: Self, chunk: str) -> StreamTextChunk<ExtractedInlineTag<T>> {
+        let out = StreamTextChunk.default<ExtractedInlineTag<T>>()
         p.pending.push(chunk)
         let cursor: u64 = 0
         loop {
@@ -65,14 +69,15 @@ impl StreamTextParser<ExtractedInlineTag<u64>> for InlineHiddenTagParser<u64> {
             }
             out.visible_text.push(p.pending[cursor..best])
             cursor = best + width
-            p.active = .Some(ActiveTag { tag: p.specs[pick].tag, close: p.specs[pick].close.clone(), content: "" })
+            let .Some(chosen) = p.specs.get_cloned(pick) else { break }
+            p.active = .Some(activate_tag(move chosen))
         }
         p.pending = p.pending[cursor..p.pending.len()].clone()
         out
     }
 
-    fn finish(mut p: Self) -> StreamTextChunk<ExtractedInlineTag<u64>> {
-        let out = StreamTextChunk.default<ExtractedInlineTag<u64>>()
+    fn finish(mut p: Self) -> StreamTextChunk<ExtractedInlineTag<T>> {
+        let out = StreamTextChunk.default<ExtractedInlineTag<T>>()
         if std.mem.take(mut p.active) is .Some(active) {
             active.content.push(p.pending)
             p.pending.clear()
@@ -106,4 +111,21 @@ test "choose earliest then longest then first, and close partial tags at EOF" {
         assert p.finish().is_empty()
     }
     assert inline_parser<u64>([]) is .None
+}
+
+test "text tags survive a split delimiter and a second use" {
+    let specs = Vec.new<InlineTagSpec<str>>()
+    specs.push(InlineTagSpec { tag: "source", open: "<doc>", close: "</doc>" })
+    let selected = inline_parser<str>(move specs)
+    assert selected is .Some(_)
+    if selected is .Some(p) {
+        assert p.push_str("a<do").visible_text == "a"
+        assert p.push_str("c>one</d").is_empty()
+        let result = p.push_str("oc>b<doc>two</doc>")
+        assert result.visible_text == "b"
+        assert result.extracted.len() == 2
+        assert result.extracted[0].tag == "source" && result.extracted[0].content == "one"
+        assert result.extracted[1].tag == "source" && result.extracted[1].content == "two"
+        assert p.finish().is_empty()
+    }
 }

@@ -30,7 +30,7 @@ priv fn combine(mut p: AssistantTextStreamParser, move input: StreamTextChunk<st
         let tail = p.plan.finish()
         if !tail.is_empty() {
             out.visible_text.push(tail.visible_text)
-            for part in tail.extracted { out.extracted.push(part.clone()) }
+            out.extracted.append_move(move tail.extracted)
         }
     }
     AssistantTextChunk { visible_text: move out.visible_text, citations: move input.extracted, plan_segments: move out.extracted }

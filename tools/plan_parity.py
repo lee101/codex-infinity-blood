@@ -51,6 +51,11 @@ program += (
     }
     println!("{:?}",visible.as_bytes());
     println!("{:?}",shown.as_bytes());
+    assert_eq!(strip_proposed_plan_blocks(source),visible);
+    match extract_proposed_plan_text(source){
+        None=>println!("null"),
+        Some(t)=>println!("{:?}",t.as_bytes()),
+    }
 }}
 """
 )
@@ -79,7 +84,11 @@ test "proposed plan chunk boundaries match Codex" {"""
 ]
 for j, text in enumerate(cases):
     visible, shown = [bytes(json.loads(next(rows))).decode() for _ in range(2)]
+    result = json.loads(next(rows))
+    expected = ".None" if result is None else f".Some({quote(bytes(result).decode())})"
     suite.append(f"""    let text{j} = {quote(text)}
+    assert strip_proposed_plan_blocks(text{j}) == {quote(visible)}
+    assert extract_proposed_plan_text(text{j}) == {expected}
     for i in 0..=text{j}.len() {{
         if !text{j}.is_char_boundary(i) {{ continue }}
         let parser = PlanParser {{}}

@@ -22,11 +22,11 @@ priv fn plan_flush(mut out: StreamTextChunk<ProposedPlanSegment>, mut run: str, 
 
 priv fn plan_line(mut parser: PlanParser, mut out: StreamTextChunk<ProposedPlanSegment>, mut run: str) {
     let tag = parser.pending[parser.first..parser.last]
-    if !parser.active && tag == "<proposed_plan>" {
+    if !parser.active && tag == rust_const_OPEN_TAG() {
         plan_flush(mut out, mut run, false)
         out.extracted.push(.VProposedPlanStart)
         parser.active = true
-    } else if parser.active && tag == "</proposed_plan>" {
+    } else if parser.active && tag == rust_const_CLOSE_TAG() {
         plan_flush(mut out, mut run, true)
         out.extracted.push(.VProposedPlanEnd)
         parser.active = false
@@ -50,7 +50,7 @@ impl StreamTextParser<ProposedPlanSegment> for PlanParser {
                 if parser.last == 0 { parser.first = offset }
                 parser.last = parser.pending.len()
                 let slug = parser.pending[parser.first..parser.last]
-                if "<proposed_plan>".starts_with(slug) || "</proposed_plan>".starts_with(slug) { continue }
+                if rust_const_OPEN_TAG().starts_with(slug) || rust_const_CLOSE_TAG().starts_with(slug) { continue }
                 run.push(parser.pending)
                 parser.pending.clear()
                 parser.first = 0
@@ -95,4 +95,32 @@ fn present_plan(answer: str) -> str {
     append_plan(mut text, first.extracted)
     append_plan(mut text, tail.extracted)
     text
+}
+
+fn strip_proposed_plan_blocks(text: str) -> str {
+    let parser = PlanParser {}
+    let chunk = parser.push_str(text)
+    chunk.visible_text.push(parser.finish().visible_text)
+    move chunk.visible_text
+}
+
+priv fn collect_plan(mut text: str, parts: Vec<ProposedPlanSegment>) -> bool {
+    let started = false
+    for part in parts {
+        match part {
+            .VProposedPlanStart => { started = true; text.clear() },
+            .VProposedPlanDelta(delta) => { text.push(delta) },
+            _ => {},
+        }
+    }
+    started
+}
+
+fn extract_proposed_plan_text(text: str) -> Option<str> {
+    let parser = PlanParser {}
+    let result = ""
+    let started = collect_plan(mut result, parser.push_str(text).extracted)
+    let tail = collect_plan(mut result, parser.finish().extracted)
+    if started || tail { return .Some(move result) }
+    .None
 }

@@ -1,15 +1,15 @@
 namespace codex_infinity_blood
 
-struct Citations { inner: InlineHiddenTagParser<u64> }
+struct Citations { inner: InlineHiddenTagParser<CitationTag> }
 
 fn new_citations() -> Citations {
-    let spec = InlineTagSpec<u64> { tag: 0, open: "<oai-mem-citation>", close: "</oai-mem-citation>" }
+    let spec = InlineTagSpec<CitationTag> { tag: .VCitation, open: rust_const_CITATION_OPEN(), close: rust_const_CITATION_CLOSE() }
     Citations { inner: InlineHiddenTagParser { specs: [move spec], pending: "", active: .None } }
 }
 
-priv fn unwrap_citations(move chunk: StreamTextChunk<ExtractedInlineTag<u64>>) -> StreamTextChunk<str> {
+priv fn unwrap_citations(move chunk: StreamTextChunk<ExtractedInlineTag<CitationTag>>) -> StreamTextChunk<str> {
     let values = Vec.new<str>()
-    for item in chunk.extracted { values.push(item.content.clone()) }
+    for item in move chunk.extracted { values.push(move item.content) }
     StreamTextChunk { visible_text: move chunk.visible_text, extracted: move values }
 }
 
@@ -22,6 +22,16 @@ impl StreamTextParser<str> for Citations {
     }
 }
 
+fn strip_citations(text: str) -> (str, Vec<str>) {
+    let parser = new_citations()
+    let out = parser.push_str(text)
+    let tail = parser.finish()
+    out.visible_text.push(tail.visible_text)
+    out.extracted.append_move(move tail.extracted)
+    (move out.visible_text, move out.extracted)
+}
+
 fn visible_answer(text: str) -> str {
-    assistant_answer(text, false)
+    let clean = strip_citations(text)
+    sanitize_terminal_text(clean.0)
 }

@@ -185,8 +185,8 @@ port with generated Rust error variants and messages. `make generate`
 checks in expectations from the Rust parser for 59 byte streams.
 
 The inline tag scanner uses four generic record definitions generated
-from `inline_hidden_tag.rs`. Its Blood scanning methods specialize tag
-identifiers to u64. They support multiple Unicode delimiters, prioritize
+from `inline_hidden_tag.rs`. Its Blood methods support owned Clone + Eq tag identifiers.
+The production scanner uses the generated CitationTag enum. They support multiple Unicode delimiters, prioritize
 the earliest and longest match, and return unfinished content at EOF.
 
 The alternate-screen chat uses the Codex RectExt trait and Insets methods
@@ -252,3 +252,9 @@ import from codex-protocol. The account fixture covers 38 examples from
 the Rust declarations, including all currently named plans. Unknown plan
 names map to the upstream fallback. This checks the response format only.
 The native server still reports only the presence of an environment API key.
+
+Use `cib plan-text < response.txt` to extract the last plan block, including
+an unfinished block at EOF. It returns status 1 when no plan exists. Use
+`--visible` to keep prose outside plan blocks. Both modes remove hidden
+citations first. Input is UTF-8 with an 8 MiB limit. Output preserves the
+remaining text exactly and is intended for redirection.
