@@ -30,6 +30,25 @@ Always choose a different output path. Shell redirection truncates the destinati
 
 Use `cib config-fields agents` to list legacy config keys and `cib connector "GitHub PRs"` to see the normalized plugin slug and name.
 
+## Apple Silicon release measurements
+
+On an Apple M4, the arm64 release of the partial Blood CLI at `ec33c1e`
+was 1,147,856 bytes (1.09 MiB). Five isolated builds using Blood 0.0.24,
+optimization level 3 and thin LTO gave these medians.
+
+| Operation | Time | Peak RSS |
+| --- | ---: | ---: |
+| Clean build | 12.59 s | 886 MiB |
+| Rebuild after changing help text | 2.10 s | 297 MiB |
+| Unchanged rebuild | 152 ms | 21 MiB |
+| Check after release build | 3.24 s | 700 MiB |
+
+Launching the executable and running `cib tokens "Hello, world!"` took
+5.75 ms including process startup. These [samples](benchmarks/macos-arm64-release.json)
+exclude the Rust agent, model requests and translation. The game session was live
+during sampling. The earlier measurements below used different source and
+compiler settings, so they cannot establish a speedup or regression.
+
 ## Historical build speed and footprint
 
 The native `cib` executable came in under 550 KiB on both machines. These measurements cover the Blood CLI and its 34 translated functions at revision `78bab5a`. They exclude Rust-to-Blood regeneration, the separate Rust agent backend and any model requests.
