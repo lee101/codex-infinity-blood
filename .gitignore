@@ -16,3 +16,4 @@
 /tools/redacted/target/
 /tools/json-toml/target/
 /target/openapi/
+/target/redirect/

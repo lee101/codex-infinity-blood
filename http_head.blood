@@ -1,0 +1,126 @@
+namespace codex_infinity_blood
+
+// curl --include writes decoded response headers and the body to one pipe.
+// Only buffer the status line. Skip binary header values without UTF-8 decoding.
+priv struct HttpHead {
+    total: u64,
+    status: u64,
+    line_size: u64,
+    cr: bool,
+    line: std.bytes.Bytes,
+}
+
+priv fn http_head() -> HttpHead {
+    HttpHead { total: 0, status: 0, line_size: 0, cr: false, line: std.bytes.Bytes.new() }
+}
+
+priv fn http_status(line: [u8]) -> u64 {
+    if line.len < 10 { return 0 }
+    let i: u64 = 0
+    while i < line.len && line[i] != 32 { i += 1 }
+    if i + 4 > line.len || (i + 4 < line.len && line[i+4] != 32) { return 0 }
+    let version = std.text.from_utf8_slice(line[0..i]) ?? ""
+    if version != "HTTP/1.0" && version != "HTTP/1.1" && version != "HTTP/2" && version != "HTTP/3" { return 0 }
+    let code: u64 = 0
+    for j in i+1..i+4 {
+        if line[j] < 48 || line[j] > 57 { return 0 }
+        code = code * 10 + (line[j].to_u64() - 48)
+    }
+    code
+}
+
+priv enum HeadResult { More, Body { offset: u64 }, Error { offset: u64 }, Redirect, Invalid }
+
+priv fn scan_head(mut h: HttpHead, chunk: [u8]) -> HeadResult {
+    for i in 0..chunk.len {
+        h.total += 1
+        if h.total > 262144 { return .Invalid }
+        let b = chunk[i]
+        if h.cr && b != 10 { return .Invalid }
+        h.cr = b == 13
+        if h.cr { continue }
+        if b != 10 {
+            h.line_size += 1
+            if h.status == 0 { h.line.push_byte(b) }
+            continue
+        }
+        if h.status == 0 {
+            h.status = http_status(h.line.view_of())
+            h.line.clear()
+            if h.status < 100 || h.status == 101 { return .Invalid }
+        } else if h.line_size == 0 {
+            if h.status < 200 { h.status = 0; continue }
+            if h.status < 300 { return .Body(i+1) }
+            if codex_infinity_blood.redirect.is_redirect(h.status) { return .Redirect }
+            if h.status >= 400 { return .Error(i+1) }
+            return .Invalid
+        }
+        h.line_size = 0
+    }
+    .More
+}
+
+fn response_prefix(mut child: std.sys.IoChild) -> std.bytes.Bytes needs { std.sys.Process } fails { std.sys.IoError } {
+    let h = http_head()
+    let chunk = std.bytes.Bytes.new()
+    let prefix = std.bytes.Bytes.new()
+    loop {
+        chunk.clear()
+        let n = child.read_stdout_some(mut chunk)?
+        // --fail or a transport error may produce no stdout. The caller
+        // still checks the exit status and reads the separate diagnostics.
+        if n == 0 { return move prefix }
+        match scan_head(mut h, chunk.view_of()) {
+            .More => continue,
+            .Body(offset) => {
+                prefix.push_bytes(chunk.view_of()[offset..n])
+                return move prefix
+            },
+            .Error(offset) => {
+                // --fail should have suppressed the entire error body.
+                // Never hand any of it to the JSON or SSE decoder.
+                if offset != n || child.read_stdout_some(mut chunk)? != 0 {
+                    fail std.sys.io(.Invalid, "invalid HTTP response")
+                }
+                return move prefix
+            },
+            .Redirect => { fail std.sys.io(.Invalid, "HTTP redirect refused") },
+            .Invalid => { fail std.sys.io(.Invalid, "invalid HTTP response") },
+        }
+    }
+}
+
+test "interim HTTP responses and binary headers split at every byte" {
+    let data = std.bytes.of_str("HTTP/1.1 100 Continue\r\n\r\nHTTP/2 103\r\nLink: x\r\n\r\nHTTP/3 200\r\nX-Bytes: !\r\n\r\n")
+    data[data.len()-5] = 255
+    for split in 0..data.len() {
+        let h = http_head()
+        assert scan_head(mut h, data[0..split]) is .More
+        let result = scan_head(mut h, data[split..data.len()])
+        let .Body(offset) = result else { assert false; continue }
+        assert offset + split == data.len()
+    }
+}
+
+test "HTTP redirects never enter the response body decoder" {
+    for code in ["301","302","303","307","308"] {
+        let line = "HTTP/1.1 $code Redirection\r\nLocation: /next\r\n\r\nbody"
+        let h = http_head()
+        assert scan_head(mut h, line) is .Redirect
+    }
+    for bad in ["HTTP/2 101\n\n", "HTTP/2 304\n\n", "HTTP/2 2000\n\n", "HTTP/1.1 200\rX\n\n", "garbage\n"] {
+        let h = http_head()
+        assert scan_head(mut h, bad) is .Invalid
+    }
+}
+
+test "HTTP header budget ends at the blank line before the body" {
+    let h = http_head()
+    assert scan_head(mut h, "HTTP/2 200\nX:") is .More
+    h.total = 262142
+    assert scan_head(mut h, "\n\nbody") is .Body(2)
+    let over = http_head()
+    assert scan_head(mut over, "HTTP/2 103\n\nHTTP/2 200\n") is .More
+    over.total = 262144
+    assert scan_head(mut over, "\n") is .Invalid
+}

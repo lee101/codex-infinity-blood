@@ -46,6 +46,17 @@ class Handler(BaseHTTPRequestHandler):
             )
         )
         request = json.loads(received[-1][2])
+        if request["model"].startswith("redirect-"):
+            self.send_response(int(request["model"].split("-")[1]))
+            self.send_header("Location", "/fixture-new-location")
+            self.send_header("Set-Cookie", "fixture-private")
+            self.end_headers()
+            self.wfile.write(
+                b'data: {"type":"response.output_text.delta","delta":"fixture-body"}\n\ndata: {"type":"response.completed"}\n\n'
+                if request["stream"]
+                else b'{"output":[{"type":"message","content":[{"type":"output_text","text":"fixture-body"}]}]}'
+            )
+            return
         if request["model"] in ("declared-over", "chunked-over"):
             self.send_response(200)
             if request["model"] == "declared-over":
@@ -167,17 +178,35 @@ os.execv({curl!r},[{curl!r},*args])
                     or (not flags and result.stdout)
                 ):
                     raise SystemExit(f"unexpected {model} {flags} result {result!r}")
+        for status in (301, 302, 303, 307, 308):
+            for flags in ([], ["--raw-response"], ["--stream"]):
+                result = subprocess.run(
+                    [binary, "exec", *flags, "-m", f"redirect-{status}", "hello"],
+                    env={**env, "OPENAI_PROJECT": ""},
+                    capture_output=True,
+                    timeout=15,
+                )
+                if (
+                    result.returncode != 1
+                    or result.stdout
+                    or result.stderr != b"cib: HTTP redirect refused\n"
+                ):
+                    raise SystemExit(f"unexpected redirect {status} {flags} {result!r}")
     finally:
         server.shutdown()
         worker.join()
-if len(received) != 3 + 2 * len(errors) + 4:
+if len(received) != 3 + 2 * len(errors) + 4 + 15:
     raise SystemExit("missing local requests")
 for i, (path, headers, payload) in enumerate(received):
     if (
         path != "/v1/responses"
         or json.loads(payload)["input"][-1]["content"] != "hello"
         or json.loads(payload)["stream"]
-        != (3 + len(errors) <= i < 3 + 2 * len(errors) or i >= 5 + 2 * len(errors))
+        != (
+            3 + len(errors) <= i < 3 + 2 * len(errors)
+            or 5 + 2 * len(errors) <= i < 7 + 2 * len(errors)
+            or (i >= 7 + 2 * len(errors) and (i - 7 - 2 * len(errors)) % 3 == 2)
+        )
         or b"fixture-" in payload
     ):
         raise SystemExit("unexpected request target or body")

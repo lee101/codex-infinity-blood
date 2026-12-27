@@ -47,7 +47,7 @@ priv fn start_request(move payload: std.bytes.Bytes, ca: str) -> std.sys.IoChild
         fail std.sys.io(.Invalid, "cannot prepare request body")
     }
     let args: Vec<str> = [
-        "curl", "--disable", "--no-buffer", "--silent", "--fail",
+        "curl", "--disable", "--no-buffer", "--silent", "--fail", "--include", "--suppress-connect-headers",
         "--write-out", "%{onerror}%{stderr}%{header_json}",
         "--proto", "=https", "--connect-timeout", "15", "--max-time", "300",
         "--max-filesize", "${response_limit_bytes()}", "--variable", "%OPENAI_API_KEY",
@@ -146,7 +146,10 @@ fn send_request(move payload: std.bytes.Bytes) -> Option<std.sys.Output> needs {
     let child = start_request(move payload, ca)?
     // curl checks Content-Length. Count actual stdout bytes even if the
     // length is unavailable, incorrect, or the transport ignores its cap.
-    let result = codex_infinity_blood.response_limit.bounded_response_bytes(mut child, .None, response_limit_bytes()) catch {
+    let prefix = response_prefix(mut child) catch {
+        err => { std.sys.IoChild.abort(move child); fail err }
+    }
+    let result = codex_infinity_blood.response_limit.bounded_response_tail(mut child, .None, response_limit_bytes(), move prefix) catch {
         err => { std.sys.IoChild.abort(move child); fail err }
     }
     let .Some(bytes) = result else { std.sys.IoChild.abort(move child); return .None }
@@ -176,7 +179,7 @@ fn response_text(raw: str) -> str fails { std.json.Bad } {
 }
 
 fn report_request_failure(err: std.sys.IoError) needs { std.sys.Stdio } {
-    if err.path.starts_with("cannot load CA bundle from ") { std.sys.Stdio.eprintln("cib: ${err.path}") }
+    if err.path == "HTTP redirect refused" || err.path == "invalid HTTP response" || err.path.starts_with("cannot load CA bundle from ") { std.sys.Stdio.eprintln("cib: ${err.path}") }
     else { std.sys.Stdio.eprintln("cib: could not run curl 8.3+") }
 }
 
@@ -279,7 +282,10 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys
         let ca = bundle_path(tmp)
         defer close_bundle(move tmp)
         let child = start_request(move payload, ca) catch { err => { report_request_failure(err); return 1 } }
-        let outcome = consume_sse(mut child, usage, planning) catch { err => { std.sys.IoChild.abort(move child); fail err } }
+        let prefix = response_prefix(mut child) catch {
+            err => { std.sys.IoChild.abort(move child); report_request_failure(err); return 1 }
+        }
+        let outcome = consume_sse(mut child, move prefix, usage, planning) catch { err => { std.sys.IoChild.abort(move child); fail err } }
         if outcome is .Empty {
             let response = std.sys.IoChild.close(move child)?
             if response.status is .Code(63) { report_response_limit(); return 1 }

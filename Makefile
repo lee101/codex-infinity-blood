@@ -196,3 +196,7 @@ path-utils-parity:
 .PHONY: openapi-parity
 openapi-parity:
 	python3 tools/openapi_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: redirect-parity
+redirect-parity:
+	python3 tools/redirect_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

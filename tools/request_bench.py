@@ -15,6 +15,7 @@ with tempfile.TemporaryDirectory() as tmp:
     curl.write_text("""#!/bin/sh
 set -eu
 cat >> "$HOME/wire"
+case " $* " in *" --include "*) printf 'HTTP/2 200\\r\\n\\r\\n';; esac
 echo '{"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]}'
 """)
     curl.chmod(0o700)

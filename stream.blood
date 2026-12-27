@@ -40,8 +40,8 @@ priv fn stream_retry(event: std.json.Cursor, kind: str) -> str needs { std.sys.C
 }
 
 // Decode each transport read atomically and keep partial scalars across reads.
-fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> StreamResult needs { std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
-    let bytes = std.bytes.Bytes.new()
+fn consume_sse(mut child: std.sys.IoChild, move bytes: std.bytes.Bytes, usage: bool, planning: bool) -> StreamResult needs { std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let first = true
     let line = ""
     let decoder = new_utf8()
     let after_cr = false
@@ -53,8 +53,11 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool, planning: bool) -> Strea
     let .Some(budget) = codex_infinity_blood.response_limit.bounded_response_stream(.None, response_limit_bytes()) else { return .TooLarge }
     let complete = false
     loop {
-        bytes.clear()
-        let n = child.read_stdout_some(mut bytes)?
+        let n = if first && bytes.len() > 0 { bytes.len() } else {
+            bytes.clear()
+            child.read_stdout_some(mut bytes)?
+        }
+        first = false
         if n == 0 {
             if complete { return .Complete }
             if budget.remaining == budget.maximum { return .Empty }

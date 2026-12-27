@@ -278,6 +278,15 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    redirect = pathlib.Path(stage) / "redirect.blood"
+    with redirect.open("w") as sink:
+        subprocess.run(
+            [sys.argv[2], "redirect",
+             pathlib.Path(sys.argv[1]) / "http-client/src/route_aware_redirect.rs",
+             "codex_infinity_blood.redirect"],
+            stdout=sink, check=True,
+        )
+    redirect.replace("redirect.blood")
     limit.replace("response_limit.blood")
     request_body.replace("request_body.blood")
     ca.replace("custom_ca.blood")

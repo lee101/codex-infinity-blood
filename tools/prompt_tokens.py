@@ -90,6 +90,7 @@ def replay(model, binary, prompts, bounds, legacy=False):
         stub.write_text("""#!/usr/bin/env python3
 import json,sys
 data=json.load(sys.stdin)
+if '--include' in sys.argv: print('HTTP/2 200\\r\\n\\r\\n',end='')
 history=data["input"]
 with open("requests.jsonl","a") as out:
     print(json.dumps(history),file=out)
@@ -174,6 +175,7 @@ def file_replay(binary, multi):
         stub.write_text("""#!/usr/bin/env python3
 import json,sys
 data=json.load(sys.stdin)
+if '--include' in sys.argv: print('HTTP/2 200\\r\\n\\r\\n',end='')
 history=data["input"]
 n=sum(x.get("type")=="function_call_output" for x in history)
 multi="file" in data["tools"][0]["parameters"]["properties"]

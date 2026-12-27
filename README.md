@@ -150,7 +150,23 @@ Punycode, IPv4 shorthand, IPv6 loopback, ports and trailing dots. Blood's
 IDNA support has limitations for bidirectional and contextual characters.
 Regional routing constructs only exact ASCII API hosts from two-letter codes.
 
-Native requests cap each response at 16 MiB. curl checks the declared
+Native API-key requests accept only a final 2xx status. CIB reads the
+HTTP status before decoding JSON or printing a streaming delta. It skips
+interim responses, excludes proxy CONNECT headers and limits the combined
+response headers to 256 KiB. Redirects fail without following the Location
+or displaying the response body. The fixed endpoint policy also applies
+to raw JSON, edits, file tools and chat.
+
+`make redirect-parity` compares the generated Blood helpers against the
+Rust reqwest implementation in 1,332 observations. It checks relative URL
+resolution, body replay, HTTP method changes, timeout and version retention,
+sensitive duplicate headers and referrers across origins. The helpers
+support building a subsequent request for the route-aware client. The native
+API-key transport only uses the status classification and refuses that hop.
+`make header-parity` exercises all five redirect statuses with real curl
+and checks for extra requests and leaked response bodies.
+
+Native requests cap each response body at 16 MiB. curl checks the declared
 length and the Blood reader counts received bytes before buffering or
 decoding a chunk. Streamed text already displayed can remain visible if
 later bytes exceed the limit, including bytes after a completion event.
@@ -208,7 +224,7 @@ Unset both selectors to use the API key's defaults.
 
 `make header-parity` checks the resolver against the Rust provider method
 and the locked HTTP crate. It also compares the generated request ID
-accessors with Rust and sends 17 synthetic requests through
+accessors with Rust and sends 32 synthetic requests through
 curl to a temporary loopback server. It uses no account credentials. The
 test requires curl 8.3+ and cached Rust dependencies. On HTTP errors,
 buffered and streamed requests can show a request ID of up to 128 ASCII letters, digits,
@@ -330,7 +346,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach d312f9e33bc6bef13fb17ebc5a6bd82735714dfe
+git -C ../rust2blood checkout --detach f68fe60067ebb58cb093bbc261e82f7db730c768
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml

@@ -25,6 +25,8 @@ assert os.environ["OPENAI_API_KEY"] not in " ".join(argv)
 assert [v.lower() for v in argv if v.lower().startswith('content-type:')] == ['content-type: application/json']
 assert not any(v.lower().startswith('content-encoding:') for v in argv)
 data=json.load(sys.stdin)
+assert '--include' in argv and '--suppress-connect-headers' in argv
+os.write(1,b'HTTP/2 200\r\n\r\n')
 assert data['store'] is False
 for key,header in [('OPENAI_ORGANIZATION','openai-organization'),('OPENAI_PROJECT','openai-project')]:
  value=os.environ.get(key,'')
