@@ -8,7 +8,7 @@ from pathlib import Path
 ROOTS = [
     "codex-build-info",
     "codex-utils-elapsed",
-    "codex-utils-critical-path",
+    "codex-direct-tool-timing",
     "codex-utils-string",
     "codex-utils-json-equality",
     "codex-utils-head-tail-buffer",
@@ -21,6 +21,7 @@ ROOTS = [
 ]
 EXPECTED = {
     *ROOTS,
+    "codex-utils-critical-path",
     "codex-install-context",
     "codex-utils-home-dir",
     "codex-utils-absolute-path",

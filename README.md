@@ -315,7 +315,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 0ab18066a73a108121da6d509a0ff31f6a7cb50d
+git -C ../rust2blood checkout --detach d6ffc91ad3977e4c2eba57a1841da918b17c8db7
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -453,17 +453,38 @@ strategies, new user text and all three replay totals. `make idea-parity` retain
 and set `CODEX_INFINITY_LOCAL_NEXT=1` with both auto-next flags to skip the
 separate continuation-generation request.
 
+### File-tool token budgets
+
+`make prompt-tokens` replays the same synthetic 48-item question through
+a local curl substitute. Each send counts the tool description, all message
+text, function arguments and tool outputs using o200k_base. Structural JSON
+and provider framing are excluded. The full question stays in the original
+user turn. The last request asks for an answer without quoting it again.
+
+| Offline file run | c9d92fa | Current | Reduction |
+| --- | ---: | ---: | ---: |
+| Repeated reads, 4 requests | 1,463 | 1,145 | 21.7% |
+| Two files, 8 requests | 3,401 | 2,995 | 11.9% |
+
+These fixture-specific measurements depend on the question length.
+`cib exec --usage --file input.txt "Summarize the evidence"` prints actual
+provider token counts per response on stderr when supplied. A final timing
+line covers the request loop after snapshot loading. Request time includes
+network and inference. Tool time includes decoding, validation and formatting
+of accepted calls. Other time is recorded as overhead. The answer alone
+goes to stdout.
+
 ### Library translation time
 
 `make library-bench` compares separate compiler invocations for 12 roots
 against a single `rust2blood libraries` invocation. Both produce the same
-15 library sources and dependency lists. Build metadata pulls in installation
+16 library sources and dependency lists. Build metadata pulls in installation
 detection, home and absolute-path handling. Generation writes individual
 Blood package manifests and verifies them again in `make workspace`.
 
 On an Apple M4 with Cargo 1.100.0 and the release compiler, median elapsed
-time over five warm runs was **2.082 s separately and 0.189 s batched**
-(11.0× faster). The benchmark alternates run order and checks output
+time over five warm runs was **2.078 s separately and 0.192 s batched**
+(10.8× faster). The benchmark alternates run order and checks output
 equality. This measures Rust-to-Blood library generation, excluding the
 Blood build, linking, and CLI execution.
 
@@ -472,10 +493,10 @@ Blood build, linking, and CLI execution.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 20 of 182 packages pass, including the fuzzy matcher
+reference checkout, 21 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 19 local libraries are
-codex-build-info, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 20 local libraries are
+codex-build-info, codex-direct-tool-timing, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.
@@ -490,6 +511,14 @@ timeline. Branches share prefixes, and discarded branches retain their
 storage until the timeline is released. Callers must finish or cancel
 each linear review attempt. The concurrency test uses a mutex around
 the timeline and checks the union of two workers' review intervals.
+
+`make tool-timing-parity` compares 1,920 windows across 32 schedules with
+the Rust direct-tool recorder. The test substitutes a deterministic clock at
+the four Rust observation sites, including cleanup. It covers overlapping
+human waits, admission after parallel and exclusive work, incomplete
+history, duplicate IDs and late callbacks. The Blood recorder requires one
+owner per invocation. Close it on every exit and release admission before
+unlocking the gate.
 
 The generated `codex-utils-string` library supplies the CLI's truncation
 and token estimates. Chat session saves measure serialized UTF-8 before

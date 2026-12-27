@@ -81,7 +81,9 @@ if 'tools' in data:
  assert n<=3
  if n==3:
   assert data['tool_choice']=='none'
-  assert 'Original request excerpt' in history[-1]['content']
+  assert 'original question' in history[-1]['content']
+  assert history[1]['content']=='check line two'
+  assert history[1]['content'] not in history[-1]['content']
   assert 'No new evidence' in history[-2]['output']
   if model=='file-recover':
    print(json.dumps({'status':'completed','output':[{'type':'message','content':[{'type':'output_text','text':'recovered'}]}]}))
@@ -103,7 +105,10 @@ if 'tools' in data:
    args=[{'offset':1,'limit':3},{'offset':1,'limit':1},{'offset':2,'limit':2}][n]
   name='shell' if model=='file-other' else 'read_file'
   output=[{'type':'reasoning','encrypted_content':'opaque','summary':[]},{'type':'function_call','name':name,'arguments':json.dumps(args),'call_id':f'id{n}'}]
- print(json.dumps({'status':'completed','output':output}))
+ reply={'status':'completed','output':output}
+ if model=='file-success':
+  reply['usage']={'input_tokens':20+n,'output_tokens':3,'total_tokens':23+n}
+ print(json.dumps(reply))
  sys.exit()
 usage={'input_tokens':20,'output_tokens':8,'total_tokens':28,'input_tokens_details':{'cached_tokens':12},'output_tokens_details':{'reasoning_tokens':3}}
 if data['model']=='plan-exec':
@@ -497,6 +502,28 @@ class Native(unittest.TestCase):
             r = self.call(*args, "multi-success", "compare")
             self.assertEqual(r.returncode, 2)
             self.assertIn("combined", r.stderr)
+
+    def test_file_usage_and_timing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "input.txt"
+            path.write_text("private-first-line\n猫\nlast\n")
+            args = ["--file", path, "--usage", "-m"]
+            result = self.call(*args, "file-success", "check line two")
+            self.assertEqual((result.returncode, result.stdout), (0, "line two verified\n"))
+            first, second, summary = result.stderr.splitlines()
+            self.assertEqual(first, "request=1 input=20 output=3 total=23")
+            self.assertEqual(second, "request=2 input=21 output=3 total=24")
+            metrics = dict(pair.split("=") for pair in summary.split())
+            self.assertEqual(metrics["calls"], "1")
+            self.assertEqual(sum(int(metrics[name]) for name in ("request_ns", "tool_ns", "overhead_ns")), int(metrics["elapsed_ns"]))
+            self.assertGreater(int(metrics["request_ns"]), 0)
+            self.assertGreater(int(metrics["tool_ns"]), 0)
+            retry = self.call(*args, "file-recover", "check line two")
+            self.assertEqual((retry.returncode, retry.stdout), (0, "recovered\n"))
+            self.assertEqual(retry.stderr.count("usage unavailable"), 4)
+            self.assertIn("calls=3 ", retry.stderr)
+            self.assertNotIn("private-first-line", retry.stderr)
+            self.assertNotIn(str(path), retry.stderr)
 
     def test_file_tool(self):
         with tempfile.TemporaryDirectory() as folder:

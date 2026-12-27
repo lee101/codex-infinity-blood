@@ -184,3 +184,7 @@ request-body-parity:
 .PHONY: critical-path-parity
 critical-path-parity:
 	python3 tools/critical_path_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: tool-timing-parity
+tool-timing-parity:
+	python3 tools/tool_timing_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

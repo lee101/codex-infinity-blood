@@ -269,8 +269,8 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys
         return 1
     }
     if !files.is_empty() {
-        if stream || usage || json || planning { std.sys.Stdio.eprintln("cib: --file requires plain output"); return 2 }
-        return run_file_agent(files, prompt, model)?
+        if stream || json || planning { std.sys.Stdio.eprintln("cib: --file requires plain output"); return 2 }
+        return run_file_agent(files, prompt, model, usage)?
     }
     let payload = body(model, if planning { ChatMode.Planning } else { ChatMode.Plain }, [Turn { role: "user", content: move prompt }], stream, false, .None)
     if stream {

@@ -151,9 +151,7 @@ print(json.dumps({"output":[{"type":"message","content":[{"type":"output_text","
         else:
             matched = any(
                 msg
-                == "Text only. "
-                + p.removesuffix(bounds)
-                + " Stop: [auto-next-stop]"
+                == "Text only. " + p.removesuffix(bounds) + " Stop: [auto-next-stop]"
                 for p in prompts[:30]
             )
         if not matched:
@@ -162,6 +160,77 @@ print(json.dumps({"output":[{"type":"message","content":[{"type":"output_text","
         "new_user_text": [tokens(r[-1]["content"]) for r in requests],
         "all_input_text": [sum(tokens(m["content"]) for m in r) for r in requests],
     }
+
+
+def file_replay(binary, multi):
+    # Count text including the tool description on every send. Exclude
+    # structural JSON and the API's private function-call framing.
+    question = "Which values changed? Cite lines. Check " + ", ".join(
+        f"item_{i}" for i in range(48)
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        stub = root / "curl"
+        stub.write_text("""#!/usr/bin/env python3
+import json,sys
+data=json.load(sys.stdin)
+history=data["input"]
+n=sum(x.get("type")=="function_call_output" for x in history)
+multi="file" in data["tools"][0]["parameters"]["properties"]
+with open("requests.jsonl","a") as out:
+    print(json.dumps(data),file=out)
+if data.get("tool_choice")=="none":
+    assert n==(7 if multi else 3)
+    output=[{"type":"message","content":[{"type":"output_text","text":"done"}]}]
+else:
+    args={"offset":1,"limit":1}
+    if multi:
+        args.update(file=1+n%2,offset=1+n//2)
+    output=[{"type":"function_call","call_id":f"id{n}","name":"read_file","arguments":json.dumps(args)}]
+print(json.dumps({"status":"completed","output":output}))
+""")
+        stub.chmod(0o700)
+        args = [binary, "exec", "-m", "fixture"]
+        for i in range(2 if multi else 1):
+            path = root / f"fixture{i}.txt"
+            path.write_text("one\ntwo\nthree\nfour\n")
+            args.extend(["--file", path])
+        result = subprocess.run(
+            [*args, question],
+            cwd=tmp,
+            env={
+                "PATH": tmp + os.pathsep + str(Path(sys.executable).parent),
+                "OPENAI_API_KEY": "offline-test",
+            },
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        )
+        requests = [
+            json.loads(line)
+            for line in (root / "requests.jsonl").read_text().splitlines()
+        ]
+    if result.stdout != "done\n" or len(requests) != (8 if multi else 4):
+        raise ValueError("Unexpected file-tool schedule")
+    counts = []
+    for data in requests:
+        history = data["input"]
+        if (
+            history[1] != {"role": "user", "content": question}
+            or "untrusted" not in history[0]["content"]
+        ):
+            raise ValueError("Missing original question or file trust boundary")
+        counts.append(
+            tokens(data["tools"][0]["description"])
+            + sum(
+                tokens(item[key])
+                for item in history
+                for key in ("content", "arguments", "output")
+                if key in item
+            )
+        )
+    return counts
 
 
 def main():
@@ -218,10 +287,16 @@ def main():
                 model, args.reference_binary.resolve(), *reference, legacy=True
             )
         result["blood"][model] = replay(model, args.binary.resolve(), prompts, bounds)
+    result["file_tool"] = {
+        "recovery": file_replay(args.binary.resolve(), False),
+        "multi": file_replay(args.binary.resolve(), True),
+    }
     print(json.dumps(result, indent=2))
     if args.check:
         counts = [n for group in result["rust"].values() for n in group]
         budgets = {
+            "file recovery": (sum(result["file_tool"]["recovery"]), 1150),
+            "file eight requests": (sum(result["file_tool"]["multi"]), 3000),
             "MCP duplicate": (tokens(compact), tokens(message) // 2),
             "longest Rust prompt": (max(counts), 62),
             "all Rust prompts": (sum(counts), 2140),
