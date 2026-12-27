@@ -214,6 +214,17 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    draft = pathlib.Path(stage) / "request_draft.blood"
+    with draft.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2], "request-draft",
+                pathlib.Path(sys.argv[1]) / "http-client/src",
+                "codex_infinity_blood.request_draft",
+            ],
+            stdout=sink,
+            check=True,
+        )
     request_body = pathlib.Path(stage) / "request_body.blood"
     with request_body.open("w") as sink:
         subprocess.run(
@@ -303,6 +314,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     network.replace("network_policy.blood")
     redirect.replace("redirect.blood")
     limit.replace("response_limit.blood")
+    draft.replace("request_draft.blood")
     request_body.replace("request_body.blood")
     ca.replace("custom_ca.blood")
     retry.replace("retry_after.blood")

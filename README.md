@@ -528,7 +528,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach a6578b9ea73605cb4504b080babf5e752af4ffc6
+git -C ../rust2blood checkout --detach fd6389adfc038672d3a7aaccbf396f94e5ed35b8
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -980,6 +980,18 @@ Each call contributes its length and a sampled byte to a checksum.
 CIB serializes borrowed conversation turns directly into a byte buffer.
 The generated request adapter supplies JSON headers and keeps wire data
 out of diagnostics. API key calls still use curl and send uncompressed JSON.
+The prepared bytes move into the translated request draft. The curl
+adapter requires the original authorized destination and POST method. It
+only accepts content type and encoding from the draft. API keys and the
+two optional account selectors still use curl environment expansion.
+
+Run `make request-draft-parity` for 96 offline comparisons with the Rust
+builder and reqwest, covering URL credentials, repeated headers, query
+pairs, body replacement and invalid inputs. Blood tests exercise the
+redirect policy, including sensitive header removal and the cumulative
+timeout. Live API requests still refuse redirects. The generated draft
+does not implement the full route-aware transport or streaming uploads.
+
 The Codex backend compression path is exercised offline. Run
 `make request-body-parity` with zstd and cached Cargo dependencies to
 compare 48 combinations of body kind, privacy, compression and existing

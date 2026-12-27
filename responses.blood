@@ -50,15 +50,30 @@ priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: Authoriz
     let .Ok(prepared) = codex_infinity_blood.request_body.into_prepared(move json, [], compression, false) else {
         fail std.sys.io(.Invalid, "cannot prepare request body")
     }
+    let draft = codex_infinity_blood.request_draft.Draft.new("POST",endpoint.url.clone(),false)
+    for h in prepared.headers { draft.header(h.name,h.value.clone(),false) }
+    draft.body(codex_infinity_blood.request_body.Body.into_bytes(move prepared.body))
+    draft.timeout(300000000000)
+    let .Ok(built) = codex_infinity_blood.request_draft.Draft.build(move draft) else {
+        fail std.sys.io(.Invalid,"cannot build request")
+    }
+    if built.request.url.text != endpoint.destination || built.request.method != "POST" {
+        fail std.sys.io(.Invalid,"unexpected request destination or method")
+    }
+    let .Some(data) = built.request.body else { fail std.sys.io(.Invalid,"missing request body") }
+    let .Some(timeout) = built.request.timeout_ns else { fail std.sys.io(.Invalid,"missing timeout") }
     let args: Vec<str> = [
         "curl", "--disable", "--no-buffer", "--silent", "--fail", "--include", "--suppress-connect-headers",
         "--write-out", "%{onerror}%{stderr}%{header_json}",
-        "--proto", "=https", "--connect-timeout", "15", "--max-time", "300",
+        "--proto", "=https", "--connect-timeout", "15", "--max-time", "${timeout/1000000000}",
         "--max-filesize", "${response_limit_bytes()}", "--variable", "%OPENAI_API_KEY",
         "--expand-header", "Authorization: Bearer {{OPENAI_API_KEY}}",
         "--data-binary", "@-",
     ]
-    for h in prepared.headers {
+    for h in built.request.headers {
+        if h.sensitive || (h.name != "content-type" && h.name != "content-encoding") {
+            fail std.sys.io(.Invalid,"unexpected request header")
+        }
         let value = std.text.from_utf8_slice(h.value) catch { _ => { fail std.sys.io(.Invalid, "invalid request header") } }
         args.push("--header")
         args.push("${h.name}: $value")
@@ -80,14 +95,14 @@ priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: Authoriz
         args.push("--expand-header")
         args.push("$name: {{$variable}}")
     }
-    args.push(endpoint.destination.clone())
+    args.push(built.request.url.text.clone())
     let cmd = std.sys.argv_command(args)
     let opts = std.sys.SpawnOptions {
         stdin: .Pipe, stdout: .Capture, stderr: .Capture,
         own_group: true, reset_sigpipe: true,
     }
     let child = std.sys.spawn_io(cmd, opts)?
-    child.write_all(prepared.body.as_bytes()) catch {
+    child.write_all(data) catch {
         err => {
             std.sys.IoChild.abort(move child)
             fail err

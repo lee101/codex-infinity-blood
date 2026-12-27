@@ -1,0 +1,63 @@
+namespace codex_infinity_blood.request_draft
+
+priv fn fixture(name: str, text: str) -> codex_infinity_blood.redirect.Header {
+    codex_infinity_blood.redirect.Header { name: name.clone(), value: std.bytes.of_str(text), sensitive: false }
+}
+test "draft defaults, duplicate sensitivity and cumulative deadline survive route changes" {
+    let d = Draft.new("POST",std.url.parse("https://a.example/start?private=query")?,true)
+    d.header("x-opaque",[255],false)
+    d.header("X-Opaque",[128],true)
+    d.bearer_auth("synthetic")
+    d.header("proxy-authorization",[65],true)
+    d.body([0,255])
+    d.timeout(100)
+    let .Ok(b) = Draft.build(move d) else { assert false; return }
+    b.apply_defaults([fixture("X-OPAQUE","default"),fixture("x-a","a"),fixture("X-A","b")])?
+    assert b.request.headers.len() == 6
+    b.prepare_hop(20,false,false)?
+    assert b.request.timeout_ns == .Some(80)
+    let next = Built.redirect(move b,307,"https://b.example/next")?
+    let .Some(hop) = move next else { assert false; return }
+    hop.prepare_hop(70,true,false)?
+    assert hop.request.timeout_ns == .Some(30)
+    assert hop.request.method == "POST"
+    let .Some(body) = hop.request.body else { assert false; return }
+    assert body.len() == 2 && body[1] == 255
+    let h = hop.request.headers
+    assert h.len() == 3 && h[0].name == "x-a" && h[1].name == "x-a"
+    assert h[2].name == "referer" && std.text.from_utf8_slice(h[2].value)? == "https://a.example/"
+    assert (try hop.prepare_hop(100,false,false)) is .Err(.Timeout)
+}
+test "nonreplayable first body and same-origin redirect policy" {
+    let url = std.url.parse("https://a.example/start")?
+    let d = Draft.new("POST",url.clone(),true)
+    d.same_origin_redirects_only()
+    d.mark_private()
+    d.json(true)
+    let .Ok(private) = Draft.build(move d) else { assert false; return }
+    assert Built.redirect(private.clone(),307,"/repeat")? is .None
+    assert (try Built.redirect(private.clone(),303,"https://b.example")) is .Err(.DestinationDenied)
+    let .Some(get) = Built.redirect(move private,303,"/check")? else { assert false; return }
+    assert get.request.method == "GET" && get.request.body is .None
+    assert get.request.headers.len() == 1 && get.request.headers[0].name == "referer"
+    assert Built.redirect(get.clone(),308,"/status")? is .Some(_)
+}
+test "a new proxy route drops proxy credentials even at the same origin" {
+    let d = Draft.new("GET",std.url.parse("https://a.example/start")?,true)
+    d.header("Proxy-Authorization",[65],true)
+    d.bearer_auth("synthetic")
+    let .Ok(b) = Draft.build(move d) else { assert false; return }
+    b.prepare_hop(0,true,false)?
+    assert b.request.headers.len() == 1 && b.request.headers[0].name == "authorization"
+}
+test "redirect cap and non-HTTP targets" {
+    let d = Draft.new("GET",std.url.parse("https://a.example/start")?,true)
+    let .Ok(b) = Draft.build(move d) else { assert false; return }
+    assert (try Built.redirect(b.clone(),302,"ftp://b.example/")) is .Err(.InvalidScheme)
+    let current = b.clone()
+    for i in 0..10 {
+        let .Some(next) = Built.redirect(current.clone(),302,"/step$i")? else { assert false; return }
+        current = next.clone()
+    }
+    assert (try Built.redirect(move current,302,"/final")) is .Err(.TooManyRedirects)
+}
