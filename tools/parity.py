@@ -14,6 +14,11 @@ nums = [0, 1, 2, 3, 4, 5, 15, 16, 17, 127, 4097, 2**32, 2**63, 2**64 - 4, 2**64 
 for index, row in enumerate(pathlib.Path("port.tsv").read_text().splitlines()):
     file, name = row.split("\t")
     namespace = file.removesuffix(".rs").replace("/", "_").replace("-", "_")
+    namespace = (
+        "codex_utils_string"
+        if file == "utils/string/src/truncate.rs"
+        else f"codex_infinity_blood.{namespace}"
+    )
     src = (root / file).read_text()
     # These reviewed fixtures have top-level functions ending on their own line.
     fn = re.search(
@@ -47,7 +52,7 @@ for index, row in enumerate(pathlib.Path("port.tsv").read_text().splitlines()):
             (
                 name,
                 f"m{index}::{name}({args})",
-                f"codex_infinity_blood.{namespace}.{name}({args})",
+                f"{namespace}.{name}({args})",
             )
         )
 oracle.append("fn main() {")

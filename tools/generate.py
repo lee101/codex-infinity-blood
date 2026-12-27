@@ -18,16 +18,6 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
-        subprocess.run(
-            [
-                sys.argv[2],
-                "module",
-                pathlib.Path(sys.argv[1]) / module,
-                "codex_infinity_blood.utils_string_src_truncate",
-            ],
-            stdout=sink,
-            check=True,
-        )
     elapsed = pathlib.Path(stage) / "elapsed.blood"
     with elapsed.open("w") as sink:
         subprocess.run(
@@ -37,6 +27,19 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 sys.argv[1],
                 "codex-utils-elapsed",
                 "codex_utils_elapsed",
+            ],
+            stdout=sink,
+            check=True,
+        )
+    text_utils = pathlib.Path(stage) / "string.blood"
+    with text_utils.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "package",
+                sys.argv[1],
+                "codex-utils-string",
+                "codex_utils_string",
             ],
             stdout=sink,
             check=True,
@@ -381,5 +384,6 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     protocol.replace("wire.blood")
     routes.replace("routes.blood")
     json_equality.replace("crates/codex_utils_json_equality/lib.blood")
+    text_utils.replace("crates/codex_utils_string/lib.blood")
     elapsed.replace("crates/codex_utils_elapsed/lib.blood")
     tmp.replace(out)

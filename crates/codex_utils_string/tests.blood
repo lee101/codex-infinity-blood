@@ -1,0 +1,25 @@
+namespace codex_utils_string
+
+@derive(std.Json)
+priv struct WorkspaceFixture { label: str, emoji: str }
+
+test "write ASCII JSON for non-BMP and multibyte values" {
+    let workspace = WorkspaceFixture { label: "Agentlarım", emoji: "🚀" }
+    assert to_ascii_json_string<WorkspaceFixture>(workspace) == r#"{"label":"Agentlar\u0131m","emoji":"\ud83d\ude80"}"#
+    let expected = std.json.encode(workspace)
+    assert serialized_json_bytes<WorkspaceFixture>(workspace) == expected.len()
+    assert to_json_string_bounded<WorkspaceFixture>(workspace, expected.len()) == .Some(expected.clone())
+    assert to_json_string_bounded<WorkspaceFixture>(workspace, expected.len()-1) == .None
+    assert to_json_string_bounded<str>("é", 4) == .Some("\"é\"")
+    assert to_json_string_bounded<str>("é", 3) == .None
+}
+
+test "non-overlapping hexadecimal runs and metric values" {
+    let id = "00112233-4455-6677-8899-aabbccddeeff"
+    let ids = find_uuids("猫$id$id")
+    assert ids.len() == 2 && ids[0] == id && ids[1] == id
+    assert sanitize_metric_tag_value(" /a ___b! ") == "/a____b"
+    assert sanitize_metric_tag_value("///") == "unspecified"
+    assert normalize_markdown_hash_location_suffix("#L74C3-L76C9") == .Some(":74:3-76:9")
+    assert normalize_markdown_hash_location_suffix("#L74C3-76C9") == .None
+}

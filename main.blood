@@ -37,11 +37,11 @@ priv fn agent(args: Vec<str>, offset: u64) -> u8 needs { std.sys.Env, std.sys.Pr
 
 priv fn report(kind: str, n: u64) -> str {
     if kind == "budget" {
-        let bytes = codex_infinity_blood.utils_string_src_truncate.approx_bytes_for_tokens(n)
-        let halves = codex_infinity_blood.utils_string_src_truncate.split_budget(n)
+        let bytes = codex_utils_string.approx_bytes_for_tokens(n)
+        let halves = codex_utils_string.split_budget(n)
         return "bytes=$bytes left_tokens=${halves.0} right_tokens=${halves.1}\n"
     }
-    let tokens = codex_infinity_blood.utils_string_src_truncate.approx_tokens_from_byte_count(n)
+    let tokens = codex_utils_string.approx_tokens_from_byte_count(n)
     let compact = codex_infinity_blood.protocol_src_protocol.estimate_compaction_content_length(n)
     let encrypted = codex_infinity_blood.core_src_context_manager_history.estimate_encrypted_function_output_length(n)
     "tokens=$tokens compaction_length=$compact encrypted_output_length=$encrypted\n"
@@ -203,11 +203,11 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
         }
         let n = std.num.parse_u64(a[2]) catch { _ => { std.sys.Stdio.eprintln("cib: invalid limit"); return 2 } }
         let text = if a[1] == "tokens" {
-            codex_infinity_blood.utils_string_src_truncate.truncate_middle_with_token_budget(a[3], n).0
+            codex_utils_string.truncate_middle_with_token_budget(a[3], n).0
         } else if a[1] == "bytes" {
-            codex_infinity_blood.utils_string_src_truncate.truncate_middle_with_marker(a[3], n, "…")
+            codex_utils_string.truncate_middle_with_marker(a[3], n, "…")
         } else if a[1] == "chars" {
-            codex_infinity_blood.utils_string_src_truncate.truncate_middle_chars(a[3], n)
+            codex_utils_string.truncate_middle_chars(a[3], n)
         } else {
             std.sys.Stdio.eprintln("cib: mode must be bytes, chars or tokens")
             return 2
@@ -241,7 +241,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
         return 0
     }
     if a[0] == "tokens" && a.len() == 2 {
-        let count = codex_infinity_blood.utils_string_src_truncate.approx_token_count(a[1])
+        let count = codex_utils_string.approx_token_count(a[1])
         std.sys.Stdio.write_out("$count\n")?
         return 0
     }
@@ -265,8 +265,8 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
 test "rounding and saturation" {
     assert report("estimate", 5) == "tokens=2 compaction_length=2 encrypted_output_length=3\n"
     assert report("budget", 7) == "bytes=28 left_tokens=3 right_tokens=4\n"
-    assert codex_infinity_blood.utils_string_src_truncate.approx_bytes_for_tokens(std.u64.MAX) == std.u64.MAX
-    assert codex_infinity_blood.utils_string_src_truncate.approx_token_count("é猫") == 2
+    assert codex_utils_string.approx_bytes_for_tokens(std.u64.MAX) == std.u64.MAX
+    assert codex_utils_string.approx_token_count("é猫") == 2
 }
 
 

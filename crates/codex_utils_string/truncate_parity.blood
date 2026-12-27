@@ -1,5 +1,5 @@
 // Rust reference vectors from utils/string/src/truncate.rs.
-namespace codex_infinity_blood.utils_string_src_truncate
+namespace codex_utils_string
 
 test "UTF-8 truncation fixture 0" {
     assert truncate_middle_chars("", 0) == ""

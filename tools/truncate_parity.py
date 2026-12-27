@@ -61,7 +61,7 @@ def blood(s):
 
 lines = [
     "// Rust reference vectors from utils/string/src/truncate.rs.",
-    "namespace codex_infinity_blood.utils_string_src_truncate",
+    "namespace codex_utils_string",
 ]
 for idx, (s, n) in enumerate(cases):
     if idx % 14 == 0:
@@ -83,5 +83,7 @@ for idx, (s, n) in enumerate(cases):
         ]
     )
 lines.append("}")
-pathlib.Path("truncate_parity.blood").write_text("\n".join(lines) + "\n")
+pathlib.Path("crates/codex_utils_string/truncate_parity.blood").write_text(
+    "\n".join(lines) + "\n"
+)
 print(f"{len(cases) * 3} truncation comparisons")

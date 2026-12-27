@@ -170,7 +170,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 31b34a52ce305df0908c27823011395bee2f7fce
+git -C ../rust2blood checkout --detach f33e9ff2b1876b00b440cbba5b42bab251aa659c
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -179,7 +179,7 @@ make idea-parity check test
 blood lint
 ```
 
-Override `CODEX_RS` and `RUST2BLOOD` for other layouts. `make generate` translates the selected functions in `port.tsv` into `generated.blood`. It also compiles and **executes** the original selected Rust functions with rustc to produce 116 reference cases in `parity.blood`. Only regenerate from trusted sources. The fixture extractor assumes the reviewed functions retain their source layout. Review diffs before refreshing expected results.
+Override `CODEX_RS` and `RUST2BLOOD` for other layouts. `make generate` translates selected functions from `port.tsv` into `generated.blood` and the string helpers into `crates/codex_utils_string/`. It also compiles and **executes** the original selected Rust functions with rustc to produce 116 reference cases in `parity.blood`. Only regenerate from trusted sources. The fixture extractor assumes the reviewed functions retain their source layout. Review diffs before refreshing expected results.
 
 Run `make coverage` to check all tracked Rust files. The local .migration directory contains inventory counts, generated data declarations, whole-file candidates and per-file diagnostics. On the reference checkout fourteen files with functions translate completely out of 6,829 Rust files including tests. The 5,052 separate data declarations have passed type checking only. They exclude serialization and methods. Test fixtures additionally exercise UTF-8 truncation, elapsed time, routing and a hand-written Blood port of terminal sanitization against Rust. Blood is pre-alpha.
 
@@ -312,14 +312,25 @@ separate continuation-generation request.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 14 of 182 packages pass, including the fuzzy matcher
+reference checkout, 15 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 13 local libraries are
-codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-template and codex-collaboration-mode-templates
+library. The 14 local libraries are
+codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.
 The main agent still requires Rust.
+
+The generated `codex-utils-string` library supplies the CLI's truncation
+and token estimates. Chat session saves measure serialized UTF-8 before
+allocating the output buffer and preserve the previous file if the result
+would exceed 32 MiB. These token estimates still follow the Rust byte
+heuristic. Prompt regression tests use tiktoken separately.
+
+`make string-parity` checks 2,720 Rust and Blood results for UTF-8 slicing,
+UUID searches, metric tags, markdown locations, ASCII JSON, JSON sizes
+and bounded serialization. It also tests a Cargo consumer with a renamed
+dependency. The 336 truncation comparisons run under `blood test`.
 
 The generated network policy library resolves repeated domain permissions
 in first-seen order, with deny taking precedence over allow. It also

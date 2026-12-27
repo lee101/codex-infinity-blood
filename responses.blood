@@ -432,8 +432,11 @@ priv fn resume_chat(model: str, explicit: bool, path: str, display: codex_infini
 
 priv fn save_history(model: str, path: str, history: Vec<Turn>) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     if path.is_empty() { return true }
-    let data = std.json.encode(Transcript { version: 1, model: model.clone(), turns: history.clone() })
-    if data.len() > 33554432 { std.sys.Stdio.eprintln("cib: session too large to save, original left intact"); return false }
+    let snapshot = Transcript { version: 1, model: model.clone(), turns: history.clone() }
+    let .Some(data) = codex_utils_string.to_json_string_bounded<Transcript>(snapshot, 33554432) else {
+        std.sys.Stdio.eprintln("cib: session too large to save, original left intact")
+        return false
+    }
     std.sys.Fs.write_atomic(path, data)?
     true
 }

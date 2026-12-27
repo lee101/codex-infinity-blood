@@ -139,3 +139,7 @@ retry-parity:
 header-parity: cib
 	python3 tools/header_parity.py "$(CODEX_RS)" "$(BLOOD)"
 	python3 tools/header_transport.py ./cib
+
+.PHONY: string-parity
+string-parity:
+	python3 tools/string_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

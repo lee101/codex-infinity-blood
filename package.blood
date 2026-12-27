@@ -12,6 +12,7 @@ Package {
         Dep { name: "codex_utils_head_tail_buffer", caps: [] }
         Dep { name: "codex_utils_fuzzy_match", caps: [] }
         Dep { name: "codex_utils_process", caps: [] }
+        Dep { name: "codex_utils_string", caps: [] }
         Dep { name: "codex_utils_json_equality", caps: [] }
         Dep { name: "codex_utils_json_to_toml", caps: [] }
         Dep { name: "codex_utils_redacted_string", caps: [] }
