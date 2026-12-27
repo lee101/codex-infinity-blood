@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 ROOTS = [
+    "codex-terminal-detection",
     "codex-async-utils",
     "codex-utils-cached-str",
     "codex-utils-cache",

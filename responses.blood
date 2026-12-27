@@ -508,7 +508,11 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.
         std.sys.Stdio.eprintln("cib: native chat requires a nonblank OPENAI_API_KEY without invalid header characters")
         return 1
     }
-    let allowed = std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1) && (std.os.env("TERM") ?? "dumb") != "dumb"
+    // A terminal program may identify itself as dumb even when TERM
+    // advertises an xterm palette. Either signal rules out screen control.
+    let allowed = std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)
+        && (std.os.env("TERM") ?? "dumb") != "dumb"
+        && !(codex_terminal_detection.terminal_info().name is .Dumb)
     let display = codex_infinity_blood.transcript_mode.TranscriptMode.resolve(screen, allowed)
     if dir.is_empty() { return chat_loop(model, "", [], display, limit)? }
     if !std.sys.Fs.exists(dir)? { std.sys.Fs.create_dir_mode(dir, 448)? }

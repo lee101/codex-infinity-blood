@@ -1,0 +1,39 @@
+namespace codex_infinity_blood
+
+@derive(std.Json)
+priv struct TerminalReport {
+    name: str, user_agent: str, multiplexer: Option<str>, mux_version: Option<str>,
+    vte: bool, vte_version: Option<u32>, ssh: bool, dev_container: bool,
+    stdout_color: str, interactive_color: str,
+}
+
+fn terminal_command(a: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    if a.len() != 1 {
+        std.sys.Stdio.eprintln("Usage: cib terminal-info")
+        if a.len() == 2 && a[1] == "--help" { return 0 }
+        return 2
+    }
+    let info = codex_terminal_detection.terminal_info()
+    let level = codex_terminal_detection.stdout_color_level()
+    let mux: Option<str> = .None
+    let version: Option<str> = .None
+    if info.multiplexer is .Some(m) {
+        mux = if info.is_zellij() { .Some("Zellij") } else { .Some("Tmux") }
+        version = match m {
+            .Zellij { version: v } => v.clone(),
+            .Tmux { version: v } => v.clone(),
+        }
+    }
+    let vte: Option<u32> = .None
+    if info.backend is .Some(.Vte { version: v }) { vte = v }
+    let output = std.json.encode(TerminalReport {
+        name: std.text.show(info.name), user_agent: info.user_agent_token(),
+        multiplexer: move mux, mux_version: move version,
+        vte: info.backend is .Some(_), vte_version: vte,
+        ssh: codex_terminal_detection.is_ssh_session(), dev_container: info.is_vscode_dev_container(),
+        stdout_color: std.text.show(level),
+        interactive_color: std.text.show(codex_terminal_detection.interactive_level(level,info.name)),
+    })
+    std.sys.Stdio.write_out("$output\n")?
+    0
+}

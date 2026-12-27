@@ -646,7 +646,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach d6567aa29d5b0a9f4fc932edbe974804f2846b0a
+git -C ../rust2blood checkout --detach 07aeaa42752bde9ded05c2fa89c925b9dd81fcb7
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -725,7 +725,7 @@ backend for actual tools and file changes. Run `make idea-parity` against
 the matching Rust checkout to verify the generated prompts and scheduling.
 
 `cib chat --alt-screen` redraws the last twelve messages on a compatible
-terminal. Piped input and output use plain text. Use /quit to restore the
+terminal. Piped input and output use plain text, as do terminals identified as dumb by either TERM or TERM_PROGRAM. Use /quit to restore the
 previous screen. Abrupt termination may leave the alternate screen active.
 
 `cib plugin-id remote FILE` reads a version-1 remote installation metadata
@@ -834,17 +834,32 @@ network and inference. Tool time includes decoding, validation and formatting
 of accepted calls. Other time is recorded as overhead. The answer alone
 goes to stdout.
 
+### Terminal detection
+
+`cib terminal-info` prints JSON with the terminal family, sanitized user-agent
+token, multiplexer and version, VTE backend, SSH and dev container flags,
+and stdout and interactive color levels. It reads local environment variables
+and checks stdout without running external probes. It omits SSH addresses,
+session IDs and socket paths. The token can include the program and version
+supplied by the environment.
+
+`make terminal-parity` checks 342 isolated environments against the Rust
+library, then builds and runs a separate Rust-to-Blood Cargo caller with a
+renamed dependency. The translation targets Unix. Blood reads UTF-8 values
+when called, so a non-UTF-8 SSH marker is missed and subsequent calls can
+observe environment changes. Rust caches terminal identity and stdout color.
+
 ### Library translation time
 
-`make library-bench` compares separate compiler invocations for 17 roots
+`make library-bench` compares separate compiler invocations for 22 roots
 against a single `rust2blood libraries` invocation. Both produce the same
-22 library sources and dependency lists. Build metadata pulls in installation
+27 library sources and dependency lists. Build metadata pulls in installation
 detection, home and absolute-path handling. Generation writes individual
 Blood package manifests and verifies them again in `make workspace`.
 
 On an Apple M4 with Cargo 1.100.0 and the release compiler, median elapsed
-time over five warm runs was **2.980 s separately and 0.214 s batched**
-(13.9× faster). The benchmark alternates run order and checks output
+time over [five warm runs](benchmarks/libraries-arm64.json) was **3.759 s separately and 0.226 s batched**
+(16.6× faster). The benchmark alternates run order and checks output
 equality. This measures Rust-to-Blood library generation, excluding the
 Blood build, linking, and CLI execution.
 
@@ -853,10 +868,10 @@ Blood build, linking, and CLI execution.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 31 of 182 packages pass, including the fuzzy matcher
+reference checkout, 32 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 30 local libraries are
-codex-async-utils, codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-cache, codex-utils-cached-str, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 31 local libraries are
+codex-terminal-detection, codex-async-utils, codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-cache, codex-utils-cached-str, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.
@@ -1117,17 +1132,17 @@ adapter. Programs with no provider dependency skip automatic TLS linking.
 `MACOSX_DEPLOYMENT_TARGET=27.0 make workspace-bench` alternates three
 builds per backend. Each uses a fresh project directory and warm toolchain.
 The timer covers `blood build --release` after generation and staging.
-Both probes check the same 31 translated packages. Only referenced symbols
+Both probes check the same 32 translated packages. Only referenced symbols
 need to survive linking. These [measurements](benchmarks/workspace-tls-arm64.json)
 exclude runtime preparation and cannot establish full CLI build time or size.
 
 | Backend | Median build | Staged archives | Probe binary |
 | --- | ---: | ---: | ---: |
-| OpenSSL 3 | 0.4671 s | 9,807,240 B | 4,342,386 B |
-| rustls adapter | 0.4645 s | 26,573,144 B | 2,589,618 B |
+| OpenSSL 3 | 0.4598 s | 9,807,240 B | 4,342,386 B |
+| rustls adapter | 0.4669 s | 26,573,144 B | 2,589,618 B |
 
 The OpenSSL archives took less space, while the resulting executable was
-larger. The 2.6 ms median gap is smaller than the observed variation.
+larger. The medians differed by 7.1 ms across these six builds.
 
 Run `make host-parity` on a trusted checkout to compare isolated functions
 and methods after applying host release cfg conditions. Inspect

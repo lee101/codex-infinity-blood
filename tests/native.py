@@ -996,6 +996,27 @@ data=json.load(sys.stdin)
                 "compacted" if model == "compact" else "request failed", r.stderr
             )
 
+    def test_dumb_program_disables_screen_even_with_xterm_palette(self):
+        master, slave = pty.openpty()
+        try:
+            with subprocess.Popen(
+                [BINARY, "chat", "--alt-screen", "-m", "turns"],
+                stdin=slave, stdout=slave, stderr=slave,
+                env={**self.env, "TERM": "xterm-256color", "TERM_PROGRAM": "Dumb"},
+            ) as child:
+                try:
+                    os.write(master, b"one\n/quit\n")
+                    self.assertEqual(child.wait(timeout=10), 0)
+                    data = os.read(master, 8192)
+                    self.assertIn(b"1 one", data)
+                    self.assertNotIn(b"\x1b[?1049", data)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+        finally:
+            os.close(master)
+            os.close(slave)
+
     def test_alternate_screen(self):
         master, slave = pty.openpty()
         try:
