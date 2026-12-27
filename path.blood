@@ -18,11 +18,26 @@ priv fn resolve_path(mode: str, path: str, base: str) -> str needs { std.sys.Fs,
     p.display()
 }
 
+@derive(std.Json)
+priv struct LinkReport { kind: str, owner: str, path: codex_infinity_blood.path_links.PathUri }
+
+priv fn inspect_link(text: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let link = codex_infinity_blood.path_links.parse_environment_path(text) catch {
+        _ => { std.sys.Stdio.eprintln("cib: invalid environment file reference"); return 1 }
+    }
+    let kind = if link.owner is .Registered(_) { "registered" } else { "alias" }
+    let owner = match link.owner { .Registered(id) => "$id", .Alias(id) => "$id" }
+    let report = LinkReport { kind: move kind, owner: move owner, path: move link.path }
+    std.sys.Stdio.write_out("${std.json.encode(report)}\n")?
+    0
+}
+
 fn path_command(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
-    let usage = "Usage: cib path resolve PATH [ABSOLUTE_BASE] | literal PATH ABSOLUTE_BASE | checked|canonical|logical|existing|aliases PATH"
+    let usage = "Usage: cib path resolve PATH [ABSOLUTE_BASE] | literal PATH ABSOLUTE_BASE | checked|canonical|logical|existing|aliases PATH | link ENV_URI"
     if a.len() == 2 && a[1] == "--help" { std.sys.Stdio.write_out("$usage\n")?; return 0 }
     if a.len() < 3 || a.len() > 4 { std.sys.Stdio.eprintln(usage); return 2 }
     let mode = a[1]
+    if mode == "link" && a.len() == 3 { return inspect_link(a[2])? }
     let valid = if mode == "resolve" { true } else if mode == "literal" { a.len() == 4 }
         else { a.len() == 3 && (mode == "checked" || mode == "canonical" || mode == "logical" || mode == "existing" || mode == "aliases") }
     if !valid || (a.len() == 4 && a[3].is_empty()) { std.sys.Stdio.eprintln(usage); return 2 }

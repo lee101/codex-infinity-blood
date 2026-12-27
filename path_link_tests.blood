@@ -1,0 +1,32 @@
+namespace codex_infinity_blood
+
+test "saved environment URIs round trip even when a reader would reject the target" {
+    for text in ["env://build/C:/NUL.txt","env://build//server/pipe/a","env://local/C:/log:notes"] {
+        let wire = std.json.encode(text)
+        let saved = std.json.decode<codex_infinity_blood.path_links.EnvironmentPathUri>(wire)?
+        assert std.json.encode(saved) == wire
+        let denied = false
+        try {
+            codex_infinity_blood.path_links.parse_environment_path(text)?
+            assert false
+        } catch { _ => { denied = true } }
+        assert denied
+    }
+}
+
+test "file link comparison respects byte paths, drive case and path roots" {
+    let a = codex_infinity_blood.path_links.PathUri.parse("file:///c:/Foo/%62ar")?
+    let b = codex_infinity_blood.path_links.PathUri.parse("file:///C:/foo/BAR")?
+    assert a == b
+    assert std.Hash.hash(a) == std.Hash.hash(b)
+    let parents = a.ancestors()
+    assert parents.len() == 3
+    assert "${parents[2]}" == "file:///C:"
+    let root = codex_infinity_blood.path_links.PathUri.parse("file://server/share")?
+    assert root.parent() is .None
+    let posix = codex_infinity_blood.path_links.PathUri.parse("file:///a/%ff")?
+    let escaped = codex_infinity_blood.path_links.PathUri.parse("file:///a/%FF")?
+    assert posix != escaped
+    assert posix.starts_with(escaped)
+    assert std.json.encode(posix) == "\"file:///a/%ff\""
+}

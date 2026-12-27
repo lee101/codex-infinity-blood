@@ -65,8 +65,8 @@ using temporary packages, including symlinks and malformed manifests.
 
 ## Inspect paths locally
 
-`cib path` uses the generated POSIX path library. It runs offline without
-an API key or agent backend.
+`cib path` runs offline without an API key or agent backend. Native
+filesystem operations use the generated POSIX path library.
 
 | Command | Behavior |
 | --- | --- |
@@ -77,6 +77,21 @@ an API key or agent backend.
 | `cib path logical PATH` | Preserve user symlinks and allow missing leaves. |
 | `cib path existing PATH` | Preserve user symlinks and require an existing target. |
 | `cib path aliases PATH` | Resolve only a top-level alias such as macOS /tmp. |
+| `cib path link ENV_URI` | Inspect an environment file reference and report its owner kind, owner and canonical file URI as JSON. |
+
+For example, `cib path link 'env://ENV731/d:/code'` returns
+`{"kind":"alias","owner":"env731","path":"file:///D:/code"}`.
+Only the originating session can resolve the alias. Inspection opens no
+file, contacts no host and grants no access. The reader applies the target's
+path grammar, including Windows device and UNC share restrictions. Saved
+registered links can preserve Unix bytes such as `%FF`. Chat aliases
+require a UTF-8 path.
+
+`make path-links-parity` compares 6,344 cases with the Rust crate, including
+every escaped byte in four contexts. It checks saved links separately from
+file reader acceptance, plus lexical containment and normalization. The
+compiler translates this subset of `codex-utils-path-uri`. Native joins,
+legacy path rendering and config path validation remain in Rust.
 
 These commands report paths. They do not authorize file access. The file
 tool continues to reject symlinks at the selected file. The adapter uses
@@ -346,7 +361,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 2b305c063ffb80555e5ff4c5c1cc76c0b47a1e91
+git -C ../rust2blood checkout --detach 69ef576db7c5a3a9e5d4d2a5e60c2160d8bb4c10
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml

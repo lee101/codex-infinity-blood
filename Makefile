@@ -208,3 +208,7 @@ model-id-parity:
 .PHONY: model-id-tokens
 model-id-tokens:
 	uv run --with tiktoken==0.14.0 python tools/model_id_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --tokens
+
+.PHONY: path-links-parity
+path-links-parity:
+	python3 tools/path_links_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

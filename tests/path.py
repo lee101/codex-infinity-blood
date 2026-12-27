@@ -25,6 +25,34 @@ with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         )
         assert result.returncode == status and result.stdout == expected, (args, result)
 
+    check(
+        '{"kind":"registered","owner":"build","path":"file:///work/a%FF"}\n',
+        "link",
+        "ENV://BUILD/work//%61%ff",
+    )
+    check(
+        '{"kind":"alias","owner":"env731","path":"file:///D:/code"}\n',
+        "link",
+        "env://ENV731/d:/code",
+    )
+    check(
+        '{"kind":"registered","owner":"local","path":"file://server/share/NUL.txt"}\n',
+        "link",
+        "env://local//server/share/NUL.txt",
+    )
+    for rejected in [
+        "env://env731/work/%FF",
+        "env://env0731/a",
+        "env://build/C:/NUL.txt",
+        "env://build//server/pipe/a",
+        "env://build/x%2Fy",
+        "env://build/../a",
+        "env://build/no%zz",
+        "env://build/file/",
+        "file:///x",
+    ]:
+        check("", "link", rejected, status=1)
+    check("", "link", "env://local/x", "extra", status=2)
     check(f"{root}/code\n", "resolve", "~///code")
     check("/base/~/code\n", "literal", "~/code", "/base")
     check("/base/file\n", "resolve", "d/../file", "/base")
