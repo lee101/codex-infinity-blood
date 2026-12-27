@@ -225,6 +225,7 @@ priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_
     if answer.is_empty() {
         let _ = history.pop() ?? Turn { role: "", content: "" }
     } else {
+        if mode is .Planning { answer = present_plan(answer) }
         if !display.is_owned() { std.sys.Stdio.write_out("$answer\n")? }
         history.push(Turn { role: "assistant", content: move answer })
     }

@@ -5,116 +5,176 @@ test "all citation split points agree with Rust" {
     for i in 0..=input0.len() {
         if !input0.is_char_boundary(i) { continue }
         let parser = new_citations()
-        let out = citation_chunk(mut parser, input0[0..i], false)
-        out.push(citation_chunk(mut parser, input0[i..input0.len()], true))
-        assert out == ""
-        assert parser.extracted.len() == 0
+        let out = parser.push_str(input0[0..i].clone())
+        let next = parser.push_str(input0[i..input0.len()].clone())
+        let tail = parser.finish()
+        out.visible_text.push(next.visible_text)
+        out.visible_text.push(tail.visible_text)
+        out.extracted.append_cloned(next.extracted)
+        out.extracted.append_cloned(tail.extracted)
+        assert out.visible_text == ""
+        assert out.extracted.len() == 0
     }
     let input1 = "plain text"
     for i in 0..=input1.len() {
         if !input1.is_char_boundary(i) { continue }
         let parser = new_citations()
-        let out = citation_chunk(mut parser, input1[0..i], false)
-        out.push(citation_chunk(mut parser, input1[i..input1.len()], true))
-        assert out == "plain text"
-        assert parser.extracted.len() == 0
+        let out = parser.push_str(input1[0..i].clone())
+        let next = parser.push_str(input1[i..input1.len()].clone())
+        let tail = parser.finish()
+        out.visible_text.push(next.visible_text)
+        out.visible_text.push(tail.visible_text)
+        out.extracted.append_cloned(next.extracted)
+        out.extracted.append_cloned(tail.extracted)
+        assert out.visible_text == "plain text"
+        assert out.extracted.len() == 0
     }
     let input2 = "end <oai-mem-"
     for i in 0..=input2.len() {
         if !input2.is_char_boundary(i) { continue }
         let parser = new_citations()
-        let out = citation_chunk(mut parser, input2[0..i], false)
-        out.push(citation_chunk(mut parser, input2[i..input2.len()], true))
-        assert out == "end <oai-mem-"
-        assert parser.extracted.len() == 0
+        let out = parser.push_str(input2[0..i].clone())
+        let next = parser.push_str(input2[i..input2.len()].clone())
+        let tail = parser.finish()
+        out.visible_text.push(next.visible_text)
+        out.visible_text.push(tail.visible_text)
+        out.extracted.append_cloned(next.extracted)
+        out.extracted.append_cloned(tail.extracted)
+        assert out.visible_text == "end <oai-mem-"
+        assert out.extracted.len() == 0
     }
     let input3 = "猫<oai-mem-citation>first</oai-mem-citation>😃"
     for i in 0..=input3.len() {
         if !input3.is_char_boundary(i) { continue }
         let parser = new_citations()
-        let out = citation_chunk(mut parser, input3[0..i], false)
-        out.push(citation_chunk(mut parser, input3[i..input3.len()], true))
-        assert out == "猫😃"
-        assert parser.extracted.len() == 1
-        assert parser.extracted[0] == "first"
+        let out = parser.push_str(input3[0..i].clone())
+        let next = parser.push_str(input3[i..input3.len()].clone())
+        let tail = parser.finish()
+        out.visible_text.push(next.visible_text)
+        out.visible_text.push(tail.visible_text)
+        out.extracted.append_cloned(next.extracted)
+        out.extracted.append_cloned(tail.extracted)
+        assert out.visible_text == "猫😃"
+        assert out.extracted.len() == 1
+        assert out.extracted[0] == "first"
     }
     let input4 = "a<oai-mem-citation>open"
     for i in 0..=input4.len() {
         if !input4.is_char_boundary(i) { continue }
         let parser = new_citations()
-        let out = citation_chunk(mut parser, input4[0..i], false)
-        out.push(citation_chunk(mut parser, input4[i..input4.len()], true))
-        assert out == "a"
-        assert parser.extracted.len() == 1
-        assert parser.extracted[0] == "open"
+        let out = parser.push_str(input4[0..i].clone())
+        let next = parser.push_str(input4[i..input4.len()].clone())
+        let tail = parser.finish()
+        out.visible_text.push(next.visible_text)
+        out.visible_text.push(tail.visible_text)
+        out.extracted.append_cloned(next.extracted)
+        out.extracted.append_cloned(tail.extracted)
+        assert out.visible_text == "a"
+        assert out.extracted.len() == 1
+        assert out.extracted[0] == "open"
     }
     let input5 = "<oai-mem-citation></oai-mem-citation>"
     for i in 0..=input5.len() {
         if !input5.is_char_boundary(i) { continue }
         let parser = new_citations()
-        let out = citation_chunk(mut parser, input5[0..i], false)
-        out.push(citation_chunk(mut parser, input5[i..input5.len()], true))
-        assert out == ""
-        assert parser.extracted.len() == 1
-        assert parser.extracted[0] == ""
+        let out = parser.push_str(input5[0..i].clone())
+        let next = parser.push_str(input5[i..input5.len()].clone())
+        let tail = parser.finish()
+        out.visible_text.push(next.visible_text)
+        out.visible_text.push(tail.visible_text)
+        out.extracted.append_cloned(next.extracted)
+        out.extracted.append_cloned(tail.extracted)
+        assert out.visible_text == ""
+        assert out.extracted.len() == 1
+        assert out.extracted[0] == ""
     }
     let input6 = "a<oai-mem-citation>one</oai-mem-citation><oai-mem-citation>two</oai-mem-citation>z"
     for i in 0..=input6.len() {
         if !input6.is_char_boundary(i) { continue }
         let parser = new_citations()
-        let out = citation_chunk(mut parser, input6[0..i], false)
-        out.push(citation_chunk(mut parser, input6[i..input6.len()], true))
-        assert out == "az"
-        assert parser.extracted.len() == 2
-        assert parser.extracted[0] == "one"
-        assert parser.extracted[1] == "two"
+        let out = parser.push_str(input6[0..i].clone())
+        let next = parser.push_str(input6[i..input6.len()].clone())
+        let tail = parser.finish()
+        out.visible_text.push(next.visible_text)
+        out.visible_text.push(tail.visible_text)
+        out.extracted.append_cloned(next.extracted)
+        out.extracted.append_cloned(tail.extracted)
+        assert out.visible_text == "az"
+        assert out.extracted.len() == 2
+        assert out.extracted[0] == "one"
+        assert out.extracted[1] == "two"
     }
     let input7 = "x</oai-mem-citation>"
     for i in 0..=input7.len() {
         if !input7.is_char_boundary(i) { continue }
         let parser = new_citations()
-        let out = citation_chunk(mut parser, input7[0..i], false)
-        out.push(citation_chunk(mut parser, input7[i..input7.len()], true))
-        assert out == "x</oai-mem-citation>"
-        assert parser.extracted.len() == 0
+        let out = parser.push_str(input7[0..i].clone())
+        let next = parser.push_str(input7[i..input7.len()].clone())
+        let tail = parser.finish()
+        out.visible_text.push(next.visible_text)
+        out.visible_text.push(tail.visible_text)
+        out.extracted.append_cloned(next.extracted)
+        out.extracted.append_cloned(tail.extracted)
+        assert out.visible_text == "x</oai-mem-citation>"
+        assert out.extracted.len() == 0
     }
     let input8 = "<oai-mem-citation>one<oai-mem-citation>two</oai-mem-citation>x"
     for i in 0..=input8.len() {
         if !input8.is_char_boundary(i) { continue }
         let parser = new_citations()
-        let out = citation_chunk(mut parser, input8[0..i], false)
-        out.push(citation_chunk(mut parser, input8[i..input8.len()], true))
-        assert out == "x"
-        assert parser.extracted.len() == 1
-        assert parser.extracted[0] == "one<oai-mem-citation>two"
+        let out = parser.push_str(input8[0..i].clone())
+        let next = parser.push_str(input8[i..input8.len()].clone())
+        let tail = parser.finish()
+        out.visible_text.push(next.visible_text)
+        out.visible_text.push(tail.visible_text)
+        out.extracted.append_cloned(next.extracted)
+        out.extracted.append_cloned(tail.extracted)
+        assert out.visible_text == "x"
+        assert out.extracted.len() == 1
+        assert out.extracted[0] == "one<oai-mem-citation>two"
     }
     let input9 = "<<oai-mem-citation>𐐀</oai-mem-"
     for i in 0..=input9.len() {
         if !input9.is_char_boundary(i) { continue }
         let parser = new_citations()
-        let out = citation_chunk(mut parser, input9[0..i], false)
-        out.push(citation_chunk(mut parser, input9[i..input9.len()], true))
-        assert out == "<"
-        assert parser.extracted.len() == 1
-        assert parser.extracted[0] == "𐐀</oai-mem-"
+        let out = parser.push_str(input9[0..i].clone())
+        let next = parser.push_str(input9[i..input9.len()].clone())
+        let tail = parser.finish()
+        out.visible_text.push(next.visible_text)
+        out.visible_text.push(tail.visible_text)
+        out.extracted.append_cloned(next.extracted)
+        out.extracted.append_cloned(tail.extracted)
+        assert out.visible_text == "<"
+        assert out.extracted.len() == 1
+        assert out.extracted[0] == "𐐀</oai-mem-"
     }
     let input10 = "<oai-mem-猫>"
     for i in 0..=input10.len() {
         if !input10.is_char_boundary(i) { continue }
         let parser = new_citations()
-        let out = citation_chunk(mut parser, input10[0..i], false)
-        out.push(citation_chunk(mut parser, input10[i..input10.len()], true))
-        assert out == "<oai-mem-猫>"
-        assert parser.extracted.len() == 0
+        let out = parser.push_str(input10[0..i].clone())
+        let next = parser.push_str(input10[i..input10.len()].clone())
+        let tail = parser.finish()
+        out.visible_text.push(next.visible_text)
+        out.visible_text.push(tail.visible_text)
+        out.extracted.append_cloned(next.extracted)
+        out.extracted.append_cloned(tail.extracted)
+        assert out.visible_text == "<oai-mem-猫>"
+        assert out.extracted.len() == 0
     }
     let input11 = "a\nb\r\n<oai-mem-citation>1\n2</oai-mem-citation>\n"
     for i in 0..=input11.len() {
         if !input11.is_char_boundary(i) { continue }
         let parser = new_citations()
-        let out = citation_chunk(mut parser, input11[0..i], false)
-        out.push(citation_chunk(mut parser, input11[i..input11.len()], true))
-        assert out == "a\nb\r\n\n"
-        assert parser.extracted.len() == 1
-        assert parser.extracted[0] == "1\n2"
+        let out = parser.push_str(input11[0..i].clone())
+        let next = parser.push_str(input11[i..input11.len()].clone())
+        let tail = parser.finish()
+        out.visible_text.push(next.visible_text)
+        out.visible_text.push(tail.visible_text)
+        out.extracted.append_cloned(next.extracted)
+        out.extracted.append_cloned(tail.extracted)
+        assert out.visible_text == "a\nb\r\n\n"
+        assert out.extracted.len() == 1
+        assert out.extracted[0] == "1\n2"
     }
 }

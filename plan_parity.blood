@@ -1,0 +1,229 @@
+namespace codex_infinity_blood
+priv fn plan_parts(mut parts: str, out: StreamTextChunk<ProposedPlanSegment>) {
+    for part in out.extracted {
+        match part {
+            .VNormal(t) => { parts.push(t) },
+            .VProposedPlanDelta(t) => { parts.push(t) },
+            .VProposedPlanStart => { parts.push("[START]") },
+            .VProposedPlanEnd => { parts.push("[END]") },
+        }
+    }
+}
+test "proposed plan chunk boundaries match Codex" {
+    let text0 = ""
+    for i in 0..=text0.len() {
+        if !text0.is_char_boundary(i) { continue }
+        let parser = PlanParser {}
+        let first = parser.push_str(text0[0..i].clone())
+        let last = parser.push_str(text0[i..text0.len()].clone())
+        let tail = parser.finish()
+        let parts = ""
+        plan_parts(mut parts, first)
+        plan_parts(mut parts, last)
+        plan_parts(mut parts, tail)
+        assert parts == ""
+        let visible = first.visible_text.clone()
+        visible.push(last.visible_text)
+        visible.push(tail.visible_text)
+        assert visible == ""
+        assert parser.finish().is_empty()
+    }
+    let text1 = "plain text"
+    for i in 0..=text1.len() {
+        if !text1.is_char_boundary(i) { continue }
+        let parser = PlanParser {}
+        let first = parser.push_str(text1[0..i].clone())
+        let last = parser.push_str(text1[i..text1.len()].clone())
+        let tail = parser.finish()
+        let parts = ""
+        plan_parts(mut parts, first)
+        plan_parts(mut parts, last)
+        plan_parts(mut parts, tail)
+        assert parts == "plain text"
+        let visible = first.visible_text.clone()
+        visible.push(last.visible_text)
+        visible.push(tail.visible_text)
+        assert visible == "plain text"
+        assert parser.finish().is_empty()
+    }
+    let text2 = "not <proposed_plan> a tag\n"
+    for i in 0..=text2.len() {
+        if !text2.is_char_boundary(i) { continue }
+        let parser = PlanParser {}
+        let first = parser.push_str(text2[0..i].clone())
+        let last = parser.push_str(text2[i..text2.len()].clone())
+        let tail = parser.finish()
+        let parts = ""
+        plan_parts(mut parts, first)
+        plan_parts(mut parts, last)
+        plan_parts(mut parts, tail)
+        assert parts == "not <proposed_plan> a tag\n"
+        let visible = first.visible_text.clone()
+        visible.push(last.visible_text)
+        visible.push(tail.visible_text)
+        assert visible == "not <proposed_plan> a tag\n"
+        assert parser.finish().is_empty()
+    }
+    let text3 = "<propo"
+    for i in 0..=text3.len() {
+        if !text3.is_char_boundary(i) { continue }
+        let parser = PlanParser {}
+        let first = parser.push_str(text3[0..i].clone())
+        let last = parser.push_str(text3[i..text3.len()].clone())
+        let tail = parser.finish()
+        let parts = ""
+        plan_parts(mut parts, first)
+        plan_parts(mut parts, last)
+        plan_parts(mut parts, tail)
+        assert parts == "<propo"
+        let visible = first.visible_text.clone()
+        visible.push(last.visible_text)
+        visible.push(tail.visible_text)
+        assert visible == "<propo"
+        assert parser.finish().is_empty()
+    }
+    let text4 = "  <proposed_plan>  \r\n1. first\r\n</proposed_plan>\nnext"
+    for i in 0..=text4.len() {
+        if !text4.is_char_boundary(i) { continue }
+        let parser = PlanParser {}
+        let first = parser.push_str(text4[0..i].clone())
+        let last = parser.push_str(text4[i..text4.len()].clone())
+        let tail = parser.finish()
+        let parts = ""
+        plan_parts(mut parts, first)
+        plan_parts(mut parts, last)
+        plan_parts(mut parts, tail)
+        assert parts == "[START]1. first\r\n[END]next"
+        let visible = first.visible_text.clone()
+        visible.push(last.visible_text)
+        visible.push(tail.visible_text)
+        assert visible == "next"
+        assert parser.finish().is_empty()
+    }
+    let text5 = "猫\n<proposed_plan>\n1 🐱\n</proposed_plan>"
+    for i in 0..=text5.len() {
+        if !text5.is_char_boundary(i) { continue }
+        let parser = PlanParser {}
+        let first = parser.push_str(text5[0..i].clone())
+        let last = parser.push_str(text5[i..text5.len()].clone())
+        let tail = parser.finish()
+        let parts = ""
+        plan_parts(mut parts, first)
+        plan_parts(mut parts, last)
+        plan_parts(mut parts, tail)
+        assert parts == "猫\n[START]1 🐱\n[END]"
+        let visible = first.visible_text.clone()
+        visible.push(last.visible_text)
+        visible.push(tail.visible_text)
+        assert visible == "猫\n"
+        assert parser.finish().is_empty()
+    }
+    let text6 = " <proposed_plan> \nhello"
+    for i in 0..=text6.len() {
+        if !text6.is_char_boundary(i) { continue }
+        let parser = PlanParser {}
+        let first = parser.push_str(text6[0..i].clone())
+        let last = parser.push_str(text6[i..text6.len()].clone())
+        let tail = parser.finish()
+        let parts = ""
+        plan_parts(mut parts, first)
+        plan_parts(mut parts, last)
+        plan_parts(mut parts, tail)
+        assert parts == "[START]hello[END]"
+        let visible = first.visible_text.clone()
+        visible.push(last.visible_text)
+        visible.push(tail.visible_text)
+        assert visible == ""
+        assert parser.finish().is_empty()
+    }
+    let text7 = "<proposed_plan>"
+    for i in 0..=text7.len() {
+        if !text7.is_char_boundary(i) { continue }
+        let parser = PlanParser {}
+        let first = parser.push_str(text7[0..i].clone())
+        let last = parser.push_str(text7[i..text7.len()].clone())
+        let tail = parser.finish()
+        let parts = ""
+        plan_parts(mut parts, first)
+        plan_parts(mut parts, last)
+        plan_parts(mut parts, tail)
+        assert parts == "[START][END]"
+        let visible = first.visible_text.clone()
+        visible.push(last.visible_text)
+        visible.push(tail.visible_text)
+        assert visible == ""
+        assert parser.finish().is_empty()
+    }
+    let text8 = "</proposed_plan>\ntest"
+    for i in 0..=text8.len() {
+        if !text8.is_char_boundary(i) { continue }
+        let parser = PlanParser {}
+        let first = parser.push_str(text8[0..i].clone())
+        let last = parser.push_str(text8[i..text8.len()].clone())
+        let tail = parser.finish()
+        let parts = ""
+        plan_parts(mut parts, first)
+        plan_parts(mut parts, last)
+        plan_parts(mut parts, tail)
+        assert parts == "</proposed_plan>\ntest"
+        let visible = first.visible_text.clone()
+        visible.push(last.visible_text)
+        visible.push(tail.visible_text)
+        assert visible == "</proposed_plan>\ntest"
+        assert parser.finish().is_empty()
+    }
+    let text9 = "<proposed_plan>\n<proposed_plan>\n</proposed_plan>\ntext"
+    for i in 0..=text9.len() {
+        if !text9.is_char_boundary(i) { continue }
+        let parser = PlanParser {}
+        let first = parser.push_str(text9[0..i].clone())
+        let last = parser.push_str(text9[i..text9.len()].clone())
+        let tail = parser.finish()
+        let parts = ""
+        plan_parts(mut parts, first)
+        plan_parts(mut parts, last)
+        plan_parts(mut parts, tail)
+        assert parts == "[START]<proposed_plan>\n[END]text"
+        let visible = first.visible_text.clone()
+        visible.push(last.visible_text)
+        visible.push(tail.visible_text)
+        assert visible == "text"
+        assert parser.finish().is_empty()
+    }
+    let text10 = "<proposed_plan>\nOne\n</proposed_plan>\n<proposed_plan>\nTwo\n"
+    for i in 0..=text10.len() {
+        if !text10.is_char_boundary(i) { continue }
+        let parser = PlanParser {}
+        let first = parser.push_str(text10[0..i].clone())
+        let last = parser.push_str(text10[i..text10.len()].clone())
+        let tail = parser.finish()
+        let parts = ""
+        plan_parts(mut parts, first)
+        plan_parts(mut parts, last)
+        plan_parts(mut parts, tail)
+        assert parts == "[START]One\n[END][START]Two\n[END]"
+        let visible = first.visible_text.clone()
+        visible.push(last.visible_text)
+        visible.push(tail.visible_text)
+        assert visible == ""
+        assert parser.finish().is_empty()
+    }
+    let text11 = "   \n<proposed_plan> in text\n</proposed_plan>\n"
+    for i in 0..=text11.len() {
+        if !text11.is_char_boundary(i) { continue }
+        let parser = PlanParser {}
+        let first = parser.push_str(text11[0..i].clone())
+        let last = parser.push_str(text11[i..text11.len()].clone())
+        let tail = parser.finish()
+        let parts = ""
+        plan_parts(mut parts, first)
+        plan_parts(mut parts, last)
+        plan_parts(mut parts, tail)
+        assert parts == "   \n<proposed_plan> in text\n</proposed_plan>\n"
+        let visible = first.visible_text.clone()
+        visible.push(last.visible_text)
+        visible.push(tail.visible_text)
+        assert visible == "   \n<proposed_plan> in text\n</proposed_plan>\n"
+        assert parser.finish().is_empty()
+    }
+}

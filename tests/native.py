@@ -93,6 +93,10 @@ if model.startswith('edit-'):
  text=f'*** Begin Patch\n*** Update File: {target}\n@@\n-{old}\n+new\n*** End Patch'
  print(json.dumps({'output':[{'type':'message','content':[{'type':'output_text','text':text}]}]}))
  sys.exit()
+if model=='plan-tags':
+ text='before\n<proposed_plan>\nStep 1\n</proposed_plan>\nafter'
+ print(json.dumps({'output':[{'type':'message','content':[{'type':'output_text','text':text}]}]}))
+ sys.exit()
 if model=='modes':
  first=data['input'][0]
  assert first['role']=='developer'
@@ -337,6 +341,22 @@ class Native(unittest.TestCase):
             self.assertIn("role", session("ignore").stderr)
             folder.chmod(0o755)
             self.assertIn("private", session("ignore").stderr)
+
+    def test_plan_display(self):
+        r = subprocess.run(
+            [BINARY, "chat", "-m", "plan-tags"],
+            input="/plan\none\n/default\ntwo\n/quit\n",
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=10,
+            env=self.env,
+        )
+        self.assertEqual(
+            r.stdout,
+            "before\nProposed plan\nStep 1\nafter\n"
+            "before\n<proposed_plan>\nStep 1\n</proposed_plan>\nafter\n",
+        )
 
     def test_modes(self):
         r = subprocess.run(

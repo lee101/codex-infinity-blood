@@ -6,15 +6,23 @@ struct Citations {
     pending: str
     active: bool
     body: str
-    extracted: Vec<str>
 }
 
 fn new_citations() -> Citations {
-    Citations { pending: "", active: false, body: "", extracted: [] }
+    Citations { pending: "", active: false, body: "" }
 }
 
-fn citation_chunk(mut parser: Citations, text: str, finish: bool) -> str {
-    let visible = ""
+impl StreamTextParser<str> for Citations {
+    fn push_str(mut parser: Self, chunk: str) -> StreamTextChunk<str> {
+        citation_chunk(mut parser, chunk, false)
+    }
+    fn finish(mut parser: Self) -> StreamTextChunk<str> {
+        citation_chunk(mut parser, "", true)
+    }
+}
+
+priv fn citation_chunk(mut parser: Citations, text: str, finish: bool) -> StreamTextChunk<str> from {} {
+    let out = StreamTextChunk.default<str>()
     parser.pending.push(text)
     let offset: u64 = 0
     loop {
@@ -34,10 +42,9 @@ fn citation_chunk(mut parser: Citations, text: str, finish: bool) -> str {
             }
         }
         if parser.active { parser.body.push(parser.pending[offset..end]) }
-        else { visible.push(parser.pending[offset..end]) }
+        else { out.visible_text.push(parser.pending[offset..end]) }
         if parser.active && (more || finish) {
-            parser.extracted.push(parser.body.clone())
-            parser.body = ""
+            out.extracted.push(std.mem.take(mut parser.body))
         }
         if !more {
             parser.pending = parser.pending[end..index].clone()
@@ -47,10 +54,13 @@ fn citation_chunk(mut parser: Citations, text: str, finish: bool) -> str {
         parser.active = !parser.active
         offset = index + tag.len()
     }
-    visible
+    out
 }
 
 fn visible_answer(text: str) -> str {
     let parser = new_citations()
-    sanitize_terminal_text(citation_chunk(mut parser, text, true))
+    let result = parser.push_str(text)
+    let tail = parser.finish()
+    if !tail.is_empty() { result.visible_text.push(tail.visible_text) }
+    sanitize_terminal_text(result.visible_text)
 }

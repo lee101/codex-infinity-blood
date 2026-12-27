@@ -211,6 +211,23 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    chunks = pathlib.Path(stage) / "stream_text.blood"
+    with chunks.open("w") as sink:
+        subprocess.run(
+            [sys.argv[2], "module",
+             pathlib.Path(sys.argv[1]) / "utils/stream-parser/src/stream_text.rs",
+             "codex_infinity_blood"],
+            stdout=sink,
+            check=True,
+        )
+        subprocess.run(
+            [sys.argv[2], "slice",
+             pathlib.Path(sys.argv[1]) / "utils/stream-parser/src/proposed_plan.rs",
+             "codex_infinity_blood", "ProposedPlanSegment"],
+            stdout=sink,
+            check=True,
+        )
+    chunks.replace("stream_text.blood")
     guard.replace("prompt_guard.blood")
     ui.replace("ui_types.blood")
     endings.replace("endings.blood")

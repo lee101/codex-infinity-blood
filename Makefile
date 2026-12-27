@@ -17,6 +17,7 @@ generate:
 	python3 tools/routes_parity.py "$(CODEX_RS)"
 	python3 tools/seek_parity.py "$(CODEX_RS)"
 	python3 tools/citation_parity.py "$(CODEX_RS)"
+	python3 tools/plan_parity.py "$(CODEX_RS)"
 	python3 tools/buffer_parity.py "$(CODEX_RS)"
 	python3 tools/fuzzy_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 check:

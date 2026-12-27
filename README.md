@@ -84,7 +84,7 @@ blood lint
 
 Override `CODEX_RS` and `RUST2BLOOD` for other layouts. `make generate` translates the selected functions in `port.tsv` into `generated.blood`. It also compiles and **executes** the original selected Rust functions with rustc to produce 116 reference cases in `parity.blood`. Only regenerate from trusted sources. The fixture extractor assumes the reviewed functions retain their source layout. Review diffs before refreshing expected results.
 
-Run `make coverage` to check all tracked Rust files. The local .migration directory contains inventory counts, generated data declarations, whole-file candidates and per-file diagnostics. On the reference checkout thirteen files with functions translate completely out of 6,829 Rust files including tests. The 5,052 separate data declarations have passed type checking only. They exclude serialization and methods. Test fixtures additionally exercise UTF-8 truncation, elapsed time, routing and a hand-written Blood port of terminal sanitization against Rust. Blood is pre-alpha.
+Run `make coverage` to check all tracked Rust files. The local .migration directory contains inventory counts, generated data declarations, whole-file candidates and per-file diagnostics. On the reference checkout fourteen files with functions translate completely out of 6,829 Rust files including tests. The 5,052 separate data declarations have passed type checking only. They exclude serialization and methods. Test fixtures additionally exercise UTF-8 truncation, elapsed time, routing and a hand-written Blood port of terminal sanitization against Rust. Blood is pre-alpha.
 
 ## License
 
@@ -156,3 +156,9 @@ delimiters. It rejects duplicate, missing or unused variables and caps the
 rendered text at 32 MiB. The compiler generates the placeholder parser and both error formatters.
 The outer scanner and renderer are native Blood. The tests compare 87
 cases with codex-utils-template.
+
+The citation and proposed-plan parsers implement the generated
+StreamTextParser trait and return StreamTextChunk values. In chat plan
+mode, standalone proposed_plan tags are displayed as a proposed plan.
+Inline examples remain literal. The Blood parser implementations are hand
+ports, with 390 citation and 358 proposed-plan split-point comparisons.

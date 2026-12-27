@@ -34,7 +34,7 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool) -> bool needs { std.sys.
             if kind == "response.output_text.delta" || kind == "response.refusal.delta" {
                 let .Some(delta) = decoded.f_delta else { return false }
                 if !delta.is_empty() {
-                    let safe = filter_delta(citation_chunk(mut tags, delta, false), mut state, mut short_osc, false)
+                    let safe = filter_delta(tags.push_str(delta).visible_text, mut state, mut short_osc, false)
                     if !safe.is_empty() { std.sys.Stdio.write_out(safe)?; emitted = true }
                 }
             } else if kind == "response.completed" {
@@ -42,7 +42,7 @@ fn consume_sse(mut child: std.sys.IoChild, usage: bool) -> bool needs { std.sys.
                     let summary = stream_usage(event) ?? "cib: usage unavailable"
                     std.sys.Stdio.eprintln(summary)
                 }
-                let tail = filter_delta(citation_chunk(mut tags, "", true), mut state, mut short_osc, true)
+                let tail = filter_delta(tags.finish().visible_text, mut state, mut short_osc, true)
                 if !tail.is_empty() { std.sys.Stdio.write_out(tail)?; emitted = true }
                 return emitted
             } else if kind == "" || kind == "error" || kind == "response.failed" || kind == "response.incomplete" {

@@ -65,13 +65,18 @@ for i, text in enumerate(cases):
         f"    for i in 0..={name}.len() {{",
         f"        if !{name}.is_char_boundary(i) {{ continue }}",
         "        let parser = new_citations()",
-        f"        let out = citation_chunk(mut parser, {name}[0..i], false)",
-        f"        out.push(citation_chunk(mut parser, {name}[i..{name}.len()], true))",
-        f"        assert out == {literal(visible)}",
-        f"        assert parser.extracted.len() == {len(hidden)}",
+        f"        let out = parser.push_str({name}[0..i].clone())",
+        f"        let next = parser.push_str({name}[i..{name}.len()].clone())",
+        "        let tail = parser.finish()",
+        "        out.visible_text.push(next.visible_text)",
+        "        out.visible_text.push(tail.visible_text)",
+        "        out.extracted.append_cloned(next.extracted)",
+        "        out.extracted.append_cloned(tail.extracted)",
+        f"        assert out.visible_text == {literal(visible)}",
+        f"        assert out.extracted.len() == {len(hidden)}",
     ]
     for k, v in enumerate(hidden):
-        suite.append(f"        assert parser.extracted[{k}] == {literal(v)}")
+        suite.append(f"        assert out.extracted[{k}] == {literal(v)}")
     suite.append("    }")
 suite.append("}")
 Path("citation_parity.blood").write_text("\n".join(suite) + "\n")

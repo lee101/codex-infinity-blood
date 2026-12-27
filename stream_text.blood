@@ -1,0 +1,22 @@
+namespace codex_infinity_blood
+
+@derive(std.Eq)
+pub struct StreamTextChunk<T> { pub visible_text: str, pub extracted: Vec<T> }
+
+pub fn StreamTextChunk.default<T>() -> StreamTextChunk<T> {
+    StreamTextChunk { visible_text: "", extracted: [] }
+}
+
+pub fn StreamTextChunk.is_empty<T>(v_self: StreamTextChunk<T>) -> bool {
+    (v_self.visible_text.is_empty() && v_self.extracted.is_empty())
+}
+
+pub trait StreamTextParser<Extracted> {
+    fn push_str(mut v_self: Self, v_chunk: str) -> StreamTextChunk<Extracted> from {}
+    fn finish(mut v_self: Self) -> StreamTextChunk<Extracted> from {}
+}
+
+namespace codex_infinity_blood
+
+pub enum ProposedPlanSegment { VNormal(str), VProposedPlanStart, VProposedPlanDelta(str), VProposedPlanEnd, }
+
