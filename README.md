@@ -244,7 +244,10 @@ derives. These become Blood marker traits and emit no schema code.
 
 `make migration-check` also runs the CLI tests and fails while packages
 remain unsupported, generated libraries are missing, or main.blood references
-CIB_CODEX. It currently fails by design. Passing these checks is only a
+CIB_CODEX. It also builds the selected codex-cli executable with the
+Unicode table and no Rust adapter. It runs --help and --version with a
+temporary home, isolated PATH and unavailable Codex backend. The build
+currently stops before those smoke tests. Passing these checks is only a
 prerequisite for full command and runtime equivalence testing.
 
 Account responses use the generated tagged Account enum and the PlanType

@@ -95,5 +95,60 @@ if strict:
         )
     if "CIB_CODEX" in Path("main.blood").read_text():
         issues.append("CLI still has a Rust backend fallback")
+    # Even complete library coverage cannot prove the CLI is linkable.
+    # Exercise the actual translated executable without Codex on PATH.
+    with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
+        sandbox = Path(temp)
+        executable = sandbox / "cib"
+        build = subprocess.run(
+            [
+                compiler,
+                "build",
+                root,
+                "codex-cli",
+                executable,
+                "--char-map",
+                "codex-utils-fuzzy-match",
+                "nucleo",
+                "fold_char",
+                "tools/fuzzy/fold.tsv",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if build.returncode or not executable.is_file():
+            issues.append(
+                "Standalone codex-cli build failed. "
+                + (build.stderr or build.stdout)[-1000:].strip()
+            )
+        else:
+            environment = {
+                "HOME": str(sandbox),
+                "PATH": str(sandbox),
+                "LANG": "C",
+                "CIB_CODEX": str(sandbox / "missing"),
+            }
+            for option, expected in [
+                ("--help", ("usage",)),
+                ("--version", ("codex", "cib")),
+            ]:
+                try:
+                    result = subprocess.run(
+                        [executable, option],
+                        cwd=sandbox,
+                        env=environment,
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                        timeout=15,
+                    )
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    issues.append(f"Standalone {option} failed. {exc}")
+                    continue
+                if result.returncode or not any(
+                    token in result.stdout.lower() for token in expected
+                ):
+                    issues.append(f"Standalone {option} failed without a backend")
     if issues:
         raise SystemExit("Migration incomplete. " + ". ".join(issues))
