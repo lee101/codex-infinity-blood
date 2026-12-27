@@ -1,0 +1,201 @@
+namespace codex_network_policy_types
+
+@derive(Copy, std.Eq, std.Json)
+pub enum NetworkDomainPermission {
+    @std.Json(rename: "none") VNone,
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Eq)
+pub struct NetworkDomainPermissionEntry { pub pattern: str, pub permission: NetworkDomainPermission }
+
+@derive(std.Eq)
+pub struct NetworkDomainPermissions { pub entries: Vec<NetworkDomainPermissionEntry> }
+
+pub fn NetworkDomainPermissions.default() -> NetworkDomainPermissions {
+    NetworkDomainPermissions { entries: [] }
+}
+
+
+priv fn rust_rank_NetworkDomainPermission(value: NetworkDomainPermission) -> u64 {
+    match value { .VNone => 0, .VAllow => 1, .VDeny => 2, }
+}
+
+pub fn NetworkDomainPermissions.effective_entries(source: NetworkDomainPermissions) -> Vec<NetworkDomainPermissionEntry> {
+    let offsets = Map.new<str, u64>()
+    let result = Vec.new<NetworkDomainPermissionEntry>()
+    for entry in source.entries {
+        if offsets.lookup(entry.pattern) is .Some(index) {
+            if rust_rank_NetworkDomainPermission(entry.permission) > rust_rank_NetworkDomainPermission(result[index].permission) {
+                result[index].permission = entry.permission
+            }
+        } else {
+            offsets.insert(entry.pattern.clone(), result.len())
+            result.push(NetworkDomainPermissionEntry { pattern: entry.pattern.clone(), permission: entry.permission })
+        }
+    }
+    move result
+}
+
+@derive(std.Json)
+@std.Json(transparent)
+priv struct Wire_NetworkDomainPermissions { value: Map<str, NetworkDomainPermission> }
+
+impl std.Json for NetworkDomainPermissions {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let values = Map.new<str, NetworkDomainPermission>()
+        for entry in x.effective_entries() { values.insert(entry.pattern.clone(), entry.permission) }
+        let keys = values.keys()
+        keys.sort()
+        let sorted = Map.new<str, NetworkDomainPermission>()
+        for k in keys {
+            if values.lookup(k) is .Some(v) { sorted.insert(k.clone(), v) }
+        }
+        sorted.to_json(mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        NetworkDomainPermissions.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Wire_NetworkDomainPermissions.from_json_at(bytes, mut at, depth)?
+        let keys = input.value.keys()
+        keys.sort()
+        let rows = Vec.new<NetworkDomainPermissionEntry>()
+        for k in keys {
+            if input.value.lookup(k) is .Some(v) { rows.push(NetworkDomainPermissionEntry { pattern: k.clone(), permission: v }) }
+        }
+        NetworkDomainPermissions { entries: move rows }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+@derive(Copy, std.Eq, std.Json)
+pub enum NetworkUnixSocketPermission {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+@derive(Copy, std.Eq, std.Json)
+pub enum NetworkPolicyDecision {
+    @std.Json(rename: "deny") VDeny,
+    @std.Json(rename: "ask") VAsk,
+}
+@derive(Copy, std.Eq, std.Json)
+pub enum NetworkDecisionSource {
+    @std.Json(rename: "baseline_policy") VBaselinePolicy,
+    @std.Json(rename: "mode_guard") VModeGuard,
+    @std.Json(rename: "proxy_state") VProxyState,
+    @std.Json(rename: "decider") VDecider,
+}
+@derive(Copy, std.Eq, std.Json)
+pub enum CredentialAuthMethod {
+    @std.Json(rename: "bearer") VBearer,
+    @std.Json(rename: "token") VToken,
+    @std.Json(rename: "basic") VBasic,
+    @std.Json(rename: "header") VHeader,
+}
+pub fn CredentialAuthMethod.json_schema() -> str { r##"{"$schema":"http://json-schema.org/draft-07/schema#","description":"Authentication formats supported by declarative credential providers.","enum":["bearer","token","basic","header"],"title":"CredentialAuthMethod","type":"string"}"## }
+@derive(std.Json)
+priv struct Read_EnvironmentNetworkPolicy {
+    @std.Json(rename: "requiresProxy", default: true) pub f_requires_proxy: bool
+    @std.Json(rename: "transparentTcp", default: true) pub f_transparent_tcp: bool
+    @std.Json(rename: "domains") pub f_domains: Option<NetworkDomainPermissions>
+    @std.Json(rename: "reviewDomains", omit_empty: true) pub f_review_domains: Vec<str>
+    @std.Json(rename: "unixSockets") pub f_unix_sockets: Option<NetworkUnixSocketPermissions>
+    @std.Json(rename: "allowUpstreamProxy") pub f_allow_upstream_proxy: bool
+    @std.Json(rename: "dangerouslyAllowAllUnixSockets") pub f_dangerously_allow_all_unix_sockets: bool
+    @std.Json(rename: "allowLocalBinding") pub f_allow_local_binding: Option<bool>
+    @std.Json(rename: "managedAllowedDomainsOnly") pub f_managed_allowed_domains_only: bool
+}
+@derive(std.Json)
+priv struct Write_EnvironmentNetworkPolicy {
+    @std.Json(rename: "requiresProxy", omit_empty: true) pub f_requires_proxy: Option<bool>
+    @std.Json(rename: "transparentTcp", omit_empty: true) pub f_transparent_tcp: Option<bool>
+    @std.Json(rename: "domains") pub f_domains: Option<NetworkDomainPermissions>
+    @std.Json(rename: "reviewDomains", omit_empty: true) pub f_review_domains: Vec<str>
+    @std.Json(rename: "unixSockets") pub f_unix_sockets: Option<NetworkUnixSocketPermissions>
+    @std.Json(rename: "allowUpstreamProxy") pub f_allow_upstream_proxy: bool
+    @std.Json(rename: "dangerouslyAllowAllUnixSockets") pub f_dangerously_allow_all_unix_sockets: bool
+    @std.Json(rename: "allowLocalBinding") pub f_allow_local_binding: Option<bool>
+    @std.Json(rename: "managedAllowedDomainsOnly") pub f_managed_allowed_domains_only: bool
+}
+
+@derive(std.Eq)
+pub struct EnvironmentNetworkPolicy { pub f_requires_proxy: bool, pub f_transparent_tcp: bool, pub f_domains: Option<NetworkDomainPermissions>, pub f_review_domains: Vec<str>, pub f_unix_sockets: Option<NetworkUnixSocketPermissions>, pub f_allow_upstream_proxy: bool, pub f_dangerously_allow_all_unix_sockets: bool, pub f_allow_local_binding: Option<bool>, pub f_managed_allowed_domains_only: bool }
+impl std.Json for EnvironmentNetworkPolicy {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let value = Write_EnvironmentNetworkPolicy { f_requires_proxy: if x.f_requires_proxy { .Some(true) } else { .None }, f_transparent_tcp: if x.f_transparent_tcp { .Some(true) } else { .None }, f_domains: x.f_domains.clone(), f_review_domains: x.f_review_domains.clone(), f_unix_sockets: x.f_unix_sockets.clone(), f_allow_upstream_proxy: x.f_allow_upstream_proxy.clone(), f_dangerously_allow_all_unix_sockets: x.f_dangerously_allow_all_unix_sockets.clone(), f_allow_local_binding: x.f_allow_local_binding.clone(), f_managed_allowed_domains_only: x.f_managed_allowed_domains_only.clone() }
+        value.to_json(mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        EnvironmentNetworkPolicy.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_EnvironmentNetworkPolicy.from_json_at(bytes, mut at, depth)?
+        EnvironmentNetworkPolicy { f_requires_proxy: move input.f_requires_proxy, f_transparent_tcp: move input.f_transparent_tcp, f_domains: move input.f_domains, f_review_domains: move input.f_review_domains, f_unix_sockets: move input.f_unix_sockets, f_allow_upstream_proxy: move input.f_allow_upstream_proxy, f_dangerously_allow_all_unix_sockets: move input.f_dangerously_allow_all_unix_sockets, f_allow_local_binding: move input.f_allow_local_binding, f_managed_allowed_domains_only: move input.f_managed_allowed_domains_only }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+@derive(std.Json)
+@std.Json(transparent)
+priv struct Wire_NetworkUnixSocketPermissions { value: Map<str, NetworkUnixSocketPermission> }
+@derive(std.Eq)
+pub struct NetworkUnixSocketPermissions { pub entries: Map<str, NetworkUnixSocketPermission> }
+pub fn NetworkUnixSocketPermissions.default() -> NetworkUnixSocketPermissions { NetworkUnixSocketPermissions { entries: Map.new<str, NetworkUnixSocketPermission>() } }
+priv fn sorted_NetworkUnixSocketPermissions(values: Map<str, NetworkUnixSocketPermission>) -> Map<str, NetworkUnixSocketPermission> {
+    let keys = values.keys()
+    keys.sort()
+    let result = Map.new<str, NetworkUnixSocketPermission>()
+    for k in keys {
+        if values.lookup(k) is .Some(v) { result.insert(k.clone(), v) }
+    }
+    move result
+}
+impl std.Json for NetworkUnixSocketPermissions {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let sorted = sorted_NetworkUnixSocketPermissions(x.entries)
+        sorted.to_json(mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        NetworkUnixSocketPermissions.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Wire_NetworkUnixSocketPermissions.from_json_at(bytes, mut at, depth)?
+        NetworkUnixSocketPermissions { entries: sorted_NetworkUnixSocketPermissions(input.value) }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+@derive(std.Eq, std.Json)
+@std.Json(deny_unknown_fields)
+pub struct CredentialProviderConfig {
+    @std.Json(rename: "env", default: true) pub f_env: Vec<str>
+    @std.Json(rename: "patterns", default: true) pub f_patterns: Vec<str>
+    @std.Json(rename: "url_prefixes", default: true) pub f_url_prefixes: Vec<str>
+    @std.Json(rename: "url_prefix_from_env", omit_empty: true) pub f_url_prefix_from_env: Option<str>
+    @std.Json(rename: "auth", default: true) pub f_auth: Vec<CredentialAuthMethod>
+    @std.Json(rename: "header", omit_empty: true) pub f_header: Option<str>
+    @std.Json(rename: "prefix", omit_empty: true) pub f_prefix: Option<str>
+}
+pub fn CredentialProviderConfig.default() -> CredentialProviderConfig { CredentialProviderConfig { f_env: [], f_patterns: [], f_url_prefixes: [], f_url_prefix_from_env: .None, f_auth: [], f_header: .None, f_prefix: .None } }
+pub fn CredentialProviderConfig.json_schema() -> str { r##"{"$schema":"http://json-schema.org/draft-07/schema#","additionalProperties":false,"definitions":{"CredentialAuthMethod":{"description":"Authentication formats supported by declarative credential providers.","enum":["bearer","token","basic","header"],"type":"string"}},"description":"Declarative description of an environment-backed credential family.","properties":{"auth":{"default":[],"items":{"$ref":"#/definitions/CredentialAuthMethod"},"type":"array"},"env":{"default":[],"items":{"type":"string"},"type":"array"},"header":{"type":["string","null"]},"patterns":{"default":[],"items":{"type":"string"},"type":"array"},"prefix":{"type":["string","null"]},"url_prefix_from_env":{"description":"Environment variable containing an additional URL prefix or hostname.","type":["string","null"]},"url_prefixes":{"default":[],"description":"URL prefixes authorized for injection. Bare loopback hosts imply HTTP; other bare hosts imply HTTPS.","items":{"type":"string"},"type":"array"}},"title":"CredentialProviderConfig","type":"object"}"## }
+
+pub fn NetworkPolicyDecision.as_str(v_self: NetworkPolicyDecision) -> str {
+    match v_self {
+        .VDeny => "deny",
+        .VAsk => "ask",
+    }
+}
+
+pub fn NetworkDecisionSource.as_str(v_self: NetworkDecisionSource) -> str {
+    match v_self {
+        .VBaselinePolicy => "baseline_policy",
+        .VModeGuard => "mode_guard",
+        .VProxyState => "proxy_state",
+        .VDecider => "decider",
+    }
+}

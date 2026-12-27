@@ -234,6 +234,19 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    policy = pathlib.Path(stage) / "policy.blood"
+    with policy.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "package",
+                sys.argv[1],
+                "codex-network-policy-types",
+                "codex_network_policy_types",
+            ],
+            stdout=sink,
+            check=True,
+        )
     chunks = pathlib.Path(stage) / "stream_text.blood"
     with chunks.open("w") as sink:
         subprocess.run(
@@ -242,6 +255,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    policy.replace("crates/codex_network_policy_types/lib.blood")
     chunks.replace("crates/codex_utils_stream_parser/lib.blood")
     guard.replace("prompt_guard.blood")
     ui.replace("ui_types.blood")

@@ -1,0 +1,56 @@
+namespace codex_infinity_blood
+
+test "domain permissions resolve in first-seen order and encode in key order" {
+    let rules = codex_network_policy_types.NetworkDomainPermissions.default()
+    for key in ["猫", "a", "猫"] {
+        rules.entries.push(codex_network_policy_types.NetworkDomainPermissionEntry { pattern: key.clone(), permission: .VAllow })
+    }
+    rules.entries.push(codex_network_policy_types.NetworkDomainPermissionEntry { pattern: "猫", permission: .VDeny })
+    rules.entries.push(codex_network_policy_types.NetworkDomainPermissionEntry { pattern: "猫", permission: .VNone })
+    let result = rules.effective_entries()
+    assert result.len() == 2
+    assert result[0].pattern == "猫"
+    assert result[0].permission is .VDeny
+    assert result[1].pattern == "a"
+    assert std.json.encode(rules) == r#"{"a":"allow","猫":"deny"}"#
+    assert rules.entries.len() == 5
+}
+
+test "serde map reads the last duplicate and rejects invalid permissions" {
+    let input = r#"{"z":"deny","a":"none","z":"allow"}"#
+    let rules = std.json.decode<codex_network_policy_types.NetworkDomainPermissions>(input) catch { std.json.Bad { .. } => { assert false; return } }
+    assert rules.entries.len() == 2
+    assert rules.entries[0].pattern == "a"
+    assert rules.entries[1].permission is .VAllow
+    for invalid in ["[]", "null", r#"{"a":"Allow"}"#, r#"{"a":0}"#] {
+        let decoded = try std.json.decode<codex_network_policy_types.NetworkDomainPermissions>(invalid)
+        assert decoded is .Err(_)
+    }
+}
+
+test "an omitted proxy flag defaults false while explicit local binding false survives" {
+    let input = r#"{"allowUpstreamProxy":false,"dangerouslyAllowAllUnixSockets":false,"managedAllowedDomainsOnly":true,"allowLocalBinding":false}"#
+    let policy = std.json.decode<codex_network_policy_types.EnvironmentNetworkPolicy>(input) catch { std.json.Bad { .. } => { assert false; return } }
+    assert !policy.f_requires_proxy
+    assert !policy.f_transparent_tcp
+    assert policy.f_review_domains.is_empty()
+    assert policy.f_allow_local_binding is .Some(false)
+    let encoded = std.json.encode(policy)
+    assert !encoded.contains("requiresProxy")
+    assert !encoded.contains("transparentTcp")
+    assert encoded.contains(r#""allowLocalBinding":false"#)
+}
+
+test "network decision labels and default provider settings" {
+    assert codex_network_policy_types.NetworkPolicyDecision.VDeny.as_str() == "deny"
+    assert codex_network_policy_types.NetworkPolicyDecision.VAsk.as_str() == "ask"
+    assert codex_network_policy_types.NetworkDecisionSource.VBaselinePolicy.as_str() == "baseline_policy"
+    assert codex_network_policy_types.NetworkDecisionSource.VModeGuard.as_str() == "mode_guard"
+    assert codex_network_policy_types.NetworkDecisionSource.VProxyState.as_str() == "proxy_state"
+    assert codex_network_policy_types.NetworkDecisionSource.VDecider.as_str() == "decider"
+    let defaults = codex_network_policy_types.CredentialProviderConfig.default()
+    let empty = std.json.decode<codex_network_policy_types.CredentialProviderConfig>("{}") catch { std.json.Bad { .. } => { assert false; return } }
+    assert defaults == empty
+    let sockets = codex_network_policy_types.NetworkUnixSocketPermissions.default()
+    assert std.json.encode(sockets) == "{}"
+}

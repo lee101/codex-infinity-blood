@@ -114,7 +114,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 7e0bb225fdf2bd44d11347ef9399cb401e559818
+git -C ../rust2blood checkout --detach c9045d378200f30ea51707f1132f7c7ea22412e3
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 9b1ef4ffc4745ad805cbaca6fdcb6fdf8c4847e0
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -256,10 +256,19 @@ separate continuation-generation request.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 11 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The CLI consumes
-codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-template and codex-collaboration-mode-templates
+reference checkout, 12 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The workspace includes
+codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-template and codex-collaboration-mode-templates
 as local Blood workspace libraries under `crates/`. This count excludes partial ports and treats
 development-only targets separately. The main agent still requires Rust.
+
+The generated network policy library resolves repeated domain permissions
+in first-seen order, with deny taking precedence over allow. It also
+handles the JSON representation of domain and Unix socket maps, the proxy
+settings and the credential configuration schemas. `make domain-parity`
+compares release executables on 9,331 ordered lists and 42 additional
+policy and schema cases. This requires the original Cargo dependencies
+in the local cache. The library defines policy data. The network proxy
+and sandbox still require the Rust backend.
 
 `cib render name=VALUE` reads a UTF-8 Codex template from stdin (1 MiB
 maximum). It supports repeated `{{ name }}` placeholders and escaped
