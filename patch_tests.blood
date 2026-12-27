@@ -1,0 +1,38 @@
+namespace codex_infinity_blood
+
+test "streamed patch handles every CRLF and header split" {
+    let text = "*** Begin Patch\r\n*** Environment ID: local\r\n*** Add File: file\r\n+x\r\n*** Update File: a\r\n*** Move to: b\r\n@@ anchor\r\n before\r\n-old\r\n+new\r\n*** End of File\r\n*** Delete File: c\r\n*** End Patch"
+    for i in 0..text.len()+1 {
+        let p = codex_infinity_blood.patch_parser.new()
+        codex_infinity_blood.patch_parser.push_delta(mut p,text[0..i]) catch { _ => { assert false; return } }
+        codex_infinity_blood.patch_parser.push_delta(mut p,text[i..text.len()]) catch { _ => { assert false; return } }
+        codex_infinity_blood.patch_parser.finish(mut p) catch { _ => { assert false; return } }
+        assert p.hunks.len() == 3
+        assert (p.environment_id ?? "") == "local"
+        assert p.hunks[0].contents == "x\n"
+        assert (p.hunks[1].move_path ?? "") == "b"
+        assert p.hunks[1].chunks.len() == 1
+        assert (p.hunks[1].chunks[0].change_context ?? "") == "anchor"
+        assert p.hunks[1].chunks[0].context[0].0 == 0
+        assert p.hunks[1].chunks[0].context[0].1 == 0
+        assert p.hunks[1].chunks[0].old_lines[1] == "old"
+        assert p.hunks[1].chunks[0].new_lines[1] == "new"
+        assert p.hunks[1].chunks[0].eof
+        assert p.hunks[2].kind == codex_infinity_blood.patch_parser.Kind.Delete
+    }
+}
+
+test "streamed patch exposes complete lines only" {
+    let p = codex_infinity_blood.patch_parser.new()
+    codex_infinity_blood.patch_parser.push_delta(mut p,"*** Begin Patch\n*** Add File: 猫\n+山") catch { _ => { assert false; return } }
+    assert p.hunks[0].contents == ""
+    codex_infinity_blood.patch_parser.push_delta(mut p,"海\n*** End Patch\n") catch { _ => { assert false; return } }
+    assert p.hunks[0].contents == "山海\n"
+    assert p.hunks[0].path == "猫"
+    codex_infinity_blood.patch_parser.finish(mut p) catch { _ => { assert false; return } }
+}
+
+test "single-file preview never accepts environment selection or moves" {
+    assert preview_update("x", "*** Begin Patch\n*** Environment ID: remote\n*** Update File: a\n-x\n+y\n*** End Patch") is .None
+    assert preview_update("x", "*** Begin Patch\n*** Update File: a\n*** Move to: b\n-x\n+y\n*** End Patch") is .None
+}

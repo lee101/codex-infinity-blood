@@ -136,6 +136,18 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    patch_parser = pathlib.Path(stage) / "patch_parser.blood"
+    with patch_parser.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "patch-parser",
+                pathlib.Path(sys.argv[1]) / "apply-patch/src",
+                "codex_infinity_blood.patch_parser",
+            ],
+            stdout=sink,
+            check=True,
+        )
     continuation = pathlib.Path(stage) / "continuation.blood"
     with continuation.open("w") as sink:
         subprocess.run(
@@ -350,6 +362,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     commands.replace("commands.blood")
     rpc.replace("rpc.blood")
     ideas.replace("ideas.blood")
+    patch_parser.replace("patch_parser.blood")
     continuation.replace("continuation.blood")
     compact.replace("compact.blood")
     model_code.replace("model_instructions.blood")

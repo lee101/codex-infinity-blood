@@ -3,8 +3,8 @@ Package {
     version: "0.1.0"
     entry: "codex_infinity_blood.main"
     ffi: Ffi {
-        symbols: ["cib_http_*"]
-        common: Link { c_sources: ["http_driver.c"], libs: ["curl"] }
+        symbols: ["cib_http_*", "cib_patch_*"]
+        common: Link { c_sources: ["http_driver.c", "patch_fs.c"], libs: ["curl"] }
     }
     deps: [
         Dep { name: "codex_utils_cached_str", caps: [] }

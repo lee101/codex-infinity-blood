@@ -443,6 +443,36 @@ wire and debug cases. The inline store cannot download external files.
 
 Offline commands include `cib truncate bytes 16 "some long output here"`, `cib elapsed 61000`, `cib provider host chatgpt.com`, `cib provider ollama http://localhost:11434/v1` and `cib provider key-marker`. The marker check examines an environment variable locally and only reports whether a prefix is present. It cannot authenticate a key.
 
+## Apply a local patch
+
+```sh
+cib apply-patch --check < change.patch
+cib apply-patch < change.patch
+```
+
+The native command reads a Codex patch from stdin. It supports Add File,
+Delete File, Update File and Move to, including sequential changes to the
+same file. Run it in a trusted, stable working directory. Review the patch
+before applying it. The command uses no model, shell or Rust agent.
+`--check` evaluates changes in memory without creating directories or
+writing files. It cannot guarantee that later writes will succeed.
+
+The generated Blood parser accepts complete patches and streaming deltas.
+Patch planning and text replacement run in Blood. A POSIX C adapter opens
+each directory component without following links, compares original bytes
+again before replacement or deletion, and publishes new contents via a
+temporary sibling. Writes precede deletions. **The batch is not atomic.**
+A write failure can leave earlier edits or newly created directories in
+place. Avoid concurrent writers. File ownership, ACLs and extended attributes
+are not copied. New files default to mode 0600.
+
+Use relative paths without empty, dot, parent or `.git` components. The
+command rejects environment selection, links, special files, non-UTF-8
+input, NUL bytes, occupied add or move destinations and conflicting paths.
+Limits are 256 hunks, 8 MiB per patch or file and 64 MiB of cumulative
+source and candidate text. The interactive coding agent still delegates
+tool execution to Rust.
+
 ## Single-file editing
 
 ```sh
@@ -450,7 +480,7 @@ cib edit "Rename the local variable total to subtotal" < original.py > candidate
 cib patch-preview "$(cat change.patch)" < original.py > candidate.py
 ```
 
-Always choose a different output path. Shell redirection truncates the destination before cib starts. The edit command sends the input to the model, checks its patch in memory and allows one retry with feedback. The preview command runs offline. Both accept a single Update File operation. They never use model-provided paths for filesystem access. Review the candidate before replacing your original. Multi-file patches and shell execution are still part of the Rust agent.
+Always choose a different output path. Shell redirection truncates the destination before cib starts. The edit command sends the input to the model, checks its patch in memory and allows one retry with feedback. The preview command runs offline. Both accept a single Update File operation. They never use model-provided paths for filesystem access. Review the candidate before replacing your original.
 
 Run `make preview-parity` to compare 84 updates against the Rust streaming
 parser and file update code. The cases cover interleaved appends and
@@ -581,7 +611,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 59f4c459d79c459e6ae4b9e5fdd3a66a64f40be9
+git -C ../rust2blood checkout --detach b5d3aed72e7f0ab20e1444ad40dafbc6bbbd530f
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
