@@ -39,10 +39,59 @@ fn response_endpoint() -> Option<str> needs { std.sys.Env } {
     regional_endpoint("")
 }
 
-fn check_endpoint() -> bool needs { std.sys.Env, std.sys.Stdio } {
-    if response_endpoint() is .Some(_) { return true }
-    std.sys.Stdio.eprintln("cib: invalid CIB_OPENAI_REGION. Use a supported lowercase region code or unset it.")
-    false
+// An optional configRequirements/read result can narrow native destinations.
+// Only the existing trusted regional selector constructs the endpoint.
+priv fn request_rules(url: std.url.Url) -> codex_infinity_blood.network_policy.DestinationPolicy needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let local = codex_infinity_blood.network_policy.DestinationPolicy.Restricted { allowed_hosts: [url.host.clone()] }
+    let .Some(path) = std.sys.Env.var("CIB_CONFIG_REQUIREMENTS_FILE") else {
+        if std.sys.Env.var_bytes("CIB_CONFIG_REQUIREMENTS_FILE") is .Some(_) {
+            fail std.sys.io(.Invalid, "application network policy unavailable")
+        }
+        return move local
+    }
+    let bytes = codex_utils_path.read_bounded_nofollow(path,1048576) catch {
+        _ => { fail std.sys.io(.Invalid, "application network policy unavailable") }
+    }
+    let json = bytes.to_str() catch { _ => { fail std.sys.io(.Invalid, "application network policy unavailable") } }
+    let .Some(rules) = codex_infinity_blood.network_policy.destinations(local,json) else {
+        fail std.sys.io(.Invalid, "application network policy unavailable")
+    }
+    move rules
+}
+
+struct AuthorizedEndpoint {
+    destination: str
+    permit: codex_infinity_blood.network_policy.NetworkPermit
+}
+
+fn AuthorizedEndpoint.close(move endpoint: AuthorizedEndpoint) {
+    codex_infinity_blood.network_policy.NetworkPermit.close(move endpoint.permit)
+}
+
+fn authorize_endpoint() -> AuthorizedEndpoint needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let .Some(destination) = response_endpoint() else { fail std.sys.io(.Invalid,"invalid CIB_OPENAI_REGION") }
+    let url = std.url.parse(destination) catch { _ => { fail std.sys.io(.Invalid,"invalid CIB_OPENAI_REGION") } }
+    let rules = request_rules(url)?
+    let controller = codex_infinity_blood.network_policy.NetworkPolicyController.new()
+    defer codex_infinity_blood.network_policy.NetworkPolicyController.close(move controller)
+    let policy = controller.policy()
+    defer codex_infinity_blood.network_policy.NetworkPolicy.close(move policy)
+    if !controller.publish(policy.revision(),rules) { fail std.sys.io(.Invalid,"application network policy unavailable") }
+    let permit = policy.acquire(url) catch { _ => { fail std.sys.io(.Invalid,"application network policy denied") } }
+    AuthorizedEndpoint { destination: move destination, permit: move permit }
+}
+
+fn check_endpoint() -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let endpoint = authorize_endpoint() catch {
+        err => {
+            if err.path == "invalid CIB_OPENAI_REGION" {
+                std.sys.Stdio.eprintln("cib: invalid CIB_OPENAI_REGION. Use a supported lowercase region code or unset it.")
+            } else { std.sys.Stdio.eprintln("cib: ${err.path}") }
+            return false
+        }
+    }
+    AuthorizedEndpoint.close(move endpoint)
+    true
 }
 
 test "regional routing only permits configured API hosts" {

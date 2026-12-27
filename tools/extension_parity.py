@@ -207,7 +207,7 @@ ts-rs="11"
     (wd / "package.blood").write_text('Package { name:"probe", entry:"probe.main" }\n')
     for u in graph:
         (wd / (u["namespace"] + ".blood")).write_text(u["source"])
-    code = Path("tools/extension_probe.blood").read_text()
+    code = Path("tools/extension_probe.blood.in").read_text()
     statements = []
     for name in contracts:
         for key, method in [

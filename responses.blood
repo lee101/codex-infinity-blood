@@ -35,10 +35,8 @@ fn report_response_limit() needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("cib: response exceeds the ${response_limit_bytes()/1048576} MiB byte limit")
 }
 
-priv fn start_request(move payload: std.bytes.Bytes, ca: str) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
-    let .Some(destination) = response_endpoint() else {
-        fail std.sys.io(.Invalid, "invalid CIB_OPENAI_REGION")
-    }
+priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: AuthorizedEndpoint) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    endpoint.permit.check() catch { _ => { fail std.sys.io(.Invalid,"application network policy denied") } }
     // API keys do not use the Codex backend, even when compression is enabled.
     let compression = codex_infinity_blood.request_body.responses_request_compression(true, false, true)
     let json = codex_infinity_blood.request_body.encoded_json(move payload)
@@ -76,7 +74,7 @@ priv fn start_request(move payload: std.bytes.Bytes, ca: str) -> std.sys.IoChild
         args.push("--expand-header")
         args.push("$name: {{$variable}}")
     }
-    args.push(move destination)
+    args.push(endpoint.destination.clone())
     let cmd = std.sys.argv_command(args)
     let opts = std.sys.SpawnOptions {
         stdin: .Pipe, stdout: .Capture, stderr: .Capture,
@@ -140,10 +138,12 @@ fn request_error_suffix(response: std.sys.Output) -> str needs { std.sys.Clock, 
 }
 
 fn send_request(move payload: std.bytes.Bytes) -> Option<std.sys.Output> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let endpoint = authorize_endpoint()?
+    defer AuthorizedEndpoint.close(move endpoint)
     let tmp = request_bundle()?
     let ca = bundle_path(tmp)
     defer close_bundle(move tmp)
-    let child = start_request(move payload, ca)?
+    let child = start_request(move payload, ca, endpoint)?
     // curl checks Content-Length. Count actual stdout bytes even if the
     // length is unavailable, incorrect, or the transport ignores its cap.
     let prefix = response_prefix(mut child) catch {
@@ -179,7 +179,7 @@ fn response_text(raw: str) -> str fails { std.json.Bad } {
 }
 
 fn report_request_failure(err: std.sys.IoError) needs { std.sys.Stdio } {
-    if err.path == "HTTP redirect refused" || err.path == "invalid HTTP response" || err.path.starts_with("cannot load CA bundle from ") { std.sys.Stdio.eprintln("cib: ${err.path}") }
+    if err.path == "application network policy unavailable" || err.path == "application network policy denied" || err.path == "HTTP redirect refused" || err.path == "invalid HTTP response" || err.path.starts_with("cannot load CA bundle from ") { std.sys.Stdio.eprintln("cib: ${err.path}") }
     else { std.sys.Stdio.eprintln("cib: could not run curl 8.3+") }
 }
 
@@ -278,10 +278,12 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys
     let payload = body(model, if planning { ChatMode.Planning } else { ChatMode.Plain }, [Turn { role: "user", content: move prompt }], stream, false, .None)
     if stream {
         if json { std.sys.Stdio.eprintln("cib: choose --stream or --raw-response"); return 2 }
+        let endpoint = authorize_endpoint() catch { err => { report_request_failure(err); return 1 } }
+        defer AuthorizedEndpoint.close(move endpoint)
         let tmp = request_bundle() catch { err => { report_request_failure(err); return 1 } }
         let ca = bundle_path(tmp)
         defer close_bundle(move tmp)
-        let child = start_request(move payload, ca) catch { err => { report_request_failure(err); return 1 } }
+        let child = start_request(move payload, ca, endpoint) catch { err => { report_request_failure(err); return 1 } }
         let prefix = response_prefix(mut child) catch {
             err => { std.sys.IoChild.abort(move child); report_request_failure(err); return 1 }
         }

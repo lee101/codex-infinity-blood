@@ -1,0 +1,64 @@
+namespace probe
+priv fn record(mut held: Vec<NetworkPermit>, p: NetworkPolicy, url: std.url.Url, sdk: bool) -> str {
+    if sdk {
+        let permit = p.acquire_for_unsupported_sdk() catch { e => { return "$e" } }
+        held.push_linear(move permit)
+    } else {
+        let permit = p.acquire(url) catch { e => { return "$e" } }
+        held.push_linear(move permit)
+    }
+    "ok"
+}
+priv fn trace(row: Vec<str>) -> Vec<str> needs { std.tasks.Tasks } fails { std.Malformed } {
+    let url = std.url.parse(row[0])?
+    let c = NetworkPolicyController.new()
+    defer NetworkPolicyController.close(move c)
+    let p = c.policy()
+    defer NetworkPolicy.close(move p)
+    let account = p.for_current_account()
+    defer NetworkPolicy.close(move account)
+    let initial = p.revision()
+    let .Some(changes) = p.changes() else { return [] }
+    defer PolicyChanges.close(move changes)
+    let local = DestinationPolicy.Restricted { allowed_hosts: ["example.com","[::1]","127.0.0.1","xn--9ca.test"] }
+    let server = destinations(local,row[2])
+    let held = Vec.new_linear<NetworkPermit>()
+    let out = Vec.new<str>()
+    for step in row[1].chars() {
+        let rev = p.revision()
+        let result = ""
+        match step {
+            117 => { result = "${c.publish(rev,.Unrestricted)}" },
+            114 => { result = "${c.publish(rev,local)}" },
+            100 => { result = "${c.publish(rev,.Restricted { allowed_hosts: [] })}" },
+            115 => { result = "${c.publish(initial,.Unrestricted)}" },
+            120 => { p.invalidate() },
+            102 => { c.unavailable(rev) },
+            111 => { c.unavailable(initial) },
+            109 => {
+                if server is .Some(rules) { result = "${c.publish(rev,rules)}" }
+                else { c.unavailable(rev) }
+            },
+            97 => { result = record(mut held,account,url,false) },
+            _ => { result = record(mut held,p,url,step == 107) },
+        }
+        let changed = changes.has_changed()
+        if changed { assert changes.changed() }
+        let active = ""
+        for permit in held {
+            if (try permit.check()) is .Ok(_) { active.push("1") } else { active.push("0") }
+        }
+        out.push("$result/$changed/$active")
+    }
+    Vec.drain_with(move held) { move v => NetworkPermit.close(move v) }
+    move out
+}
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let cases = std.json.decode<Vec<Vec<str>>>(std.sys.Stdio.read_all_bytes(16777216)?.to_str()?)?
+    provide { std.tasks.PoolTasks } {
+        for row in cases {
+            let result = trace(row)?
+            std.sys.Stdio.write_out("${std.json.encode(result)}\n")?
+        }
+    }
+}

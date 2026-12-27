@@ -176,6 +176,39 @@ before launching curl. Unknown codes and arbitrary URLs stop the request.
 This setting affects native exec, chat and edit. Availability depends on the
 account and deployment. Tests use a mock transport and a loopback server.
 
+### Application network restrictions
+
+Native requests can read a saved `configRequirements/read` result. Set
+`CIB_CONFIG_REQUIREMENTS_FILE` to a regular UTF-8 JSON file up to 1 MiB.
+Use the result object without a JSON-RPC wrapper. For example, this file
+permits the default host and excludes the regional hosts.
+
+```json
+{"requirements":{"application":{"network":{"enabled":true,"domains":{"api.openai.com":"allow"}}}}}
+```
+
+CIB intersects the snapshot with the selected trusted destination. Enabled
+rules permit exact host names only. An explicit null at any level or a
+disabled rule keeps the local restrictions. Missing fields, invalid input,
+a missing file or a final symlink block the request. Leaving the variable
+unset preserves the existing endpoint checks. This setting affects native
+HTTP calls, including file-tool follow-ups. It does not govern shell commands
+or the Rust agent.
+
+The CLI reads the file at startup of a native request flow and checks again
+before each send. Updating the file can block the next request. It cannot
+cancel an already running curl subprocess. The generated controller supports
+in-process cancellation of cooperative Blood tasks. CIB does not yet subscribe
+to live account or app-server changes.
+
+`make network-parity` runs the six Rust policy tests and compares 3,960
+sequences covering 104,280 transitions. These include permission changes,
+stale publications, revocation, unavailable policies, and TUI server rules.
+Blood tests exercise concurrent cancellation, credential binding and
+shutdown of change subscribers.
+
+### Endpoint diagnostics
+
 Run `cib provider endpoint https://eu.api.openai.com/v1` offline to see
 the destination classification and both URL validation results. The general
 validator allows loopback HTTP. The HTTPS validator excludes userinfo and
@@ -385,7 +418,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 882284ad459fdd9107f21ef2ad28e261ade177ad
+git -C ../rust2blood checkout --detach 450fb5a65e2711f4477d43f5d1fb3c0278996bc5
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml

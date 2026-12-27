@@ -286,6 +286,13 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
              "codex_infinity_blood.redirect"],
             stdout=sink, check=True,
         )
+    network = pathlib.Path(stage) / "network_policy.blood"
+    with network.open("w") as sink:
+        subprocess.run(
+            [sys.argv[2], "network-policy", sys.argv[1], "codex_infinity_blood.network_policy"],
+            stdout=sink, check=True,
+        )
+    network.replace("network_policy.blood")
     redirect.replace("redirect.blood")
     limit.replace("response_limit.blood")
     request_body.replace("request_body.blood")

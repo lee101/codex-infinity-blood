@@ -217,3 +217,7 @@ path-links-parity:
 .PHONY: extension-parity
 extension-parity:
 	python3 tools/extension_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: network-parity
+network-parity:
+	python3 tools/network_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

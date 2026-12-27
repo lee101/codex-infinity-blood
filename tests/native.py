@@ -300,6 +300,114 @@ class Native(unittest.TestCase):
                         self.assertIn("CODEX_CA_CERTIFICATE", result.stderr)
                     self.assertEqual(list(scratch.iterdir()), [])
 
+    def test_server_network_snapshot(self):
+        root = Path(self.env["PATH"].split(os.pathsep)[0])
+        policy = root / "private-rules.json"
+        self.env["CIB_CONFIG_REQUIREMENTS_FILE"] = str(policy)
+        for network in [
+            None,
+            {"enabled": False, "domains": {}},
+            {"enabled": True, "domains": {"api.openai.com": "allow"}},
+        ]:
+            policy.write_text(
+                json.dumps({"requirements": {"application": {"network": network}}})
+            )
+            for flags in [[], ["--stream", "-m", "response.completed"]]:
+                result = self.call(*flags, "hello")
+                self.assertEqual(result.returncode, 0, result.stderr)
+        self.env["CIB_OPENAI_REGION"] = "eu"
+        self.assertIn("network policy denied", self.call("hello").stderr)
+        policy.unlink()
+        self.assertIn("network policy unavailable", self.call("hello").stderr)
+
+    def test_network_rechecked_before_file_followup(self):
+        root = Path(self.env["PATH"].split(os.pathsep)[0])
+        policy = root / "rules.json"
+        policy.write_text('{"requirements":null}')
+        self.env["CIB_CONFIG_REQUIREMENTS_FILE"] = str(policy)
+        selected = root / "file.txt"
+        selected.write_text("private-first-line\\n猫\\nlast\\n")
+        (root / "curl").write_text(
+            CURL.replace(
+                "data=json.load(sys.stdin)",
+                """
+with open(os.environ["CIB_CONFIG_REQUIREMENTS_FILE"],"w") as out:
+    json.dump({"requirements":{"application":{"network":{"enabled":True,"domains":{}}}}},out)
+with open(os.environ["CIB_CONFIG_REQUIREMENTS_FILE"]+".started","a") as log:
+    log.write("started")
+data=json.load(sys.stdin)
+""",
+            )
+        )
+        result = self.call("--file", selected, "-m", "file-success", "check line two")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("application network policy denied", result.stderr)
+        self.assertNotIn("private-first-line", result.stderr)
+        self.assertEqual((root / "rules.json.started").read_text(), "started")
+
+    def test_denied_network_never_starts_transport(self):
+        root = Path(self.env["PATH"].split(os.pathsep)[0])
+        marker = root / "unexpected"
+        (root / "curl").write_text(f"#!/bin/sh\ntouch '{marker}'\nexit 9\n")
+        policy = root / "private-rules.json"
+        self.env["CIB_CONFIG_REQUIREMENTS_FILE"] = str(policy)
+        for bad in [
+            b"\xff",
+            b'{"requirements":{}}',
+            b'{"requirements":{"application":{}}}',
+            b'{"requirements":null} trailing',
+            b'{"requirements":{"application":{"network":{"enabled":false}}}}',
+            b" " * 1048577,
+            *[
+                json.dumps(
+                    {
+                        "requirements": {
+                            "application": {
+                                "network": {
+                                    "enabled": True,
+                                    "domains": domains,
+                                }
+                            }
+                        }
+                    }
+                ).encode()
+                for domains in [
+                    {},
+                    {"api.openai.com": "deny"},
+                    {"api.openai.com": "unknown"},
+                    {"*.openai.com": "allow"},
+                    {"api.openai.com.evil.test": "allow"},
+                ]
+            ],
+        ]:
+            policy.write_bytes(bad)
+            for args in [
+                ("exec", "hi"),
+                ("exec", "--stream", "hi"),
+                ("chat",),
+                ("edit", "test"),
+                ("exec", "--file", str(policy), "question"),
+            ]:
+                result = subprocess.run(
+                    [BINARY, *args],
+                    env=self.env,
+                    input=b"",
+                    capture_output=True,
+                    timeout=5,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 2, (args, result.stderr))
+                self.assertIn(b"application network policy", result.stderr)
+                self.assertNotIn(b"private-rules", result.stderr)
+                self.assertNotIn(b"test-secret", result.stderr)
+                self.assertFalse(marker.exists())
+        policy.unlink()
+        target = root / "other"
+        target.write_text('{"requirements":null}')
+        policy.symlink_to(target)
+        self.assertEqual(self.call("hi").returncode, 2)
+        self.assertFalse(marker.exists())
+
     def test_region_transport(self):
         for region in ("us", "eu", "au", "jp", "ca", "kr", "gb", "sg", "ae", "in"):
             self.env["CIB_OPENAI_REGION"] = region

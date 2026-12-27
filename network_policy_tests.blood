@@ -1,0 +1,154 @@
+namespace codex_infinity_blood.network_policy
+test "account permit lifecycle" {
+    let c = NetworkPolicyController.new()
+    defer NetworkPolicyController.close(move c)
+    let p = c.policy()
+    defer NetworkPolicy.close(move p)
+    let revision = p.revision()
+    assert c.publish(revision, .Unrestricted)
+    let account = p.for_current_account()
+    defer NetworkPolicy.close(move account)
+    let url = std.url.parse("https://example.com")?
+    let active = account.acquire(url)?
+    defer NetworkPermit.close(move active)
+    let other = active.share()
+    NetworkPermit.close(move other)
+    active.check()?
+    p.invalidate()
+    assert !c.publish(revision, .Unrestricted)
+    assert c.publish(p.revision(), .Unrestricted)
+    assert (try active.check()) is .Err(.Revoked)
+}
+test "work races permit revocation" {
+    provide { std.tasks.PoolTasks } {
+        let c = NetworkPolicyController.new()
+        defer NetworkPolicyController.close(move c)
+        let p = c.policy()
+        defer NetworkPolicy.close(move p)
+        let .Some(changes) = p.changes() else { assert false; return }
+        defer PolicyChanges.close(move changes)
+        assert c.publish(p.revision(),.Unrestricted)
+        assert changes.changed()
+        assert !changes.has_changed()
+        let active = p.acquire_for_unsupported_sdk()?
+        defer NetworkPermit.close(move active)
+        let ready = active.run() { => 42u64 }?
+        assert ready == 42
+        assert c.publish(p.revision(),.Restricted { allowed_hosts: ["example.com"] })
+        let outcome = try active.run() { => 10u64 }
+        assert outcome is .Err(.Revoked)
+    }
+}
+
+test "revoking in-flight SDK work wakes its blocking operation" {
+    provide { std.tasks.PoolTasks } {
+        let c = NetworkPolicyController.new()
+        defer NetworkPolicyController.close(move c)
+        let p = c.policy()
+        defer NetworkPolicy.close(move p)
+        assert c.publish(p.revision(), .Unrestricted)
+        let permit = p.acquire_for_unsupported_sdk()?
+        defer NetworkPermit.close(move permit)
+        let started = std.sync.WaitFlag.new()
+        defer std.sync.WaitFlag.close(move started)
+        let blocked = std.sync.WaitFlag.new()
+        defer std.sync.WaitFlag.close(move blocked)
+        let ended = std.sync.WaitFlag.new()
+        defer std.sync.WaitFlag.close(move ended)
+        scope {
+            let worker = fork {
+                let outcome = try permit.run() { =>
+                    started.notify_all()
+                    blocked.wait_cancel(.Some(3000000000))
+                }
+                ended.notify_all()
+                outcome is .Err(.Revoked)
+            }
+            assert started.wait_timeout(1000000000)
+            assert c.publish(p.revision(),.Restricted { allowed_hosts: ["example.com"] })
+            assert ended.wait_timeout(1000000000)
+            assert std.tasks.Task.join_ok(move worker)
+        }
+    }
+}
+
+priv fn decision(p: NetworkPolicy, url: std.url.Url) -> Option<NetworkPolicyDenied> {
+    let active = p.acquire(url) catch { e => { return .Some(e) } }
+    NetworkPermit.close(move active)
+    .None
+}
+
+test "binding intersects endpoints and refuses unrelated controllers or old accounts" {
+    let c = NetworkPolicyController.new()
+    defer NetworkPolicyController.close(move c)
+    let p = c.policy()
+    defer NetworkPolicy.close(move p)
+    assert c.publish(p.revision(), .Unrestricted)
+    let a = std.url.parse("https://example.com/a")?
+    let b = std.url.parse("https://example.com/b")?
+    let other = std.url.parse("https://example.com/b?q=1")?
+    let caller = p.restrict_to_endpoints([a.clone(),b.clone()])
+    defer NetworkPolicy.close(move caller)
+    let account = p.for_current_account()
+    defer NetworkPolicy.close(move account)
+    let credential = account.restrict_to_endpoints([other.clone(),b.clone()])
+    defer NetworkPolicy.close(move credential)
+    let .Some(bound) = caller.with_account_binding(credential) else { assert false; return }
+    defer NetworkPolicy.close(move bound)
+    assert decision(bound,a) == .Some(.Destination)
+    assert decision(bound,other) == .Some(.Destination)
+    assert decision(bound,b) is .None
+    let independent = NetworkPolicyController.new()
+    defer NetworkPolicyController.close(move independent)
+    let foreign = independent.policy()
+    defer NetworkPolicy.close(move foreign)
+    if move caller.with_account_binding(foreign) is .Some(bad) { NetworkPolicy.close(move bad); assert false }
+    let open = NetworkPolicy.unmanaged()
+    defer NetworkPolicy.close(move open)
+    let .Some(inherited) = open.with_account_binding(bound) else { assert false; return }
+    defer NetworkPolicy.close(move inherited)
+    assert inherited == bound
+    assert decision(inherited,b) is .None
+    p.invalidate()
+    assert c.publish(p.revision(),.Unrestricted)
+    let fresh = p.for_current_account()
+    defer NetworkPolicy.close(move fresh)
+    if move bound.with_account_binding(fresh) is .Some(bad) { NetworkPolicy.close(move bad); assert false }
+    assert decision(bound,b) == .Some(.Revoked)
+    assert decision(inherited,b) == .Some(.Revoked)
+    assert decision(bound,a) == .Some(.Destination)
+}
+
+test "shared permit survives release of original and controller" {
+    let c = NetworkPolicyController.new()
+    let p = c.policy()
+    let policy = p.share()
+    assert c.publish(p.revision(),.Unrestricted)
+    let original = p.acquire_for_unsupported_sdk() catch { _ => { NetworkPolicy.close(move policy); NetworkPolicy.close(move p); NetworkPolicyController.close(move c); assert false; return } }
+    let copy = original.share()
+    NetworkPermit.close(move original)
+    NetworkPolicy.close(move p)
+    NetworkPolicyController.close(move c)
+    assert (try copy.check()) is .Ok(_)
+    policy.invalidate()
+    assert (try copy.check()) is .Err(.Revoked)
+    NetworkPolicy.close(move policy)
+    NetworkPermit.close(move copy)
+}
+test "last sender closes watchers without discarding the last update" {
+    provide { std.tasks.PoolTasks } {
+        let c = NetworkPolicyController.new()
+        let p = c.policy()
+        let .Some(w) = p.changes() else { NetworkPolicy.close(move p); NetworkPolicyController.close(move c); assert false; return }
+        defer PolicyChanges.close(move w)
+        let owner = c.share()
+        NetworkPolicyController.close(move c)
+        assert owner.publish(p.revision(),.Unrestricted)
+        NetworkPolicy.close(move p)
+        NetworkPolicyController.close(move owner)
+        assert w.has_changed()
+        assert w.changed()
+        assert !w.has_changed()
+        assert !w.changed()
+    }
+}
