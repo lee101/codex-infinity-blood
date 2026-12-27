@@ -1,14 +1,5 @@
 namespace codex_infinity_blood
 
-@derive(Copy, std.Eq, std.Ord)
-pub enum PlanTag { VProposedPlan, }
-
-pub fn rust_const_OPEN_TAG() -> str { "<proposed_plan>" }
-
-pub fn rust_const_CLOSE_TAG() -> str { "</proposed_plan>" }
-
-namespace codex_infinity_blood
-
 @derive(std.Eq)
 pub struct StreamTextChunk<T> { pub visible_text: str, pub extracted: Vec<T> }
 
@@ -25,8 +16,84 @@ pub trait StreamTextParser<Extracted> {
     fn finish(mut v_self: Self) -> StreamTextChunk<Extracted> from {}
 }
 
+pub fn rust_const_OPEN_TAG() -> str { "<proposed_plan>" }
+
+pub fn rust_const_CLOSE_TAG() -> str { "</proposed_plan>" }
+
+@derive(Copy, std.Eq)
+pub enum PlanTag { VProposedPlan, }
+
 @derive(std.Eq)
 pub enum ProposedPlanSegment { VNormal(str), VProposedPlanStart, VProposedPlanDelta(str), VProposedPlanEnd, }
+
+pub struct ProposedPlanParser { pub parser: TaggedLineParser<PlanTag> }
+
+pub fn ProposedPlanParser.new() -> ProposedPlanParser {
+    ProposedPlanParser { parser: TaggedLineParser.new([TagSpec { open: "<proposed_plan>", close: "</proposed_plan>", tag: PlanTag.VProposedPlan }]) }
+}
+
+pub fn ProposedPlanParser.default() -> ProposedPlanParser {
+    ProposedPlanParser.new()
+}
+
+impl StreamTextParser<ProposedPlanSegment> for ProposedPlanParser {
+    fn push_str(mut v_self: Self, v_chunk: str) -> StreamTextChunk<ProposedPlanSegment> {
+        map_segments(v_self.parser.parse(v_chunk))
+    }
+    fn finish(mut v_self: Self) -> StreamTextChunk<ProposedPlanSegment> {
+        map_segments(v_self.parser.finish())
+    }
+}
+
+pub fn map_segments(move v_segments: Vec<TaggedLineSegment<PlanTag>>) -> StreamTextChunk<ProposedPlanSegment> {
+    let v_out = StreamTextChunk.default<ProposedPlanSegment>()
+    for v_segment in move v_segments {
+        let v_mapped = match move v_segment {
+            .VNormal(v_text) => ProposedPlanSegment.VNormal(move v_text),
+            .VTagStart(_) => {
+                ProposedPlanSegment.VProposedPlanStart
+            },
+            .VTagDelta(_, v_text) => {
+                ProposedPlanSegment.VProposedPlanDelta(move v_text)
+            },
+            .VTagEnd(_) => {
+                ProposedPlanSegment.VProposedPlanEnd
+            },
+        }
+        if v_mapped is .VNormal(v_text) {
+            v_out.visible_text.push(v_text)
+        }
+        v_out.extracted.push(v_mapped)
+    }
+    v_out
+}
+
+pub fn strip_proposed_plan_blocks(v_text: str) -> str {
+    let v_parser = ProposedPlanParser.new()
+    let v_out = v_parser.push_str(v_text).visible_text
+    v_out.push(v_parser.finish().visible_text)
+    v_out
+}
+
+pub fn extract_proposed_plan_text(v_text: str) -> Option<str> {
+    let v_parser = ProposedPlanParser.new()
+    let v_plan_text = ""
+    let v_saw_plan_block = false
+    { let first_run = v_parser.push_str(v_text).extracted; let second_run = v_parser.finish().extracted; first_run.append_move(move second_run); for v_segment in move first_run {
+        match move v_segment {
+            .VProposedPlanStart => {
+                v_saw_plan_block = true
+                v_plan_text.clear()
+            },
+            .VProposedPlanDelta(v_delta) => {
+                v_plan_text.push(v_delta)
+            },
+            .VProposedPlanEnd => {},
+            .VNormal(_) => {},
+        }
+    } }
+    if v_saw_plan_block { .Some(v_plan_text) } else { .None }
+}
 
 @derive(std.Eq)
 pub struct AssistantTextChunk { pub visible_text: str, pub citations: Vec<str>, pub plan_segments: Vec<ProposedPlanSegment> }
@@ -235,7 +302,7 @@ pub fn TaggedLineParser.is_tag_prefix<T: std.Copy + std.Eq>(v_self: TaggedLinePa
     (for element in v_self.specs { if (element.open.starts_with(trimmed_slug) || element.close.starts_with(trimmed_slug)) { break true } } else { false })
 }
 
-@derive(std.Eq)
+@derive(Copy, std.Eq)
 pub enum CitationTag { VCitation, }
 
 pub fn rust_const_CITATION_OPEN() -> str { "<oai-mem-citation>" }

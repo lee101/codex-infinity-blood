@@ -236,22 +236,16 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
         )
     chunks = pathlib.Path(stage) / "stream_text.blood"
     with chunks.open("w") as sink:
-        subprocess.run(
-            [sys.argv[2], "slice",
-             pathlib.Path(sys.argv[1]) / "utils/stream-parser/src/proposed_plan.rs",
-             "codex_infinity_blood", "PlanTag", "OPEN_TAG", "CLOSE_TAG"],
-            stdout=sink,
-            check=True,
-        )
         stream_src = pathlib.Path(sys.argv[1]) / "utils/stream-parser/src"
         assistant = stream_src / "assistant_text.rs"
         inline = stream_src / "inline_hidden_tag.rs"
         tagged = stream_src / "tagged_line_parser.rs"
         subprocess.run(
             [sys.argv[2], "types", "codex_infinity_blood",
-             "--native-default", "ProposedPlanParser",
+             "--native-method", "TaggedLineParser::parse",
+             "--native-method", "TaggedLineParser::finish",
              "--module", stream_src / "stream_text.rs",
-             stream_src / "proposed_plan.rs", "ProposedPlanSegment",
+             "--module", stream_src / "proposed_plan.rs",
              "--module", assistant,
              "--module", inline,
              tagged, "TagSpec",

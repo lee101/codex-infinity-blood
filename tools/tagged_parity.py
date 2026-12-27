@@ -73,15 +73,15 @@ test "tagged lines match Rust per push and flush" {
     for text in INPUTS {
         for i in 0..=text.len() {
             if !text.is_char_boundary(i) { continue }
-            let parser = new_tagged_lines<u64>([
+            let parser = TaggedLineParser.new<u64>([
                 TagSpec { open: "<a>", close: "</a>", tag: 1 },
                 TagSpec { open: "<b>", close: "</b>", tag: 2 }
             ])
             let trace = ""
-            trace_tags(mut trace, tag_parse(mut parser, text[0..i]))
-            trace_tags(mut trace, tag_parse(mut parser, text[i..text.len()]))
-            trace_tags(mut trace, tag_finish(mut parser))
-            trace_tags(mut trace, tag_finish(mut parser))
+            trace_tags(mut trace, parser.parse(text[0..i].clone()))
+            trace_tags(mut trace, parser.parse(text[i..text.len()].clone()))
+            trace_tags(mut trace, parser.finish())
+            trace_tags(mut trace, parser.finish())
             assert trace == expected[n]
             n += 1
         }

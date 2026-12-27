@@ -15,7 +15,7 @@ test "proposed plan chunk boundaries match Codex" {
     assert extract_proposed_plan_text(text0) == .None
     for i in 0..=text0.len() {
         if !text0.is_char_boundary(i) { continue }
-        let parser = new_plan_parser()
+        let parser = ProposedPlanParser.new()
         let first = parser.push_str(text0[0..i].clone())
         let last = parser.push_str(text0[i..text0.len()].clone())
         let tail = parser.finish()
@@ -35,7 +35,7 @@ test "proposed plan chunk boundaries match Codex" {
     assert extract_proposed_plan_text(text1) == .None
     for i in 0..=text1.len() {
         if !text1.is_char_boundary(i) { continue }
-        let parser = new_plan_parser()
+        let parser = ProposedPlanParser.new()
         let first = parser.push_str(text1[0..i].clone())
         let last = parser.push_str(text1[i..text1.len()].clone())
         let tail = parser.finish()
@@ -55,7 +55,7 @@ test "proposed plan chunk boundaries match Codex" {
     assert extract_proposed_plan_text(text2) == .None
     for i in 0..=text2.len() {
         if !text2.is_char_boundary(i) { continue }
-        let parser = new_plan_parser()
+        let parser = ProposedPlanParser.new()
         let first = parser.push_str(text2[0..i].clone())
         let last = parser.push_str(text2[i..text2.len()].clone())
         let tail = parser.finish()
@@ -75,7 +75,7 @@ test "proposed plan chunk boundaries match Codex" {
     assert extract_proposed_plan_text(text3) == .None
     for i in 0..=text3.len() {
         if !text3.is_char_boundary(i) { continue }
-        let parser = new_plan_parser()
+        let parser = ProposedPlanParser.new()
         let first = parser.push_str(text3[0..i].clone())
         let last = parser.push_str(text3[i..text3.len()].clone())
         let tail = parser.finish()
@@ -95,7 +95,7 @@ test "proposed plan chunk boundaries match Codex" {
     assert extract_proposed_plan_text(text4) == .Some("1. first\r\n")
     for i in 0..=text4.len() {
         if !text4.is_char_boundary(i) { continue }
-        let parser = new_plan_parser()
+        let parser = ProposedPlanParser.new()
         let first = parser.push_str(text4[0..i].clone())
         let last = parser.push_str(text4[i..text4.len()].clone())
         let tail = parser.finish()
@@ -115,7 +115,7 @@ test "proposed plan chunk boundaries match Codex" {
     assert extract_proposed_plan_text(text5) == .Some("1 🐱\n")
     for i in 0..=text5.len() {
         if !text5.is_char_boundary(i) { continue }
-        let parser = new_plan_parser()
+        let parser = ProposedPlanParser.new()
         let first = parser.push_str(text5[0..i].clone())
         let last = parser.push_str(text5[i..text5.len()].clone())
         let tail = parser.finish()
@@ -135,7 +135,7 @@ test "proposed plan chunk boundaries match Codex" {
     assert extract_proposed_plan_text(text6) == .Some("hello")
     for i in 0..=text6.len() {
         if !text6.is_char_boundary(i) { continue }
-        let parser = new_plan_parser()
+        let parser = ProposedPlanParser.new()
         let first = parser.push_str(text6[0..i].clone())
         let last = parser.push_str(text6[i..text6.len()].clone())
         let tail = parser.finish()
@@ -155,7 +155,7 @@ test "proposed plan chunk boundaries match Codex" {
     assert extract_proposed_plan_text(text7) == .Some("")
     for i in 0..=text7.len() {
         if !text7.is_char_boundary(i) { continue }
-        let parser = new_plan_parser()
+        let parser = ProposedPlanParser.new()
         let first = parser.push_str(text7[0..i].clone())
         let last = parser.push_str(text7[i..text7.len()].clone())
         let tail = parser.finish()
@@ -175,7 +175,7 @@ test "proposed plan chunk boundaries match Codex" {
     assert extract_proposed_plan_text(text8) == .None
     for i in 0..=text8.len() {
         if !text8.is_char_boundary(i) { continue }
-        let parser = new_plan_parser()
+        let parser = ProposedPlanParser.new()
         let first = parser.push_str(text8[0..i].clone())
         let last = parser.push_str(text8[i..text8.len()].clone())
         let tail = parser.finish()
@@ -195,7 +195,7 @@ test "proposed plan chunk boundaries match Codex" {
     assert extract_proposed_plan_text(text9) == .Some("<proposed_plan>\n")
     for i in 0..=text9.len() {
         if !text9.is_char_boundary(i) { continue }
-        let parser = new_plan_parser()
+        let parser = ProposedPlanParser.new()
         let first = parser.push_str(text9[0..i].clone())
         let last = parser.push_str(text9[i..text9.len()].clone())
         let tail = parser.finish()
@@ -215,7 +215,7 @@ test "proposed plan chunk boundaries match Codex" {
     assert extract_proposed_plan_text(text10) == .Some("Two\n")
     for i in 0..=text10.len() {
         if !text10.is_char_boundary(i) { continue }
-        let parser = new_plan_parser()
+        let parser = ProposedPlanParser.new()
         let first = parser.push_str(text10[0..i].clone())
         let last = parser.push_str(text10[i..text10.len()].clone())
         let tail = parser.finish()
@@ -235,7 +235,7 @@ test "proposed plan chunk boundaries match Codex" {
     assert extract_proposed_plan_text(text11) == .None
     for i in 0..=text11.len() {
         if !text11.is_char_boundary(i) { continue }
-        let parser = new_plan_parser()
+        let parser = ProposedPlanParser.new()
         let first = parser.push_str(text11[0..i].clone())
         let last = parser.push_str(text11[i..text11.len()].clone())
         let tail = parser.finish()

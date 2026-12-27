@@ -268,14 +268,8 @@ with tempfile.TemporaryDirectory() as tmp:
     (stage / "package.blood").write_text(
         'Package { name: "codex_infinity_blood", version: "0.1.0", entry: "codex_infinity_blood.main" }\n'
     )
-    for name in [
-        "stream_text",
-        "plans",
-        "citations",
-        "tagged_lines",
-        "terminal",
-        "ui_types",
-    ]:
+    # Keep the release probe independent of all CLI wrappers.
+    for name in ["stream_text", "tagged_lines"]:
         shutil.copy(name + ".blood", stage)
     (stage / "main.blood").write_text(driver)
     subprocess.run(

@@ -1,39 +1,5 @@
 namespace codex_infinity_blood
 
-pub struct ProposedPlanParser { inner: TaggedLines<PlanTag> }
-
-fn new_plan_parser() -> ProposedPlanParser { ProposedPlanParser.default() }
-
-pub fn ProposedPlanParser.default() -> ProposedPlanParser {
-    let spec = TagSpec<PlanTag> { tag: .VProposedPlan, open: rust_const_OPEN_TAG(), close: rust_const_CLOSE_TAG() }
-    ProposedPlanParser { inner: new_tagged_lines<PlanTag>([move spec]) }
-}
-
-priv fn map_plan_segments(move segments: Vec<TaggedLineSegment<PlanTag>>) -> StreamTextChunk<ProposedPlanSegment> {
-    let out = StreamTextChunk.default<ProposedPlanSegment>()
-    for segment in move segments {
-        match move segment {
-            .VNormal(text) => {
-                out.visible_text.push(text)
-                out.extracted.push(.VNormal(move text))
-            },
-            .VTagStart(_) => out.extracted.push(.VProposedPlanStart),
-            .VTagEnd(_) => out.extracted.push(.VProposedPlanEnd),
-            .VTagDelta(_, text) => out.extracted.push(.VProposedPlanDelta(move text)),
-        }
-    }
-    move out
-}
-
-impl StreamTextParser<ProposedPlanSegment> for ProposedPlanParser {
-    fn push_str(mut parser: Self, input: str) -> StreamTextChunk<ProposedPlanSegment> {
-        map_plan_segments(tag_parse(mut parser.inner, input))
-    }
-    fn finish(mut parser: Self) -> StreamTextChunk<ProposedPlanSegment> {
-        map_plan_segments(tag_finish(mut parser.inner))
-    }
-}
-
 fn append_plan(mut text: str, parts: Vec<ProposedPlanSegment>) {
     for part in parts {
         match part {
@@ -46,39 +12,11 @@ fn append_plan(mut text: str, parts: Vec<ProposedPlanSegment>) {
 }
 
 fn present_plan(answer: str) -> str {
-    let parser = new_plan_parser()
+    let parser = ProposedPlanParser.new()
     let first = parser.push_str(answer)
     let tail = parser.finish()
     let text = ""
     append_plan(mut text, first.extracted)
     append_plan(mut text, tail.extracted)
     text
-}
-
-fn strip_proposed_plan_blocks(text: str) -> str {
-    let parser = new_plan_parser()
-    let chunk = parser.push_str(text)
-    chunk.visible_text.push(parser.finish().visible_text)
-    move chunk.visible_text
-}
-
-priv fn collect_plan(mut text: str, parts: Vec<ProposedPlanSegment>) -> bool {
-    let started = false
-    for part in parts {
-        match part {
-            .VProposedPlanStart => { started = true; text.clear() },
-            .VProposedPlanDelta(delta) => { text.push(delta) },
-            _ => {},
-        }
-    }
-    started
-}
-
-fn extract_proposed_plan_text(text: str) -> Option<str> {
-    let parser = new_plan_parser()
-    let result = ""
-    let started = collect_plan(mut result, parser.push_str(text).extracted)
-    let tail = collect_plan(mut result, parser.finish().extracted)
-    if started || tail { return .Some(move result) }
-    .None
 }
