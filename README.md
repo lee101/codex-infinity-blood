@@ -114,7 +114,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 96e36941ae47ab38edc0f245d0147982a48c31cc
+git -C ../rust2blood checkout --detach 4781267f86c8545de4a58f1c8a0aa05be04a47e7
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach b9ed713c7527d7ddeb03055400510acf799811a2
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -343,3 +343,20 @@ Run `make host-parity` on a trusted checkout to compare isolated functions
 and methods after applying host release cfg conditions. Inspect
 `.migration/host` for the cfg, generated sources and exclusions. These
 samples overlap the unfiltered suites and do not count as linked packages.
+
+### Native continuation prompt benchmark
+
+On an Apple M4, clipping 72 KiB of mixed UTF-8 text to 1,200 Unicode scalars
+took **14.97 µs before and 5.80 µs after** the rust2blood prefix optimization.
+Blood reported 15 allocations before and one after, with allocated bytes per
+call dropping from 269,352 to 2,056. The generated helper borrows the input,
+stops at the boundary and uses byte lengths to detect a remaining suffix.
+
+These [paired measurements](benchmarks/prompt-prefix-macos-arm64.json)
+compare two versions of the Blood helper used by file edit continuations.
+They measure neither Rust CLI performance nor model latency. The machine
+was also compiling V8, so absolute times may vary. Run `make prefix-bench`
+with Python 3.10+, rustc, Blood and Git history containing `ceec66ac1`.
+The harness compares both implementations with Rust on 74 cases, warms up
+each version, then alternates order across ten timed trials per version.
+Each call contributes its length and a sampled byte to a checksum.

@@ -11,7 +11,7 @@ pub fn validate_plugin_segment(v_segment: str, v_kind: str) -> Result<(), str> {
     if (v_allow_dots && ((v_segment.starts_with(".") || v_segment.ends_with(".")) || v_segment.contains(".."))) {
         return .Err("invalid ${v_kind}: dots must separate non-empty name segments")
     }
-    if !(for scalar in v_segment.clone().chars() { if !(((rust_ascii_alphanumeric(scalar) || (scalar == 45 || scalar == 95)) || (v_allow_dots && (scalar == 46)))) { break false } } else { true }) {
+    if !(for scalar in v_segment.chars() { if !(((rust_ascii_alphanumeric(scalar) || (scalar == 45 || scalar == 95)) || (v_allow_dots && (scalar == 46)))) { break false } } else { true }) {
         let v_allowed_characters = if v_allow_dots {
             "ASCII letters, digits, `.`, `_`, and `-`"
         } else {

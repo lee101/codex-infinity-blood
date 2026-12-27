@@ -103,3 +103,7 @@ apple-release:
 	$(BLOOD) build --release --opt 3 --lto thin --target aarch64-apple-darwin -o cib.apple
 	./cib.apple --help >/dev/null
 	mv -f cib.apple cib
+
+.PHONY: prefix-bench
+prefix-bench:
+	@python3 tools/prefix_bench.py "$(CODEX_RS)" "$(BLOOD)"
