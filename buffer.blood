@@ -1,0 +1,96 @@
+namespace codex_infinity_blood
+
+// Sliding tail stored as a ring. This is binary data and retained ends can
+// split UTF-8 scalars, just as in Codex's utils/head-tail-buffer.
+struct HeadTail {
+    head: std.bytes.Bytes
+    tail: std.bytes.Bytes
+    limit: u64
+    cursor: u64
+    omitted: u64
+}
+
+fn head_tail(limit: u64) -> HeadTail {
+    HeadTail { head: std.bytes.Bytes.new(), tail: std.bytes.Bytes.new(), limit: limit, cursor: 0, omitted: 0 }
+}
+
+fn HeadTail.push_chunk(mut buf: HeadTail, chunk: [u8]) {
+    let head_cap = buf.limit / 2
+    let cap = buf.limit - head_cap
+    let room = head_cap - buf.head.len()
+    let begin = if room < chunk.len() { room } else { chunk.len() }
+    buf.head.push_bytes(chunk[0..begin])
+    let rest = chunk.len() - begin
+    if rest == 0 { return }
+    let available = cap - buf.tail.len()
+    buf.omitted = std.u64.saturating_add(buf.omitted, std.u64.saturating_sub(rest, available))
+    if cap == 0 { return }
+    if rest >= cap {
+        buf.tail.clear()
+        buf.tail.push_bytes(chunk[chunk.len()-cap..chunk.len()])
+        buf.cursor = 0
+        return
+    }
+    let added = if rest < available { rest } else { available }
+    buf.tail.push_bytes(chunk[begin..begin+added])
+    let overwrite = rest - added
+    if overwrite == 0 { return }
+    let first = if overwrite > cap - buf.cursor { cap - buf.cursor } else { overwrite }
+    buf.tail.copy_from_slice(buf.cursor, chunk, begin + added, first)
+    if first < overwrite { buf.tail.copy_from_slice(0, chunk, begin + added + first, overwrite - first) }
+    buf.cursor = (buf.cursor + overwrite) % cap
+}
+
+priv fn HeadTail.push_buffer(mut buf: HeadTail, other: HeadTail) {
+    buf.push_chunk(other.head.view_of())
+    buf.omitted = std.u64.saturating_add(buf.omitted, other.omitted)
+    buf.push_chunk(other.tail.view_range(other.cursor, other.tail.len()))
+    buf.push_chunk(other.tail.view_range(0, other.cursor))
+}
+
+fn HeadTail.render(buf: HeadTail, marker: bool) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_bytes(buf.head.view_of())
+    if marker && buf.omitted != 0 {
+        let note = codex_infinity_blood.buffer_text.format_output_omission_marker(buf.omitted)
+        out.push_str("\n$note\n")
+    }
+    out.push_bytes(buf.tail.view_range(buf.cursor, buf.tail.len()))
+    out.push_bytes(buf.tail.view_range(0, buf.cursor))
+    out
+}
+
+fn bounded_stdin(limit: u64) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let buffer = head_tail(limit)
+    let bytes = std.bytes.Bytes.new()
+    loop {
+        bytes.clear()
+        if std.sys.Stdio.read_in(mut bytes)? == 0 { break }
+        buffer.push_chunk(bytes.view_of())
+    }
+    let result = buffer.render(true)
+    std.sys.Stdio.write_out(result.view_of())?
+    0
+}
+
+priv fn check_merged(limit: u64, split: u64, retained: u64, omitted: u64, total: u64, raw: str, marked: str) {
+    let data = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    let left = head_tail(limit)
+    let right = head_tail(limit)
+    let i: u64 = 0
+    while i < split {
+        let end = if i+2 > split { split } else { i+2 }
+        left.push_chunk(data[i..end])
+        i = end
+    }
+    while i < data.len() {
+        let end = if i+3 > data.len() { data.len() } else { i+3 }
+        right.push_chunk(data[i..end])
+        i = end
+    }
+    left.push_buffer(right)
+    assert left.head.len() + left.tail.len() == retained
+    assert left.omitted == omitted && retained + omitted == total
+    assert (left.render(false).to_str() ?? "invalid") == raw
+    assert (left.render(true).to_str() ?? "invalid") == marked
+}

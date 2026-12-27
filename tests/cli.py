@@ -40,6 +40,23 @@ class Cli(unittest.TestCase):
         )
         self.assertEqual((result.stdout, result.stderr), ("fedramp_marker=true\n", ""))
 
+    def test_binary_stream(self):
+        data = bytes(range(256)) * 2049
+        for n in (0, 1, 2, 9, 65537, 131072, len(data), len(data) + 1, 2**64 - 1):
+            result = subprocess.run(
+                [binary, "truncate", "stream", str(n)],
+                input=data,
+                timeout=10,
+                check=True,
+                capture_output=True,
+            )
+            expected = data
+            if n < len(data):
+                marker = f"\n... {len(data) - n} bytes omitted ...\n".encode()
+                expected = data[: n // 2] + marker + data[len(data) - (n - n // 2) :]
+            self.assertEqual(len(result.stdout), len(expected))
+            self.assertTrue(result.stdout == expected)
+
     def test_fuzzy(self):
         self.assertEqual(
             cli("fuzzy", "is", "İstanbul").stdout, "score=-99 indices=[0,1]\n"

@@ -1,7 +1,7 @@
 namespace codex_infinity_blood
 
 priv fn usage() -> str {
-    "cib 0.1.0 | Codex Infinity Blood\n\nNative commands\n  cib fold TEXT   Normalize text for case-insensitive matching\n  cib fuzzy NEEDLE TEXT   Report match score and character indices\n  cib config-fields PATH   Show accepted legacy config keys\n  cib connector NAME    Normalize a plugin name\n  cib edit INSTRUCTION   Send stdin for editing and print the candidate\n  cib patch-preview PATCH   Read original text on stdin and print the updated text\n  cib provider host NAME | ollama URL | key-marker   Offline routing diagnostics\n  cib chat [--session DIR]   Start or resume native chat\n  cib exec PROMPT|-   Text response using OPENAI_API_KEY\n  cib elapsed MS      Format an elapsed time\n  cib truncate MODE N TEXT   Trim UTF-8 using a byte or token budget\n  cib tokens TEXT     Estimate tokens in UTF-8 text\n  cib budget N        Show byte and split budgets for N tokens\n  cib estimate N      Estimate context sizes from N bytes\n  cib defaults [--all]  Show compiled Codex defaults\n  cib inspect TEXT    Report token and syntax highlighting limits\n\nAgent commands (requires Codex Infinity)\n  cib agent [ARGS...] Forward arguments and terminal to Codex Infinity\n  cib [PROMPT|FLAGS]  Shorthand for cib agent\n\nSet CIB_CODEX to the backend executable.\n"
+    "cib 0.1.0 | Codex Infinity Blood\n\nNative commands\n  cib fold TEXT   Normalize text for case-insensitive matching\n  cib fuzzy NEEDLE TEXT   Report match score and character indices\n  cib config-fields PATH   Show accepted legacy config keys\n  cib connector NAME    Normalize a plugin name\n  cib edit INSTRUCTION   Send stdin for editing and print the candidate\n  cib patch-preview PATCH   Read original text on stdin and print the updated text\n  cib provider host NAME | ollama URL | key-marker   Offline routing diagnostics\n  cib chat [--session DIR]   Start or resume native chat\n  cib exec PROMPT|-   Text response using OPENAI_API_KEY\n  cib elapsed MS      Format an elapsed time\n  cib truncate stream N   Retain N bytes from both ends of stdin, plus notice\n  cib truncate MODE N TEXT   Trim UTF-8 using a byte or token budget\n  cib tokens TEXT     Estimate tokens in UTF-8 text\n  cib budget N        Show byte and split budgets for N tokens\n  cib estimate N      Estimate context sizes from N bytes\n  cib defaults [--all]  Show compiled Codex defaults\n  cib inspect TEXT    Report token and syntax highlighting limits\n\nAgent commands (requires Codex Infinity)\n  cib agent [ARGS...] Forward arguments and terminal to Codex Infinity\n  cib [PROMPT|FLAGS]  Shorthand for cib agent\n\nSet CIB_CODEX to the backend executable.\n"
 }
 
 priv fn word(s: str) -> std.bytes.Bytes {
@@ -154,6 +154,10 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.St
         return 0
     }
     if !a.is_empty() && a[0] == "truncate" {
+        if a.len() == 3 && a[1] == "stream" {
+            let n = std.num.parse_u64(a[2]) catch { _ => { std.sys.Stdio.eprintln("cib: invalid byte budget"); return 2 } }
+            return bounded_stdin(n)?
+        }
         if a.len() != 4 {
             std.sys.Stdio.eprintln("Usage: cib truncate bytes|chars|tokens N TEXT")
             return 2

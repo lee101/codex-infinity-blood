@@ -99,3 +99,9 @@ Run `make differential` only on trusted source. It compiles and executes extract
 `cib fuzzy is İstanbul` prints the match score and zero-based original character positions. A missing match returns exit code 1. `cib fold TEXT` prints the case-folded text. The compiler translates the two public functions of codex-utils-fuzzy-match. The private fold_char function uses a generated Unicode table instead of a runtime Rust dependency. This extra module requires an explicit binding and is tracked separately from automatic module candidates.
 
 Regeneration needs Python 3.10+, Cargo and the pinned Nucleo dependency in tools/fuzzy/Cargo.lock. Run `make check-fold` to compare all Unicode scalars in a compiled Blood probe with the original Rust implementation. The reference build uses rustup toolchain 1.99.1 so both hosts use the same Unicode data.
+
+### Tool output and wire formats
+
+`cib truncate stream N` reads binary stdin in chunks. It retains at most N input bytes divided between the beginning and end. When bytes are dropped it inserts the original Codex omission notice outside that budget. Retained ranges can split UTF-8. Use the text-oriented truncation modes when valid UTF-8 is required.
+
+`make wire-parity` compiles Serde reference declarations from the trusted source checkout and compares JSON round trips in a separate Blood package. On the reference checkout 470 structs and 370 enums passed 2,111 sample comparisons. These are a separate check from the shape inventory and can overlap it. The file tool uses the generated transparent ToolCallId wrapper to track calls.

@@ -155,6 +155,24 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    marker = pathlib.Path(stage) / "buffer_text.blood"
+    with marker.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "slice",
+                pathlib.Path(sys.argv[1]) / "utils/head-tail-buffer/src/lib.rs",
+                "codex_infinity_blood.buffer_text",
+                "format_output_omission_marker",
+            ],
+            stdout=sink,
+            check=True,
+        )
+    identity = pathlib.Path(stage)/"identity.blood"
+    with identity.open("w") as sink:
+        subprocess.run([sys.argv[2],"wire",pathlib.Path(sys.argv[1])/"tool-call-id/src/lib.rs","codex_infinity_blood.identity","ToolCallId"],stdout=sink,check=True)
+    identity.replace("identity.blood")
+    marker.replace("buffer_text.blood")
     continuation.replace("continuation.blood")
     templates = pathlib.Path(sys.argv[1]) / "collaboration-mode-templates"
     modes = pathlib.Path(stage) / "modes.blood"

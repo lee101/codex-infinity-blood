@@ -170,7 +170,7 @@ test "extract output in order, skipping non-message items" {
 }
 
 // Modes apply to requests only. A saved transcript cannot supply developer instructions.
-priv enum ChatMode { Plain, Planning, Default }
+@derive(Copy) priv enum ChatMode { Plain, Planning, Default }
 
 priv fn request_turns(mode: ChatMode, history: Vec<Turn>) -> Vec<Turn> {
     if mode is .Plain { return history.clone() }

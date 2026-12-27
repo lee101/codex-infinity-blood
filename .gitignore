@@ -12,3 +12,4 @@
 /.migration/
 
 /tools/fuzzy/target/
+/tools/wire/target/
