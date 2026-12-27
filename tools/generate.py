@@ -231,6 +231,15 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     guard.replace("prompt_guard.blood")
     ui.replace("ui_types.blood")
     endings.replace("endings.blood")
+    commands = pathlib.Path(stage) / "commands.blood"
+    with commands.open("w") as sink:
+        subprocess.run(
+            [sys.argv[2], "commands", pathlib.Path(sys.argv[1]) / "cli/src/main.rs",
+             "codex_infinity_blood.commands", "Subcommand"],
+            stdout=sink,
+            check=True,
+        )
+    commands.replace("commands.blood")
     rpc.replace("rpc.blood")
     identity.replace("crates/codex_tool_call_id/lib.blood")
     marker.replace("crates/codex_utils_head_tail_buffer/lib.blood")

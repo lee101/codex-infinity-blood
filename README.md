@@ -218,3 +218,8 @@ numeric range and nesting before conversion and emits quoted, sorted keys.
 This command does not read or update local settings. The Rust fixture generator
 uses the checkout's conversion function. The CLI tests parse stdout with
 Python 3.11+ tomllib and compare types, values and the sign of zero.
+
+The command table comes from the Rust CLI Subcommand enum. Native exec
+also accepts its upstream alias `cib e`. The `cib agent` section of help
+lists visible upstream names for the target OS. It requires a separate
+Codex Infinity installation. Recognition alone does not port a handler.

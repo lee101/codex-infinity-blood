@@ -1,0 +1,103 @@
+namespace codex_infinity_blood.commands
+
+@derive(Copy)
+pub enum Command {
+    VAgents,
+    VTcpTunnel,
+    VExec,
+    VReview,
+    VLogin,
+    VGitCredential,
+    VLogout,
+    VMcp,
+    VInfinity,
+    VPlugin,
+    VAppServer,
+    VRemoteControl,
+    VApp,
+    VCompletion,
+    VUpdate,
+    VDoctor,
+    VSandbox,
+    VDebug,
+    VExecpolicy,
+    VResume,
+    VQueue,
+    VArchive,
+    VDelete,
+    VMigrateRollouts,
+    VMigrateNfsDb,
+    VUnarchive,
+    VFork,
+    VResponsesApiProxy,
+    VExecServer,
+    VFeatures,
+}
+
+pub fn lookup(key: str) -> Option<Command> {
+    match key {
+        "agents" => .Some(Command.VAgents),
+        "tcp-tunnel" => .Some(Command.VTcpTunnel),
+        "exec" => .Some(Command.VExec),
+        "e" => .Some(Command.VExec),
+        "review" => .Some(Command.VReview),
+        "login" => .Some(Command.VLogin),
+        "git-credential" => .Some(Command.VGitCredential),
+        "logout" => .Some(Command.VLogout),
+        "mcp" => .Some(Command.VMcp),
+        "infinity" => .Some(Command.VInfinity),
+        "plugin" => .Some(Command.VPlugin),
+        "app-server" => .Some(Command.VAppServer),
+        "remote-control" => .Some(Command.VRemoteControl),
+        "app" => if (std.os.target() is .MacOs || std.os.target() is .Windows) { .Some(Command.VApp) } else { .None },
+        "completion" => .Some(Command.VCompletion),
+        "update" => .Some(Command.VUpdate),
+        "doctor" => .Some(Command.VDoctor),
+        "sandbox" => .Some(Command.VSandbox),
+        "debug" => .Some(Command.VDebug),
+        "execpolicy" => .Some(Command.VExecpolicy),
+        "resume" => .Some(Command.VResume),
+        "queue" => .Some(Command.VQueue),
+        "archive" => .Some(Command.VArchive),
+        "delete" => .Some(Command.VDelete),
+        "migrate-rollouts" => .Some(Command.VMigrateRollouts),
+        "migrate-nfs-db" => .Some(Command.VMigrateNfsDb),
+        "unarchive" => .Some(Command.VUnarchive),
+        "fork" => .Some(Command.VFork),
+        "responses-api-proxy" => .Some(Command.VResponsesApiProxy),
+        "exec-server" => .Some(Command.VExecServer),
+        "features" => .Some(Command.VFeatures),
+        _ => .None,
+    }
+}
+
+pub fn visible() -> Vec<str> {
+    let names = Vec.new<str>()
+    names.push("agents")
+    names.push("exec")
+    names.push("review")
+    names.push("login")
+    names.push("logout")
+    names.push("mcp")
+    names.push("infinity")
+    names.push("plugin")
+    names.push("app-server")
+    names.push("remote-control")
+    if (std.os.target() is .MacOs || std.os.target() is .Windows) { names.push("app") }
+    names.push("completion")
+    names.push("update")
+    names.push("doctor")
+    names.push("sandbox")
+    names.push("debug")
+    names.push("resume")
+    names.push("queue")
+    names.push("archive")
+    names.push("delete")
+    names.push("migrate-rollouts")
+    names.push("migrate-nfs-db")
+    names.push("unarchive")
+    names.push("fork")
+    names.push("exec-server")
+    names.push("features")
+    move names
+}

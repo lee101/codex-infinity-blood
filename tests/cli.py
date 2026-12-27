@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,6 +24,15 @@ def cli(*args, backend="/nonexistent/cib-test-backend", stdin=""):
 
 
 class Cli(unittest.TestCase):
+    def test_command_visibility(self):
+        names = cli("--help").stdout.split("Available through cib agent\n")[1].split()
+        self.assertIn("app-server", names)
+        self.assertIn("exec", names)
+        self.assertNotIn("tcp-tunnel", names)
+        self.assertNotIn("git-credential", names)
+        self.assertEqual("app" in names, sys.platform in ("darwin", "win32"))
+        self.assertEqual(len(names), len(set(names)))
+
     def test_templates(self):
         output = cli("render", "key=a=b", stdin="🧪{{key}}/{{ key }}")
         self.assertEqual((output.returncode, output.stdout), (0, "🧪a=b/a=b"))

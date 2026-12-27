@@ -197,6 +197,17 @@ class Native(unittest.TestCase):
             check=False,
         )
 
+    def test_exec_alias(self):
+        result = subprocess.run(
+            [BINARY, "e", "hello"],
+            capture_output=True,
+            env={**self.env, "CIB_CODEX": "/nonexistent/backend"},
+            text=True,
+            timeout=10,
+            check=True,
+        )
+        self.assertEqual(result.stdout, "default-test hello\n")
+
     def test_input(self):
         prompt = 'line "one"\n猫💡'
         for args in [(prompt,), ("-",)]:
