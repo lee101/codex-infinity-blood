@@ -1,0 +1,125 @@
+namespace codex_utils_template
+
+pub struct Template { keys: Vec<str>, pieces: Vec<Segment> }
+
+pub fn Template.placeholders(t: Template) -> Vec<str> { t.keys.clone() }
+
+pub fn Template.parse(source: str) -> Result<Template, TemplateParseError> {
+    let pieces = Vec.new<Segment>()
+    let unique = Map.new<str, bool>()
+    let i: u64 = 0
+    let start: u64 = 0
+    while i < source.len() {
+        let b = source.byte(i)
+        if (b != 123 && b != 125) || i+1 >= source.len() || source.byte(i+1) != b {
+            i += 1
+            continue
+        }
+        if start < i { pieces.push(.VLiteral(source[start..i].clone())) }
+        if i+3 < source.len() && source.byte(i+2) == b && source.byte(i+3) == b {
+            pieces.push(.VLiteral(source[i..i+2].clone()))
+            i += 4
+        } else if b == 125 {
+            return .Err(TemplateParseError.VUnmatchedClosingDelimiter { f_start: i })
+        } else {
+            match parse_placeholder(source, i) {
+                .Err(error) => { return .Err(error) }
+                .Ok(pair) => {
+                    unique.insert(pair.0.clone(), true)
+                    pieces.push(.VPlaceholder(pair.0.clone()))
+                    i = pair.1
+                }
+            }
+        }
+        start = i
+    }
+    if start < source.len() { pieces.push(.VLiteral(source[start..source.len()].clone())) }
+    let keys = unique.keys()
+    keys.sort()
+    .Ok(Template { keys: move keys, pieces: move pieces })
+}
+
+priv fn validate(parsed: Template, args: Vec<(str, str)>) -> Result<Map<str, str>, TemplateRenderError> {
+    let variables = Map.new<str, str>()
+    for pair in args {
+        if variables.contains(pair.0) { return .Err(.VDuplicateValue { f_name: pair.0.clone() }) }
+        variables.insert(pair.0.clone(), pair.1.clone())
+    }
+    let expected = Map.new<str, bool>()
+    for key in parsed.keys {
+        if !variables.contains(key) { return .Err(.VMissingValue { f_name: key.clone() }) }
+        expected.insert(key.clone(), true)
+    }
+    let names = variables.keys()
+    names.sort()
+    for name in names {
+        if !expected.contains(name) { return .Err(.VExtraValue { f_name: name.clone() }) }
+    }
+    .Ok(move variables)
+}
+
+priv fn expand(parsed: Template, variables: Map<str, str>) -> str {
+    let text = ""
+    for piece in parsed.pieces {
+        match piece {
+            .VLiteral(s) => { text.push(s) },
+            .VPlaceholder(k) => { text.push(variables.get(k) ?? "") },
+        }
+    }
+    text
+}
+
+pub fn Template.render_bounded(parsed: Template, args: Vec<(str, str)>, limit: u64) -> Result<Option<str>, TemplateRenderError> {
+    let variables = match validate(parsed, args) {
+        .Err(e) => { return .Err(move e) },
+        .Ok(values) => move values,
+    }
+    let left = limit
+    for piece in parsed.pieces {
+        let size = match piece {
+            .VLiteral(s) => s.len(),
+            .VPlaceholder(k) => (variables.get(k) ?? "").len(),
+        }
+        if size > left { return .Ok(.None) }
+        left -= size
+    }
+    .Ok(.Some(expand(parsed, variables)))
+}
+
+pub fn Template.render(t: Template, args: Vec<(str, str)>) -> Result<str, TemplateRenderError> {
+    match validate(t, args) {
+        .Err(e) => .Err(move e),
+        .Ok(values) => .Ok(expand(t, values)),
+    }
+}
+
+pub fn render(source: str, args: Vec<(str, str)>) -> Result<str, TemplateError> {
+    match Template.parse(source) {
+        .Err(e) => .Err(.VParse(move e)),
+        .Ok(t) => match t.render(args) {
+            .Err(e) => .Err(.VRender(move e)),
+            .Ok(text) => .Ok(move text),
+        },
+    }
+}
+
+test "reuse a parsed template with sorted distinct keys" {
+    let result = Template.parse("{{z}} {{a}} {{z}}")
+    assert result is .Ok(_)
+    if result is .Ok(t) {
+        assert t.placeholders() == ["a", "z"]
+        assert t.render([("z", "hello"), ("a", "猫")]) is .Ok("hello 猫 hello")
+        assert t.render([("a", "next"), ("z", "go")]) is .Ok("go next go")
+        assert t.render_bounded([("a", "next"), ("z", "go")], 9) is .Ok(.None)
+        assert t.render_bounded([("a", "next"), ("z", "go")], 10) is .Ok(.Some("go next go"))
+    }
+}
+
+test "delegate template diagnostics to their typed cause" {
+    let parse = render("{{}}", [])
+    assert parse is .Err(.VParse(_))
+    if parse is .Err(e) { assert e.display_text() == "template placeholder at byte 0 is empty" }
+    let missing = render("{{x}}", [])
+    assert missing is .Err(.VRender(_))
+    if missing is .Err(e) { assert e.display_text() == "template placeholder `x` is missing a value" }
+}

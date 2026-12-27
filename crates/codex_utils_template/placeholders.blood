@@ -1,8 +1,12 @@
-namespace codex_infinity_blood.templates
+namespace codex_utils_template
 
 pub enum TemplateParseError { VEmptyPlaceholder { f_start: u64 }, VNestedPlaceholder { f_start: u64 }, VUnmatchedClosingDelimiter { f_start: u64 }, VUnterminatedPlaceholder { f_start: u64 }, }
 
 pub enum TemplateRenderError { VDuplicateValue { f_name: str }, VExtraValue { f_name: str }, VMissingValue { f_name: str }, }
+
+pub enum TemplateError { VParse(TemplateParseError), VRender(TemplateRenderError), }
+
+pub enum Segment { VLiteral(str), VPlaceholder(str), }
 
 pub fn parse_placeholder(v_source: str, v_start: u64) -> Result<(str, u64), TemplateParseError> {
     let v_placeholder_start = (v_start + "{{".len())
@@ -41,6 +45,13 @@ pub fn TemplateRenderError.display_text(v_self: TemplateRenderError) -> str {
         .VDuplicateValue { f_name: v_name } => "template value `${v_name}` was provided more than once",
         .VExtraValue { f_name: v_name } => "template value `${v_name}` is not used by this template",
         .VMissingValue { f_name: v_name } => "template placeholder `${v_name}` is missing a value",
+    }
+}
+
+pub fn TemplateError.display_text(v_self: TemplateError) -> str {
+    match v_self {
+        .VParse(v_err) => v_err.display_text(),
+        .VRender(v_err) => v_err.display_text(),
     }
 }
 

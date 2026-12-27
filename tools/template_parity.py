@@ -36,7 +36,9 @@ with tempfile.TemporaryDirectory(dir=".") as tmp:
                 compiler,
                 "display",
                 source,
-                "codex_infinity_blood.templates",
+                "codex_utils_template",
+                "Segment",
+                "TemplateError",
                 "parse_placeholder",
                 "TemplateRenderError",
             ],
@@ -87,5 +89,5 @@ fn main() {
     dest = stage / "template_parity.blood"
     dest.write_text("\n".join(tests) + "\n")
     dest.replace(dest.name)
-    output.replace(output.name)
+    output.replace(Path("crates/codex_utils_template") / output.name)
     print(len(cases), "template comparisons")

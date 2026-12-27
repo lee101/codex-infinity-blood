@@ -1,80 +1,22 @@
 namespace codex_infinity_blood
 
-priv enum Piece { Literal(str), Key(str) }
-priv struct ParsedTemplate { keys: Vec<str>, pieces: Vec<Piece> }
-
-priv fn parse_template(source: str) -> Result<ParsedTemplate, str> {
-    let pieces = Vec.new<Piece>()
-    let unique = Map.new<str, bool>()
-    let i: u64 = 0
-    let start: u64 = 0
-    while i < source.len() {
-        let b = source.byte(i)
-        if (b != 123 && b != 125) || i+1 >= source.len() || source.byte(i+1) != b {
-            i += 1
-            continue
-        }
-        if start < i { pieces.push(.Literal(source[start..i].clone())) }
-        if i+3 < source.len() && source.byte(i+2) == b && source.byte(i+3) == b {
-            pieces.push(.Literal(source[i..i+2].clone()))
-            i += 4
-        } else if b == 125 {
-            return .Err(codex_infinity_blood.templates.TemplateParseError.VUnmatchedClosingDelimiter { f_start: i }.display_text())
-        } else {
-            match codex_infinity_blood.templates.parse_placeholder(source, i) {
-                .Err(error) => { return .Err(error.display_text()) }
-                .Ok(pair) => {
-                    unique.insert(pair.0.clone(), true)
-                    pieces.push(.Key(pair.0.clone()))
-                    i = pair.1
-                }
-            }
-        }
-        start = i
-    }
-    if start < source.len() { pieces.push(.Literal(source[start..source.len()].clone())) }
-    let keys = unique.keys()
-    keys.sort()
-    .Ok(ParsedTemplate { keys: move keys, pieces: move pieces })
-}
-
 fn render_template(source: str, args: Vec<str>) -> Result<str, str> {
-    let parsed = match parse_template(source) {
-        .Err(error) => { return .Err(error.clone()) },
-        .Ok(value) => value,
+    let parsed = match codex_utils_template.Template.parse(source) {
+        .Err(error) => { return .Err(error.display_text()) },
+        .Ok(value) => move value,
     }
-    let variables = Map.new<str, str>()
+    let variables = Vec.new<(str, str)>()
     for i in 1..args.len() {
         let pair = std.text.split_once(args[i], "=") catch {
             std.NotFound { .. } => { return .Err("expected NAME=VALUE") }
         }
-        let key = pair.before.clone()
-        if variables.contains(key) { return .Err(codex_infinity_blood.templates.TemplateRenderError.VDuplicateValue { f_name: key.clone() }.display_text()) }
-        variables.insert(key.clone(), pair.after.clone())
+        variables.push((pair.before.clone(), pair.after.clone()))
     }
-    let expected = Map.new<str, bool>()
-    for key in parsed.keys {
-        if !variables.contains(key) { return .Err(codex_infinity_blood.templates.TemplateRenderError.VMissingValue { f_name: key.clone() }.display_text()) }
-        expected.insert(key.clone(), true)
+    match parsed.render_bounded(variables, 33554432) {
+        .Err(e) => .Err(e.display_text()),
+        .Ok(.None) => .Err("rendered template exceeds 32 MiB"),
+        .Ok(.Some(text)) => .Ok(move text),
     }
-    let names = variables.keys()
-    names.sort()
-    for name in names {
-        if !expected.contains(name) { return .Err(codex_infinity_blood.templates.TemplateRenderError.VExtraValue { f_name: name.clone() }.display_text()) }
-    }
-    let text = ""
-    for piece in parsed.pieces {
-        match piece {
-            .Literal(s) => { text.push(s) }
-            .Key(k) => {
-                let v = variables.get(k) ?? ""
-                if v.len() + text.len() > 33554432 { return .Err("rendered template exceeds 32 MiB") }
-                text.push(v)
-            }
-        }
-        if text.len() > 33554432 { return .Err("rendered template exceeds 32 MiB") }
-    }
-    .Ok(move text)
 }
 
 fn render_cli(args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {

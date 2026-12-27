@@ -8,5 +8,6 @@ Package {
         Dep { name: "codex_utils_elapsed", caps: [] }
         Dep { name: "codex_utils_fuzzy_match", caps: [] }
         Dep { name: "codex_utils_process", caps: [] }
+        Dep { name: "codex_utils_template", caps: [] }
     ]
 }
