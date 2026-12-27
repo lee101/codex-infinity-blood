@@ -1,0 +1,1227 @@
+namespace codex_backend_openapi_models
+priv fn write_sorted<T: std.Json>(m: Map<str, T>, mut out: [u8], mut at: u64) {
+    let keys = m.keys()
+    keys.sort_by { a, b => a.cmp(b) }
+    std.json.put(mut out, mut at, "{")
+    let first = true
+    for key in keys {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        key.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, ":")
+        if m.get_view(key) is .Some(v) { std.Json.to_json<T>(v, mut out, mut at) }
+    }
+    std.json.put(mut out, mut at, "}")
+}
+@derive(std.Json)
+priv struct Read_AdditionalRateLimitDetails {
+    @std.Json(rename: "limit_name") pub f_limit_name: str,
+    @std.Json(rename: "metered_feature") pub f_metered_feature: str,
+    @std.Json(rename: "rate_limit") pub f_rate_limit: std.FieldPatch<RateLimitStatusDetails>,
+}
+@derive(std.Eq)
+pub struct AdditionalRateLimitDetails {
+    pub f_limit_name: str,
+    pub f_metered_feature: str,
+    pub f_rate_limit: std.FieldPatch<RateLimitStatusDetails>,
+}
+impl std.Json for AdditionalRateLimitDetails {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"limit_name\":")
+        x.f_limit_name.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"metered_feature\":")
+        x.f_metered_feature.to_json(mut out, mut at)
+        if !x.f_rate_limit.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"rate_limit\":")
+        x.f_rate_limit.to_json(mut out, mut at)
+        }
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        AdditionalRateLimitDetails.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_AdditionalRateLimitDetails.from_json_at(bytes, mut at, depth)?
+        AdditionalRateLimitDetails { f_limit_name: move input.f_limit_name, f_metered_feature: move input.f_metered_feature, f_rate_limit: move input.f_rate_limit,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn AdditionalRateLimitDetails.default() -> AdditionalRateLimitDetails { AdditionalRateLimitDetails { f_limit_name: "", f_metered_feature: "", f_rate_limit: .Unchanged,  } }
+@derive(std.Json, std.Eq)
+pub struct ActiveUsersSummary {
+    @std.Json(rename: "total_users") pub f_total_users: i64,
+    @std.Json(rename: "clients") pub f_clients: Vec<ClientActiveUsersCount>,
+    @std.Json(rename: "models") pub f_models: Option<Vec<ModelActivitySummary>>,
+}
+pub fn ActiveUsersSummary.default() -> ActiveUsersSummary { ActiveUsersSummary { f_total_users: 0, f_clients: [], f_models: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct ClientActiveUsersCount {
+    @std.Json(rename: "client_id") pub f_client_id: str,
+    @std.Json(rename: "users") pub f_users: i64,
+}
+pub fn ClientActiveUsersCount.default() -> ClientActiveUsersCount { ClientActiveUsersCount { f_client_id: "", f_users: 0,  } }
+@derive(std.Json, std.Eq)
+pub struct ClientWorkspaceUsageCount {
+    @std.Json(rename: "client_id") pub f_client_id: str,
+    @std.Json(rename: "users") pub f_users: i64,
+    @std.Json(rename: "threads") pub f_threads: i64,
+    @std.Json(rename: "turns") pub f_turns: i64,
+    @std.Json(rename: "credits") pub f_credits: f64,
+    @std.Json(rename: "cost_usd") pub f_cost_usd: Option<str>,
+    @std.Json(rename: "on_demand_credits") pub f_on_demand_credits: Option<f64>,
+    @std.Json(rename: "uncached_text_input_tokens") pub f_uncached_text_input_tokens: Option<i64>,
+    @std.Json(rename: "cached_text_input_tokens") pub f_cached_text_input_tokens: Option<i64>,
+    @std.Json(rename: "text_output_tokens") pub f_text_output_tokens: Option<i64>,
+    @std.Json(rename: "text_total_tokens") pub f_text_total_tokens: Option<i64>,
+}
+pub fn ClientWorkspaceUsageCount.default() -> ClientWorkspaceUsageCount { ClientWorkspaceUsageCount { f_client_id: "", f_users: 0, f_threads: 0, f_turns: 0, f_credits: 0.0, f_cost_usd: .None, f_on_demand_credits: .None, f_uncached_text_input_tokens: .None, f_cached_text_input_tokens: .None, f_text_output_tokens: .None, f_text_total_tokens: .None,  } }
+@derive(std.Json)
+priv struct Read_ConsumptionUsageGroup {
+    @std.Json(rename: "dimensions") pub f_dimensions: Map<str, str>,
+    @std.Json(rename: "is_other") pub f_is_other: Option<bool>,
+    @std.Json(rename: "credits") pub f_credits: f64,
+    @std.Json(rename: "on_demand_credits") pub f_on_demand_credits: Option<f64>,
+    @std.Json(rename: "uncached_text_input_tokens") pub f_uncached_text_input_tokens: Option<i64>,
+    @std.Json(rename: "cached_text_input_tokens") pub f_cached_text_input_tokens: Option<i64>,
+    @std.Json(rename: "text_output_tokens") pub f_text_output_tokens: Option<i64>,
+    @std.Json(rename: "text_total_tokens") pub f_text_total_tokens: Option<i64>,
+    @std.Json(rename: "total_tokens") pub f_total_tokens: Option<i64>,
+}
+@derive(std.Eq)
+pub struct ConsumptionUsageGroup {
+    pub f_dimensions: Map<str, str>,
+    pub f_is_other: Option<bool>,
+    pub f_credits: f64,
+    pub f_on_demand_credits: Option<f64>,
+    pub f_uncached_text_input_tokens: Option<i64>,
+    pub f_cached_text_input_tokens: Option<i64>,
+    pub f_text_output_tokens: Option<i64>,
+    pub f_text_total_tokens: Option<i64>,
+    pub f_total_tokens: Option<i64>,
+}
+impl std.Json for ConsumptionUsageGroup {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"dimensions\":")
+        write_sorted(x.f_dimensions, mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"is_other\":")
+        x.f_is_other.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"credits\":")
+        x.f_credits.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"on_demand_credits\":")
+        x.f_on_demand_credits.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"uncached_text_input_tokens\":")
+        x.f_uncached_text_input_tokens.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"cached_text_input_tokens\":")
+        x.f_cached_text_input_tokens.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"text_output_tokens\":")
+        x.f_text_output_tokens.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"text_total_tokens\":")
+        x.f_text_total_tokens.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"total_tokens\":")
+        x.f_total_tokens.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        ConsumptionUsageGroup.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_ConsumptionUsageGroup.from_json_at(bytes, mut at, depth)?
+        ConsumptionUsageGroup { f_dimensions: move input.f_dimensions, f_is_other: move input.f_is_other, f_credits: move input.f_credits, f_on_demand_credits: move input.f_on_demand_credits, f_uncached_text_input_tokens: move input.f_uncached_text_input_tokens, f_cached_text_input_tokens: move input.f_cached_text_input_tokens, f_text_output_tokens: move input.f_text_output_tokens, f_text_total_tokens: move input.f_text_total_tokens, f_total_tokens: move input.f_total_tokens,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn ConsumptionUsageGroup.default() -> ConsumptionUsageGroup { ConsumptionUsageGroup { f_dimensions: Map.new<str, str>(), f_is_other: .None, f_credits: 0.0, f_on_demand_credits: .None, f_uncached_text_input_tokens: .None, f_cached_text_input_tokens: .None, f_text_output_tokens: .None, f_text_total_tokens: .None, f_total_tokens: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct CreditUsageEventBySurface {
+    @std.Json(rename: "date") pub f_date: str,
+    @std.Json(rename: "product_surface") pub f_product_surface: str,
+    @std.Json(rename: "credit_amount") pub f_credit_amount: f64,
+    @std.Json(rename: "usage_id") pub f_usage_id: Option<str>,
+}
+pub fn CreditUsageEventBySurface.default() -> CreditUsageEventBySurface { CreditUsageEventBySurface { f_date: "", f_product_surface: "", f_credit_amount: 0.0, f_usage_id: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct CreditUsageEventsResponse {
+    @std.Json(rename: "data") pub f_data: Vec<CreditUsageEventBySurface>,
+}
+pub fn CreditUsageEventsResponse.default() -> CreditUsageEventsResponse { CreditUsageEventsResponse { f_data: [],  } }
+@derive(std.Json)
+priv struct Read_CurrentUserCreditUsageDatum {
+    @std.Json(rename: "date") pub f_date: str,
+    @std.Json(rename: "values") pub f_values: Map<str, f64>,
+}
+@derive(std.Eq)
+pub struct CurrentUserCreditUsageDatum {
+    pub f_date: str,
+    pub f_values: Map<str, f64>,
+}
+impl std.Json for CurrentUserCreditUsageDatum {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"date\":")
+        x.f_date.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"values\":")
+        write_sorted(x.f_values, mut out, mut at)
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        CurrentUserCreditUsageDatum.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_CurrentUserCreditUsageDatum.from_json_at(bytes, mut at, depth)?
+        CurrentUserCreditUsageDatum { f_date: move input.f_date, f_values: move input.f_values,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn CurrentUserCreditUsageDatum.default() -> CurrentUserCreditUsageDatum { CurrentUserCreditUsageDatum { f_date: "", f_values: Map.new<str, f64>(),  } }
+@derive(std.Json, std.Eq)
+pub struct CurrentUserCreditUsageResponse {
+    @std.Json(rename: "breakdown") pub f_breakdown: str,
+    @std.Json(rename: "data") pub f_data: Vec<CurrentUserCreditUsageDatum>,
+    @std.Json(rename: "series") pub f_series: Vec<CurrentUserCreditUsageSeries>,
+    @std.Json(rename: "unit") pub f_unit: Option<str>,
+    @std.Json(rename: "data_freshness_ts") pub f_data_freshness_ts: Option<str>,
+}
+pub fn CurrentUserCreditUsageResponse.default() -> CurrentUserCreditUsageResponse { CurrentUserCreditUsageResponse { f_breakdown: "", f_data: [], f_series: [], f_unit: .None, f_data_freshness_ts: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct CurrentUserCreditUsageSeries {
+    @std.Json(rename: "key") pub f_key: str,
+    @std.Json(rename: "label") pub f_label: str,
+    @std.Json(rename: "total") pub f_total: f64,
+}
+pub fn CurrentUserCreditUsageSeries.default() -> CurrentUserCreditUsageSeries { CurrentUserCreditUsageSeries { f_key: "", f_label: "", f_total: 0.0,  } }
+@derive(std.Json)
+priv struct Read_DailyProductSurfaceUsage {
+    @std.Json(rename: "attribution") pub f_attribution: Option<Vec<PersonalUsageAttribution>>,
+    @std.Json(rename: "date") pub f_date: str,
+    @std.Json(rename: "product_surface_usage_values") pub f_product_surface_usage_values: Map<str, f64>,
+    @std.Json(rename: "premium_usage_values") pub f_premium_usage_values: Option<ProductSurfacePremiumUsageValues>,
+    @std.Json(rename: "models") pub f_models: Option<Vec<ModelUsage>>,
+    @std.Json(rename: "groups") pub f_groups: Option<Vec<ConsumptionUsageGroup>>,
+}
+@derive(std.Eq)
+pub struct DailyProductSurfaceUsage {
+    pub f_attribution: Option<Vec<PersonalUsageAttribution>>,
+    pub f_date: str,
+    pub f_product_surface_usage_values: Map<str, f64>,
+    pub f_premium_usage_values: Option<ProductSurfacePremiumUsageValues>,
+    pub f_models: Option<Vec<ModelUsage>>,
+    pub f_groups: Option<Vec<ConsumptionUsageGroup>>,
+}
+impl std.Json for DailyProductSurfaceUsage {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"attribution\":")
+        x.f_attribution.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"date\":")
+        x.f_date.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"product_surface_usage_values\":")
+        write_sorted(x.f_product_surface_usage_values, mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"premium_usage_values\":")
+        x.f_premium_usage_values.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"models\":")
+        x.f_models.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"groups\":")
+        x.f_groups.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        DailyProductSurfaceUsage.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_DailyProductSurfaceUsage.from_json_at(bytes, mut at, depth)?
+        DailyProductSurfaceUsage { f_attribution: move input.f_attribution, f_date: move input.f_date, f_product_surface_usage_values: move input.f_product_surface_usage_values, f_premium_usage_values: move input.f_premium_usage_values, f_models: move input.f_models, f_groups: move input.f_groups,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn DailyProductSurfaceUsage.default() -> DailyProductSurfaceUsage { DailyProductSurfaceUsage { f_attribution: .None, f_date: "", f_product_surface_usage_values: Map.new<str, f64>(), f_premium_usage_values: .None, f_models: .None, f_groups: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct DailyProductSurfaceUsageResponse {
+    @std.Json(rename: "data") pub f_data: Vec<DailyProductSurfaceUsage>,
+    @std.Json(rename: "units") pub f_units: Option<str>,
+    @std.Json(rename: "data_freshness_ts") pub f_data_freshness_ts: Option<str>,
+    @std.Json(rename: "group_by") pub f_group_by: Option<str>,
+    @std.Json(rename: "breakdown_by") pub f_breakdown_by: Option<Vec<str>>,
+}
+pub fn DailyProductSurfaceUsageResponse.default() -> DailyProductSurfaceUsageResponse { DailyProductSurfaceUsageResponse { f_data: [], f_units: .None, f_data_freshness_ts: .None, f_group_by: .None, f_breakdown_by: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct DailySkillUsageMetricsResponse {
+    @std.Json(rename: "data") pub f_data: Vec<DailySkillUsageOverview>,
+    @std.Json(rename: "data_freshness_ts") pub f_data_freshness_ts: Option<str>,
+    @std.Json(rename: "group_by") pub f_group_by: Option<str>,
+}
+pub fn DailySkillUsageMetricsResponse.default() -> DailySkillUsageMetricsResponse { DailySkillUsageMetricsResponse { f_data: [], f_data_freshness_ts: .None, f_group_by: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct DailySkillUsageOverview {
+    @std.Json(rename: "date") pub f_date: str,
+    @std.Json(rename: "skill_usage_overviews") pub f_skill_usage_overviews: Vec<SkillUsageOverview>,
+}
+pub fn DailySkillUsageOverview.default() -> DailySkillUsageOverview { DailySkillUsageOverview { f_date: "", f_skill_usage_overviews: [],  } }
+@derive(std.Json, std.Eq)
+pub struct DailyWorkspaceUsageCount {
+    @std.Json(rename: "date") pub f_date: str,
+    @std.Json(rename: "totals") pub f_totals: WorkspaceUsageCount,
+    @std.Json(rename: "clients") pub f_clients: Vec<ClientWorkspaceUsageCount>,
+    @std.Json(rename: "models") pub f_models: Option<Vec<ModelUsage>>,
+    @std.Json(rename: "groups") pub f_groups: Option<Vec<WorkspaceUsageGroup>>,
+}
+pub fn DailyWorkspaceUsageCount.default() -> DailyWorkspaceUsageCount { DailyWorkspaceUsageCount { f_date: "", f_totals: WorkspaceUsageCount.default(), f_clients: [], f_models: .None, f_groups: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct DailyWorkspaceUsageCountResponse {
+    @std.Json(rename: "data") pub f_data: Vec<DailyWorkspaceUsageCount>,
+    @std.Json(rename: "balance_unit") pub f_balance_unit: Option<str>,
+    @std.Json(rename: "active_users_summary") pub f_active_users_summary: Option<ActiveUsersSummary>,
+    @std.Json(rename: "group_by") pub f_group_by: Option<str>,
+    @std.Json(rename: "breakdown_by") pub f_breakdown_by: Option<Vec<str>>,
+}
+pub fn DailyWorkspaceUsageCountResponse.default() -> DailyWorkspaceUsageCountResponse { DailyWorkspaceUsageCountResponse { f_data: [], f_balance_unit: .None, f_active_users_summary: .None, f_group_by: .None, f_breakdown_by: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct ModelActivitySummary {
+    @std.Json(rename: "model") pub f_model: str,
+    @std.Json(rename: "users") pub f_users: i64,
+    @std.Json(rename: "threads") pub f_threads: i64,
+    @std.Json(rename: "turns") pub f_turns: i64,
+}
+pub fn ModelActivitySummary.default() -> ModelActivitySummary { ModelActivitySummary { f_model: "", f_users: 0, f_threads: 0, f_turns: 0,  } }
+@derive(std.Json, std.Eq)
+pub struct ModelUsage {
+    @std.Json(rename: "model") pub f_model: str,
+    @std.Json(rename: "speed") pub f_speed: Option<str>,
+    @std.Json(rename: "credits") pub f_credits: f64,
+    @std.Json(rename: "cost_usd") pub f_cost_usd: Option<str>,
+    @std.Json(rename: "users") pub f_users: Option<i64>,
+    @std.Json(rename: "threads") pub f_threads: Option<i64>,
+    @std.Json(rename: "turns") pub f_turns: Option<i64>,
+    @std.Json(rename: "on_demand_credits") pub f_on_demand_credits: Option<f64>,
+    @std.Json(rename: "uncached_text_input_tokens") pub f_uncached_text_input_tokens: Option<i64>,
+    @std.Json(rename: "cached_text_input_tokens") pub f_cached_text_input_tokens: Option<i64>,
+    @std.Json(rename: "text_output_tokens") pub f_text_output_tokens: Option<i64>,
+    @std.Json(rename: "text_total_tokens") pub f_text_total_tokens: Option<i64>,
+    @std.Json(rename: "total_tokens") pub f_total_tokens: Option<i64>,
+}
+pub fn ModelUsage.default() -> ModelUsage { ModelUsage { f_model: "", f_speed: .None, f_credits: 0.0, f_cost_usd: .None, f_users: .None, f_threads: .None, f_turns: .None, f_on_demand_credits: .None, f_uncached_text_input_tokens: .None, f_cached_text_input_tokens: .None, f_text_output_tokens: .None, f_text_total_tokens: .None, f_total_tokens: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct PersonalUsageAttribution {
+    @std.Json(rename: "thread_source") pub f_thread_source: str,
+    @std.Json(rename: "turn_trigger") pub f_turn_trigger: str,
+    @std.Json(rename: "model") pub f_model: str,
+    @std.Json(rename: "surface") pub f_surface: str,
+    @std.Json(rename: "value") pub f_value: f64,
+}
+pub fn PersonalUsageAttribution.default() -> PersonalUsageAttribution { PersonalUsageAttribution { f_thread_source: "", f_turn_trigger: "", f_model: "", f_surface: "", f_value: 0.0,  } }
+@derive(std.Json, std.Eq)
+pub struct PluginUsageBucket {
+    @std.Json(rename: "date") pub f_date: str,
+    @std.Json(rename: "plugin_usage_overviews") pub f_plugin_usage_overviews: Vec<PluginUsageOverview>,
+}
+pub fn PluginUsageBucket.default() -> PluginUsageBucket { PluginUsageBucket { f_date: "", f_plugin_usage_overviews: [],  } }
+@derive(std.Json, std.Eq)
+pub struct PluginUsageMetricsResponse {
+    @std.Json(rename: "data") pub f_data: Vec<PluginUsageBucket>,
+    @std.Json(rename: "data_freshness_ts") pub f_data_freshness_ts: Option<str>,
+    @std.Json(rename: "group_by") pub f_group_by: Option<str>,
+}
+pub fn PluginUsageMetricsResponse.default() -> PluginUsageMetricsResponse { PluginUsageMetricsResponse { f_data: [], f_data_freshness_ts: .None, f_group_by: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct PluginUsageOverview {
+    @std.Json(rename: "plugin_id") pub f_plugin_id: Option<str>,
+    @std.Json(rename: "plugin_name") pub f_plugin_name: str,
+    @std.Json(rename: "display_name") pub f_display_name: str,
+    @std.Json(rename: "marketplace") pub f_marketplace: Option<str>,
+    @std.Json(rename: "invocation_counts") pub f_invocation_counts: i64,
+}
+pub fn PluginUsageOverview.default() -> PluginUsageOverview { PluginUsageOverview { f_plugin_id: .None, f_plugin_name: "", f_display_name: "", f_marketplace: .None, f_invocation_counts: 0,  } }
+@derive(std.Json)
+priv struct Read_ProductSurfacePremiumUsageValues {
+    @std.Json(rename: "total_usage_credits") pub f_total_usage_credits: Map<str, f64>,
+    @std.Json(rename: "credit_usage_credits") pub f_credit_usage_credits: Map<str, f64>,
+    @std.Json(rename: "uncached_text_input_tokens_by_surface") pub f_uncached_text_input_tokens_by_surface: Map<str, i64>,
+    @std.Json(rename: "cached_text_input_tokens_by_surface") pub f_cached_text_input_tokens_by_surface: Map<str, i64>,
+    @std.Json(rename: "text_output_tokens_by_surface") pub f_text_output_tokens_by_surface: Map<str, i64>,
+    @std.Json(rename: "text_total_tokens_by_surface") pub f_text_total_tokens_by_surface: Map<str, i64>,
+    @std.Json(rename: "total_tokens_by_surface") pub f_total_tokens_by_surface: Option<Map<str, i64>>,
+}
+@derive(std.Eq)
+pub struct ProductSurfacePremiumUsageValues {
+    pub f_total_usage_credits: Map<str, f64>,
+    pub f_credit_usage_credits: Map<str, f64>,
+    pub f_uncached_text_input_tokens_by_surface: Map<str, i64>,
+    pub f_cached_text_input_tokens_by_surface: Map<str, i64>,
+    pub f_text_output_tokens_by_surface: Map<str, i64>,
+    pub f_text_total_tokens_by_surface: Map<str, i64>,
+    pub f_total_tokens_by_surface: Option<Map<str, i64>>,
+}
+impl std.Json for ProductSurfacePremiumUsageValues {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"total_usage_credits\":")
+        write_sorted(x.f_total_usage_credits, mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"credit_usage_credits\":")
+        write_sorted(x.f_credit_usage_credits, mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"uncached_text_input_tokens_by_surface\":")
+        write_sorted(x.f_uncached_text_input_tokens_by_surface, mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"cached_text_input_tokens_by_surface\":")
+        write_sorted(x.f_cached_text_input_tokens_by_surface, mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"text_output_tokens_by_surface\":")
+        write_sorted(x.f_text_output_tokens_by_surface, mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"text_total_tokens_by_surface\":")
+        write_sorted(x.f_text_total_tokens_by_surface, mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"total_tokens_by_surface\":")
+        match x.f_total_tokens_by_surface {
+            .Some(m) => write_sorted(m, mut out, mut at),
+            .None => std.json.put(mut out, mut at, "null"),
+        }
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        ProductSurfacePremiumUsageValues.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_ProductSurfacePremiumUsageValues.from_json_at(bytes, mut at, depth)?
+        ProductSurfacePremiumUsageValues { f_total_usage_credits: move input.f_total_usage_credits, f_credit_usage_credits: move input.f_credit_usage_credits, f_uncached_text_input_tokens_by_surface: move input.f_uncached_text_input_tokens_by_surface, f_cached_text_input_tokens_by_surface: move input.f_cached_text_input_tokens_by_surface, f_text_output_tokens_by_surface: move input.f_text_output_tokens_by_surface, f_text_total_tokens_by_surface: move input.f_text_total_tokens_by_surface, f_total_tokens_by_surface: move input.f_total_tokens_by_surface,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn ProductSurfacePremiumUsageValues.default() -> ProductSurfacePremiumUsageValues { ProductSurfacePremiumUsageValues { f_total_usage_credits: Map.new<str, f64>(), f_credit_usage_credits: Map.new<str, f64>(), f_uncached_text_input_tokens_by_surface: Map.new<str, i64>(), f_cached_text_input_tokens_by_surface: Map.new<str, i64>(), f_text_output_tokens_by_surface: Map.new<str, i64>(), f_text_total_tokens_by_surface: Map.new<str, i64>(), f_total_tokens_by_surface: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct SkillUsageOverview {
+    @std.Json(rename: "skill_name") pub f_skill_name: str,
+    @std.Json(rename: "display_name") pub f_display_name: str,
+    @std.Json(rename: "skill_ids") pub f_skill_ids: Vec<str>,
+    @std.Json(rename: "invocation_counts") pub f_invocation_counts: i64,
+}
+pub fn SkillUsageOverview.default() -> SkillUsageOverview { SkillUsageOverview { f_skill_name: "", f_display_name: "", f_skill_ids: [], f_invocation_counts: 0,  } }
+@derive(std.Json, std.Eq)
+pub struct WorkspaceUsageCount {
+    @std.Json(rename: "users") pub f_users: i64,
+    @std.Json(rename: "threads") pub f_threads: i64,
+    @std.Json(rename: "turns") pub f_turns: i64,
+    @std.Json(rename: "credits") pub f_credits: f64,
+    @std.Json(rename: "cost_usd") pub f_cost_usd: Option<str>,
+    @std.Json(rename: "on_demand_credits") pub f_on_demand_credits: Option<f64>,
+    @std.Json(rename: "uncached_text_input_tokens") pub f_uncached_text_input_tokens: Option<i64>,
+    @std.Json(rename: "cached_text_input_tokens") pub f_cached_text_input_tokens: Option<i64>,
+    @std.Json(rename: "text_output_tokens") pub f_text_output_tokens: Option<i64>,
+    @std.Json(rename: "text_total_tokens") pub f_text_total_tokens: Option<i64>,
+}
+pub fn WorkspaceUsageCount.default() -> WorkspaceUsageCount { WorkspaceUsageCount { f_users: 0, f_threads: 0, f_turns: 0, f_credits: 0.0, f_cost_usd: .None, f_on_demand_credits: .None, f_uncached_text_input_tokens: .None, f_cached_text_input_tokens: .None, f_text_output_tokens: .None, f_text_total_tokens: .None,  } }
+@derive(std.Json)
+priv struct Read_WorkspaceUsageGroup {
+    @std.Json(rename: "dimensions") pub f_dimensions: Map<str, str>,
+    @std.Json(rename: "is_other") pub f_is_other: Option<bool>,
+    @std.Json(rename: "users") pub f_users: i64,
+    @std.Json(rename: "turns") pub f_turns: i64,
+    @std.Json(rename: "cost_usd") pub f_cost_usd: Option<str>,
+}
+@derive(std.Eq)
+pub struct WorkspaceUsageGroup {
+    pub f_dimensions: Map<str, str>,
+    pub f_is_other: Option<bool>,
+    pub f_users: i64,
+    pub f_turns: i64,
+    pub f_cost_usd: Option<str>,
+}
+impl std.Json for WorkspaceUsageGroup {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"dimensions\":")
+        write_sorted(x.f_dimensions, mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"is_other\":")
+        x.f_is_other.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"users\":")
+        x.f_users.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"turns\":")
+        x.f_turns.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"cost_usd\":")
+        x.f_cost_usd.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        WorkspaceUsageGroup.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_WorkspaceUsageGroup.from_json_at(bytes, mut at, depth)?
+        WorkspaceUsageGroup { f_dimensions: move input.f_dimensions, f_is_other: move input.f_is_other, f_users: move input.f_users, f_turns: move input.f_turns, f_cost_usd: move input.f_cost_usd,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn WorkspaceUsageGroup.default() -> WorkspaceUsageGroup { WorkspaceUsageGroup { f_dimensions: Map.new<str, str>(), f_is_other: .None, f_users: 0, f_turns: 0, f_cost_usd: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct CodeTaskDetailsResponse {
+    @std.Json(rename: "task") pub f_task: TaskResponse,
+    @std.Json(rename: "current_user_turn", omit_empty: true) pub f_current_user_turn: Option<Map<str, std.json.Value>>,
+    @std.Json(rename: "current_assistant_turn", omit_empty: true) pub f_current_assistant_turn: Option<Map<str, std.json.Value>>,
+    @std.Json(rename: "current_diff_task_turn", omit_empty: true) pub f_current_diff_task_turn: Option<Map<str, std.json.Value>>,
+}
+pub fn CodeTaskDetailsResponse.default() -> CodeTaskDetailsResponse { CodeTaskDetailsResponse { f_task: TaskResponse.default(), f_current_user_turn: .None, f_current_assistant_turn: .None, f_current_diff_task_turn: .None,  } }
+@derive(std.Json)
+priv struct Read_ConfigBundleResponse {
+    @std.Json(rename: "config_toml") pub f_config_toml: std.FieldPatch<DeliveredConfigToml>,
+    @std.Json(rename: "requirements_toml") pub f_requirements_toml: std.FieldPatch<DeliveredRequirementsToml>,
+}
+@derive(std.Eq)
+pub struct ConfigBundleResponse {
+    pub f_config_toml: std.FieldPatch<DeliveredConfigToml>,
+    pub f_requirements_toml: std.FieldPatch<DeliveredRequirementsToml>,
+}
+impl std.Json for ConfigBundleResponse {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !x.f_config_toml.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"config_toml\":")
+        x.f_config_toml.to_json(mut out, mut at)
+        }
+        if !x.f_requirements_toml.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"requirements_toml\":")
+        x.f_requirements_toml.to_json(mut out, mut at)
+        }
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        ConfigBundleResponse.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_ConfigBundleResponse.from_json_at(bytes, mut at, depth)?
+        ConfigBundleResponse { f_config_toml: move input.f_config_toml, f_requirements_toml: move input.f_requirements_toml,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn ConfigBundleResponse.default() -> ConfigBundleResponse { ConfigBundleResponse { f_config_toml: .Unchanged, f_requirements_toml: .Unchanged,  } }
+@derive(std.Json, std.Eq)
+pub struct ConfigFileResponse {
+    @std.Json(rename: "contents", omit_empty: true) pub f_contents: Option<str>,
+    @std.Json(rename: "sha256", omit_empty: true) pub f_sha256: Option<str>,
+    @std.Json(rename: "updated_at", omit_empty: true) pub f_updated_at: Option<str>,
+    @std.Json(rename: "updated_by_user_id", omit_empty: true) pub f_updated_by_user_id: Option<str>,
+}
+pub fn ConfigFileResponse.default() -> ConfigFileResponse { ConfigFileResponse { f_contents: .None, f_sha256: .None, f_updated_at: .None, f_updated_by_user_id: .None,  } }
+@derive(std.Json)
+priv struct Read_CreditStatusDetails {
+    @std.Json(rename: "has_credits") pub f_has_credits: bool,
+    @std.Json(rename: "unlimited") pub f_unlimited: bool,
+    @std.Json(rename: "balance") pub f_balance: std.FieldPatch<str>,
+    @std.Json(rename: "approx_local_messages") pub f_approx_local_messages: std.FieldPatch<Vec<std.json.Value>>,
+    @std.Json(rename: "approx_cloud_messages") pub f_approx_cloud_messages: std.FieldPatch<Vec<std.json.Value>>,
+}
+@derive(std.Eq)
+pub struct CreditStatusDetails {
+    pub f_has_credits: bool,
+    pub f_unlimited: bool,
+    pub f_balance: std.FieldPatch<str>,
+    pub f_approx_local_messages: std.FieldPatch<Vec<std.json.Value>>,
+    pub f_approx_cloud_messages: std.FieldPatch<Vec<std.json.Value>>,
+}
+impl std.Json for CreditStatusDetails {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"has_credits\":")
+        x.f_has_credits.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"unlimited\":")
+        x.f_unlimited.to_json(mut out, mut at)
+        if !x.f_balance.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"balance\":")
+        x.f_balance.to_json(mut out, mut at)
+        }
+        if !x.f_approx_local_messages.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"approx_local_messages\":")
+        x.f_approx_local_messages.to_json(mut out, mut at)
+        }
+        if !x.f_approx_cloud_messages.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"approx_cloud_messages\":")
+        x.f_approx_cloud_messages.to_json(mut out, mut at)
+        }
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        CreditStatusDetails.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_CreditStatusDetails.from_json_at(bytes, mut at, depth)?
+        CreditStatusDetails { f_has_credits: move input.f_has_credits, f_unlimited: move input.f_unlimited, f_balance: move input.f_balance, f_approx_local_messages: move input.f_approx_local_messages, f_approx_cloud_messages: move input.f_approx_cloud_messages,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn CreditStatusDetails.default() -> CreditStatusDetails { CreditStatusDetails { f_has_credits: false, f_unlimited: false, f_balance: .Unchanged, f_approx_local_messages: .Unchanged, f_approx_cloud_messages: .Unchanged,  } }
+@derive(std.Json)
+priv struct Read_DeliveredConfigToml {
+    @std.Json(rename: "enterprise_managed") pub f_enterprise_managed: std.FieldPatch<Vec<DeliveredTomlFragment>>,
+    @std.Json(rename: "managed_layers") pub f_managed_layers: std.FieldPatch<DeliveredManagedLayers>,
+}
+@derive(std.Eq)
+pub struct DeliveredConfigToml {
+    pub f_enterprise_managed: std.FieldPatch<Vec<DeliveredTomlFragment>>,
+    pub f_managed_layers: std.FieldPatch<DeliveredManagedLayers>,
+}
+impl std.Json for DeliveredConfigToml {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !x.f_enterprise_managed.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"enterprise_managed\":")
+        x.f_enterprise_managed.to_json(mut out, mut at)
+        }
+        if !x.f_managed_layers.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"managed_layers\":")
+        x.f_managed_layers.to_json(mut out, mut at)
+        }
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        DeliveredConfigToml.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_DeliveredConfigToml.from_json_at(bytes, mut at, depth)?
+        DeliveredConfigToml { f_enterprise_managed: move input.f_enterprise_managed, f_managed_layers: move input.f_managed_layers,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn DeliveredConfigToml.default() -> DeliveredConfigToml { DeliveredConfigToml { f_enterprise_managed: .Unchanged, f_managed_layers: .Unchanged,  } }
+@derive(std.Json, std.Eq)
+pub struct DeliveredManagedLayers {
+    @std.Json(rename: "baseline") pub f_baseline: Vec<DeliveredTomlFragment>,
+    @std.Json(rename: "system_overlay") pub f_system_overlay: Vec<DeliveredTomlFragment>,
+}
+pub fn DeliveredManagedLayers.default() -> DeliveredManagedLayers { DeliveredManagedLayers { f_baseline: [], f_system_overlay: [],  } }
+@derive(std.Json)
+priv struct Read_DeliveredRequirementsToml {
+    @std.Json(rename: "enterprise_managed") pub f_enterprise_managed: std.FieldPatch<Vec<DeliveredTomlFragment>>,
+    @std.Json(rename: "managed_layers") pub f_managed_layers: std.FieldPatch<DeliveredManagedLayers>,
+}
+@derive(std.Eq)
+pub struct DeliveredRequirementsToml {
+    pub f_enterprise_managed: std.FieldPatch<Vec<DeliveredTomlFragment>>,
+    pub f_managed_layers: std.FieldPatch<DeliveredManagedLayers>,
+}
+impl std.Json for DeliveredRequirementsToml {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !x.f_enterprise_managed.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"enterprise_managed\":")
+        x.f_enterprise_managed.to_json(mut out, mut at)
+        }
+        if !x.f_managed_layers.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"managed_layers\":")
+        x.f_managed_layers.to_json(mut out, mut at)
+        }
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        DeliveredRequirementsToml.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_DeliveredRequirementsToml.from_json_at(bytes, mut at, depth)?
+        DeliveredRequirementsToml { f_enterprise_managed: move input.f_enterprise_managed, f_managed_layers: move input.f_managed_layers,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn DeliveredRequirementsToml.default() -> DeliveredRequirementsToml { DeliveredRequirementsToml { f_enterprise_managed: .Unchanged, f_managed_layers: .Unchanged,  } }
+@derive(std.Json, std.Eq)
+pub struct DeliveredTomlFragment {
+    @std.Json(rename: "id") pub f_id: str,
+    @std.Json(rename: "name") pub f_name: str,
+    @std.Json(rename: "contents") pub f_contents: str,
+}
+pub fn DeliveredTomlFragment.default() -> DeliveredTomlFragment { DeliveredTomlFragment { f_id: "", f_name: "", f_contents: "",  } }
+@derive(std.Json, std.Eq)
+pub struct ExternalPullRequestResponse {
+    @std.Json(rename: "id") pub f_id: str,
+    @std.Json(rename: "assistant_turn_id") pub f_assistant_turn_id: str,
+    @std.Json(rename: "pull_request") pub f_pull_request: GitPullRequest,
+    @std.Json(rename: "codex_updated_sha", omit_empty: true) pub f_codex_updated_sha: Option<str>,
+}
+pub fn ExternalPullRequestResponse.default() -> ExternalPullRequestResponse { ExternalPullRequestResponse { f_id: "", f_assistant_turn_id: "", f_pull_request: GitPullRequest.default(), f_codex_updated_sha: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct GitPullRequest {
+    @std.Json(rename: "number") pub f_number: i32,
+    @std.Json(rename: "url") pub f_url: str,
+    @std.Json(rename: "state") pub f_state: str,
+    @std.Json(rename: "merged") pub f_merged: bool,
+    @std.Json(rename: "mergeable") pub f_mergeable: bool,
+    @std.Json(rename: "draft", omit_empty: true) pub f_draft: Option<bool>,
+    @std.Json(rename: "title", omit_empty: true) pub f_title: Option<str>,
+    @std.Json(rename: "body", omit_empty: true) pub f_body: Option<str>,
+    @std.Json(rename: "base", omit_empty: true) pub f_base: Option<str>,
+    @std.Json(rename: "head", omit_empty: true) pub f_head: Option<str>,
+    @std.Json(rename: "base_sha", omit_empty: true) pub f_base_sha: Option<str>,
+    @std.Json(rename: "head_sha", omit_empty: true) pub f_head_sha: Option<str>,
+    @std.Json(rename: "merge_commit_sha", omit_empty: true) pub f_merge_commit_sha: Option<str>,
+    @std.Json(rename: "comments", omit_empty: true) pub f_comments: Option<std.json.Value>,
+    @std.Json(rename: "diff", omit_empty: true) pub f_diff: Option<std.json.Value>,
+    @std.Json(rename: "user", omit_empty: true) pub f_user: Option<std.json.Value>,
+}
+pub fn GitPullRequest.default() -> GitPullRequest { GitPullRequest { f_number: 0, f_url: "", f_state: "", f_merged: false, f_mergeable: false, f_draft: .None, f_title: .None, f_body: .None, f_base: .None, f_head: .None, f_base_sha: .None, f_head_sha: .None, f_merge_commit_sha: .None, f_comments: .None, f_diff: .None, f_user: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct PaginatedListTaskListItem {
+    @std.Json(rename: "items") pub f_items: Vec<TaskListItem>,
+    @std.Json(rename: "cursor", omit_empty: true) pub f_cursor: Option<str>,
+}
+pub fn PaginatedListTaskListItem.default() -> PaginatedListTaskListItem { PaginatedListTaskListItem { f_items: [], f_cursor: .None,  } }
+@derive(std.Json)
+priv struct Read_RateLimitStatusDetails {
+    @std.Json(rename: "allowed") pub f_allowed: bool,
+    @std.Json(rename: "limit_reached") pub f_limit_reached: bool,
+    @std.Json(rename: "primary_window") pub f_primary_window: std.FieldPatch<RateLimitWindowSnapshot>,
+    @std.Json(rename: "secondary_window") pub f_secondary_window: std.FieldPatch<RateLimitWindowSnapshot>,
+}
+@derive(std.Eq)
+pub struct RateLimitStatusDetails {
+    pub f_allowed: bool,
+    pub f_limit_reached: bool,
+    pub f_primary_window: std.FieldPatch<RateLimitWindowSnapshot>,
+    pub f_secondary_window: std.FieldPatch<RateLimitWindowSnapshot>,
+}
+impl std.Json for RateLimitStatusDetails {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"allowed\":")
+        x.f_allowed.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"limit_reached\":")
+        x.f_limit_reached.to_json(mut out, mut at)
+        if !x.f_primary_window.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"primary_window\":")
+        x.f_primary_window.to_json(mut out, mut at)
+        }
+        if !x.f_secondary_window.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"secondary_window\":")
+        x.f_secondary_window.to_json(mut out, mut at)
+        }
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        RateLimitStatusDetails.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_RateLimitStatusDetails.from_json_at(bytes, mut at, depth)?
+        RateLimitStatusDetails { f_allowed: move input.f_allowed, f_limit_reached: move input.f_limit_reached, f_primary_window: move input.f_primary_window, f_secondary_window: move input.f_secondary_window,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn RateLimitStatusDetails.default() -> RateLimitStatusDetails { RateLimitStatusDetails { f_allowed: false, f_limit_reached: false, f_primary_window: .Unchanged, f_secondary_window: .Unchanged,  } }
+@derive(std.Json)
+priv struct Read_RateLimitStatusPayload {
+    @std.Json(rename: "plan_type") pub f_plan_type: PlanType,
+    @std.Json(rename: "rate_limit") pub f_rate_limit: std.FieldPatch<RateLimitStatusDetails>,
+    @std.Json(rename: "credits") pub f_credits: std.FieldPatch<CreditStatusDetails>,
+    @std.Json(rename: "spend_control") pub f_spend_control: std.FieldPatch<SpendControlStatusDetails>,
+    @std.Json(rename: "additional_rate_limits") pub f_additional_rate_limits: std.FieldPatch<Vec<AdditionalRateLimitDetails>>,
+    @std.Json(rename: "rate_limit_reached_type") pub f_rate_limit_reached_type: std.FieldPatch<RateLimitReachedType>,
+}
+@derive(std.Eq)
+pub struct RateLimitStatusPayload {
+    pub f_plan_type: PlanType,
+    pub f_rate_limit: std.FieldPatch<RateLimitStatusDetails>,
+    pub f_credits: std.FieldPatch<CreditStatusDetails>,
+    pub f_spend_control: std.FieldPatch<SpendControlStatusDetails>,
+    pub f_additional_rate_limits: std.FieldPatch<Vec<AdditionalRateLimitDetails>>,
+    pub f_rate_limit_reached_type: std.FieldPatch<RateLimitReachedType>,
+}
+impl std.Json for RateLimitStatusPayload {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"plan_type\":")
+        x.f_plan_type.to_json(mut out, mut at)
+        if !x.f_rate_limit.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"rate_limit\":")
+        x.f_rate_limit.to_json(mut out, mut at)
+        }
+        if !x.f_credits.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"credits\":")
+        x.f_credits.to_json(mut out, mut at)
+        }
+        if !x.f_spend_control.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"spend_control\":")
+        x.f_spend_control.to_json(mut out, mut at)
+        }
+        if !x.f_additional_rate_limits.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"additional_rate_limits\":")
+        x.f_additional_rate_limits.to_json(mut out, mut at)
+        }
+        if !x.f_rate_limit_reached_type.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"rate_limit_reached_type\":")
+        x.f_rate_limit_reached_type.to_json(mut out, mut at)
+        }
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        RateLimitStatusPayload.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_RateLimitStatusPayload.from_json_at(bytes, mut at, depth)?
+        RateLimitStatusPayload { f_plan_type: move input.f_plan_type, f_rate_limit: move input.f_rate_limit, f_credits: move input.f_credits, f_spend_control: move input.f_spend_control, f_additional_rate_limits: move input.f_additional_rate_limits, f_rate_limit_reached_type: move input.f_rate_limit_reached_type,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn RateLimitStatusPayload.default() -> RateLimitStatusPayload { RateLimitStatusPayload { f_plan_type: PlanType.default(), f_rate_limit: .Unchanged, f_credits: .Unchanged, f_spend_control: .Unchanged, f_additional_rate_limits: .Unchanged, f_rate_limit_reached_type: .Unchanged,  } }
+@derive(std.Json, std.Eq)
+pub struct RateLimitReachedType {
+    @std.Json(rename: "type") pub f_kind: RateLimitReachedKind,
+}
+@derive(std.Eq, std.Hash, std.Ord, Copy)
+pub enum RateLimitReachedKind {
+    VRateLimitReached,
+    VWorkspaceOwnerCreditsDepleted,
+    VWorkspaceMemberCreditsDepleted,
+    VWorkspaceOwnerUsageLimitReached,
+    VWorkspaceMemberUsageLimitReached,
+    VUnknown,
+}
+@derive(std.Json)
+@std.Json(transparent)
+priv struct WireKey_RateLimitReachedKind { value: str }
+impl std.Json for RateLimitReachedKind {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let text = match x {
+            .VRateLimitReached => "rate_limit_reached",
+            .VWorkspaceOwnerCreditsDepleted => "workspace_owner_credits_depleted",
+            .VWorkspaceMemberCreditsDepleted => "workspace_member_credits_depleted",
+            .VWorkspaceOwnerUsageLimitReached => "workspace_owner_usage_limit_reached",
+            .VWorkspaceMemberUsageLimitReached => "workspace_member_usage_limit_reached",
+            .VUnknown => "unknown",
+        }
+        text.to_json(mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        RateLimitReachedKind.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let key = WireKey_RateLimitReachedKind.from_json_at(bytes, mut at, depth)?
+        match key.value {
+            "rate_limit_reached" => .VRateLimitReached,
+            "workspace_owner_credits_depleted" => .VWorkspaceOwnerCreditsDepleted,
+            "workspace_member_credits_depleted" => .VWorkspaceMemberCreditsDepleted,
+            "workspace_owner_usage_limit_reached" => .VWorkspaceOwnerUsageLimitReached,
+            "workspace_member_usage_limit_reached" => .VWorkspaceMemberUsageLimitReached,
+            _ => .VUnknown,
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "string", found: .Missing }
+    }
+}
+
+pub fn RateLimitReachedKind.default() -> RateLimitReachedKind { .VUnknown }
+@derive(std.Eq, std.Hash, std.Ord, Copy)
+pub enum PlanType {
+    VGuest,
+    VFree,
+    VGo,
+    VPlus,
+    VPro,
+    VProLite,
+    VProMax,
+    VFreeWorkspace,
+    VTeam,
+    VSelfServeBusinessProLite,
+    VSelfServeBusinessUsageBased,
+    VBusiness,
+    VEnt26,
+    VHcConsumption,
+    VLaw,
+    VFinServ,
+    VEnterpriseCbpAutomation,
+    VEnterpriseCbpUsageBased,
+    VEducation,
+    VQuorum,
+    VK12,
+    VEnterprise,
+    VEdu,
+    VEduPlus,
+    VEduPro,
+    VSci,
+    VSciPlus,
+    VUnknown,
+}
+@derive(std.Json)
+@std.Json(transparent)
+priv struct WireKey_PlanType { value: str }
+impl std.Json for PlanType {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let text = match x {
+            .VGuest => "guest",
+            .VFree => "free",
+            .VGo => "go",
+            .VPlus => "plus",
+            .VPro => "pro",
+            .VProLite => "prolite",
+            .VProMax => "promax",
+            .VFreeWorkspace => "free_workspace",
+            .VTeam => "team",
+            .VSelfServeBusinessProLite => "self_serve_business_prolite",
+            .VSelfServeBusinessUsageBased => "self_serve_business_usage_based",
+            .VBusiness => "business",
+            .VEnt26 => "ent26",
+            .VHcConsumption => "hc_consumption",
+            .VLaw => "law",
+            .VFinServ => "finserv",
+            .VEnterpriseCbpAutomation => "enterprise_cbp_automation",
+            .VEnterpriseCbpUsageBased => "enterprise_cbp_usage_based",
+            .VEducation => "education",
+            .VQuorum => "quorum",
+            .VK12 => "k12",
+            .VEnterprise => "enterprise",
+            .VEdu => "edu",
+            .VEduPlus => "edu_plus",
+            .VEduPro => "edu_pro",
+            .VSci => "sci",
+            .VSciPlus => "sci_plus",
+            .VUnknown => "unknown",
+        }
+        text.to_json(mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        PlanType.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let key = WireKey_PlanType.from_json_at(bytes, mut at, depth)?
+        match key.value {
+            "guest" => .VGuest,
+            "free" => .VFree,
+            "go" => .VGo,
+            "plus" => .VPlus,
+            "pro" => .VPro,
+            "prolite" => .VProLite,
+            "promax" => .VProMax,
+            "free_workspace" => .VFreeWorkspace,
+            "team" => .VTeam,
+            "self_serve_business_prolite" => .VSelfServeBusinessProLite,
+            "self_serve_business_usage_based" => .VSelfServeBusinessUsageBased,
+            "business" => .VBusiness,
+            "ent26" => .VEnt26,
+            "hc_consumption" => .VHcConsumption,
+            "law" => .VLaw,
+            "finserv" => .VFinServ,
+            "enterprise_cbp_automation" => .VEnterpriseCbpAutomation,
+            "enterprise_cbp_usage_based" => .VEnterpriseCbpUsageBased,
+            "education" => .VEducation,
+            "quorum" => .VQuorum,
+            "k12" => .VK12,
+            "enterprise" => .VEnterprise,
+            "edu" => .VEdu,
+            "edu_plus" => .VEduPlus,
+            "edu_pro" => .VEduPro,
+            "sci" => .VSci,
+            "sci_plus" => .VSciPlus,
+            _ => .VUnknown,
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "string", found: .Missing }
+    }
+}
+
+pub fn PlanType.default() -> PlanType { .VGuest }
+@derive(std.Json, std.Eq)
+pub struct RateLimitWindowSnapshot {
+    @std.Json(rename: "used_percent") pub f_used_percent: i32,
+    @std.Json(rename: "limit_window_seconds") pub f_limit_window_seconds: i32,
+    @std.Json(rename: "reset_after_seconds") pub f_reset_after_seconds: i32,
+    @std.Json(rename: "reset_at") pub f_reset_at: i32,
+}
+pub fn RateLimitWindowSnapshot.default() -> RateLimitWindowSnapshot { RateLimitWindowSnapshot { f_used_percent: 0, f_limit_window_seconds: 0, f_reset_after_seconds: 0, f_reset_at: 0,  } }
+@derive(std.Json)
+priv struct Read_SpendControlLimitDetails {
+    @std.Json(rename: "source") pub f_source: std.FieldPatch<str>,
+    @std.Json(rename: "unit", omit_empty: true) pub f_unit: Option<str>,
+    @std.Json(rename: "limit") pub f_limit: str,
+    @std.Json(rename: "used") pub f_used: str,
+    @std.Json(rename: "remaining") pub f_remaining: str,
+    @std.Json(rename: "used_percent") pub f_used_percent: i32,
+    @std.Json(rename: "remaining_percent") pub f_remaining_percent: i32,
+    @std.Json(rename: "reset_after_seconds") pub f_reset_after_seconds: i32,
+    @std.Json(rename: "reset_at") pub f_reset_at: i32,
+}
+@derive(std.Eq)
+pub struct SpendControlLimitDetails {
+    pub f_source: std.FieldPatch<str>,
+    pub f_unit: Option<str>,
+    pub f_limit: str,
+    pub f_used: str,
+    pub f_remaining: str,
+    pub f_used_percent: i32,
+    pub f_remaining_percent: i32,
+    pub f_reset_after_seconds: i32,
+    pub f_reset_at: i32,
+}
+impl std.Json for SpendControlLimitDetails {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !x.f_source.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"source\":")
+        x.f_source.to_json(mut out, mut at)
+        }
+        if !x.f_unit.is_none() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"unit\":")
+        x.f_unit.to_json(mut out, mut at)
+        }
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"limit\":")
+        x.f_limit.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"used\":")
+        x.f_used.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"remaining\":")
+        x.f_remaining.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"used_percent\":")
+        x.f_used_percent.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"remaining_percent\":")
+        x.f_remaining_percent.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"reset_after_seconds\":")
+        x.f_reset_after_seconds.to_json(mut out, mut at)
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"reset_at\":")
+        x.f_reset_at.to_json(mut out, mut at)
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        SpendControlLimitDetails.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_SpendControlLimitDetails.from_json_at(bytes, mut at, depth)?
+        SpendControlLimitDetails { f_source: move input.f_source, f_unit: move input.f_unit, f_limit: move input.f_limit, f_used: move input.f_used, f_remaining: move input.f_remaining, f_used_percent: move input.f_used_percent, f_remaining_percent: move input.f_remaining_percent, f_reset_after_seconds: move input.f_reset_after_seconds, f_reset_at: move input.f_reset_at,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn SpendControlLimitDetails.default() -> SpendControlLimitDetails { SpendControlLimitDetails { f_source: .Unchanged, f_unit: .None, f_limit: "", f_used: "", f_remaining: "", f_used_percent: 0, f_remaining_percent: 0, f_reset_after_seconds: 0, f_reset_at: 0,  } }
+@derive(std.Json)
+priv struct Read_SpendControlStatusDetails {
+    @std.Json(rename: "reached") pub f_reached: bool,
+    @std.Json(rename: "individual_limit") pub f_individual_limit: std.FieldPatch<SpendControlLimitDetails>,
+}
+@derive(std.Eq)
+pub struct SpendControlStatusDetails {
+    pub f_reached: bool,
+    pub f_individual_limit: std.FieldPatch<SpendControlLimitDetails>,
+}
+impl std.Json for SpendControlStatusDetails {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "{")
+        let first = true
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"reached\":")
+        x.f_reached.to_json(mut out, mut at)
+        if !x.f_individual_limit.is_unchanged() {
+        if !first { std.json.put(mut out, mut at, ",") }
+        first = false
+        std.json.put(mut out, mut at, "\"individual_limit\":")
+        x.f_individual_limit.to_json(mut out, mut at)
+        }
+        std.json.put(mut out, mut at, "}")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        SpendControlStatusDetails.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let input = Read_SpendControlStatusDetails.from_json_at(bytes, mut at, depth)?
+        SpendControlStatusDetails { f_reached: move input.f_reached, f_individual_limit: move input.f_individual_limit,  }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "object", found: .Missing }
+    }
+}
+pub fn SpendControlStatusDetails.default() -> SpendControlStatusDetails { SpendControlStatusDetails { f_reached: false, f_individual_limit: .Unchanged,  } }
+@derive(std.Json, std.Eq)
+pub struct TaskListItem {
+    @std.Json(rename: "id") pub f_id: str,
+    @std.Json(rename: "title") pub f_title: str,
+    @std.Json(rename: "has_generated_title", omit_empty: true) pub f_has_generated_title: Option<bool>,
+    @std.Json(rename: "updated_at", omit_empty: true) pub f_updated_at: Option<f64>,
+    @std.Json(rename: "created_at", omit_empty: true) pub f_created_at: Option<f64>,
+    @std.Json(rename: "task_status_display", omit_empty: true) pub f_task_status_display: Option<Map<str, std.json.Value>>,
+    @std.Json(rename: "archived") pub f_archived: bool,
+    @std.Json(rename: "has_unread_turn") pub f_has_unread_turn: bool,
+    @std.Json(rename: "pull_requests", omit_empty: true) pub f_pull_requests: Option<Vec<ExternalPullRequestResponse>>,
+}
+pub fn TaskListItem.default() -> TaskListItem { TaskListItem { f_id: "", f_title: "", f_has_generated_title: .None, f_updated_at: .None, f_created_at: .None, f_task_status_display: .None, f_archived: false, f_has_unread_turn: false, f_pull_requests: .None,  } }
+@derive(std.Json, std.Eq)
+pub struct TaskResponse {
+    @std.Json(rename: "id") pub f_id: str,
+    @std.Json(rename: "created_at", omit_empty: true) pub f_created_at: Option<f64>,
+    @std.Json(rename: "title") pub f_title: str,
+    @std.Json(rename: "has_generated_title", omit_empty: true) pub f_has_generated_title: Option<bool>,
+    @std.Json(rename: "current_turn_id", omit_empty: true) pub f_current_turn_id: Option<str>,
+    @std.Json(rename: "has_unread_turn", omit_empty: true) pub f_has_unread_turn: Option<bool>,
+    @std.Json(rename: "denormalized_metadata", omit_empty: true) pub f_denormalized_metadata: Option<Map<str, std.json.Value>>,
+    @std.Json(rename: "archived") pub f_archived: bool,
+    @std.Json(rename: "external_pull_requests") pub f_external_pull_requests: Vec<ExternalPullRequestResponse>,
+}
+pub fn TaskResponse.default() -> TaskResponse { TaskResponse { f_id: "", f_created_at: .None, f_title: "", f_has_generated_title: .None, f_current_turn_id: .None, f_has_unread_turn: .None, f_denormalized_metadata: .None, f_archived: false, f_external_pull_requests: [],  } }
+pub fn AdditionalRateLimitDetails.new(move v_limit_name: str, move v_metered_feature: str) -> AdditionalRateLimitDetails { AdditionalRateLimitDetails { f_limit_name: move v_limit_name, f_metered_feature: move v_metered_feature, f_rate_limit: .Unchanged,  } }
+pub fn CodeTaskDetailsResponse.new(move v_task: TaskResponse) -> CodeTaskDetailsResponse { CodeTaskDetailsResponse { f_task: move v_task, f_current_user_turn: .None, f_current_assistant_turn: .None, f_current_diff_task_turn: .None,  } }
+pub fn ConfigBundleResponse.new() -> ConfigBundleResponse { ConfigBundleResponse { f_config_toml: .Unchanged, f_requirements_toml: .Unchanged,  } }
+pub fn ConfigFileResponse.new(move v_contents: Option<str>, move v_sha256: Option<str>, move v_updated_at: Option<str>, move v_updated_by_user_id: Option<str>) -> ConfigFileResponse { ConfigFileResponse { f_contents: move v_contents, f_sha256: move v_sha256, f_updated_at: move v_updated_at, f_updated_by_user_id: move v_updated_by_user_id,  } }
+pub fn CreditStatusDetails.new(move v_has_credits: bool, move v_unlimited: bool) -> CreditStatusDetails { CreditStatusDetails { f_has_credits: move v_has_credits, f_unlimited: move v_unlimited, f_balance: .Unchanged, f_approx_local_messages: .Unchanged, f_approx_cloud_messages: .Unchanged,  } }
+pub fn DeliveredConfigToml.new() -> DeliveredConfigToml { DeliveredConfigToml { f_enterprise_managed: .Unchanged, f_managed_layers: .Unchanged,  } }
+pub fn DeliveredManagedLayers.new(move v_baseline: Vec<DeliveredTomlFragment>, move v_system_overlay: Vec<DeliveredTomlFragment>) -> DeliveredManagedLayers { DeliveredManagedLayers { f_baseline: move v_baseline, f_system_overlay: move v_system_overlay,  } }
+pub fn DeliveredRequirementsToml.new() -> DeliveredRequirementsToml { DeliveredRequirementsToml { f_enterprise_managed: .Unchanged, f_managed_layers: .Unchanged,  } }
+pub fn DeliveredTomlFragment.new(move v_id: str, move v_name: str, move v_contents: str) -> DeliveredTomlFragment { DeliveredTomlFragment { f_id: move v_id, f_name: move v_name, f_contents: move v_contents,  } }
+pub fn ExternalPullRequestResponse.new(move v_id: str, move v_assistant_turn_id: str, move v_pull_request: GitPullRequest) -> ExternalPullRequestResponse { ExternalPullRequestResponse { f_id: move v_id, f_assistant_turn_id: move v_assistant_turn_id, f_pull_request: move v_pull_request, f_codex_updated_sha: .None,  } }
+pub fn GitPullRequest.new(move v_number: i32, move v_url: str, move v_state: str, move v_merged: bool, move v_mergeable: bool) -> GitPullRequest { GitPullRequest { f_number: move v_number, f_url: move v_url, f_state: move v_state, f_merged: move v_merged, f_mergeable: move v_mergeable, f_draft: .None, f_title: .None, f_body: .None, f_base: .None, f_head: .None, f_base_sha: .None, f_head_sha: .None, f_merge_commit_sha: .None, f_comments: .None, f_diff: .None, f_user: .None,  } }
+pub fn PaginatedListTaskListItem.new(move v_items: Vec<TaskListItem>) -> PaginatedListTaskListItem { PaginatedListTaskListItem { f_items: move v_items, f_cursor: .None,  } }
+pub fn RateLimitStatusDetails.new(move v_allowed: bool, move v_limit_reached: bool) -> RateLimitStatusDetails { RateLimitStatusDetails { f_allowed: move v_allowed, f_limit_reached: move v_limit_reached, f_primary_window: .Unchanged, f_secondary_window: .Unchanged,  } }
+pub fn RateLimitStatusPayload.new(move v_plan_type: PlanType) -> RateLimitStatusPayload { RateLimitStatusPayload { f_plan_type: move v_plan_type, f_rate_limit: .Unchanged, f_credits: .Unchanged, f_spend_control: .Unchanged, f_additional_rate_limits: .Unchanged, f_rate_limit_reached_type: .Unchanged,  } }
+pub fn RateLimitWindowSnapshot.new(move v_used_percent: i32, move v_limit_window_seconds: i32, move v_reset_after_seconds: i32, move v_reset_at: i32) -> RateLimitWindowSnapshot { RateLimitWindowSnapshot { f_used_percent: move v_used_percent, f_limit_window_seconds: move v_limit_window_seconds, f_reset_after_seconds: move v_reset_after_seconds, f_reset_at: move v_reset_at,  } }
+pub fn SpendControlLimitDetails.new(move v_limit: str, move v_used: str, move v_remaining: str, move v_used_percent: i32, move v_remaining_percent: i32, move v_reset_after_seconds: i32, move v_reset_at: i32) -> SpendControlLimitDetails { SpendControlLimitDetails { f_source: .Unchanged, f_unit: .None, f_limit: move v_limit, f_used: move v_used, f_remaining: move v_remaining, f_used_percent: move v_used_percent, f_remaining_percent: move v_remaining_percent, f_reset_after_seconds: move v_reset_after_seconds, f_reset_at: move v_reset_at,  } }
+pub fn SpendControlStatusDetails.new(move v_reached: bool) -> SpendControlStatusDetails { SpendControlStatusDetails { f_reached: move v_reached, f_individual_limit: .Unchanged,  } }
+pub fn TaskListItem.new(move v_id: str, move v_title: str, move v_has_generated_title: Option<bool>, move v_archived: bool, move v_has_unread_turn: bool) -> TaskListItem { TaskListItem { f_id: move v_id, f_title: move v_title, f_has_generated_title: move v_has_generated_title, f_updated_at: .None, f_created_at: .None, f_task_status_display: .None, f_archived: move v_archived, f_has_unread_turn: move v_has_unread_turn, f_pull_requests: .None,  } }
+pub fn TaskResponse.new(move v_id: str, move v_title: str, move v_archived: bool, move v_external_pull_requests: Vec<ExternalPullRequestResponse>) -> TaskResponse { TaskResponse { f_id: move v_id, f_created_at: .None, f_title: move v_title, f_has_generated_title: .None, f_current_turn_id: .None, f_has_unread_turn: .None, f_denormalized_metadata: .None, f_archived: move v_archived, f_external_pull_requests: move v_external_pull_requests,  } }

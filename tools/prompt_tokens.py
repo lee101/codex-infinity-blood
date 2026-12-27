@@ -144,14 +144,14 @@ print(json.dumps({"output":[{"type":"message","content":[{"type":"output_text","
         elif not i:
             matched = any(
                 msg
-                == "Auto. Text only. Use supplied evidence. Never claim tool use or edits. "
+                == "Text only. Use supplied evidence. Never claim tool use or edits. "
                 + p
                 for p in prompts[:30]
             )
         else:
             matched = any(
                 msg
-                == "Text only. " + p.removesuffix(bounds) + " Stop: [auto-next-stop]"
+                == "Text only. " + p.removesuffix(bounds) + " Stop=[auto-next-stop]"
                 for p in prompts[:30]
             )
         if not matched:
@@ -302,15 +302,15 @@ def main():
             "all Rust prompts": (sum(counts), 2140),
             "CIB priority cycle": (
                 sum(result["blood"]["cycle"]["all_input_text"]),
-                1125,
+                1095,
             ),
-            "CIB recovery": (sum(result["blood"]["loop"]["all_input_text"]), 860),
+            "CIB recovery": (sum(result["blood"]["loop"]["all_input_text"]), 838),
             "CIB 24 follow-ups": (
                 sum(result["blood"]["long"]["all_input_text"]),
-                13885,
+                13559,
             ),
         }
-        for model, limit in {"cycle": 305, "loop": 260, "long": 1050}.items():
+        for model, limit in {"cycle": 298, "loop": 254, "long": 1025}.items():
             budgets[f"CIB {model} new user text"] = (
                 sum(result["blood"][model]["new_user_text"]),
                 limit,

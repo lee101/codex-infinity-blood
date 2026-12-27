@@ -169,7 +169,9 @@ if model.startswith('idea-'):
  else:
   assert 'Automatic follow-ups' in history[0]['content'] or n>0
   if n:
-   assert prompts[-1].startswith('Auto.' if n==1 else 'Text only.')
+   assert prompts[-1].startswith('Text only.')
+   if n==1: assert 'Use supplied evidence.' in prompts[-1]
+   else: assert prompts[-1].endswith(' Stop=[auto-next-stop]')
    assert '[auto-next-stop]' in prompts[-1]
    assert 'Text only' in prompts[-1]
    assert 'Keep scope and permissions.' in prompts[0]

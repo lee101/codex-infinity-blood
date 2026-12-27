@@ -192,3 +192,7 @@ tool-timing-parity:
 .PHONY: path-utils-parity
 path-utils-parity:
 	python3 tools/path_utils_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: openapi-parity
+openapi-parity:
+	python3 tools/openapi_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

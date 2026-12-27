@@ -330,7 +330,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 984768791b13ba7a06ab79463c5e629b1503f003
+git -C ../rust2blood checkout --detach d312f9e33bc6bef13fb17ebc5a6bd82735714dfe
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -446,17 +446,18 @@ the previous turns unchanged. The replay checks that prefix and matches
 each new task to the Rust prompts. If history is truncated, send the full
 rules again before continuing.
 
-| Scripted chat | Original | Full rules every turn (c34dd98) | ad18f81 | Current |
-| --- | ---: | ---: | ---: | ---: |
-| Priority cycle, 7 requests | 2,082 | 1,670 | 1,212 | 1,122 |
-| Four recoveries, 6 requests | 1,447 | 1,223 | 918 | 858 |
-| Maximum 24 follow-ups, 25 requests | Unmeasured | 23,315 | 15,539 | 13,883 |
+| Scripted chat | Original | Full rules every turn (c34dd98) | ad18f81 | cc088ff | Current |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Priority cycle, 7 requests | 2,082 | 1,670 | 1,212 | 1,122 | 1,095 |
+| Four recoveries, 6 requests | 1,447 | 1,223 | 918 | 858 | 838 |
+| Maximum 24 follow-ups, 25 requests | Unmeasured | 23,315 | 15,539 | 13,883 | 13,559 |
 
 Totals count each message's content on every request, including prior
 scripted replies. Across 24 follow-ups, new user text fell from 1,188 to
-1,050 tokens compared with ad18f81. Shorter reminders saved 1,656 cumulative
-input tokens (10.7%). Against full rules on every turn, cumulative input fell
-by 40.5%. To replay
+1,025 tokens compared with ad18f81. Shorter reminders saved 1,980 cumulative
+input tokens (12.7%). Removing the initial “Auto.” and using the shorter
+`Stop=[auto-next-stop]` reminder saved 324 of those tokens. Against full
+rules on every turn, cumulative input fell by 41.8%. To replay
 the full rules and current versions, build c34dd98 separately, keep Rust revision 9b1ef4f available in the local Git history and run
 `uv run --script tools/prompt_tokens.py ../codex-infinity/codex-rs --reference-binary /path/to/old/cib --check`.
 These tests measure text size. They cannot establish model quality, cache
@@ -491,15 +492,15 @@ goes to stdout.
 
 ### Library translation time
 
-`make library-bench` compares separate compiler invocations for 13 roots
+`make library-bench` compares separate compiler invocations for 14 roots
 against a single `rust2blood libraries` invocation. Both produce the same
-17 library sources and dependency lists. Build metadata pulls in installation
+18 library sources and dependency lists. Build metadata pulls in installation
 detection, home and absolute-path handling. Generation writes individual
 Blood package manifests and verifies them again in `make workspace`.
 
 On an Apple M4 with Cargo 1.100.0 and the release compiler, median elapsed
-time over five warm runs was **2.271 s separately and 0.202 s batched**
-(11.2× faster). The benchmark alternates run order and checks output
+time over five warm runs was **2.441 s separately and 0.203 s batched**
+(12.0× faster). The benchmark alternates run order and checks output
 equality. This measures Rust-to-Blood library generation, excluding the
 Blood build, linking, and CLI execution.
 
@@ -508,14 +509,20 @@ Blood build, linking, and CLI execution.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 22 of 182 packages pass, including the fuzzy matcher
+reference checkout, 23 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 21 local libraries are
-codex-build-info, codex-direct-tool-timing, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-path, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 22 local libraries are
+codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-path, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.
 The main agent still requires Rust.
+
+`make openapi-parity` compares the 45 generated records and two enums
+against the Rust Serde crate. The 809 cases exercise constructors, defaults,
+missing and null fields, unknown variants, duplicate keys, sorted maps and
+nested objects. These checks cover the model library. The HTTP client and
+the rest of the agent still require separate migration work.
 
 `make critical-path-parity` compares 4,132 duration breakdowns with the
 original Rust timing library. Cases include a branch tie, overlapping

@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOTS = [
     "codex-build-info",
+    "codex-backend-openapi-models",
     "codex-utils-elapsed",
     "codex-utils-path",
     "codex-direct-tool-timing",
