@@ -9,8 +9,30 @@ root, compiler, blood = sys.argv[1:]
 source = Path(root) / "tui/src/device_login.rs"
 text = source.read_text()
 start = text.index("async fn should_use_device_auth(")
-end = text.index("\n}", start) + 2
+end = text.index("\n}", text.index("async fn needs_device_login(", start)) + 2
 decision = text[start:end]
+account = (Path(root) / "app-server-protocol/src/protocol/v2/account.rs").read_text()
+
+
+def declaration(marker):
+    index = account.index(marker)
+    return account[index : account.index("\n}", index) + 2]
+
+
+types = (
+    "#[derive(Clone,Copy)]\n"
+    + declaration("pub enum GatewayOAuthStatus {")
+    + "\n"
+    + declaration("pub struct GatewayOAuthReadResponse {")
+)
+types = (
+    "\n".join(
+        line
+        for line in types.splitlines()
+        if not line.strip().startswith(("#[serde", "#[ts"))
+    )
+    + "\n"
+)
 chain = """
 async fn chain(left: impl Future<Output=bool>, right: impl Future<Output=bool>) -> bool {
     left.await && !right.await
@@ -31,6 +53,7 @@ impl Future for Probe<'_>{
     }
 }
 """
+    + types
     + decision
     + chain
     + """
@@ -51,6 +74,12 @@ fn main(){
         b.set(0);
         trace(chain(Probe{n:&a,wait:1,value:first},Probe{n:&b,wait,value:second}),&a,&b);
     }}}
+    use GatewayOAuthStatus::*;
+    for required in [false,true]{for supports_device_auth in [false,true]{for status in [None,Some(NotReady),Some(Started),Some(Succeeded),Some(Failed)]{for value in [false,true]{for wait in [0,2]{
+        let state=GatewayOAuthReadResponse{provider_id:String::new(),provider_name:String::new(),required,supports_device_auth,status,error:None};
+        let a=Cell::new(0);let b=Cell::new(0);
+        trace(needs_device_login(&state,Probe{n:&b,wait,value}),&a,&b);
+    }}}}}
 }
 """
 )
@@ -74,7 +103,17 @@ with tempfile.TemporaryDirectory(dir=out.resolve()) as tmp:
     path = stage / "test.rs"
     path.write_text(decision + chain)
     code = subprocess.check_output(
-        [compiler, "async", path, "decisions", "should_use_device_auth", "chain"]
+        [
+            compiler,
+            "async",
+            path,
+            "decisions",
+            "--types",
+            Path(root) / "app-server-protocol/src/protocol/v2/account.rs",
+            "should_use_device_auth",
+            "needs_device_login",
+            "chain",
+        ]
     )
     (stage / "decisions.blood").write_bytes(code)
     binary = stage / "oracle"
@@ -114,9 +153,34 @@ with tempfile.TemporaryDirectory(dir=out.resolve()) as tmp:
                         suite.append(f"    assert task.arg_{child}.n == {b}")
                         count += 1
                     suite += ["    assert task.poll() is .Complete", "}"]
+    from itertools import product
+
+    flags = ["false", "true"]
+    states = [None, "NotReady", "Started", "Succeeded", "Failed"]
+    for i, (required, supported, case, value, wait) in enumerate(
+        product(flags, flags, states, flags, [0, 2])
+    ):
+        tag = f".Some(GatewayOAuthStatus.V{case})" if case else ".None"
+        suite += [
+            f'test "gateway {i}" {{',
+            f'    let gateway = GatewayOAuthReadResponse {{ f_provider_id: "", f_provider_name: "", f_required: {required}, f_supports_device_auth: {supported}, f_status: {tag}, f_error: .None }}',
+            f"    let task = needs_device_login(move gateway, Probe {{ wait: {wait}, value: {value} }})",
+        ]
+        for step in next(rows).split():
+            _, b, status = step.split("-")
+            pattern = {"T": ".Ready(true)", "F": ".Ready(false)", "P": ".Pending"}[
+                status
+            ]
+            suite += [
+                f"    assert task.poll() is {pattern}",
+                f"    assert task.arg_prefer_device.n == {b}",
+            ]
+            count += 1
+        suite += ["    assert task.poll() is .Complete", "}"]
+    assert next(rows, None) is None
     (stage / "tests.blood").write_text("\n".join(suite) + "\n")
     subprocess.run([blood, "check"], cwd=stage, check=True)
     subprocess.run([blood, "test"], cwd=stage, check=True)
     (stage / "decisions.blood").replace(out / "decisions.blood")
     (stage / "tests.blood").replace(out / "decision_tests.blood")
-    print(f"32 schedules and {count} poll results matched Rust")
+    print(f"112 schedules and {count} poll results matched Rust")
