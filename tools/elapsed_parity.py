@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as folder:
     expected = subprocess.check_output([binary], text=True).splitlines()
 assert len(expected) == len(values)
 lines = [
-    "namespace codex_infinity_blood.elapsed",
+    "namespace codex_utils_elapsed",
     "",
     'test "Duration rounding matches Rust" {',
 ]
@@ -57,4 +57,4 @@ for ms, text in zip(values, expected):
     lines.append(
         f"    assert format_duration(std.time.millis({ms})) == {json.dumps(text)}"
     )
-pathlib.Path("elapsed_parity.blood").write_text("\n".join(lines + ["}"]) + "\n")
+pathlib.Path("crates/codex_utils_elapsed/elapsed_parity.blood").write_text("\n".join(lines + ["}"]) + "\n")

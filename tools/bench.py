@@ -33,6 +33,7 @@ def trial(blood):
     with tempfile.TemporaryDirectory(prefix="cib-bench-") as base:
         work = Path(base) / "src"
         work.mkdir()
+        shutil.copytree(ROOT / "crates", work / "crates")
         for src in ROOT.glob("*.blood"):
             shutil.copyfile(src, work / src.name)
         cache = Path(base) / "cache"

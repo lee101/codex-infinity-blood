@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.elapsed
+namespace codex_utils_elapsed
 
 pub fn format_duration(v_duration: std.time.Duration) -> str {
     let v_millis = (v_duration.ns / 1000000)

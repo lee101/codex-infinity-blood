@@ -54,7 +54,7 @@ priv fn read_feedback(mut progress: ReadProgress, start: u64, end: u64) -> str {
 
 priv enum Step { Answer { text: str }, Continue, Invalid, Repeated }
 
-priv fn file_step(raw: str, lines: Vec<str>, mut history: Vec<str>, mut progress: ReadProgress, mut ids: Vec<codex_infinity_blood.identity.ToolCallId>) -> Step fails { std.json.Bad } {
+priv fn file_step(raw: str, lines: Vec<str>, mut history: Vec<str>, mut progress: ReadProgress, mut ids: Vec<codex_tool_call_id.ToolCallId>) -> Step fails { std.json.Bad } {
     let obj = std.json.Cursor.new(raw)
     if obj.str_or("status", "")? != "completed" { return .Invalid }
     let items = obj.field("output")?
@@ -67,9 +67,8 @@ priv fn file_step(raw: str, lines: Vec<str>, mut history: Vec<str>, mut progress
         if kind != "function_call" { continue }
         let call = codex_infinity_blood.call.decode(item)?
         if call.f_name != "read_file" || call.f_call_id.is_empty() || !result.is_empty() { return .Invalid }
-        let identity = codex_infinity_blood.identity.ToolCallId { value: call.f_call_id.clone() }
+        let identity = codex_tool_call_id.ToolCallId.from_str(call.f_call_id)
         for id in ids { if id == identity { return .Invalid } }
-        ids.push(move identity)
         let args = std.json.Cursor.new(call.f_arguments)
         let offset = args.field("offset")?.as_u64()?
         let limit = args.field("limit")?.as_u64()?
@@ -85,7 +84,8 @@ priv fn file_step(raw: str, lines: Vec<str>, mut history: Vec<str>, mut progress
                 content.push("L${i+1}: ${lines[i]}\n")
             }
         }
-        result = tool_result(call.f_call_id, content)
+        result = tool_result(identity.as_str(), content)
+        ids.push(move identity)
     }
     if !result.is_empty() {
         history.push(move result)
@@ -108,7 +108,7 @@ fn run_file_agent(path: str, prompt: str, model: str) -> u8 needs { std.sys.Fs, 
     history.push(std.json.encode(Turn { role: "user", content: prompt.clone() }))
     let progress = ReadProgress { covered: Vec.filled<u8>(lines.len(), 0), stalled: 0, next: 0 }
     let finish = false
-    let ids = Vec.new<codex_infinity_blood.identity.ToolCallId>()
+    let ids = Vec.new<codex_tool_call_id.ToolCallId>()
     for i in 0..8 {
         let payload = file_request(model, history, finish) ?? ""
         if payload.is_empty() || payload.len() > 8388608 { std.sys.Stdio.eprintln("cib: invalid or oversized tool history"); return 1 }
@@ -149,9 +149,13 @@ test "partially overlapping reads reset stalled attempts only on new evidence" {
 }
 
 test "tool IDs serialize as strings and preserve distinct Unicode identities" {
-    let id = codex_infinity_blood.identity.ToolCallId { value: "call_猫" }
+    let id = codex_tool_call_id.ToolCallId.from_string("call_猫")
+    assert id.as_str() == "call_猫"
+    assert id.borrow() == id.deref()
+    assert id.display_text() == "call_猫"
+    assert id.into_string() == id.display_text()
     let raw = std.json.encode(id)
     assert raw == "\"call_猫\""
-    assert std.json.decode<codex_infinity_blood.identity.ToolCallId>(raw)? == id
-    assert id != codex_infinity_blood.identity.ToolCallId { value: "call_犬" }
+    assert std.json.decode<codex_tool_call_id.ToolCallId>(raw)? == id
+    assert id != codex_tool_call_id.ToolCallId { value: "call_犬" }
 }

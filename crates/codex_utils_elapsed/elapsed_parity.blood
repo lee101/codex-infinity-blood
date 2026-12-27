@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.elapsed
+namespace codex_utils_elapsed
 
 test "Duration rounding matches Rust" {
     assert format_duration(std.time.millis(0)) == "0ms"

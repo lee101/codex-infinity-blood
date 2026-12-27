@@ -4,7 +4,7 @@ RUST2BLOOD ?= ../rust2blood/target/release/rust2blood
 
 .PHONY: all generate check test bench clean
 all: cib
-cib: $(wildcard *.blood)
+cib: $(wildcard *.blood crates/*/*.blood)
 	$(BLOOD) build -o cib
 
 generate:

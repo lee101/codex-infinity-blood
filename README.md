@@ -92,7 +92,7 @@ Apache-2.0. See LICENSE and NOTICE for attribution.
 
 ### Independent function checks
 
-Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 227 functions with their same-file dependencies and 1,117 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
+Run `make differential` only on trusted source. It compiles and executes extracted Rust functions to create expected outputs, then checks and runs a separate Blood test package. The reference checkout yielded 229 functions with their same-file dependencies and 1,129 passing sample comparisons from 41,278 file-level functions. This includes tests and overlaps the whole-file scan. These functions are test candidates and are not automatically linked into the CLI. Generated results are saved under `.migration/`.
 
 ### Fuzzy matching
 
@@ -145,9 +145,9 @@ Blood handles the bounded file read and checks the metadata version.
 `make workspace` uses Cargo metadata and the host release settings to
 translate whole library packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 3 of 182 packages pass this check. The CLI consumes
-codex-utils-elapsed, codex-utils-process and codex-collaboration-mode-templates
-via the package command. This count excludes partial ports and treats
+reference checkout, 4 of 182 packages pass this check. The CLI consumes
+codex-tool-call-id, codex-utils-elapsed, codex-utils-process and codex-collaboration-mode-templates
+as local Blood workspace libraries under `crates/`. This count excludes partial ports and treats
 development-only targets separately. The main agent still requires Rust.
 
 `cib render name=VALUE` reads a UTF-8 Codex template from stdin (1 MiB

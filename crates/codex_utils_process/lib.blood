@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.process
+namespace codex_utils_process
 
 pub fn background_command(v_program: [u8]) -> std.sys.RawCommand {
     rust_command(v_program)

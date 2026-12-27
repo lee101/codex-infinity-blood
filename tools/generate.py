@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 "package",
                 sys.argv[1],
                 "codex-utils-elapsed",
-                "codex_infinity_blood.elapsed",
+                "codex_utils_elapsed",
             ],
             stdout=sink,
             check=True,
@@ -169,9 +169,14 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
-    identity = pathlib.Path(stage)/"identity.blood"
+    identity = pathlib.Path(stage) / "identity.blood"
     with identity.open("w") as sink:
-        subprocess.run([sys.argv[2],"wire",pathlib.Path(sys.argv[1])/"tool-call-id/src/lib.rs","codex_infinity_blood.identity","ToolCallId"],stdout=sink,check=True)
+        subprocess.run(
+            [sys.argv[2], "package", sys.argv[1], "codex-tool-call-id",
+             "codex_tool_call_id"],
+            stdout=sink,
+            check=True,
+        )
     rpc_source = pathlib.Path(sys.argv[1]) / "app-server-protocol/src/protocol"
     rpc = pathlib.Path(stage) / "rpc.blood"
     with rpc.open("w") as sink:
@@ -224,7 +229,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     ui.replace("ui_types.blood")
     endings.replace("endings.blood")
     rpc.replace("rpc.blood")
-    identity.replace("identity.blood")
+    identity.replace("crates/codex_tool_call_id/lib.blood")
     marker.replace("buffer_text.blood")
     continuation.replace("continuation.blood")
     modes = pathlib.Path(stage) / "modes.blood"
@@ -235,7 +240,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 "package",
                 sys.argv[1],
                 "codex-collaboration-mode-templates",
-                "codex_infinity_blood.modes",
+                "codex_collaboration_mode_templates",
             ],
             stdout=sink,
             check=True,
@@ -244,16 +249,16 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     with process.open("w") as sink:
         subprocess.run(
             [sys.argv[2], "package", sys.argv[1], "codex-utils-process",
-             "codex_infinity_blood.process"],
+             "codex_utils_process"],
             stdout=sink,
             check=True,
         )
-    process.replace("process.blood")
-    modes.replace("modes.blood")
+    process.replace("crates/codex_utils_process/lib.blood")
+    modes.replace("crates/codex_collaboration_mode_templates/lib.blood")
     compact.replace("compact.blood")
     prompts.replace("prompts.blood")
     fuzzy.replace("fuzzy.blood")
     protocol.replace("wire.blood")
     routes.replace("routes.blood")
-    elapsed.replace("elapsed.blood")
+    elapsed.replace("crates/codex_utils_elapsed/lib.blood")
     tmp.replace(out)

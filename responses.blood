@@ -174,7 +174,7 @@ test "extract output in order, skipping non-message items" {
 
 priv fn request_turns(mode: ChatMode, history: Vec<Turn>) -> Vec<Turn> {
     if mode is .Plain { return history.clone() }
-    let instructions = if mode is .Planning { codex_infinity_blood.modes.plan() } else { codex_infinity_blood.modes.default() }
+    let instructions = if mode is .Planning { codex_collaboration_mode_templates.plan() } else { codex_collaboration_mode_templates.default() }
     let filtered = codex_infinity_blood.prompts.without_update_plan_instructions(instructions)
     let request = Vec.new<Turn>()
     request.push(Turn { role: "developer", content: "$filtered\n\nThis is text-only chat. Ask questions in chat. No tools or filesystem access are available." })

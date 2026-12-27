@@ -2,5 +2,10 @@ Package {
     name: "codex_infinity_blood"
     version: "0.1.0"
     entry: "codex_infinity_blood.main"
-    toolchain: "0.0.24"
+    deps: [
+        Dep { name: "codex_collaboration_mode_templates", caps: [] }
+        Dep { name: "codex_tool_call_id", caps: [] }
+        Dep { name: "codex_utils_elapsed", caps: [] }
+        Dep { name: "codex_utils_process", caps: [] }
+    ]
 }

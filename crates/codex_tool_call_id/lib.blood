@@ -1,0 +1,19 @@
+namespace codex_tool_call_id
+
+@derive(std.Json, std.Eq, std.Ord, std.Hash)
+@std.Json(transparent)
+pub struct ToolCallId { pub value: str }
+
+pub fn ToolCallId.as_str(id: ToolCallId) -> str { id.value.clone() }
+
+pub fn ToolCallId.from_string(s: str) -> ToolCallId { ToolCallId { value: s.clone() } }
+
+pub fn ToolCallId.from_str(s: str) -> ToolCallId { ToolCallId { value: s.clone() } }
+
+pub fn ToolCallId.borrow(id: ToolCallId) -> str { id.as_str() }
+
+pub fn ToolCallId.display_text(id: ToolCallId) -> str { id.as_str() }
+
+pub fn ToolCallId.deref(id: ToolCallId) -> str { id.as_str() }
+
+pub fn ToolCallId.into_string(id: ToolCallId) -> str { id.value.clone() }

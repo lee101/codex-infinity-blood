@@ -16,7 +16,7 @@ priv fn agent(args: Vec<str>, offset: u64) -> u8 needs { std.sys.Env, std.sys.Pr
         std.sys.Stdio.eprintln("cib: CIB_CODEX must point to a separate Codex executable")
         return 2
     }
-    let cmd = codex_infinity_blood.process.background_command(backend)
+    let cmd = codex_utils_process.background_command(backend)
     for i in offset..args.len() { cmd.argv.push(word(args[i])) }
     let opts = std.sys.SpawnOptions {
         stdin: .Inherit, stdout: .Inherit, stderr: .Inherit,
@@ -154,7 +154,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.St
         if a.len() != 2 { std.sys.Stdio.eprintln("Usage: cib elapsed MILLISECONDS"); return 2 }
         let ms = std.num.parse_u64(a[1]) ?? std.u64.MAX
         if ms > 9223372036854 { std.sys.Stdio.eprintln("cib: milliseconds outside duration range"); return 2 }
-        let result = codex_infinity_blood.elapsed.format_duration(std.time.millis(ms.to_i64()))
+        let result = codex_utils_elapsed.format_duration(std.time.millis(ms.to_i64()))
         std.sys.Stdio.write_out("$result\n")?
         return 0
     }
@@ -239,7 +239,7 @@ test "command preserves non UTF-8 Unix path bytes" {
     let raw = std.bytes.Bytes.new()
     raw.push_byte(255)
     raw.push_byte(42)
-    let cmd = codex_infinity_blood.process.background_command(raw.view_of())
+    let cmd = codex_utils_process.background_command(raw.view_of())
     assert cmd.argv.len() == 1
     assert cmd.argv[0].view_of()[0] == 255
     assert cmd.argv[0].view_of()[1] == 42
