@@ -131,7 +131,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach c795dc6e895b2ffa055a67e6bfe22718e8fc9f93
+git -C ../rust2blood checkout --detach 4752cfa00310c23a0dacc7aadbc960ca3f547ec9
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 4ec2de16db526d43d6f3487590b404b21714dd7d
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -446,6 +446,23 @@ conditional calls through a renamed library and a receiver method.
 Two test-only archives verify the exit codes for a missing provider
 and an unsupported signature scheme. The real adapter uses AWS-LC.
 Native CIB requests still use curl.
+
+`make openssl-check OPENSSL_PREFIX=/path/to/openssl3` tests a separate
+standalone Blood executable with a C adapter and static OpenSSL 3 libraries.
+It compares the generated provider against the production Cargo package and
+checks that the executable contains the OpenSSL initializer and no rustls
+adapter symbols. A separate in-memory TLS test runs eight concurrent
+initializers, exchanges data with a P-521 server and rejects both a wrong
+hostname and an untrusted certificate. Keys stay in memory. On macOS the
+deployment target must match the libraries. On this M4 the command was
+`MACOSX_DEPLOYMENT_TARGET=27.0 make openssl-check OPENSSL_PREFIX=/opt/homebrew/opt/openssl@3`.
+Earlier macOS versions are unverified.
+
+Setting `OPENSSL_PREFIX` on `make migration-check` adds this backend to
+the CLI build matrix while retaining both existing checks. It advances
+both CLI builds to the HTTP dependencies without the Rust TLS archive.
+This backend uses OpenSSL trust paths and has no shared rustls registry.
+It does not establish transport parity or increase whole-package coverage.
 
 Run `make host-parity` on a trusted checkout to compare isolated functions
 and methods after applying host release cfg conditions. Inspect

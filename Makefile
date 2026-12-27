@@ -85,6 +85,11 @@ migration-check: check test
 dependencies:
 	python3 tools/dependencies.py "$(CODEX_RS)" codex-cli
 
+.PHONY: openssl-check
+openssl-check:
+	@test -n "$(OPENSSL_PREFIX)" || (echo "Set OPENSSL_PREFIX to a trusted OpenSSL 3 installation" >&2; exit 1)
+	python3 ../rust2blood/runtime/openssl/check.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(OPENSSL_PREFIX)"
+
 .PHONY: provider-parity
 provider-parity:
 	python3 ../rust2blood/runtime/rustls/check.py "$(CODEX_RS)/utils/rustls-provider/src/lib.rs" "$(RUST2BLOOD)"

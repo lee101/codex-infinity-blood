@@ -141,6 +141,8 @@ if strict:
             ("Standalone", []),
             ("With rustls ABI", ["--rustls-library", archive]),
         ]
+        if prefix := os.environ.get("OPENSSL_PREFIX"):
+            variants.append(("With OpenSSL", ["--openssl", Path(prefix).resolve()]))
         for i, (binary, (variant, flags)) in enumerate(itertools.product(binaries, variants)):
             label = f"{variant} codex-cli/{binary}"
             executable = sandbox / f"probe-{i}"
