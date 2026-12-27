@@ -1,0 +1,16 @@
+namespace codex_packages
+
+pub fn main() -> u8 {
+    provide { codex_packages.p_codex_utils_rustls_provider.Rustls } {
+        if codex_packages.p_codex_utils_rustls_provider.Rustls.has_default() != 0 { return 1 }
+        for _ in 0..3 {
+            codex_packages.p_codex_utils_rustls_provider.ensure_rustls_crypto_provider() catch {
+                codex_packages.p_codex_utils_rustls_provider.ProviderError.Missing => { return 2 },
+                codex_packages.p_codex_utils_rustls_provider.ProviderError.UnsupportedScheme => { return 3 },
+            }
+        }
+        if codex_packages.p_codex_utils_rustls_provider.Rustls.has_default() != 1 { return 4 }
+        if codex_packages.p_codex_utils_rustls_provider.Rustls.supports(0x0603) != 1 { return 5 }
+        0
+    }
+}

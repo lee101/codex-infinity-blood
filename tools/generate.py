@@ -234,6 +234,20 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    provider = pathlib.Path(stage) / "provider.blood"
+    with provider.open("w") as sink:
+        subprocess.run(
+            [
+                sys.argv[2],
+                "package",
+                sys.argv[1],
+                "codex-utils-rustls-provider",
+                "codex_packages.p_codex_utils_rustls_provider",
+                "--rustls-abi",
+            ],
+            stdout=sink,
+            check=True,
+        )
     policy = pathlib.Path(stage) / "policy.blood"
     with policy.open("w") as sink:
         subprocess.run(
@@ -255,6 +269,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
+    provider.replace("bindings/codex_utils_rustls_provider/lib.blood")
     policy.replace("crates/codex_network_policy_types/lib.blood")
     chunks.replace("crates/codex_utils_stream_parser/lib.blood")
     guard.replace("prompt_guard.blood")

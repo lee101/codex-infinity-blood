@@ -114,7 +114,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach c9045d378200f30ea51707f1132f7c7ea22412e3
+git -C ../rust2blood checkout --detach 27f78578496b8f783b766c4102661aaa3656913b
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 9b1ef4ffc4745ad805cbaca6fdcb6fdf8c4847e0
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -256,10 +256,14 @@ separate continuation-generation request.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 12 of 182 packages pass this check, including the explicitly bound fuzzy matcher. The workspace includes
+reference checkout, 13 of 182 packages pass, including the fuzzy matcher
+with a generated character table and the rustls provider with an external
+library. The 12 local libraries are
 codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-json-to-toml, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-template and codex-collaboration-mode-templates
-as local Blood workspace libraries under `crates/`. This count excludes partial ports and treats
-development-only targets separately. The main agent still requires Rust.
+under `crates/`. The generated `codex-utils-rustls-provider` in
+`bindings/` runs in the linked workspace probe. This count excludes
+partial ports and treats development-only targets separately.
+The main agent still requires Rust.
 
 The generated network policy library resolves repeated domain permissions
 in first-seen order, with deny taking precedence over allow. It also
@@ -378,15 +382,24 @@ prompt decoding with the Rust implementation.
 
 `make workspace` checks the package report against Cargo membership and
 compares checked-in library sources with fresh translations, allowing for
-the audit namespace. This includes Codex's production empty TS and JsonSchema
-derives. These become Blood marker traits and emit no schema code.
+the audit namespace. The check builds the pinned rustls adapter from
+`../rust2blood/runtime/rustls` with locked offline Cargo dependencies,
+links a release Blood executable and runs it. Set `RUSTLS_RUNTIME` to
+use a different checkout of that adapter. Run `cargo fetch --locked` in the adapter
+directory first if the cache is empty. The ordinary `blood build` for
+CIB is independent of the adapter.
+
+Codex's production empty TS and JsonSchema derives become Blood marker
+traits and emit no schema code.
 
 `make migration-check` also runs the CLI tests and fails while packages
 remain unsupported, generated libraries are missing, or main.blood references
-CIB_CODEX. It also builds the selected codex-cli executable with the
-Unicode table and no Rust adapter. It runs --help and --version with a
-temporary home, isolated PATH and unavailable Codex backend. The build
-currently stops before those smoke tests. Passing these checks is only a
+CIB_CODEX. It tries to build codex-cli twice with the Unicode table,
+first without an adapter and then with the pinned rustls library.
+Both must pass. The first stops at rustls. The second reaches the
+unresolved HTTP client dependencies. For a successful build it runs
+--help and --version with a temporary home, an isolated PATH and an
+unavailable Codex backend. Passing these checks is only a
 prerequisite for full command and runtime equivalence testing.
 
 Account responses use the generated tagged Account enum and the PlanType
@@ -409,9 +422,11 @@ and keeps separate versions distinct. Cargo can unify features across
 workspace members. The report does not measure what the linker retains.
 
 `make provider-parity` tests a separate executable against the rustls
-provider adapter from the sibling compiler repository. It builds a Rust
-static library and requires an AWS-LC build toolchain. It does not modify
-the native CLI's curl transport or count as an independent Blood package.
+provider adapter from the sibling compiler repository. It checks
+conditional calls through a renamed library and a receiver method.
+Two test-only archives verify the exit codes for a missing provider
+and an unsupported signature scheme. The real adapter uses AWS-LC.
+Native CIB requests still use curl.
 
 Run `make host-parity` on a trusted checkout to compare isolated functions
 and methods after applying host release cfg conditions. Inspect

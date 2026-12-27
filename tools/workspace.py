@@ -1,20 +1,38 @@
 """Check workspace packages and detect regressions in checked-in translations."""
 
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 root, compiler, blood = sys.argv[1:4]
+if sys.argv[4:] not in ([], ["--complete"]):
+    raise SystemExit("Expected CODEX_RS COMPILER BLOOD [--complete]")
 strict = sys.argv[4:] == ["--complete"]
+runtime = Path(
+    os.environ.get("RUSTLS_RUNTIME", "../rust2blood/runtime/rustls")
+).resolve()
+env = {**os.environ, "CARGO_TARGET_DIR": str(runtime / "target")}
+if sys.platform == "darwin":
+    env["MACOSX_DEPLOYMENT_TARGET"] = "15.0"
+subprocess.run(
+    ["cargo", "build", "--offline", "--locked", "--release"],
+    cwd=runtime,
+    env=env,
+    check=True,
+)
+archive = runtime / "target/release/libr2b_rustls.a"
 dest = Path(".migration")
 dest.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
     stage = Path(temp)
-    (stage / "package.blood").write_text(
-        'Package {\n    name: "codex_packages"\n    version: "0.1.0"\n}\n'
-    )
+    (stage / "lib").mkdir()
+    shutil.copyfile(archive, stage / "lib" / archive.name)
+    shutil.copyfile("bindings/package.blood", stage / "package.blood")
+    shutil.copyfile("bindings/provider_probe.blood", stage / "main.blood")
     code = stage / "libraries.blood"
     report = stage / "packages.tsv"
     with code.open("w") as output, report.open("w") as log:
@@ -28,6 +46,7 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
                 "nucleo",
                 "fold_char",
                 "tools/fuzzy/fold.tsv",
+                "--rustls-abi",
             ],
             stdout=output,
             stderr=log,
@@ -65,21 +84,32 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
         )
     subprocess.run([blood, "check"], cwd=stage, check=True)
     combined = code.read_text()
-    committed = {p.parent.name: p for p in Path("crates").glob("*/lib.blood")}
+    committed = {}
+    for directory in ["crates", "bindings"]:
+        for path in Path(directory).glob("*/lib.blood"):
+            ns = path.parent.name
+            if ns in committed:
+                raise SystemExit(f"Duplicate checked-in library {ns}")
+            committed[ns] = path
     translated = {name.replace("-", "_") for name in names}
     missing = set(committed) - translated
     if missing:
         raise SystemExit(f"Previously translated packages failed: {sorted(missing)}")
     for ns, path in committed.items():
         library = path.read_text().strip()
-        if not library.startswith(f"namespace {ns}\n"):
+        qualified = f"codex_packages.p_{ns}"
+        original = qualified if path.parts[0] == "bindings" else ns
+        if not library.startswith(f"namespace {original}\n"):
             raise SystemExit(f"Wrong generated namespace in {path}")
-        target = library.replace(
-            f"namespace {ns}", f"namespace codex_packages.p_{ns}", 1
-        )
+        target = library.replace(f"namespace {original}", f"namespace {qualified}", 1)
         if target + "\n\n" not in combined + "\n":
             raise SystemExit(f"Generated library differs from workspace: {path}")
-    print(f"{len(names)} of {len(rows)} Cargo packages passed Blood checks")
+    subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)
+    subprocess.run([stage / "probe"], cwd=stage, check=True, timeout=15)
+    print("Linked workspace installed the rustls provider and verified P-521 support")
+    print(
+        f"{len(names)} of {len(rows)} Cargo packages passed Blood checks (includes rustls ABI)"
+    )
     print(*names, sep="\n")
     code.replace(dest / code.name)
     report.replace(dest / report.name)
@@ -99,56 +129,61 @@ if strict:
     # Exercise the actual translated executable without Codex on PATH.
     with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
         sandbox = Path(temp)
-        executable = sandbox / "cib"
-        build = subprocess.run(
-            [
-                compiler,
-                "build",
-                root,
-                "codex-cli",
-                executable,
-                "--char-map",
-                "codex-utils-fuzzy-match",
-                "nucleo",
-                "fold_char",
-                "tools/fuzzy/fold.tsv",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if build.returncode or not executable.is_file():
-            issues.append(
-                "Standalone codex-cli build failed. "
-                + (build.stderr or build.stdout)[-1000:].strip()
+        for label, binary, flags in [
+            ("Standalone", "cib", []),
+            ("With rustls ABI", "cib-abi", ["--rustls-library", archive]),
+        ]:
+            executable = sandbox / binary
+            build = subprocess.run(
+                [
+                    compiler,
+                    "build",
+                    root,
+                    "codex-cli",
+                    executable,
+                    "--char-map",
+                    "codex-utils-fuzzy-match",
+                    "nucleo",
+                    "fold_char",
+                    "tools/fuzzy/fold.tsv",
+                    *flags,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
             )
-        else:
-            environment = {
-                "HOME": str(sandbox),
-                "PATH": str(sandbox),
-                "LANG": "C",
-                "CIB_CODEX": str(sandbox / "missing"),
-            }
-            for option, expected in [
-                ("--help", ("usage",)),
-                ("--version", ("codex", "cib")),
-            ]:
-                try:
-                    result = subprocess.run(
-                        [executable, option],
-                        cwd=sandbox,
-                        env=environment,
-                        check=False,
-                        capture_output=True,
-                        text=True,
-                        timeout=15,
-                    )
-                except (OSError, subprocess.TimeoutExpired) as exc:
-                    issues.append(f"Standalone {option} failed. {exc}")
-                    continue
-                if result.returncode or not any(
-                    token in result.stdout.lower() for token in expected
-                ):
-                    issues.append(f"Standalone {option} failed without a backend")
+            if build.returncode or not executable.is_file():
+                issues.append(
+                    f"{label} codex-cli build failed. "
+                    + (build.stderr or build.stdout)[-1000:].strip()
+                )
+            else:
+                environment = {
+                    "HOME": str(sandbox),
+                    "PATH": str(sandbox),
+                    "LANG": "C",
+                    "CIB_CODEX": str(sandbox / "missing"),
+                }
+                for option, expected in [
+                    ("--help", ("usage",)),
+                    ("--version", ("codex", "cib")),
+                ]:
+                    try:
+                        result = subprocess.run(
+                            [executable, option],
+                            cwd=sandbox,
+                            env=environment,
+                            check=False,
+                            capture_output=True,
+                            text=True,
+                            timeout=15,
+                        )
+                    except (OSError, subprocess.TimeoutExpired) as exc:
+                        issues.append(f"{label} {option} failed. {exc}")
+                        continue
+                    if result.returncode or not any(
+                        token in result.stdout.lower() for token in expected
+                    ):
+                        issues.append(f"{label} {option} failed without a backend")
     if issues:
         raise SystemExit("Migration incomplete. " + ". ".join(issues))

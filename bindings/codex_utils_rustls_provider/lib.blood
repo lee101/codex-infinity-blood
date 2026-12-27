@@ -1,0 +1,19 @@
+namespace codex_packages.p_codex_utils_rustls_provider
+
+extern service Rustls {
+    fn install_aws_lc_once() -> u8 = "r2b_rustls_install_aws_lc_once"
+    fn has_default() -> u8 = "r2b_rustls_has_default"
+    fn supports(scheme: u16) -> u8 = "r2b_rustls_supports"
+}
+
+pub enum ProviderError { Missing, UnsupportedScheme }
+
+priv fn provider_supports_required_signature_scheme() -> bool needs { Rustls } {
+    Rustls.supports(0x0603) != 0
+}
+
+pub fn ensure_rustls_crypto_provider() needs { Rustls } fails { ProviderError } {
+    if Rustls.install_aws_lc_once() == 0 { return }
+    if Rustls.has_default() == 0 { fail ProviderError.Missing }
+    if !provider_supports_required_signature_scheme() { fail ProviderError.UnsupportedScheme }
+}
