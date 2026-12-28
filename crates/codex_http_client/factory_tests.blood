@@ -1,5 +1,38 @@
 namespace codex_http_client.factory
 
+priv layer TestResolver(): Resolver {
+    fn blocking() -> bool { true }
+    fn cached(normalized: str) -> Option<codex_http_client.proxy.Decision> {
+        assert normalized.starts_with("https://")
+        if normalized == "https://cached.test/" { return .Some(.Direct) }
+        .None
+    }
+    fn resolve(normalized: str) -> Option<codex_http_client.proxy.Decision> {
+        if normalized == "https://cancelled.test/" { return .None }
+        assert normalized == "https://miss.test/path?q=2"
+        .Some(.Unavailable)
+    }
+}
+
+test "async routes short circuit hits and never treat cancellation as environment fallback" {
+    provide { std.tasks.PoolTasks, TestResolver } {
+        let env = Map.new<str,str>()
+        env.insert("HTTP_PROXY","http://proxy.test")
+        let ordinary = HttpClientFactory.new(.ReqwestDefault)
+        defer HttpClientFactory.close(move ordinary)
+        let system = HttpClientFactory.new(.RespectSystemProxy)
+        defer HttpClientFactory.close(move system)
+        let plain = std.url.parse("http://example.test/")?
+        assert ordinary.resolve_proxy_route_async(plain,env)? == .TransportDefault
+        let hit = std.url.parse("wss://cached.test/")?
+        assert system.resolve_proxy_route_async(hit,env)? == .Direct
+        let miss = std.url.parse("wss://miss.test/path?q=2")?
+        assert system.resolve_proxy_route_async(miss,env)? == .Proxy { url:"http://proxy.test", no_proxy:.None }
+        let cancelled = std.url.parse("wss://cancelled.test/")?
+        assert (try system.resolve_proxy_route_async(cancelled,env)) is .Err(_)
+    }
+}
+
 test "factory keeps opt-in retry permission separate from the selected route" {
     let env = Map.new<str,str>()
     env.insert("HTTP_PROXY","http://proxy.test:8080")

@@ -1081,6 +1081,13 @@ scheme for environment fallback, even when the platform resolver receives
 an HTTP equivalent for a WebSocket URL. Only the selected cache key is
 computed. Allowing bootstrap fallback alone neither reroutes nor retries.
 
+`resolve_proxy_route_async` needs `factory.Resolver` and `std.tasks.Tasks`.
+The CLI supplies `LiveResolver` and `PoolTasks`. On macOS and Windows a cache
+miss runs platform discovery in a scoped worker. Other targets use inline
+environment fallback. A cancelled worker waiting for the discovery permit
+skips the platform call after acquisition. Cancellation is not an
+unavailable proxy decision and never triggers environment fallback.
+
 Library callers can share a factory across requests. A shared handle retains
 the network policy and configured cookie jar; replacing a jar affects only
 the new handle. Release each factory with `HttpClientFactory.close` and
@@ -1486,7 +1493,8 @@ the 256-entry system decision cache, expiry after 60 seconds for success
 and 5 seconds for unavailability, and overlapping resolver calls.
 Cache hits can finish while another URL waits on PAC or WinHTTP. Misses
 share one discovery permit per cache and recheck the result after waiting.
-This does not offload a blocking platform call from its calling thread.
+The scoped caller joins the worker even on cancellation, so an in-flight
+platform call can delay cancellation until it returns.
 
 The native driver defaults to libcurl routing. To opt into system
 discovery for native exec, chat or edit, set `CIB_PROXY_POLICY=system`.

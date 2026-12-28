@@ -50,6 +50,27 @@ test "cache uses normalized endpoint, query and time after discovery" {
     assert last == .Unavailable
 }
 
+test "async cache probes avoid contention and queued cancellation skips discovery" {
+    let cache = Cache.new()
+    defer close(move cache)
+    let url = "https://hot.test/"
+    assert cache.resolve_miss(url,{ => 0u64 },{ _url => .Direct }) is .Some(.Direct)
+    assert cache.try_cached(url,{ => 1u64 }) is .Some(.Direct)
+    cache.entries.with { mut rows =>
+        assert cache.try_cached(url,{ => 1u64 }) is .None
+    }
+    let calls = 0u64
+    provide { std.tasks.PoolTasks } {
+        scope {
+            std.tasks.scope_token().cancel()
+            let result = cache.resolve_miss(url,{ => 60000000000u64 },{ _url => calls += 1; .Direct })
+            assert result is .None && calls == 0
+        }
+    }
+    assert cache.try_cached(url,{ => 60000000000u64 }) is .None
+    assert cache.resolve_miss(url,{ => 60000000000u64 },{ _url => .Unavailable }) is .Some(.Unavailable)
+}
+
 test "bounded cache evicts the soonest expiry first" {
     let cache = Cache.new()
     defer close(move cache)

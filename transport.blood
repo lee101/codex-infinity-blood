@@ -29,7 +29,7 @@ priv fn add(h: Handle, name: str, value: str) needs { Driver } fails { std.sys.I
     if !codex_http_client.provider_headers.valid_header_value(value)
         || Driver.header(h,std.bytes.of_str("$name: $value")) == 0 { fail problem() }
 }
-pub fn native(move built: codex_http_client.request_draft.Built, ca: str, selectors: Map<str,str>, maximum: u64, unmanaged: bool) -> Transfer needs { Driver, Resolver, std.sys.Env } fails { std.sys.IoError } {
+pub fn native(move built: codex_http_client.request_draft.Built, ca: str, selectors: Map<str,str>, maximum: u64, unmanaged: bool) -> Transfer needs { Driver, codex_http_client.factory.Resolver, std.tasks.Tasks, std.sys.Env } fails { std.sys.IoError } {
     let .Some(key) = std.sys.Env.var("OPENAI_API_KEY") else { fail problem() }
     let .Some(timeout) = built.request.timeout_ns else { fail problem() }
     let .Some(data) = move built.request.body else { fail problem() }
@@ -58,7 +58,7 @@ pub fn native(move built: codex_http_client.request_draft.Built, ca: str, select
     }
     let address = ""
     let bypass = ""
-    let route = factory.resolve_proxy_route(built.request.url,proxies,{ url => Resolver.resolve(url) })
+    let route = factory.resolve_proxy_route_async(built.request.url,proxies) catch { _ => { fail problem() } }
     let proxy_key = if policy == .RespectSystemProxy {
         match move route {
             .Direct => {},
