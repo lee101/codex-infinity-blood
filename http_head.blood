@@ -41,7 +41,10 @@ priv fn scan_head(mut h: HttpHead, chunk: [u8]) -> HeadResult {
         if h.cr { continue }
         if b != 10 {
             h.line_size += 1
-            if h.status == 0 { h.line.push_byte(b) }
+            // Longest accepted prefix is "HTTP/1.1 200 " including the
+            // separator. Keep scanning the reason phrase for framing and
+            // total limits without copying it into the status buffer.
+            if h.status == 0 && h.line_size <= 13 { h.line.push_byte(b) }
             continue
         }
         if h.status == 0 {
@@ -123,4 +126,19 @@ test "HTTP header budget ends at the blank line before the body" {
     assert scan_head(mut over, "HTTP/2 103\n\nHTTP/2 200\n") is .More
     over.total = 262144
     assert scan_head(mut over, "\n") is .Invalid
+}
+
+test "status parser retains only the protocol, code and required separator" {
+    let h = http_head()
+    assert scan_head(mut h, "HTTP/1.1 200 ") is .More
+    for i in 0..4096 {
+        assert scan_head(mut h, "unneeded reason phrase ") is .More
+    }
+    assert h.line.view_of().len == 13
+    assert scan_head(mut h, "\r\n\r\nbody") is .Body(4)
+    for protocol in ["HTTP/1.0", "HTTP/1.1", "HTTP/2", "HTTP/3"] {
+        let invalid = http_head()
+        assert scan_head(mut invalid, "$protocol 200") is .More
+        assert scan_head(mut invalid, "0 extra bytes that must not mask the fourth digit\n\n") is .Invalid
+    }
 }
