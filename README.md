@@ -1023,11 +1023,16 @@ ISO-2022-JP and Shift_JIS. BOMs take precedence over the declared charset.
 Unknown labels default to UTF-8. The compiler generates the lookup tables;
 the Blood reader does not invoke a Rust decoder.
 
-The `transport` module handles delivery after header receipt. Buffered
+The `transport` module prepares and dispatches requests through direct
+and routed callbacks. The loopback consumer uses both paths. It passes
+the original URL, response limit and opening deadline through to delivery.
+Request headers keep their sensitivity flags, and a private JSON body
+marks the first hop as non-replayable even after compression. Buffered
 HTTP errors use strict UTF-8; streamed errors use charset-aware text.
 A stalled streamed diagnostic preserves the status, headers and retry
 deadline. Revocation and excessive body size take precedence over status.
-The caller still owns sending and enforcing deadlines through header receipt.
+Drivers still own socket I/O and must honor the replay veto, request timeout
+and opening deadline through header receipt.
 
 ### Production package coverage
 

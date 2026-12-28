@@ -27,6 +27,71 @@ priv fn latin() -> Frame {
     bytes.push_byte(233)
     .Data(move bytes)
 }
+
+priv fn direct_failure() -> codex_http_client.http_errors.RequestFailure {
+    codex_http_client.http_errors.RequestFailure {
+        url: .Some("https://example.com/private"), reason: "failed", connect: true, timeout: false
+    }
+}
+test "direct send prepares private compressed bytes once without replaying them" {
+    let client = codex_http_client.request_draft.HttpClient.new_without_request_logging()
+    let req = codex_http_client.transport.Request.new("POST","https://example.com/send")
+    req.headers.push(codex_http_client.request_body.Header { name: "X-Private", value: [255], sensitive: true })
+    req.body = codex_http_client.request_body.with_private_json(codex_http_client.request_body.encode(true),"false")
+    req.compression = .Zstd
+    req.timeout_ns = .Some(77)
+    req.response_body_limit_bytes = .Some(2)
+    let result = codex_http_client.transport.send<Pieces>(client,move req,.Some(123),
+        { move built, logging, end =>
+            if logging || end != .Some(123) || built.request.method != "POST" || built.request.timeout_ns != .Some(77) {
+                return .Err(direct_failure())
+            }
+            let headers = built.request.headers
+            if headers.len() != 3 || headers[0].value != [255u8] || !headers[0].sensitive ||
+                headers[1].name != "content-encoding" || headers[2].name != "content-type" {
+                return .Err(direct_failure())
+            }
+            let .Some(body) = built.request.body else { return .Err(direct_failure()) }
+            let raw = std.compress.zstd.decompress(body,16) catch { _ => { return .Err(direct_failure()) } }
+            if raw != std.bytes.of_str("false") || !built.prevent_body_redirects() { return .Err(direct_failure()) }
+            let hop = codex_http_client.request_draft.Built.redirect(move built,307,"/repeat") catch {
+                _ => { return .Err(direct_failure()) }
+            }
+            if hop is .Some(_) { return .Err(direct_failure()) }
+            let payload = Payload { headers: codex_http_client.request_ids.CodexHeaderMap.default(),
+                source: Pieces { frames: [part("abc")] } }
+            .Ok(codex_http_client.route_pool.Reply { status: 200, location: .None, value: move payload })
+        },
+        { move built, move defaults, logging, end => .Err(.PolicyMismatch) })?
+    provide { std.sys.Clock.Test, std.tasks.PoolTasks } {
+        assert (try codex_http_client.transport.Received.execute(move result)) is .Err(.ResponseTooLarge { max_bytes: 2 })
+    }
+}
+
+test "send rejects invalid bodies before dispatch and strips URLs from direct and routed failures" {
+    let direct = codex_http_client.request_draft.HttpClient.new()
+    let routed = codex_http_client.request_draft.HttpClient.from_parts(.Routed { protected: true },true,[])
+    for client in [move direct,move routed] {
+        for invalid in [true,false] {
+            let request = codex_http_client.transport.Request.new("POST","https://example.com/send")
+            request.body = codex_http_client.request_body.raw([1])
+            if invalid { request.compression = .Zstd }
+            let result = try codex_http_client.transport.send<Pieces>(client,move request,.None,
+                { move built, logging, deadline => .Err(direct_failure()) },
+                { move built, move defaults, logging, deadline => .Err(.Transport(.Request(direct_failure()))) })
+            match move result {
+                .Ok(r) => { codex_http_client.transport.Received.close(move r); assert false },
+                .Err(e) => {
+                    if invalid { assert e is .Build("request compression cannot be used with raw bodies") }
+                    else {
+                        let .Connection(.Request(err)) = e else { assert false; return }
+                        assert err.url is .None
+                    }
+                },
+            }
+        }
+    }
+}
 priv fn stream_error<S: ?Discard + std.Storable + FrameSource>(
     move r: HttpResponse<S>, limit: Option<u64>, deadline: Option<u64>
 ) -> codex_http_client.http_errors.TransportError needs { std.sys.Clock, std.tasks.Tasks } {

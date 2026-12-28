@@ -58,28 +58,46 @@ priv fn fetch(port: u16, request: codex_http_client.redirect.Request) -> codex_h
 fn exchange(start: str) -> bool needs { std.sys.Net, std.tasks.Tasks, std.sys.Clock } {
     let url = std.url.parse(start) catch { _ => { return false } }
     let .Some(port) = url.port else { return false }
-    let d = codex_http_client.request_draft.Draft.new("GET",move url,true)
-    d.bearer_auth("fixture")
-    let .Ok(b) = codex_http_client.request_draft.Draft.build(move d) else { return false }
+    let retry = start.ends_with("/retry")
+    let client = if retry { codex_http_client.request_draft.HttpClient.new_without_request_logging() }
+        else { codex_http_client.request_draft.HttpClient.from_parts(.Routed { protected: true },false,[]) }
+    let request = codex_http_client.transport.Request.new("GET",start)
+    request.headers.push(codex_http_client.request_body.Header {
+        name: "Authorization", value: std.bytes.of_str("Bearer fixture"), sensitive: true
+    })
+    request.response_body_limit_bytes = if retry { .Some(4) } else { .Some(17) }
+    let deadline: Option<u64> = if retry { .Some(std.sys.Clock.now()+1000000000) } else { .None }
     let network = codex_http_client.network_policy.NetworkPolicy.unmanaged()
     defer codex_http_client.network_policy.NetworkPolicy.close(move network)
     let pool = codex_http_client.route_pool.Pool.new<u64>(codex_http_client.route_pool.Policy {
         direct:false, system_proxy:false, managed:false, protected:true, redirects:true, fallback:false, unix_socket:false, ca:.Disabled
     })
     defer codex_http_client.route_pool.Pool.close(move pool)
-    let result: Result<codex_http_client.route_pool.Authorized<codex_http_client.response.Payload<Buffered>>,codex_http_client.route_pool.SendError<str>> = pool.send_authorized(
-        network,move b,[],{ u => if u.host == "localhost" { return .Ok(.TransportDefault) }; .Ok(.Direct) },
-        { => .None },{ route,m,redirects => if redirects { return .Err("automatic redirect") }; .Ok(1) },{ => 0 },
-        { selected,req =>
-            let reply = fetch(port,req.request) catch { _ => { return .Err("socket") } }
+    let result = try codex_http_client.transport.send<Buffered>(client,move request,deadline,
+        { move built, logging, end =>
+            if !retry || logging || end != deadline {
+                return .Err(codex_http_client.http_errors.RequestFailure { url: .None, reason: "direct", connect: false, timeout: false })
+            }
+            let reply = fetch(port,built.request) catch { _ => {
+                return .Err(codex_http_client.http_errors.RequestFailure { url: .None, reason: "socket", connect: true, timeout: false })
+            } }
             .Ok(move reply)
+        },
+        { move built, move defaults, logging, end =>
+            if retry || logging || end != deadline { return .Err(.PolicyMismatch) }
+            pool.send_authorized(network,move built,defaults,
+                { u => if u.host == "localhost" { return .Ok(.TransportDefault) }; .Ok(.Direct) },
+                { => .None },{ route,m,redirects => if redirects { return .Err(.Build("automatic redirect")) }; .Ok(1) },{ => 0 },
+                { selected,req =>
+                    let reply = fetch(port,req.request) catch { _ => { return .Err(.Route("socket")) } }
+                    .Ok(move reply)
+                })
         })
     match move result {
         .Err(e) => false,
         .Ok(response) => {
-            let r = codex_http_client.response.from_authorized(move response)
-            if start.ends_with("/retry") {
-                let result = try codex_http_client.transport.finish_stream(move r,start,.Some(4),.Some(std.sys.Clock.now()+1000000000))
+            if retry {
+                let result = try codex_http_client.transport.Received.stream(move response)
                 match move result {
                     .Ok(stream) => { codex_http_client.transport.StreamResponse.close(move stream); return false },
                     .Err(e) => {
@@ -88,8 +106,8 @@ fn exchange(start: str) -> bool needs { std.sys.Net, std.tasks.Tasks, std.sys.Cl
                     },
                 }
             }
-            let valid = r.status == 200 && r.headers.request_id() == .Some("/end") && r.content_length() == .Some(17)
-            let reply = codex_http_client.transport.finish_execute(move r,start,.Some(17)) catch { _ => { return false } }
+            let reply = codex_http_client.transport.Received.execute(move response) catch { _ => { return false } }
+            let valid = reply.status == 200 && reply.headers.request_id() == .Some("/end") && reply.body.len() == 17
             let body = std.json.decode_bytes<ReplyBody>(reply.body.view_of()) catch { _ => { return false } }
             valid && body.result == "done" && pool.count() == 2
         },
