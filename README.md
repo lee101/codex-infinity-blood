@@ -1017,10 +1017,10 @@ not a live gRPC connection.
 
 Use `ByteStream.text` on a bounded stream to enforce the wire byte limit
 before decoding. Both that path and `HttpResponse.text` handle UTF-8,
-UTF-16 and 29 single-byte encodings, with BOMs taking precedence over
-the declared charset. Unknown labels default to UTF-8. Legacy East Asian
-multibyte encodings are recognized but not fully decoded; unsupported
-input returns `UnsupportedCharset`.
+UTF-16, 29 single-byte encodings, Big5, EUC-JP, EUC-KR, GBK, GB18030,
+ISO-2022-JP and Shift_JIS. BOMs take precedence over the declared charset.
+Unknown labels default to UTF-8. The compiler generates the lookup tables;
+the Blood reader does not invoke a Rust decoder.
 
 ### Production package coverage
 

@@ -168,9 +168,21 @@ test "byte order marks take priority over labels and incomplete units are replac
     assert raw_text("0041d8000042","utf-16be")? == "A�B"
     assert raw_text("e0","windows-1251")? == "а"
     assert raw_text("616263","replacement")? == "�"
-    let data = std.bytes.Bytes.new()
-    let _ = data.push_hex_decoded("82a0")?
-    assert (try decode_text(move data,.Some("text/plain; charset=shift_jis"))) is .Err(.UnsupportedCharset)
+}
+
+test "legacy character sets preserve supplementary scalars, shifts and malformed boundaries" {
+    assert raw_text("938c8b9e","windows-31j")? == "東京"
+    assert raw_text("c5ecb5fe","euc-jp")? == "東京"
+    assert raw_text("1b2442456c357e1b2842","iso-2022-jp")? == "東京"
+    assert raw_text("1b284a5c7e1b2849215f","iso-2022-jp")? == "¥‾｡ﾟ"
+    assert raw_text("c7d1b1db","euc-kr")? == "한글"
+    assert raw_text("a4a4a4e5","big5")? == "中文"
+    assert raw_text("cac0bde79439fc36","gb18030")? == "世界😀"
+    assert raw_text("cac0bde7","gbk")? == "世界"
+    assert raw_text("812082","shift_jis")? == "� �"
+    assert raw_text("813081","gb18030")? == "�"
+    assert raw_text("8fa1","euc-jp")? == "�"
+    assert raw_text("1b28421b284241","iso-2022-jp")? == "�A"
 }
 
 test "bounded stream retains account revocation between chunks and reports it once" {
