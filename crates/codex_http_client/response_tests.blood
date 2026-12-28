@@ -122,6 +122,57 @@ priv fn part(value: str) -> Frame {
     .Data(move data)
 }
 
+priv fn text_reply(permit: codex_http_client.network_policy.NetworkPermit, header: str, bytes: Vec<u8>) -> HttpResponse<Pieces> {
+    let tail = std.bytes.Bytes.new()
+    tail.push_bytes(bytes)
+    let r = pieces(permit,[part("caf"),.Data(move tail)])
+    r.headers.append(codex_http_client.request_ids.Header {
+        name: "Content-Type", bytes: std.bytes.of_str(header), sensitive: false
+    })
+    move r
+}
+
+test "bounded response text uses wire bytes, first content type and replacement decoding" {
+    let p = codex_http_client.network_policy.NetworkPolicy.unmanaged()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move p)
+    let permit = p.acquire(std.url.parse("https://example.com")?)?
+    defer codex_http_client.network_policy.NetworkPermit.close(move permit)
+    provide { std.tasks.PoolTasks } {
+        let header = "text/plain; note=\"a;b\"; CHARSET=\"Windows-1252\""
+        let r = text_reply(permit,header,[233])
+        r.headers.append(codex_http_client.request_ids.Header {
+            name: "content-type", bytes: std.bytes.of_str("text/plain; charset=utf-8"), sensitive: false
+        })
+        let s = HttpResponse.bounded_stream(move r,4)?
+        assert ByteStream.text(move s)? == "café"
+        let over = HttpResponse.bounded_stream(text_reply(permit,header,[233]),3)?
+        assert (try ByteStream.text(move over)) is .Err(.Transport(.ResponseTooLarge { max_bytes: 3 }))
+        for label in ["utf-8","unknown","windows-1252; broken"] {
+            assert HttpResponse.text(text_reply(permit,"text/plain; charset=$label",[255]))? == "caf�"
+        }
+        assert HttpResponse.text(text_reply(permit,"text/plain;charset=latin1",[128]))? == "caf€"
+    }
+}
+
+priv fn raw_text(hex: str, label: str) -> str fails { ReadError, std.Malformed } {
+    let data = std.bytes.Bytes.new()
+    let _ = data.push_hex_decoded(hex)?
+    decode_text(move data,.Some("text/plain; charset=$label"))?
+}
+test "byte order marks take priority over labels and incomplete units are replaced" {
+    assert raw_text("efbbbf64656e696564","windows-1252")? == "denied"
+    assert raw_text("fffe41003dd800de","utf-8")? == "A😀"
+    assert raw_text("feff0041d83dde00","latin1")? == "A😀"
+    assert raw_text("6100ff","utf-16")? == "a�"
+    assert raw_text("00d8ff","utf-16")? == "�"
+    assert raw_text("0041d8000042","utf-16be")? == "A�B"
+    assert raw_text("e0","windows-1251")? == "а"
+    assert raw_text("616263","replacement")? == "�"
+    let data = std.bytes.Bytes.new()
+    let _ = data.push_hex_decoded("82a0")?
+    assert (try decode_text(move data,.Some("text/plain; charset=shift_jis"))) is .Err(.UnsupportedCharset)
+}
+
 test "bounded stream retains account revocation between chunks and reports it once" {
     let c = codex_http_client.network_policy.NetworkPolicyController.new()
     defer codex_http_client.network_policy.NetworkPolicyController.close(move c)

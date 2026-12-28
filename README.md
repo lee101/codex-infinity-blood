@@ -1015,6 +1015,13 @@ also checks actual bytes, and removes URLs from transport failures.
 Package tests exercise trailers and revocation with scripted sources,
 not a live gRPC connection.
 
+Use `ByteStream.text` on a bounded stream to enforce the wire byte limit
+before decoding. Both that path and `HttpResponse.text` handle UTF-8,
+UTF-16 and 29 single-byte encodings, with BOMs taking precedence over
+the declared charset. Unknown labels default to UTF-8. Legacy East Asian
+multibyte encodings are recognized but not fully decoded; unsupported
+input returns `UnsupportedCharset`.
+
 ### Production package coverage
 
 `make workspace` uses Cargo metadata and the host release settings to
