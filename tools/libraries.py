@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 ROOTS = [
+    "codex-turn-milestones",
     "codex-thread-context-ids-test-support",
     "codex-diagnostics",
     "codex-ansi-escape",
@@ -68,7 +69,7 @@ def libraries(root, compiler):
             for dep in deps:
                 manifest += f'        Dep {{ name: "{dep}", caps: [] }}\n'
             manifest += "    ]\n"
-        if ns in ("codex_utils_critical_path", "codex_diagnostics"):
+        if ns in ("codex_utils_critical_path", "codex_diagnostics", "codex_turn_milestones"):
             manifest += "    test_caps: [.Scheduler]\n"
         manifest += "    caps: []\n}\n"
         yield Path("crates", ns), unit["source"], manifest, deps

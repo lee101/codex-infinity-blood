@@ -1,0 +1,111 @@
+namespace codex_turn_milestones
+
+priv struct Recorder { events: std.sync.Shared<std.sync.Mutex<Vec<MilestoneObservation<u64>>>> }
+impl Host for Recorder {
+    fn matches_text(host: Self, candidate: AssistantTextCandidate) -> bool {
+        candidate.text == "answer" && candidate.response_id == .Some("response-a")
+    }
+    fn matches_uri(host: Self, uri: str) -> bool {
+        uri == "app://link-a/send" || uri == "app://link-b/send"
+    }
+    fn release(move host: Self) { std.sync.Shared.release_mutex(move host.events) }
+}
+impl Observer<u64> for Recorder {
+    fn observe(host: Self, move observation: MilestoneObservation<u64>) {
+        let item: Option<MilestoneObservation<u64>> = .Some(move observation)
+        host.events.with_mutex { mut events =>
+            let .Some(value) = item.take() else { return }
+            events.push(move value)
+        }
+    }
+}
+
+priv fn take_once(reg: TurnMilestoneWatches<Recorder>) -> bool {
+    let .Some(active) = reg.take() else { return false }
+    defer ActiveMilestoneWatches.close(move active)
+    if move active.direct_apps_tool_start() is .Some(tool) {
+        DirectAppsToolStart.close(move tool)
+        return false
+    }
+    let .Some(text) = active.assistant_text() else { return false }
+    AssistantText.close(move text)
+    true
+}
+
+test "one turn takes a shared registration and unused registrations release their host" {
+    let log = std.sync.Shared.new_mutex(Vec.new<MilestoneObservation<u64>>())
+    defer std.sync.Shared.release_mutex(move log)
+    let config = MilestoneWatches { assistant_text: true, direct_apps_tool_start: false }
+    let unused = TurnMilestoneWatches.new(config,Recorder { events: log.share() })
+    TurnMilestoneWatches.close(move unused)
+    assert log.strong_count() == 1
+    let reg = TurnMilestoneWatches.new(config,Recorder { events: log.share() })
+    let other = reg.share()
+    provide { std.tasks.PoolTasks } {
+        scope {
+            let worker = fork { take_once(other) }
+            let mine = take_once(reg)
+            assert mine != worker.join_ok()
+        }
+    }
+    assert !take_once(reg)
+    TurnMilestoneWatches.close(move other)
+    TurnMilestoneWatches.close(move reg)
+    assert log.strong_count() == 1
+}
+
+test "concurrent tool matches claim once and leave text pending" {
+    let log = std.sync.Shared.new_mutex(Vec.new<MilestoneObservation<u64>>())
+    defer std.sync.Shared.release_mutex(move log)
+    let config = MilestoneWatches { assistant_text: true, direct_apps_tool_start: true }
+    let reg = TurnMilestoneWatches.new(config,Recorder { events: log.share() })
+    defer TurnMilestoneWatches.close(move reg)
+    let .Some(active) = reg.take() else { assert false; return }
+    let copy = active.share()
+    let .Some(tool) = active.direct_apps_tool_start() else {
+        ActiveMilestoneWatches.close(move active)
+        ActiveMilestoneWatches.close(move copy)
+        assert false
+        return
+    }
+    assert !tool.matches("app://link-a/read")
+    assert tool.matches("app://link-a/send")
+    assert tool.matches("app://link-b/send")
+    provide { std.tasks.PoolTasks } {
+        scope {
+            let worker = fork { tool.try_claim() }
+            let mine = tool.try_claim()
+            assert mine != worker.join_ok()
+        }
+    }
+    DirectAppsToolStart.close(move tool)
+    if move copy.direct_apps_tool_start() is .Some(extra) {
+        DirectAppsToolStart.close(move extra)
+        assert false
+    }
+    ActiveMilestoneWatches.close(move copy)
+    let .Some(text) = active.assistant_text() else {
+        ActiveMilestoneWatches.close(move active)
+        assert false
+        return
+    }
+    assert text.matches(AssistantTextCandidate { text: "answer", response_id: .Some("response-a"), item_id: "message" })
+    assert text.try_claim()
+    assert !text.try_claim()
+    if move active.assistant_text() is .Some(extra) {
+        AssistantText.close(move extra)
+        assert false
+    }
+    let event = MilestoneObservation { thread_id: std.Uuid.nil(), turn_id: "t",
+        source: .AssistantText { response_id: .Some("response-a"), item_id: "message" },
+        elapsed: 17, cutoff: 23, critical_path: 5u64 }
+    active.deliver(move event)
+    log.with_mutex { mut events =>
+        assert events.len() == 1
+        assert events[0].critical_path == 5 && events[0].elapsed == 17 && events[0].cutoff == 23
+    }
+    ActiveMilestoneWatches.close(move active)
+    assert log.strong_count() == 2
+    AssistantText.close(move text)
+    assert log.strong_count() == 1
+}
