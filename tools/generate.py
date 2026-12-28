@@ -238,6 +238,13 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
              "codex_infinity_blood.cookies"],
             stdout=sink, check=True,
         )
+    proxy = pathlib.Path(stage) / "proxy.blood"
+    with proxy.open("w") as sink:
+        subprocess.run(
+            [sys.argv[2], "outbound-proxy", pathlib.Path(sys.argv[1]) / "http-client/src",
+             "codex_infinity_blood.proxy"],
+            stdout=sink, check=True,
+        )
     tls = pathlib.Path(stage) / "tls_fallback.blood"
     with tls.open("w") as sink:
         subprocess.run(
@@ -375,6 +382,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     redirect.replace("redirect.blood")
     limit.replace("response_limit.blood")
     cookies.replace("cookies.blood")
+    proxy.replace("proxy.blood")
     tls.replace("tls_fallback.blood")
     draft.replace("request_draft.blood")
     request_body.replace("request_body.blood")

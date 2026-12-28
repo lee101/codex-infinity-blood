@@ -3,7 +3,7 @@ namespace codex_infinity_blood.transport
 @repr(transparent)
 priv struct Handle { priv raw: u64 }
 pub extern service Driver {
-    fn open(url: [u8], ca: [u8], length: u64, maximum: u64, seconds: u64, reuse: u8) -> Option<Handle> = "cib_http_new"
+    fn open(url: [u8], ca: [u8], proxy_key: [u8], length: u64, maximum: u64, seconds: u64, reuse: u8) -> Option<Handle> = "cib_http_new"
     fn header(h: Handle, line: [u8]) -> u8 = "cib_http_header"
     fn poll(h: Handle, data: [u8], mut out: [u8]) -> i64 = "cib_http_poll"
     fn first(h: Handle, key: [u8], mut out: [u8]) -> u64 = "cib_http_first"
@@ -32,7 +32,14 @@ pub fn native(move built: codex_infinity_blood.request_draft.Built, ca: str, sel
     let .Some(timeout) = built.request.timeout_ns else { fail problem() }
     let .Some(data) = move built.request.body else { fail problem() }
     let reuse: u8 = if unmanaged && (std.os.env("CIB_HTTP_REUSE") ?? "1") == "1" { 1 } else { 0 }
-    let .Some(h) = Driver.open(std.bytes.of_str(built.request.url.text),std.bytes.of_str(ca),data.len(),maximum,timeout/1000000000,reuse) else { fail problem() }
+    let proxies = Map.new<str,str>()
+    if reuse == 1 {
+        for name in codex_infinity_blood.proxy.environment_names() {
+            if std.sys.Env.var(name) is .Some(value) { proxies.insert(name.clone(),value.clone()) }
+        }
+    }
+    let proxy_key = codex_infinity_blood.proxy.environment_key(proxies)
+    let .Some(h) = Driver.open(std.bytes.of_str(built.request.url.text),std.bytes.of_str(ca),proxy_key,data.len(),maximum,timeout/1000000000,reuse) else { fail problem() }
     errdefer Driver.free(h)
     add(h,"Authorization","Bearer $key")?
     for field in built.request.headers {

@@ -1,0 +1,79 @@
+namespace codex_infinity_blood.proxy
+
+test "proxy key covers both cases, empty and absent values and field boundaries" {
+    let env = Map.new<str,str>()
+    let empty = environment_key(env)
+    for name in environment_names() {
+        let single = Map.new<str,str>()
+        single.insert(name.clone(),"")
+        assert environment_key(single) != empty
+        let prior = environment_key(single)
+        single.insert(name.clone(),"a")
+        assert environment_key(single) != prior
+    }
+    let other = Map.new<str,str>()
+    env.insert("https_proxy","ab")
+    env.insert("all_proxy","c")
+    other.insert("https_proxy","a")
+    other.insert("all_proxy","bc")
+    assert environment_key(env) != environment_key(other)
+}
+
+test "system discovery has priority over environment proxy and bypass list" {
+    let env = Map.new<str,str>()
+    env.insert("HTTPS_PROXY","configured")
+    env.insert("NO_PROXY","*")
+    assert route(env,"https",.Direct) == .Direct
+    assert route(env,"https",.Proxy { url: "system" }) == .Proxy { url: "system", no_proxy: .None }
+    assert route(env,"https",.Unavailable) == .Proxy { url: "configured", no_proxy: .Some("*") }
+}
+
+test "cache uses normalized endpoint, query and time after discovery" {
+    let cache = Cache.new()
+    defer close(move cache)
+    let ticks: u64 = 0
+    let calls: u64 = 0
+    let first = cache.resolve("wss://example.org/a?q=1",{ => ticks += 1; ticks*1000000000 },{ url =>
+        calls += 1
+        assert url == "https://example.org/a?q=1"
+        .Unavailable
+    })
+    assert first == .Unavailable
+    let hit = cache.resolve("https://example.org/a?q=1",{ => 6999999999u64 },{ _url => calls += 1; .Direct })
+    assert hit == .Unavailable && calls == 1
+    let expired = cache.resolve("wss://example.org/a?q=1",{ => 7000000000u64 },{ _url => calls += 1; .Direct })
+    assert expired == .Direct && calls == 2
+    let other = cache.resolve("wss://example.org/a?q=2",{ => 7100000000u64 },{ _url => .Unavailable })
+    assert other == .Unavailable
+    let last = cache.resolve("wss://example.org/a?q=1",{ => 67000000000u64 },{ _url => .Unavailable })
+    assert last == .Unavailable
+}
+
+test "bounded cache evicts the soonest expiry first" {
+    let cache = Cache.new()
+    defer close(move cache)
+    for i in 0..capacity() {
+        let _ = cache.resolve("https://example.org/$i",{ => 0u64 },{ _url =>
+            if i == 17 { return .Unavailable }
+            .Direct
+        })
+    }
+    let _ = cache.resolve("https://example.org/new",{ => 1u64 },{ _url => .Direct })
+    assert cache.resolve("https://example.org/17",{ => 2u64 },{ _url => .Direct }) == .Direct
+    assert cache.entries.with { mut rows => rows.len() } == capacity()
+}
+
+test "overlapping resolver calls share one lookup" {
+    provide { std.tasks.PoolTasks } {
+        let cache = Cache.new()
+        defer close(move cache)
+        let calls = std.sync.Atomic.new(0u64)
+        scope {
+            let a = fork { cache.resolve("ws://host/path",{ => 1u64 },{ _url => let _ = calls.fetch_add(1,.Relaxed); .Direct }) }
+            let b = fork { cache.resolve("http://host/path",{ => 1u64 },{ _url => let _ = calls.fetch_add(1,.Relaxed); .Direct }) }
+            assert std.tasks.Task.join_ok(move a) == .Direct
+            assert std.tasks.Task.join_ok(move b) == .Direct
+        }
+        assert calls.load(.Relaxed) == 1
+    }
+}

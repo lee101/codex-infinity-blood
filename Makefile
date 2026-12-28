@@ -289,3 +289,7 @@ http-link-parity:
 .PHONY: diagnostics-parity
 diagnostics-parity:
 	python3 tools/diagnostics_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: proxy-parity
+proxy-parity:
+	python3 tools/proxy_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

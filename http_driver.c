@@ -17,6 +17,7 @@ typedef struct {
     CURLM *multi;
     char *url;
     unsigned char *roots;
+    unsigned char proxy_key[32];
     size_t len;
 } Session;
 
@@ -74,15 +75,16 @@ static void destroy(Transfer *t, int recycle) {
 void cib_http_free(Transfer *t) { destroy(t, 0); }
 void cib_http_recycle(Transfer *t) { destroy(t, 1); }
 
-static int acquire(Session *s, const char *url, const char *ca, size_t len, int reuse) {
+static int acquire(Session *s, const char *url, const char *ca, size_t len, const unsigned char *proxy_key, int reuse) {
     Session old = swap_idle((Session){0});
-    if (reuse && old.url && !strcmp(old.url,url) && old.len == len &&
+    if (reuse && old.url && !memcmp(old.proxy_key,proxy_key,32) && !strcmp(old.url,url) && old.len == len &&
         (!len || !memcmp(old.roots,ca,len))) {
         *s = old;
         return 1;
     }
     discard(old);
     if (reuse) {
+        memcpy(s->proxy_key,proxy_key,32);
         if (!(s->url = strdup(url))) return 0;
         if (len) {
             if (!(s->roots = malloc(len))) return 0;
@@ -148,13 +150,14 @@ static char *text(const char *src, size_t n) {
 }
 
 Transfer *cib_http_new(const char *url, size_t url_len, const char *ca, size_t ca_len,
+                       const unsigned char *proxy_key, size_t key_len,
                        uint64_t total, uint64_t limit, uint64_t timeout, uint8_t reuse) {
-    if (pthread_once(&once, init_curl) || !initialized || total > INT64_MAX ||
+    if (!proxy_key || key_len != 32 || pthread_once(&once, init_curl) || !initialized || total > INT64_MAX ||
         limit > INT64_MAX || timeout == 0 || timeout > 300) return NULL;
     Transfer *t = calloc(1,sizeof *t);
     if (!t) return NULL;
     char *dest = text(url,url_len);
-    if (!dest || !acquire(&t->session,dest,ca,ca_len,reuse)) goto fail;
+    if (!dest || !acquire(&t->session,dest,ca,ca_len,proxy_key,reuse)) goto fail;
     t->total = total;
     t->easy = curl_easy_init();
     if (!t->easy) goto fail;

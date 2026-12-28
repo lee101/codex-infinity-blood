@@ -193,7 +193,9 @@ drives the multi interface in polls of up to 50 ms. Blood owns the request
 bytes, authorization checks, body limits and streaming parser. Each
 transfer gets fresh headers and a new easy handle. After a fully consumed
 2xx response, the native driver can retain one idle connection for the
-same URL and identical normalized CA bytes. libcurl checks route compatibility
+same URL, identical normalized CA bytes and the same proxy environment
+fingerprint. The driver stores only the SHA-256 fingerprint of the eight
+upper/lower case proxy variables. libcurl checks route compatibility
 and limits reuse to 30 seconds idle and 120 seconds of connection age.
 Managed requests bypass the cache. Set `CIB_HTTP_REUSE=0` to disable reuse.
 A pre-request callback rejects a second send if libcurl reconnects after
@@ -656,7 +658,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach b265949d8e25714ef45b5dae9f379873947901f4
+git -C ../rust2blood checkout --detach a4baba7684db817298c96cecf036e9e141ebac9f
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -1230,6 +1232,20 @@ byte with a Blood executable built using
 count. Importing the unselected `HttpClient` must fail without producing
 an executable. This opt-in build skips the rest of the HTTP crate, which
 remains unsupported in the full workspace audit.
+
+### Outbound proxy decisions
+
+`make proxy-parity` compares 32,805 HTTP, HTTPS, WS, WSS and other
+scheme fallback decisions with Rust. The test enumerates absent, empty
+and populated values for each proxy variable. It also checks that changing
+the fingerprint closes the idle libcurl session. Blood tests exercise
+the 256-entry system decision cache, expiry after 60 seconds for success
+and 5 seconds for unavailability, and overlapping resolver calls.
+
+The native driver uses the fingerprint for reuse. Route selection still
+uses libcurl defaults. The generated Blood resolver takes an injected
+platform lookup. macOS and Windows system proxy discovery, including PAC,
+remain to be connected.
 
 ### HTTP cookie policy
 
