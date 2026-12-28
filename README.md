@@ -1007,9 +1007,13 @@ The `response` module keeps a route's network permit with its final response,
 including during waits for new frames. It preserves trailer headers separately
 from data. Revocation releases the source and yields one revocation error,
 then EOF. `python3 tools/http_consumer.py blood` tests the public API with
-a loopback redirect, checking the final request ID, body and removal of
-cross-origin authorization. Package tests exercise trailers and revocation
-with scripted sources, not a live gRPC connection.
+a loopback redirect, checking the final request ID, bounded JSON body and
+removal of cross-origin authorization. The byte reader skips trailers,
+retains empty chunks and reuses the first buffer when collecting a body.
+The bounded reader rejects oversized exact length hints before reading,
+also checks actual bytes, and removes URLs from transport failures.
+Package tests exercise trailers and revocation with scripted sources,
+not a live gRPC connection.
 
 ### Production package coverage
 

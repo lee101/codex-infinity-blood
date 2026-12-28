@@ -21,7 +21,7 @@ class Redirect(BaseHTTPRequestHandler):
             self.send_header("Location", f"http://localhost:{self.server.server_port}/end")
         else:
             self.send_response(200)
-        body = b"redirect" if self.path == "/start" else b"done"
+        body = b"redirect" if self.path == "/start" else b'{"result":"done"}'
         self.send_header("X-Request-ID", self.path)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -107,4 +107,4 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Net } fails { 
             server.shutdown()
             thread.join()
         assert server.seen == [("/start", "Bearer fixture"), ("/end", None)], server.seen
-        print("Loopback redirect: two requests, no forwarded authorization")
+        print("Loopback redirect: bounded JSON decoded, two requests, no forwarded authorization")

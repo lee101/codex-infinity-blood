@@ -1,6 +1,8 @@
 namespace consumer
 
 priv struct Buffered { data: Option<std.bytes.Bytes> }
+@derive(std.Json)
+priv struct ReplyBody { result: str }
 impl codex_http_client.response.FrameSource for Buffered {
     fn poll(mut source: Self) -> codex_http_client.response.Frame {
         let .Some(data) = source.data.take() else { return .End }
@@ -71,10 +73,10 @@ fn exchange(start: str) -> bool needs { std.sys.Net, std.tasks.Tasks } {
         .Err(e) => false,
         .Ok(response) => {
             let r = codex_http_client.response.from_authorized(move response)
-            defer codex_http_client.response.HttpResponse.close(move r)
-            if r.status != 200 || r.headers.request_id() != .Some("/end") || r.size_hint().lower != 4 { return false }
-            let .Data(data) = r.next_frame() else { return false }
-            (data.to_str() ?? "") == "done" && r.is_end_stream() && pool.count() == 2
+            let valid = r.status == 200 && r.headers.request_id() == .Some("/end") && r.content_length() == .Some(17)
+            let stream = codex_http_client.response.HttpResponse.bounded_stream(move r,17) catch { _ => { return false } }
+            let body = codex_http_client.response.ByteStream.json<ReplyBody,Buffered>(move stream) catch { _ => { return false } }
+            valid && body.result == "done" && pool.count() == 2
         },
     }
 }

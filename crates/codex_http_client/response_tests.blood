@@ -102,3 +102,101 @@ test "pending reads wake on revocation and release once before returning EOF" {
     assert r.poll_frame() is .End
     assert r.is_end_stream() && r.size_hint().lower == 0 && r.size_hint().upper is .None
 }
+
+priv struct Pieces { frames: Vec<Frame> }
+impl FrameSource for Pieces {
+    fn poll(mut source: Self) -> Frame { source.frames.remove(0) ?? .End }
+    fn wait_ready(source: Self) {}
+    fn is_end_stream(source: Self) -> bool { source.frames.is_empty() }
+    fn size_hint(source: Self) -> SizeHint { SizeHint { lower: 0, upper: .None } }
+    fn release(move source: Self) {}
+}
+priv fn pieces(permit: codex_http_client.network_policy.NetworkPermit, move frames: Vec<Frame>) -> HttpResponse<Pieces> {
+    let payload = Payload { headers: codex_http_client.request_ids.CodexHeaderMap.default(),
+        source: Pieces { frames: move frames } }
+    HttpResponse.new(200,move payload,permit.share())
+}
+priv fn part(value: str) -> Frame {
+    let data = std.bytes.Bytes.new()
+    data.push_str(value)
+    .Data(move data)
+}
+
+test "bounded stream retains account revocation between chunks and reports it once" {
+    let c = codex_http_client.network_policy.NetworkPolicyController.new()
+    defer codex_http_client.network_policy.NetworkPolicyController.close(move c)
+    let p = c.policy()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move p)
+    assert c.publish(p.revision(),.Unrestricted)
+    let account = p.for_current_account()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move account)
+    let permit = account.acquire(std.url.parse("https://example.com")?)?
+    let stream = HttpResponse.bounded_stream(pieces(permit,[part("part"),part("x")]),5) catch { err => {
+        codex_http_client.network_policy.NetworkPermit.close(move permit)
+        fail err
+    } }
+    codex_http_client.network_policy.NetworkPermit.close(move permit)
+    defer ByteStream.close(move stream)
+    provide { std.tasks.PoolTasks } {
+        let .Some(first) = stream.next()? else { assert false; return }
+        assert first.to_str()? == "part"
+        p.invalidate()
+        assert (try stream.next()) is .Err(.Transport(.Policy(.Revoked)))
+        assert stream.next()? is .None
+    }
+}
+
+test "byte consumers skip metadata but preserve empty chunks and decode across frames" {
+    let p = codex_http_client.network_policy.NetworkPolicy.unmanaged()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move p)
+    let permit = p.acquire(std.url.parse("https://example.com")?)?
+    defer codex_http_client.network_policy.NetworkPermit.close(move permit)
+    provide { std.tasks.PoolTasks } {
+        let r = pieces(permit,[part(""),part("abc"),.Trailers(codex_http_client.request_ids.CodexHeaderMap.default())])
+        defer HttpResponse.close(move r)
+        let .Some(first) = r.chunk()? else { assert false; return }
+        assert first.len() == 0
+        let .Some(second) = r.chunk()? else { assert false; return }
+        assert second.to_str()? == "abc"
+        assert r.chunk()? is .None
+        let empty = HttpResponse.bytes(pieces(permit,[]))?
+        assert empty.len() == 0
+        let json = pieces(permit,[part("[12"),part("3,"),part("456]")])
+        assert HttpResponse.json<Vec<u64>,Pieces>(move json)? == [123,456]
+        let bad = pieces(permit,[part("[1]"),part("extra")])
+        assert (try HttpResponse.json<Vec<u64>,Pieces>(move bad)) is .Err(.InvalidJson)
+    }
+}
+
+test "bounded frame streams check declared and cumulative lengths and terminate on error" {
+    let p = codex_http_client.network_policy.NetworkPolicy.unmanaged()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move p)
+    let permit = p.acquire(std.url.parse("https://example.com")?)?
+    defer codex_http_client.network_policy.NetworkPermit.close(move permit)
+    provide { std.tasks.PoolTasks } {
+        let payload = Payload { headers: codex_http_client.request_ids.CodexHeaderMap.default(), source: Script { step: 0 } }
+        let early = try HttpResponse.bounded_stream(HttpResponse.new(200,move payload,permit.share()),2)
+        match move early {
+            .Ok(s) => { ByteStream.close(move s); assert false },
+            .Err(err) => { assert err is .Transport(.ResponseTooLarge { max_bytes: 2 }) },
+        }
+        let exact = HttpResponse.bounded_stream(pieces(permit,[part("ab"),part("cd")]),4)?
+        assert ByteStream.collect(move exact)?.to_str()? == "abcd"
+        let over = HttpResponse.bounded_stream(pieces(permit,[part("ab"),part("cd"),part("x")]),3)?
+        defer ByteStream.close(move over)
+        assert over.next()? is .Some(_)
+        assert (try over.next()) is .Err(.Transport(.ResponseTooLarge { max_bytes: 3 }))
+        assert over.next()? is .None
+        let err = codex_http_client.http_errors.RequestFailure { url: .None, reason: "broken", connect: false, timeout: true }
+        let stream = HttpResponse.bytes_stream(pieces(permit,[.Failed(move err),part("unreachable")]))
+        defer ByteStream.close(move stream)
+        assert (try stream.next()) is .Err(.Request(_))
+        assert stream.next()? is .None
+        let failure = codex_http_client.http_errors.RequestFailure {
+            url: .Some("https://example.com/private"), reason: "broken", connect: true, timeout: true
+        }
+        let failed = HttpResponse.bounded_stream(pieces(permit,[.Failed(move failure)]),8)?
+        let .Err(.Transport(.Connection(.Request(redacted)))) = try ByteStream.collect(move failed) else { assert false; return }
+        assert redacted.url is .None && redacted.connect
+    }
+}
