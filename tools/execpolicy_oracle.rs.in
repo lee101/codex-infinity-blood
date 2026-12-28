@@ -1,0 +1,95 @@
+use caseless::Caseless;
+use codex_execpolicy_rules::*;
+use multimap::MultiMap;
+use serde::Deserialize;
+use std::io::Read;
+use std::sync::Arc;
+use unicode_normalization::UnicodeNormalization;
+
+#[derive(Deserialize)]
+struct Spec {
+    key: String,
+    fold: bool,
+    decision: Decision,
+    tokens: Vec<Vec<String>>,
+}
+#[derive(Deserialize)]
+struct Case {
+    rules: Vec<Spec>,
+    extra: Vec<Spec>,
+    cmd: Vec<String>,
+    host: String,
+    resolve: bool,
+    pin: bool,
+}
+
+fn make(rows: Vec<Spec>) -> Policy {
+    let mut groups: MultiMap<String, RuleRef> = MultiMap::new();
+    for s in rows {
+        let rest = s
+            .tokens
+            .into_iter()
+            .map(|mut t| {
+                if t.len() == 1 {
+                    PatternToken::Single(t.pop().unwrap())
+                } else {
+                    PatternToken::Alts(t)
+                }
+            })
+            .collect::<Vec<_>>();
+        let pattern = PrefixPattern {
+            first: Arc::from(s.key.as_str()),
+            canonical_matching: s.fold,
+            rest: rest.into(),
+        };
+        groups.insert(
+            s.key,
+            Arc::new(PrefixRule {
+                pattern,
+                decision: s.decision,
+                justification: Some("scope".into()),
+            }),
+        );
+    }
+    Policy::new(groups)
+}
+fn main() {
+    let mut input = String::new();
+    std::io::stdin().read_to_string(&mut input).unwrap();
+    if std::env::args().len() > 1 {
+        print!(
+            "{}",
+            input.nfd().default_case_fold().nfd().collect::<String>()
+        );
+        return;
+    }
+    for c in serde_json::from_str::<Vec<Case>>(&input).unwrap() {
+        let mut base = make(c.rules);
+        if c.pin {
+            base.set_host_executable_paths("git".into(), vec!["/usr/bin/git".try_into().unwrap()]);
+        }
+        let p = base.merge_overlay(&make(c.extra));
+        let req = RequirementsExecPolicy::new(base);
+        let opts = MatchOptions {
+            resolve_host_executables: c.resolve,
+        };
+        let e = p.check_with_options(&c.cmd, &|_| Decision::PromptUser, &opts);
+        let host = rule::normalize_network_rule_host(&c.host).unwrap_or_default();
+        let examples = [c.cmd];
+        let explanation = rule::validate_match_examples(&p, &[], &examples)
+            .and_then(|_| rule::validate_not_match_examples(&p, &[], &examples))
+            .unwrap_err()
+            .to_string();
+        println!(
+            "{}",
+            serde_json::json!([
+                e,
+                p.preserves_managed_requirements(&req),
+                req.fingerprint(),
+                p.get_allowed_prefixes(),
+                host,
+                explanation
+            ])
+        );
+    }
+}

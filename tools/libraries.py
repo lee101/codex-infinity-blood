@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 ROOTS = [
+    "codex-execpolicy-rules",
     "codex-http-headers-helper",
     "codex-experimental-api-macros",
     "codex-utils-cargo-bin",

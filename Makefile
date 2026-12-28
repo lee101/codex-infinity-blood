@@ -277,6 +277,10 @@ approval-parity: cib
 context-id-parity: cib
 	python3 tools/context_id_parity.py "$(CODEX_RS)" ./cib
 
+.PHONY: execpolicy-parity
+execpolicy-parity:
+	python3 tools/execpolicy_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 .PHONY: headers-helper-parity
 headers-helper-parity:
 	python3 tools/headers_consumer.py "$(BLOOD)" "$(CODEX_RS)"

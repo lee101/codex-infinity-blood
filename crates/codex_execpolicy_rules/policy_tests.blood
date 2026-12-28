@@ -1,0 +1,121 @@
+namespace codex_execpolicy_rules
+
+priv fn git_policy(key: str, folded: bool, decision: Decision) -> Policy {
+    let rules = Map.new<str,Vec<PrefixRule>>()
+    let pattern = PrefixPattern { first:key.clone(), canonical_matching:folded, rest:[.Alts(["push","send-pack"])] }
+    rules.insert(key.clone(),[PrefixRule { pattern:move pattern,decision,justification:.Some("managed") }])
+    Policy.new(move rules)
+}
+
+test "policy Unicode decomposition, canonical ordering and full folding" {
+    assert canonical_key("Straße") == "strasse"
+    assert canonical_key("PUſH") == "push"
+    assert canonical_key("É") == canonical_key("é")
+    assert canonical_key("각") == "각"
+    assert canonical_key("ᾴ") == canonical_key("ᾴ")
+    assert canonical_key("Άͅ") == "άι"
+    assert canonical_key("Á̀") != canonical_key("À́")
+}
+
+test "policy decision ordering, wire names and valid policy literal subset" {
+    assert Decision.Allow < Decision.Prompt && Decision.Prompt < Decision.PromptUser
+    assert Decision.PromptUser < Decision.Forbidden
+    assert (try Decision.parse("prompt-user")) is .Err(.InvalidDecision(_))
+    let e = Evaluation { decision:.PromptUser,matched_rules:[
+        .HeuristicsRuleMatch { command:["test"],decision:.PromptUser }
+    ] }
+    assert !e.is_match()
+    let wire = std.json.encode(e)
+    assert wire == r#"{"decision":"prompt-user","matchedRules":[{"heuristicsRuleMatch":{"command":["test"],"decision":"prompt-user"}}]}"#
+    assert std.json.decode<Evaluation>(wire)? == e
+}
+
+test "policy host normalization, last decisive rule wins and prompt does not override" {
+    assert normalize_network_rule_host(" [2001:DB8::1]:443 ")? == "2001:db8::1"
+    assert normalize_network_rule_host("E.Example.:8000")? == "e.example"
+    assert normalize_network_rule_host(" EXAMPLE.org ")? == "example.org"
+    for h in ["[]","[abc","[::1]:x","x y","*.test","a/b","a#b","..."] {
+        assert (try normalize_network_rule_host(h)) is .Err(.InvalidRule(_))
+    }
+    let p = Policy.empty()
+    let mode = NetworkRuleProtocol.parse("http-connect")?
+    assert mode == .Https
+    p.add_network_rule("A",mode,.Allow,.None)?
+    p.add_network_rule("B",mode,.Allow,.None)?
+    p.add_network_rule("C",mode,.Allow,.None)?
+    p.add_network_rule("A",mode,.Allow,.None)?
+    p.add_network_rule("C",.Http,.Forbidden,.None)?
+    p.add_network_rule("C",mode,.PromptUser,.None)?
+    assert (try p.add_network_rule("X",mode,.Allow,.Some(" "))) is .Err(.InvalidRule(_))
+    let lists = p.compiled_network_domains()
+    assert lists.0 == ["b","a"] && lists.1 == ["c"]
+}
+
+test "policy snapshots preserve managed network denials even when fingerprints match" {
+    provide { std.sys.Env.Empty, std.sys.MemFs() } {
+        let managed = Policy.empty()
+        managed.add_network_rule("Denied.Example.",.Http,.Forbidden,.None)?
+        let req = RequirementsExecPolicy.new(managed.clone())
+        let overlay = Policy.empty()
+        overlay.add_network_rule("denied.example:443",.Https,.Prompt,.None)?
+        assert managed.merge_overlay(overlay).preserves_managed_requirements(req)
+        overlay.add_network_rule("denied.example",.Https,.Allow,.None)?
+        let updated = managed.merge_overlay(overlay)
+        assert !updated.preserves_managed_requirements(req)
+        assert RequirementsExecPolicy.new(move updated) == req
+    }
+}
+
+test "policy path overlay must cover the entire canonical overlap" {
+    provide { std.sys.Env.Empty, std.sys.MemFs() } {
+        let managed = git_policy("git",true,.Forbidden)
+        let req = RequirementsExecPolicy.new(managed.clone())
+        let snapshot = managed.clone()
+        snapshot.add_prefix_rule(["/usr/bin/git","status"],.Allow)?
+        assert snapshot.preserves_managed_requirements(req)
+        snapshot.add_prefix_rule(["/usr/bin/git","PUſH"],.Allow)?
+        assert !snapshot.preserves_managed_requirements(req)
+        let path = "/usr/bin/git"
+        for fold in [false,true] {
+            let base = managed.merge_overlay(git_policy(path,fold,.Forbidden))
+            let expanded = base.clone()
+            expanded.add_prefix_rule([path.clone()],.Allow)?
+            assert expanded.preserves_managed_requirements(RequirementsExecPolicy.new(move base)) == fold
+        }
+    }
+}
+
+test "policy path candidates, aggregation and fallback" {
+    provide { std.sys.Env.Empty, std.sys.MemFs() } {
+        let p = git_policy("git",true,.Forbidden)
+        p.set_host_executable_paths("git",[codex_utils_absolute_path.AbsolutePathBuf.try_from("/bin/Git")?])
+        let options = MatchOptions { resolve_host_executables:true }
+        let calls: u64 = 0
+        let e = p.check_multiple_with_options([["/bin/Git","PUSH"],["/other/Git","push"],[]],
+            { cmd => calls += 1; Decision.Prompt },options)
+        assert calls == 2 && e.matched_rules.len() == 3 && e.decision == .Forbidden
+        assert e.is_match()
+        assert e.matched_rules[0] is .PrefixRuleMatch { resolved_program:.Some(_), .. }
+        let snapshot = p.clone()
+        snapshot.set_host_executable_paths("Git",[])
+        assert !snapshot.preserves_managed_requirements(RequirementsExecPolicy.new(move p))
+    }
+}
+
+test "policy examples, locations and deterministic prefixes" {
+    provide { std.sys.Env.Empty, std.sys.MemFs() } {
+        let p = git_policy("git",false,.Allow)
+        p.add_prefix_rule(["cat"],.Allow)?
+        p.add_prefix_rule(["cat"],.Allow)?
+        let prefixes = p.get_allowed_prefixes()
+        assert prefixes.len() == 2 && prefixes[0] == ["cat"] && prefixes[1] == ["git","[push|send-pack]"]
+        validate_match_examples(p,[],[["git","push"],["cat","file"]])?
+        let .Err(err) = try validate_not_match_examples(p,[],[["cat","a b"]]) else { assert false; return }
+        assert err is .ExampleDidMatch { example:"cat 'a b'", .. }
+        let pos = TextPosition { line:1,column:2 }
+        let range = TextRange { start:pos,end:pos }
+        let first = Error.with_location(move err,ErrorLocation { path:"1",range })
+        let second = Error.with_location(move first,ErrorLocation { path:"2",range })
+        assert second.location() is .Some(ErrorLocation { path:"1", .. })
+    }
+}

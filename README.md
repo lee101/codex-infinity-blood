@@ -1180,9 +1180,10 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 47 of 182 packages pass, including the fuzzy matcher
+reference checkout, 48 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 46 local libraries include codex-http-headers-helper (Unix target),
+library. The 47 local libraries include codex-execpolicy-rules (Unix target),
+codex-http-headers-helper (Unix target),
 codex-experimental-api-macros,
 codex-utils-cargo-bin (Unix target),
 codex-utils-plugins, codex-uds (Unix target), codex-context-fragments,
@@ -1194,6 +1195,18 @@ under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.
 The main agent still requires Rust.
+
+`make execpolicy-parity` compares 835 cases against the original Rust
+execution policy library: decisions and matched-rule JSON, preservation
+of managed rules, fingerprints, allowed prefixes, host normalization
+and example diagnostics. It also compares canonical keys for all
+1,112,064 Unicode scalars and selected combining-mark sequences.
+The Blood evaluator indexes exact and canonical prefixes separately.
+It resolves executable paths only when requested and no exact rule
+matches. Policy fingerprints intentionally omit host and network state;
+use `preserves_managed_requirements`, not fingerprint equality, when
+checking overlays. This library does not parse Starlark or replace the
+agent's enforcement path.
 
 The native diagnostics endpoint gets its experimental capability reason
 from a Blood derive on the generated RPC method enum. Run

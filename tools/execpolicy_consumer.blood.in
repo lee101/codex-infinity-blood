@@ -1,0 +1,62 @@
+namespace consumer
+
+@derive(std.Json)
+struct Spec {
+    key: str, fold: bool, decision: codex_execpolicy_rules.Decision, tokens: Vec<Vec<str>>
+}
+@derive(std.Json)
+struct Case {
+    rules: Vec<Spec>, extra: Vec<Spec>, cmd: Vec<str>, host: str, resolve: bool, pin: bool
+}
+priv fn make(rows: Vec<Spec>) -> codex_execpolicy_rules.Policy {
+    let groups = Map.new<str,Vec<codex_execpolicy_rules.PrefixRule>>()
+    for s in rows {
+        let rest: Vec<codex_execpolicy_rules.PatternToken> = []
+        for t in s.tokens {
+            if t.len() == 1 { rest.push(.Single(t[0].clone())) }
+            else { rest.push(.Alts(t.clone())) }
+        }
+        let group = groups.take_or(s.key,[])
+        let pattern = codex_execpolicy_rules.PrefixPattern { first:s.key.clone(),canonical_matching:s.fold,rest:move rest }
+        group.push(codex_execpolicy_rules.PrefixRule { pattern:move pattern,decision:s.decision,justification:.Some("scope") })
+        groups.insert(s.key.clone(),move group)
+    }
+    codex_execpolicy_rules.Policy.new(move groups)
+}
+pub fn main() needs { std.sys.Env,std.sys.Fs,std.sys.Stdio } fails { std.sys.IoError,std.Malformed,std.json.Bad } {
+    let args = std.os.args()
+    let data = std.sys.Stdio.read_all_bytes(12000000)?
+    let text = std.bytes.Bytes.into_str(move data)?
+    if !args.is_empty() {
+        std.sys.Stdio.write_out(codex_execpolicy_rules.canonical_key(text))?
+        return
+    }
+    let cases = std.json.decode<Vec<Case>>(text)?
+    for c in cases {
+        let base = make(c.rules)
+        if c.pin {
+            base.set_host_executable_paths("git",[codex_utils_absolute_path.AbsolutePathBuf.try_from("/usr/bin/git")?])
+        }
+        let p = base.merge_overlay(make(c.extra))
+        let req = codex_execpolicy_rules.RequirementsExecPolicy.new(move base)
+        let options = codex_execpolicy_rules.MatchOptions { resolve_host_executables:c.resolve }
+        let evaluation = p.check_with_options(c.cmd,{ cmd => codex_execpolicy_rules.Decision.PromptUser },options)
+        let host = codex_execpolicy_rules.normalize_network_rule_host(c.host) catch { _ => "" }
+        let w = std.json.Writer.new()
+        w.begin_array()
+        w.value(evaluation)
+        w.value(p.preserves_managed_requirements(req))
+        w.value(req.fingerprint())
+        w.value(p.get_allowed_prefixes())
+        w.value(host)
+        let examples: Vec<Vec<str>> = [c.cmd.clone()]
+        let explanation = ""
+        codex_execpolicy_rules.validate_match_examples(p,[],examples) catch { err => { explanation = "$err" } }
+        if explanation.is_empty() {
+            codex_execpolicy_rules.validate_not_match_examples(p,[],examples) catch { err => { explanation = "$err" } }
+        }
+        w.value(explanation)
+        w.end_array()
+        std.sys.Stdio.write_out("${std.json.Writer.finish(move w)}\n")?
+    }
+}
