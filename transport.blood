@@ -3,7 +3,8 @@ namespace codex_infinity_blood.transport
 @repr(transparent)
 priv struct Handle { priv raw: u64 }
 pub extern service Driver {
-    fn open(url: [u8], ca: [u8], proxy_key: [u8], length: u64, maximum: u64, seconds: u64, reuse: u8) -> Option<Handle> = "cib_http_new"
+    fn manual() -> u8 = "cib_http_manual"
+    fn open(url: [u8], ca: [u8], proxy_key: [u8], length: u64, maximum: u64, seconds: u64, reuse: u8, domains: [u32]) -> Option<Handle> = "cib_http_new"
     fn route(h: Handle, proxy: [u8], bypass: [u8]) -> u8 = "cib_http_route"
     fn header(h: Handle, line: [u8]) -> u8 = "cib_http_header"
     fn poll(h: Handle, data: [u8], mut out: [u8]) -> i64 = "cib_http_poll"
@@ -41,6 +42,15 @@ pub fn native(move built: codex_http_client.request_draft.Built, ca: str, select
             if std.sys.Env.var(name) is .Some(value) { proxies.insert(name.clone(),value.clone()) }
         }
     }
+    // A pinned bundle has its own byte-keyed transfer cache. The default
+    // pool also depends on the platform route and mutable trust sources.
+    if reuse == 1 && ca.is_empty() {
+        let eligible = codex_http_client.proxy.pool_route(proxies,policy == "default",
+            codex_http_client.custom_ca.has_custom_trust(),
+            std.os.target() is .Windows,std.os.target() is .MacOs,
+            { => match Driver.manual() { 1 => .Some(false), 2 => .Some(true), _ => .None } })
+        if eligible is .None { reuse = 0 }
+    }
     let address = ""
     let bypass = ""
     let proxy_key = codex_http_client.proxy.environment_key(proxies)
@@ -58,7 +68,7 @@ pub fn native(move built: codex_http_client.request_draft.Built, ca: str, select
         }
         proxy_key = std.crypto.sha256("cib-resolved-v1:${address.len()}:$address:$bypass")
     }
-    let .Some(h) = Driver.open(std.bytes.of_str(built.request.url.text),std.bytes.of_str(ca),proxy_key,data.len(),maximum,timeout/1000000000,reuse) else { fail problem() }
+    let .Some(h) = Driver.open(std.bytes.of_str(built.request.url.text),std.bytes.of_str(ca),proxy_key,data.len(),maximum,timeout/1000000000,reuse,codex_http_client.proxy.trust_domains()) else { fail problem() }
     errdefer Driver.free(h)
     if policy == "system" && Driver.route(h,std.bytes.of_str(address),std.bytes.of_str(bypass)) == 0 { fail problem() }
     add(h,"Authorization","Bearer $key")?

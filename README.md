@@ -198,6 +198,19 @@ fingerprint. The driver stores only the SHA-256 fingerprint of the eight
 upper/lower case proxy variables. libcurl checks route compatibility
 and limits reuse to 30 seconds idle and 120 seconds of connection age.
 Managed requests bypass the cache. Set `CIB_HTTP_REUSE=0` to disable reuse.
+On macOS, the driver also compares separate user, admin and system trust
+snapshots from Security.framework. A missing trust domain counts as empty.
+Any other read failure discards the idle connection and prevents caching
+the new one. Snapshots stay in memory and are released with the session.
+
+For default trust, the translated factory rules reject partial macOS
+proxy overrides and require a successful manual-proxy check if neither
+proxy is set. Windows requires explicit HTTP, HTTPS and bypass values.
+Explicit CA bundles use the CLI's separate byte-keyed connection cache.
+That cache also checks macOS platform trust because libcurl can use
+native roots alongside the supplied bundle. `make proxy-parity` compares
+19,683 default pool decisions with Rust and tests trust changes and
+read failures with synthetic macOS data.
 A pre-request callback rejects a second send if libcurl reconnects after
 a dropped reply. Credentials and prompts stay out
 of process arguments. The default path works with an empty executable
@@ -658,7 +671,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach cfed72ebf716bd995c88d992ce3f9a3c439c8b56
+git -C ../rust2blood checkout --detach 0affe2e8fde5c52183f9233ca319f2be0d73d50c
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml

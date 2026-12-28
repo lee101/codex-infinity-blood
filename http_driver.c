@@ -10,11 +10,71 @@
 #error "libcurl 7.85 or newer is required"
 #endif
 
+#ifdef __APPLE__
+#include <Security/SecTrustSettings.h>
+#include <SystemConfiguration/SystemConfiguration.h>
+
+typedef struct { CFDataRef domain[3]; } Trust;
+
+static void release_trust(Trust trust) {
+    for (int i = 0; i < 3; i++)
+        if (trust.domain[i]) CFRelease(trust.domain[i]);
+}
+
+static int read_trust(Trust *trust, const uint32_t *domains, size_t count) {
+    if (!domains || count != 3) return 0;
+    for (size_t i = 0; i < count; i++) {
+        CFDataRef data = NULL;
+        OSStatus status = SecTrustSettingsCreateExternalRepresentation(domains[i], &data);
+        if (status == errSecNoTrustSettings) data = CFDataCreate(NULL, NULL, 0);
+        else if (status != errSecSuccess) return 0;
+        if (!data) return 0;
+        trust->domain[i] = data;
+    }
+    return 1;
+}
+
+static int same_trust(Trust a, Trust b) {
+    for (int i = 0; i < 3; i++)
+        if (!CFEqual(a.domain[i], b.domain[i])) return 0;
+    return 1;
+}
+
+// 0 = unavailable, 1 = manual proxy enabled, 2 = both disabled.
+uint8_t cib_http_manual(void) {
+    SCDynamicStoreRef store = SCDynamicStoreCreate(NULL, CFSTR("Codex"), NULL, NULL);
+    if (!store) return 0;
+    CFDictionaryRef settings = SCDynamicStoreCopyProxies(store);
+    CFRelease(store);
+    if (!settings) return 0;
+    CFStringRef keys[] = {CFSTR("HTTPEnable"), CFSTR("HTTPSEnable")};
+    uint8_t result = 2;
+    for (int i = 0; i < 2; i++) {
+        CFTypeRef value = CFDictionaryGetValue(settings, keys[i]);
+        int32_t enabled = 0;
+        if (value && CFGetTypeID(value) == CFNumberGetTypeID() &&
+            CFNumberGetValue(value, kCFNumberSInt32Type, &enabled) && enabled == 1)
+            result = 1;
+    }
+    CFRelease(settings);
+    return result;
+}
+#else
+typedef unsigned char Trust;
+static void release_trust(Trust t) { (void)t; }
+static int read_trust(Trust *t, const uint32_t *domains, size_t count) {
+    (void)t; (void)domains; (void)count; return 1;
+}
+static int same_trust(Trust a, Trust b) { (void)a; (void)b; return 1; }
+uint8_t cib_http_manual(void) { return 0; }
+#endif
+
 enum { HEAD_LIMIT = 262144, BODY_WINDOW = 65536 };
 // A multi owns its connection and TLS session caches. Only idle multis
 // cross requests. Never retain an easy handle, headers or a POST buffer.
 typedef struct {
     CURLM *multi;
+    Trust trust;
     char *url;
     unsigned char *roots;
     unsigned char proxy_key[32];
@@ -28,6 +88,7 @@ static void discard(Session s) {
     if (s.multi) curl_multi_cleanup(s.multi);
     free(s.url);
     free(s.roots);
+    release_trust(s.trust);
 }
 
 static Session swap_idle(Session next) {
@@ -75,14 +136,19 @@ static void destroy(Transfer *t, int recycle) {
 void cib_http_free(Transfer *t) { destroy(t, 0); }
 void cib_http_recycle(Transfer *t) { destroy(t, 1); }
 
-static int acquire(Session *s, const char *url, const char *ca, size_t len, const unsigned char *proxy_key, int reuse) {
+static int acquire(Session *s, const char *url, const char *ca, size_t len, const unsigned char *proxy_key, int reuse,
+                   const uint32_t *domains, size_t count) {
+    Trust current = {0};
+    if (reuse && !read_trust(&current, domains, count)) reuse = 0;
     Session old = swap_idle((Session){0});
     if (reuse && old.url && !memcmp(old.proxy_key,proxy_key,32) && !strcmp(old.url,url) && old.len == len &&
-        (!len || !memcmp(old.roots,ca,len))) {
+        (!len || !memcmp(old.roots,ca,len)) && same_trust(old.trust,current)) {
+        release_trust(current);
         *s = old;
         return 1;
     }
     discard(old);
+    s->trust = current;
     if (reuse) {
         memcpy(s->proxy_key,proxy_key,32);
         if (!(s->url = strdup(url))) return 0;
@@ -151,13 +217,14 @@ static char *text(const char *src, size_t n) {
 
 Transfer *cib_http_new(const char *url, size_t url_len, const char *ca, size_t ca_len,
                        const unsigned char *proxy_key, size_t key_len,
-                       uint64_t total, uint64_t limit, uint64_t timeout, uint8_t reuse) {
+                       uint64_t total, uint64_t limit, uint64_t timeout, uint8_t reuse,
+                       const uint32_t *domains, size_t count) {
     if (!proxy_key || key_len != 32 || pthread_once(&once, init_curl) || !initialized || total > INT64_MAX ||
         limit > INT64_MAX || timeout == 0 || timeout > 300) return NULL;
     Transfer *t = calloc(1,sizeof *t);
     if (!t) return NULL;
     char *dest = text(url,url_len);
-    if (!dest || !acquire(&t->session,dest,ca,ca_len,proxy_key,reuse)) goto fail;
+    if (!dest || !acquire(&t->session,dest,ca,ca_len,proxy_key,reuse,domains,count)) goto fail;
     t->total = total;
     t->easy = curl_easy_init();
     if (!t->easy) goto fail;

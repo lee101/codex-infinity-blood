@@ -124,3 +124,21 @@ test "Windows proxy parsing preserves token precedence and origin boundaries" {
     assert !windows_bypass(".corp:443","service.corp",8443)
     assert windows_bypass("[::1]","::1",443)
 }
+
+test "default pool requires a stable route and default trust" {
+    let env = Map.new<str,str>()
+    assert pool_route(env,true,false,false,false,{ => .None }) is .Some(.TransportDefault)
+    assert pool_route(env,false,false,false,false,{ => .None }) is .None
+    assert pool_route(env,true,true,false,false,{ => .None }) is .None
+    assert pool_route(env,true,false,false,true,{ => .Some(true) }) is .Some(.Direct)
+    assert pool_route(env,true,false,false,true,{ => .None }) is .None
+    env.insert("HTTP_PROXY","http://proxy")
+    assert pool_route(env,true,false,false,true,{ => .Some(true) }) is .None
+    env.insert("https_proxy","https://proxy")
+    assert pool_route(env,true,false,false,true,{ => .None }) is .Some(.TransportDefault)
+    assert pool_route(env,true,false,true,false,{ => .None }) is .None
+    env.insert("no_proxy","localhost")
+    assert pool_route(env,true,false,true,false,{ => .None }) is .Some(.TransportDefault)
+    env.insert("NO_PROXY","")
+    assert pool_route(env,true,false,true,false,{ => .None }) is .None
+}

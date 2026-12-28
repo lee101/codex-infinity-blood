@@ -47,6 +47,8 @@ impl EnvSource for HashMap<String,String> {
     fn var(&self,k:&str)->Option<String>{self.get(k).cloned()}
 }
 """
+    + "enum ProxyRouting { Direct, TransportDefault }\n"
+    + section("fn reusable_default_proxy(", "impl PartialEq for HttpClientFactory")
     + section("pub enum OutboundProxyRoute", "impl fmt::Debug for OutboundProxyRoute")
     + section("fn resolve_env_proxy_route(", "fn proxy_resolution_url(")
     + section("trait EnvSource", "struct ProcessEnv")
@@ -63,6 +65,16 @@ fn main(){
                 _=>{}
             }
             state/=3;
+        }
+        for disabled in [None, Some(false), Some(true)] {
+            let lookup: fn()->Option<bool> = match disabled {
+                None => ||None, Some(true) => ||Some(true), Some(false) => ||Some(false),
+            };
+            match reusable_default_proxy(&env,lookup) {
+                None=>println!("N"),
+                Some(ProxyRouting::Direct)=>println!("D"),
+                Some(ProxyRouting::TransportDefault)=>println!("T"),
+            }
         }
         for s in SCHEMES {
             let kind=EnvProxyKind::from_request_url(&format!("{s}://example.org:443/"));
@@ -85,6 +97,14 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
             if state%3 == 1 { env.insert(k.clone(),"") }
             if state%3 == 2 { env.insert(k.clone(),k.clone()) }
             state = state / 3
+        }
+        let states: Vec<Option<bool>> = [.None,.Some(false),.Some(true)]
+        for state in states {
+            match reusable_default_proxy(env,{ => state }) {
+                .None => std.sys.Stdio.write_out("N\n")?,
+                .Some(.Direct) => std.sys.Stdio.write_out("D\n")?,
+                .Some(.TransportDefault) => std.sys.Stdio.write_out("T\n")?
+            }
         }
         for s in SCHEMES {
             match route(env,s,.Unavailable) {
@@ -251,6 +271,8 @@ with tempfile.TemporaryDirectory() as temp:
             "-Wextra",
             "-Werror",
             "tests/proxy_session.c",
+            *(["-framework", "Security", "-framework", "CoreFoundation",
+               "-framework", "SystemConfiguration"] if sys.platform == "darwin" else []),
             "-lcurl",
             "-pthread",
             "-o",
@@ -281,7 +303,7 @@ with tempfile.TemporaryDirectory() as temp:
     (stage / "main.blood").write_text(render(driver))
     subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)
     actual = subprocess.check_output([stage / "probe"])
-    if len(expected.splitlines()) != 32805 + windows_count or actual != expected:
+    if len(expected.splitlines()) != 32805 + 19683 + windows_count or actual != expected:
         for i, (a, b) in enumerate(
             zip(expected.splitlines(), actual.splitlines(), strict=True)
         ):
@@ -289,5 +311,5 @@ with tempfile.TemporaryDirectory() as temp:
                 raise SystemExit(f"row {i}: Rust {a!r}, Blood {b!r}")
         raise SystemExit("Proxy route mismatch")
     print(
-        f"32,805 fallback routes and {windows_count:,} Windows decisions matched Rust"
+        f"32,805 fallback routes, 19,683 pool decisions and {windows_count:,} Windows decisions matched Rust"
     )
