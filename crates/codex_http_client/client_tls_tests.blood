@@ -1,0 +1,80 @@
+namespace codex_http_client.client_tls
+
+priv layer NoLookup(): codex_http_client.factory.Resolver {
+    fn blocking() -> bool { false }
+    fn cached(normalized: str) -> Option<codex_http_client.proxy.Decision> { .None }
+    fn resolve(normalized: str) -> Option<codex_http_client.proxy.Decision> { .None }
+}
+
+test "strict TLS rejects malformed inputs" {
+    let root = try HttpClientTlsConfig.new().with_root_certificate_pem([0,1,2])
+    match move root {
+        .Err(e) => assert e is .InvalidRoot,
+        .Ok(config) => { HttpClientTlsConfig.close(move config); assert false },
+    }
+    let identity = try HttpClientTlsConfig.new().with_client_identity_pem([0,1,2])
+    match move identity {
+        .Err(e) => assert e is .InvalidIdentity,
+        .Ok(config) => { HttpClientTlsConfig.close(move config); assert false },
+    }
+}
+
+test "strict TLS retains validated material and denies plaintext on every hop" {
+    let validity = tls.CertValidity { not_before:std.time.Timestamp { ns:1700000000000000000 }, not_after:std.time.Timestamp { ns:1950000000000000000 } }
+    let issuer = std.crypto.sha256("public test issuer")
+    let leaf = std.crypto.sha256("public test leaf")
+    let serial: [u8;16] = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]
+    let ca = tls.cert_ca_p256(tls.CertAuthority { common_name:"test", key:issuer, serial, validity })?
+    let der = tls.cert_leaf_p256("client.test",validity,ca,issuer,leaf,serial)?
+    let pem = tls.cert_pem(der)
+    let bad = tls.p256_pkcs8_pem(issuer)?
+    bad.append_copy(pem)
+    let mismatch = try HttpClientTlsConfig.new().with_client_identity_pem(bad)
+    bad.zeroize()
+    match move mismatch {
+        .Err(e) => assert e is .InvalidIdentity,
+        .Ok(config) => { HttpClientTlsConfig.close(move config); assert false },
+    }
+    let key = tls.p256_pkcs8_pem(leaf)?
+    pem.append_copy(key)
+    key.zeroize()
+    let configured = HttpClientTlsConfig.new().with_root_certificate_pem(tls.cert_pem(ca))?
+    let config = HttpClientTlsConfig.with_client_identity_pem(move configured,pem)?
+    pem.zeroize()
+    let retained = config.share()
+    HttpClientTlsConfig.close(move config)
+    let factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+    let b = codex_http_client.client_builder.HttpClientBuilder.new()
+    let strict = build_with_tls<u64>(move b,factory,.WebSocket,move retained)
+    codex_http_client.factory.HttpClientFactory.close(move factory)
+    defer StrictClient.close(move strict)
+    provide { std.tasks.PoolTasks, NoLookup } {
+        let calls = std.sync.Atomic.new(0u64)
+        for url in ["http://client.test/","https://client.test/"] {
+            let req = strict.client.get(std.url.parse(url)?)
+            let .Ok(built) = codex_http_client.request_draft.Draft.build(move req.draft) else { assert false; return }
+            let result: Result<codex_http_client.route_pool.Authorized<u64>,codex_http_client.route_pool.SendError<str>> =
+                strict.send(move built,Map.new<str,str>(),{ => "cancelled" },
+                    { label,route,mode,options,material =>
+                        if label.label() != "wss" || route != .TransportDefault || mode != .Resolved { return .Err("route") }
+                        if options.tls_backend != .Rustls || options.follow_redirects { return .Err("options") }
+                        if !material.https_only() || !material.explicit_root() { return .Err("material") }
+                        if (material.with_identity { id => id.chain.len() }) != .Some(1) { return .Err("chain") }
+                        let .Some(roots) = material.roots() else { return .Err("no roots") }
+                        defer std.sync.Shared.release(move roots)
+                        if (roots.with { store => store.len() }) != 1 { return .Err("roots") }
+                        .Ok(7)
+                    },{ => 0u64 },
+                    { selected,request =>
+                        if selected.client != 7 || request.request.url.scheme != "https" { return .Err("plaintext") }
+                        let _ = calls.fetch_add(1,.Relaxed)
+                        .Ok(codex_http_client.route_pool.Reply { status:302, location:.Some("http://client.test/plain"), value:1 })
+                    },{ _e => .None })
+            match move result {
+                .Err(e) => assert e is .Hop(.InvalidScheme),
+                .Ok(reply) => { codex_http_client.route_pool.Authorized.close(move reply); assert false },
+            }
+        }
+        assert calls.load(.Relaxed) == 1
+    }
+}

@@ -3,7 +3,7 @@ namespace codex_http_client.factory
 @derive(Copy,std.Eq)
 pub enum OutboundProxyPolicy { ReqwestDefault, RespectSystemProxy }
 
-pub service Resolver {
+pub shareable service Resolver {
     fn blocking() -> bool
     fn cached(normalized: str) -> Option<codex_http_client.proxy.Decision>
     fn resolve(normalized: str) -> Option<codex_http_client.proxy.Decision>

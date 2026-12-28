@@ -1114,6 +1114,20 @@ pin. The legacy `build_with_custom_ca_fallback_using` helper marks all copies
 of the key before retrying with system roots. It is not enabled for CLI
 requests, where a custom certificate failure remains an error.
 
+For strict transports, create `client_tls.HttpClientTlsConfig` with
+`with_root_certificate_pem` and/or `with_client_identity_pem`. The latter
+accepts a combined certificate chain and unencrypted private key. Wipe
+the caller's PEM buffer after parsing. `client_tls.build_with_tls` consumes
+the configuration and builder. Close the result with `StrictClient.close`.
+When an identity is present, the pool rejects plaintext destinations and
+redirects before proxy resolution. The transport builder receives the
+route class, route, build mode, options and material. It must use the
+explicit roots **instead of** environment and system roots, release any
+handle returned by `roots()`, and use `with_identity` for scoped key access.
+The CLI does not yet provide a mutual TLS handshake adapter. The isolated
+consumer test imports an ephemeral clientAuth-only identity over stdin;
+the Blood tests exercise key mismatch and redirect policy with a mock driver.
+
 For retry-sensitive requests pass a fresh `std.sync.Shared.new_atomic(false)`
 to `with_redirect_tracking` and use `Pool.from_options`. Manual redirects
 set the flag before checking the new destination, so a blocked or failed
@@ -1124,7 +1138,7 @@ Release the caller's atomic and close the transport options and pool
 independently; a shared pool retains its own observer handle.
 
 `make generate` calls `rust2blood http-library CODEX_RS codex_http_client`
-once for all 21 modules. The workspace audit compares every generated file
+once for all 22 modules. The workspace audit compares every generated file
 and the manifest with the checkout. The process reader enforces permit checks and response limits.
 Buffered and streaming CLI requests use the same byte budget. The native
 transfer driver and its adapter still live in the CLI. This partial library is excluded from the

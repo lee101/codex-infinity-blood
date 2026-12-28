@@ -32,7 +32,8 @@ with tempfile.TemporaryDirectory() as tmp:
     stage = Path(tmp)
     src = stage / "src"
     src.mkdir()
-    for name in ["tls_fallback", "request_draft", "redirect", "provider_headers", "network_policy", "route_pool"]:
+    for name in ["tls_fallback", "request_draft", "redirect", "provider_headers", "network_policy",
+                 "route_pool", "client_builder", "proxy"]:
         shutil.copyfile("crates/codex_http_client/" + name + ".blood", stage / (name + ".blood"))
     shutil.copyfile("tools/tls/probe.blood.in", stage / "probe.blood")
     (stage / "package.blood").write_text(

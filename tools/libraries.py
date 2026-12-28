@@ -99,7 +99,7 @@ def stage_libraries(root, compiler, stage):
 
 HTTP_DIR = Path("crates/codex_http_client")
 HTTP_MODULES = {
-    "client_builder", "cookies", "custom_ca", "factory", "headers", "hosts", "http_errors", "native_roots",
+    "client_builder", "client_tls", "cookies", "custom_ca", "factory", "headers", "hosts", "http_errors", "native_roots",
     "network_policy", "provider_headers", "proxy", "redirect", "request_body",
     "request_draft", "request_ids", "response", "response_limit", "retry_after", "route_pool",
     "tls_fallback", "transport",

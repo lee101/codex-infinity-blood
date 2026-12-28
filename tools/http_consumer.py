@@ -77,7 +77,13 @@ priv fn read_child(python: str, maximum: u64, revoke: bool) -> bool needs { std.
     data.len() == 4
 }
 
-pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Net, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let pem = std.sys.Stdio.read_all_bytes(65536)?
+    let identity = try codex_http_client.client_tls.HttpClientTlsConfig.new().with_client_identity_pem(pem)
+    pem.zeroize()
+    let .Ok(config) = move identity else { return 18 }
+    defer codex_http_client.client_tls.HttpClientTlsConfig.close(move config)
+    if !config.https_only() || config.explicit_root() { return 19 }
     let args = std.os.args()
     if args.len() != 3 { return 15 }
     provide { std.tasks.PoolTasks } {
@@ -103,6 +109,17 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Net, std.sys.C
 """)
     shutil.copyfile(Path(__file__).with_name("route_exchange.blood.in"), stage / "exchange.blood")
     subprocess.run([sys.argv[1], "build", "-o", "consumer"], cwd=stage, check=True)
+    # Client-only usage must not be rejected by a serverAuth validator. The
+    # ephemeral key travels through pipes only, never argv or a fixture file.
+    key = subprocess.check_output(
+        ["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"],
+        timeout=10,
+    )
+    cert = subprocess.check_output(
+        ["openssl", "req", "-x509", "-key", "/dev/stdin", "-days", "1", "-subj", "/CN=client.test",
+         "-addext", "extendedKeyUsage=clientAuth", "-addext", "basicConstraints=critical,CA:FALSE"],
+        input=key, timeout=10,
+    )
     with HTTPServer(("127.0.0.1", 0), Redirect) as server:
         server.seen = []
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -110,7 +127,8 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Net, std.sys.C
         try:
             start = f"http://127.0.0.1:{server.server_port}/start"
             retry = f"http://127.0.0.1:{server.server_port}/retry"
-            subprocess.run([stage / "consumer", sys.executable, start, retry], cwd=stage, check=True, timeout=20)
+            subprocess.run([stage / "consumer", sys.executable, start, retry], cwd=stage,
+                           input=key + cert, check=True, timeout=20)
         finally:
             server.shutdown()
             thread.join()
