@@ -1,0 +1,53 @@
+namespace consumer
+
+// Driver for the two fixed, bodyless loopback responses in http_consumer.py.
+priv fn fetch(port: u16, request: codex_http_client.redirect.Request) -> codex_http_client.route_pool.Reply<u64> needs { std.sys.Net } fails { std.sys.IoError } {
+    let socket = std.sys.Net.connect(std.sys.SocketAddr.localhost(port),.None)?
+    defer std.sys.Net.close_quiet(move socket)
+    let data = "GET ${request.url.path} HTTP/1.0\r\nHost: ${request.url.host}:$port\r\n"
+    for h in request.headers {
+        let value = std.bytes.to_str(h.value) ?? ""
+        data.push("${h.name}: $value\r\n")
+    }
+    data.push("\r\n")
+    std.sys.Net.send(socket,data)?
+    let bytes = std.bytes.Bytes.new()
+    while bytes.len() < 4096 {
+        if std.sys.Net.recv_upto(socket,mut bytes,4096)? == 0 { break }
+    }
+    let text = std.bytes.to_str(bytes.view_of()) ?? ""
+    let status: u64 = if text.starts_with("HTTP/1.0 302 ") { 302 } else if text.starts_with("HTTP/1.0 200 ") { 200 } else { 0 }
+    let location: Option<str> = .None
+    for line in text.lines() {
+        if line.starts_with("Location: ") { location = .Some(line[10..line.len()].trim()) }
+    }
+    codex_http_client.route_pool.Reply { status, location: move location, value: bytes.len() }
+}
+
+fn exchange(start: str) -> bool needs { std.sys.Net, std.tasks.Tasks } {
+    let url = std.url.parse(start) catch { _ => { return false } }
+    let .Some(port) = url.port else { return false }
+    let d = codex_http_client.request_draft.Draft.new("GET",move url,true)
+    d.bearer_auth("fixture")
+    let .Ok(b) = codex_http_client.request_draft.Draft.build(move d) else { return false }
+    let network = codex_http_client.network_policy.NetworkPolicy.unmanaged()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move network)
+    let pool = codex_http_client.route_pool.Pool.new<u64>(codex_http_client.route_pool.Policy {
+        direct:false, system_proxy:false, managed:false, protected:true, redirects:true, fallback:false, unix_socket:false, ca:.Disabled
+    })
+    defer codex_http_client.route_pool.Pool.close(move pool)
+    let result: Result<codex_http_client.route_pool.Authorized<u64>,codex_http_client.route_pool.SendError<str>> = pool.send_authorized(
+        network,move b,[],{ u => if u.host == "localhost" { return .Ok(.TransportDefault) }; .Ok(.Direct) },
+        { => .None },{ route,m,redirects => if redirects { return .Err("automatic redirect") }; .Ok(1) },{ => 0 },
+        { selected,req =>
+            let reply = fetch(port,req.request) catch { _ => { return .Err("socket") } }
+            .Ok(move reply)
+        })
+    match move result {
+        .Err(e) => false,
+        .Ok(response) => {
+            defer codex_http_client.route_pool.Authorized.close(move response)
+            response.reply.status == 200 && response.reply.value > 0 && pool.count() == 2
+        },
+    }
+}

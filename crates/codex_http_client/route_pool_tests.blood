@@ -33,6 +33,122 @@ test "pool shares route clients but separates bypass rules and TLS origins" {
     assert p.count() == 2
 }
 
+test "routed send authorizes each destination and retains only the final permit" {
+    provide { std.tasks.PoolTasks } {
+        let controller = codex_http_client.network_policy.NetworkPolicyController.new()
+        defer codex_http_client.network_policy.NetworkPolicyController.close(move controller)
+        let policy = controller.policy()
+        defer codex_http_client.network_policy.NetworkPolicy.close(move policy)
+        assert controller.publish(policy.revision(),.Restricted { allowed_hosts:["a.example","b.example"] })
+        let config = settings()
+        config.managed = true
+        config.protected = true
+        let pool = Pool.new<u64>(config)
+        defer Pool.close(move pool)
+        let d = codex_http_client.request_draft.Draft.new("POST",std.url.parse("https://a.example/")?,true)
+        d.header("proxy-authorization",[65],true)
+        d.timeout(100)
+        d.body([1,2])
+        let .Ok(b) = codex_http_client.request_draft.Draft.build(move d) else { assert false; return }
+        let auth = codex_http_client.redirect.Header { name:"authorization", value:[66], sensitive:true }
+        let hops = 0u64
+        let elapsed = 0u64
+        let result: Result<Authorized<u64>,SendError<str>> = pool.send_authorized(policy,move b,[auth],
+            { url =>
+                hops += 1
+                if url.host == "a.example" { return .Ok(.Direct) }
+                .Ok(.TransportDefault)
+            }, { => .None },
+            { route,m,redirects => if redirects { return .Err("automatic redirect") }; .Ok(if route == .Direct { 1 } else { 2 }) },
+            { => elapsed += 10; elapsed },
+            { selected,req =>
+                if selected.client == 1 {
+                    if req.request.timeout_ns != .Some(90) || req.request.headers.len() != 2 { return .Err("first hop") }
+                    return .Ok(Reply { status:302, location:.Some("https://b.example/end"), value:1 })
+                }
+                if req.request.timeout_ns != .Some(70) { return .Err("timeout") }
+                if req.request.method != "GET" || req.request.body is .Some(_) { return .Err("method") }
+                for h in req.request.headers {
+                    if h.name == "authorization" || h.name == "proxy-authorization" { return .Err("credential") }
+                }
+                .Ok(Reply { status:200, location:.None, value:2 })
+            })
+        match move result {
+            .Err(e) => assert false,
+            .Ok(response) => {
+                defer Authorized.close(move response)
+                assert response.reply.value == 2 && hops == 2
+                assert controller.publish(policy.revision(),.Restricted { allowed_hosts:["b.example"] })
+                response.permit.check()?
+                assert controller.publish(policy.revision(),.Restricted { allowed_hosts:["a.example"] })
+                assert (try response.permit.check()) is .Err(.Revoked)
+            },
+        }
+    }
+}
+
+test "denial, revocation, deadline and private replay stop before the next wire send" {
+    provide { std.tasks.PoolTasks } {
+        for scenario in ["denied","revoked","expired","late","private","changed","scope"] {
+            let controller = codex_http_client.network_policy.NetworkPolicyController.new()
+            defer codex_http_client.network_policy.NetworkPolicyController.close(move controller)
+            let network = controller.policy()
+            defer codex_http_client.network_policy.NetworkPolicy.close(move network)
+            assert controller.publish(network.revision(),.Restricted { allowed_hosts:["a.example"] })
+            let config = settings()
+            config.managed = scenario != "scope"
+            let pool = Pool.new<u64>(config)
+            defer Pool.close(move pool)
+            let d = codex_http_client.request_draft.Draft.new("POST",std.url.parse("https://a.example/")?,false)
+            d.timeout(100)
+            d.body([1,2])
+            d.header("proxy-authorization",[65],true)
+            if scenario == "private" { d.mark_private() }
+            let .Ok(b) = codex_http_client.request_draft.Draft.build(move d) else { assert false; return }
+            let routes = 0u64
+            let sends = 0u64
+            let clock = 0u64
+            let result: Result<Authorized<u64>,SendError<str>> = pool.send_authorized(network,move b,[],
+                { url =>
+                    routes += 1
+                    if scenario == "revoked" { network.invalidate() }
+                    if routes == 1 { return .Ok(.Direct) }
+                    .Ok(.TransportDefault)
+                }, { => .None }, { r,m,redirects => .Ok(1) },
+                { =>
+                    clock += 1
+                    if scenario == "expired" || (scenario == "late" && clock == 2) { return 100 }
+                    1
+                },
+                { selected,req =>
+                    sends += 1
+                    if sends > 1 {
+                        for h in req.request.headers { if h.name == "proxy-authorization" { return .Err("proxy credential") } }
+                        return .Ok(Reply { status:200, location:.None, value:2 })
+                    }
+                    if req.prevent_body_redirects() != (scenario == "private") { return .Err("body protection") }
+                    let target = if scenario == "changed" { "/same-host" } else { "https://b.example/" }
+                    .Ok(Reply { status:307, location:.Some(move target), value:1 })
+                })
+            match move result {
+                .Ok(response) => {
+                    defer Authorized.close(move response)
+                    if scenario == "changed" { assert response.reply.status == 200 && sends == 2 && routes == 2 }
+                    else { assert scenario == "private" && response.reply.status == 307 && sends == 1 && routes == 1 }
+                },
+                .Err(e) => match scenario {
+                    "denied" => { assert e is .Policy(.Destination) && sends == 1 && routes == 1 },
+                    "revoked" => { assert e is .Policy(.Revoked) && sends == 0 },
+                    "expired" => { assert e is .Hop(.Timeout) && sends == 0 },
+                    "late" => { assert e is .Hop(.Timeout) && sends == 1 && routes == 1 },
+                    "scope" => { assert e is .PolicyMismatch && sends == 0 && routes == 0 },
+                    _ => assert false,
+                },
+            }
+        }
+    }
+}
+
 test "failed builds and resolution errors do not enter the bounded cache" {
     let p = Pool.new<u64>(settings())
     defer Pool.close(move p)

@@ -957,6 +957,19 @@ transport factory. Builds are synchronous and serialized, while unrelated
 cache hits remain available. This library does not replace the CLI's
 libcurl transport or implement Tokio task cancellation.
 
+`Pool.send_authorized` accepts a built buffered request and a transport
+callback. On manual redirects it reacquires a permit before resolving
+each destination. Defaults apply only on the first hop. The returned
+`Authorized` response owns the final permit. Check it during body reads
+and call `Authorized.close` when done. The driver must enforce the
+remaining timeout during blocking I/O and honor `prevent_body_redirects`.
+The pool rejects a late response but cannot interrupt arbitrary native I/O.
+
+`python3 tools/http_consumer.py blood` also runs a two-hop loopback
+exchange with a small test-only TCP driver. It verifies that the first
+request carries a synthetic bearer header and the cross-host follow-up
+does not. No external service or API key is required.
+
 `make native-roots` builds an isolated consumer for the new trust loader.
 The loader shares overlapping platform reads. It reloads after completion
 and bypasses sharing when either `SSL_CERT_FILE` or `SSL_CERT_DIR` is set,

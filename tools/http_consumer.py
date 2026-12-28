@@ -4,9 +4,28 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from libraries import HTTP_DIR
+
+
+class Redirect(BaseHTTPRequestHandler):
+    timeout = 5
+
+    def do_GET(self):
+        self.server.seen.append((self.path, self.headers.get("Authorization")))
+        if self.path == "/start":
+            self.send_response(302)
+            self.send_header("Location", f"http://localhost:{self.server.server_port}/end")
+        else:
+            self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
 
 with tempfile.TemporaryDirectory() as folder:
     stage = Path(folder)
@@ -49,9 +68,12 @@ priv fn read_child(python: str, maximum: u64, revoke: bool) -> bool needs { std.
     data.len() == 4
 }
 
-pub fn main() -> u8 needs { std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
     let args = std.os.args()
-    if args.len() != 1 { return 15 }
+    if args.len() != 2 { return 15 }
+    provide { std.tasks.PoolTasks } {
+        if !exchange(args[1]) { return 16 }
+    }
     if !read_child(args[0],4,false)? { return 12 }
     if !read_child(args[0],3,false)? { return 13 }
     if !read_child(args[0],4,true)? { return 14 }
@@ -69,5 +91,17 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env } fails { std.sys.IoErr
     0
 }
 """)
+    shutil.copyfile(Path(__file__).with_name("route_exchange.blood.in"), stage / "exchange.blood")
     subprocess.run([sys.argv[1], "build", "-o", "consumer"], cwd=stage, check=True)
-    subprocess.run([stage / "consumer", sys.executable], cwd=stage, check=True, timeout=20)
+    with HTTPServer(("127.0.0.1", 0), Redirect) as server:
+        server.seen = []
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            start = f"http://127.0.0.1:{server.server_port}/start"
+            subprocess.run([stage / "consumer", sys.executable, start], cwd=stage, check=True, timeout=20)
+        finally:
+            server.shutdown()
+            thread.join()
+        assert server.seen == [("/start", "Bearer fixture"), ("/end", None)], server.seen
+        print("Loopback redirect: two requests, no forwarded authorization")
