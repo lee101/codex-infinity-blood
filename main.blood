@@ -153,7 +153,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
     if !a.is_empty() && a[0] == "plugin-id" { return plugin_id(a)? }
     if !a.is_empty() {
         match codex_infinity_blood.commands.lookup(a[0]) {
-            .Some(.VExec) => { provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver() } { return native_exec(a)? } },
+            .Some(.VExec) => { provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver(), codex_infinity_blood.transport.LiveSettings() } { return native_exec(a)? } },
             .Some(.VAppServer) => {
                 if a.len() == 2 && a[1] == "--native" { provide { UsageDriver, LiveProcess } { return rpc_server()? } }
                 if a.len() >= 3 && a[1] == "--native" && a[2] == "--unix-once" {
@@ -193,9 +193,9 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
         return 0
     }
     if a.len() > 1 && a[0] == "edit" && a[1] == "--write-file" {
-        provide { PatchFs, std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver() } { return edit_selected(a)? }
+        provide { PatchFs, std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver(), codex_infinity_blood.transport.LiveSettings() } { return edit_selected(a)? }
     }
-    if !a.is_empty() && a[0] == "edit" { provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver() } { return native_edit(a)? } }
+    if !a.is_empty() && a[0] == "edit" { provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver(), codex_infinity_blood.transport.LiveSettings() } { return native_edit(a)? } }
     if !a.is_empty() && a[0] == "apply-patch" { provide { PatchFs } { return apply_patch_cli(a)? } }
     if !a.is_empty() && a[0] == "patch-preview" {
         if a.len() != 2 { std.sys.Stdio.eprintln("Usage: cib patch-preview PATCH < original"); return 2 }
@@ -231,7 +231,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
         }
         return 0
     }
-    if !a.is_empty() && a[0] == "chat" { provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver() } { return native_chat(a)? } }
+    if !a.is_empty() && a[0] == "chat" { provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver(), codex_infinity_blood.transport.LiveSettings() } { return native_chat(a)? } }
     if !a.is_empty() && a[0] == "elapsed" {
         if a.len() != 2 { std.sys.Stdio.eprintln("Usage: cib elapsed MILLISECONDS"); return 2 }
         let ms = std.num.parse_u64(a[1]) ?? std.u64.MAX

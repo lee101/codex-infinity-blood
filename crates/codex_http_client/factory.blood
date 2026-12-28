@@ -11,6 +11,12 @@ pub service Resolver {
 
 pub struct ResolutionCancelled {}
 
+pub fn HttpClientFactory.reuse_key(f: HttpClientFactory, env: Map<str,str>) -> Option<codex_http_client.proxy.HttpClientReuseKey>
+    needs { codex_http_client.proxy.PlatformSettings, std.sys.Env, std.tasks.Tasks } {
+    if f.policy != .ReqwestDefault { return .None }
+    codex_http_client.proxy.reuse_key(env,true,codex_http_client.custom_ca.has_custom_trust(),std.os.target() is .Windows,std.os.target() is .MacOs)
+}
+
 priv struct CookieStore {
     configured: Vec<str>
     jar: codex_http_client.cookies.Infrastructure

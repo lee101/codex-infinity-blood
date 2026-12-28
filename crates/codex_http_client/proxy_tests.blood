@@ -1,5 +1,67 @@
 namespace codex_http_client.proxy
 
+priv layer TestSettings(change: u32): PlatformSettings {
+    fn manual_proxies_disabled() -> Option<bool> { .Some(true) }
+    fn trust_settings(domain: u32) -> Option<Vec<u8>> {
+        if change == 8 && domain == 1 { return .None }
+        if domain == change { return .Some([42]) }
+        if domain == 1 { return .Some([]) }
+        .Some([0,255])
+    }
+}
+
+priv fn test_key(change: u32, env: Map<str,str>) -> Option<HttpClientReuseKey> needs { std.tasks.Tasks } {
+    provide { TestSettings(change) } {
+        return reuse_key(env,true,false,false,true)
+    }
+}
+
+test "platform settings compare all domains and distinguish failed reads from empty data" {
+    provide { std.tasks.PoolTasks } {
+        let env = Map.new<str,str>()
+        let .Some(old) = test_key(9,env) else { assert false; return }
+        defer HttpClientReuseKey.close(move old)
+        assert old.route() == .Direct
+        for i in 0..3 {
+            let .Some(next) = test_key(i.to_u32(),env) else { assert false; return }
+            defer HttpClientReuseKey.close(move next)
+            assert !old.matches(next)
+        }
+        if move test_key(8,env) is .Some(bad) { HttpClientReuseKey.close(move bad); assert false }
+        env.insert("HTTPS_PROXY","https://proxy.test")
+        if move test_key(9,env) is .Some(partial) { HttpClientReuseKey.close(move partial); assert false }
+        env.insert("HTTP_PROXY","http://proxy.test")
+        let .Some(proxied) = test_key(9,env) else { assert false; return }
+        defer HttpClientReuseKey.close(move proxied)
+        assert proxied.route() == .TransportDefault && !proxied.matches(old)
+    }
+}
+
+test "lazy builder preserves direct pin and invalidates only the latest shared key on fallback" {
+    provide { std.tasks.PoolTasks } {
+        let env = Map.new<str,str>()
+        let .Some(old) = test_key(9,env) else { assert false; return }
+        defer HttpClientReuseKey.close(move old)
+        let .Some(fresh) = test_key(9,env) else { assert false; return }
+        defer HttpClientReuseKey.close(move fresh)
+        let .Some(key) = test_key(9,env) else { assert false; return }
+        defer HttpClientReuseKey.close(move key)
+        let builder = codex_http_client.client_builder.HttpClientBuilder.new().with_reuse_key(old).with_reuse_key(key)
+        let parts = codex_http_client.client_builder.HttpClientBuilder.into_parts(move builder,.Direct)
+        defer codex_http_client.client_builder.TransportOptions.close(move parts.options)
+        assert parts.options.proxy_routing(.TransportDefault) == .Direct
+        let ok = parts.options.build_with_custom_ca_fallback_using<u64>(.TransportDefault,
+            { r => assert r == .Direct; .Some(1) },{ _r => .Some(2) },{ => 3 })
+        assert ok == 1 && key.matches(fresh)
+        let system = parts.options.build_with_custom_ca_fallback_using<u64>(.TransportDefault,
+            { _r => .None },{ r => assert r == .Direct && !key.matches(fresh); .Some(2) },{ => 3 })
+        assert system == 2 && !key.matches(fresh) && old.matches(fresh)
+        let last = parts.options.build_with_custom_ca_fallback_using<u64>(.TransportDefault,
+            { _r => .None },{ _r => .None },{ => 3 })
+        assert last == 3
+    }
+}
+
 test "proxy key covers both cases, empty and absent values and field boundaries" {
     let env = Map.new<str,str>()
     let empty = environment_key(env)

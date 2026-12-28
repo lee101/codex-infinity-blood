@@ -264,7 +264,10 @@ the new one. Snapshots stay in memory and are released with the session.
 
 For default trust, the translated factory rules reject partial macOS
 proxy overrides and require a successful manual-proxy check if neither
-proxy is set. Windows requires explicit HTTP, HTTPS and bypass values.
+proxy is set. A scoped worker collects platform settings once per request,
+even for cache hits. The driver compares that snapshot before reusing a
+connection, without a second Security.framework read. Domains over 16 MiB
+disable sharing. Windows requires explicit HTTP, HTTPS and bypass values.
 Explicit CA bundles use the CLI's separate byte-keyed connection cache.
 That cache also checks macOS platform trust because libcurl can use
 native roots alongside the supplied bundle. `make proxy-parity` compares
@@ -1101,6 +1104,15 @@ logging and redirects disabled. The builder separates request defaults
 from transport options. It represents HTTP/2, keepalive, connection timeout
 and cookie settings for transport consumers; it does not enable those
 features in the CLI or replace the libcurl driver.
+
+For a reusable library client, compare `factory.reuse_key(env)` with the
+cached settings using `HttpClientReuseKey.matches`. Supply the same proxy
+environment to both the factory and transport. A missing key forbids
+sharing. `with_reuse_key` retains a handle; close the caller's key separately.
+Use `options.proxy_routing` when constructing the transport to honor a direct
+pin. The legacy `build_with_custom_ca_fallback_using` helper marks all copies
+of the key before retrying with system roots. It is not enabled for CLI
+requests, where a custom certificate failure remains an error.
 
 For retry-sensitive requests pass a fresh `std.sync.Shared.new_atomic(false)`
 to `with_redirect_tracking` and use `Pool.from_options`. Manual redirects

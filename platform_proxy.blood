@@ -4,8 +4,14 @@ namespace codex_infinity_blood.transport
 priv struct List { priv raw: u64 }
 @repr(transparent)
 priv struct WinSettings { priv raw: u64 }
+@repr(transparent)
+priv struct TrustData { priv raw: u64 }
 // Every native handle stays on its creating worker, including the PAC run loop.
 pub shareable extern service SystemProxy {
+    fn manual() -> u8 = "cib_http_manual"
+    fn trust_open(domain: u32) -> Option<TrustData> = "cib_http_trust_open"
+    fn trust_copy(data: TrustData, mut out: [u8]) -> u64 = "cib_http_trust_copy"
+    fn trust_close(data: TrustData) = "cib_http_trust_close"
     fn win_open(url: [u8]) -> Option<WinSettings> = "cib_http_win_open"
     fn win_free(settings: WinSettings) = "cib_http_win_free"
     fn win_lookup(settings: WinSettings, stage: u64) -> u8 = "cib_http_win_lookup"
@@ -74,6 +80,22 @@ priv fn discover(url: str) -> codex_http_client.proxy.Decision needs { SystemPro
     let .Some(list) = SystemProxy.discover(std.bytes.of_str(url)) else { return .Unavailable }
     defer SystemProxy.release(list)
     select_list(list,0)
+}
+
+pub layer LiveSettings(): codex_http_client.proxy.PlatformSettings needs { SystemProxy } {
+    fn manual_proxies_disabled() -> Option<bool> {
+        match SystemProxy.manual() { 1 => .Some(false), 2 => .Some(true), _ => .None }
+    }
+    fn trust_settings(domain: u32) -> Option<Vec<u8>> {
+        let .Some(data) = SystemProxy.trust_open(domain) else { return .None }
+        defer SystemProxy.trust_close(data)
+        let empty = Vec.new<u8>()
+        let n = SystemProxy.trust_copy(data,mut empty)
+        if n > 16777216 { return .None }
+        let out = Vec.filled<u8>(n,0)
+        if SystemProxy.trust_copy(data,mut out) != n { return .None }
+        .Some(move out)
+    }
 }
 
 pub layer LiveResolver(): codex_http_client.factory.Resolver needs { SystemProxy, std.sys.Clock } {

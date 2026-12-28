@@ -40,18 +40,39 @@ int main(void) {
     assert(cleanups == 1 && !memcmp(changed.proxy_key, key, sizeof key));
     discard(changed);
     assert(cleanups == 2);
-    assert(!cib_http_new(url, strlen(url), "", 0, key, 31, 0, 1, 1, 1, domains, 3));
+    assert(!cib_http_new(url, strlen(url), "", 0, key, 31, 0, 1, 1, 1, domains, 3, NULL,0,NULL,0,NULL,0));
 #ifdef __APPLE__
+    // The worker owns a stable snapshot even if a second system lookup
+    // would fail. The idle handle must still match all three domains.
+    Session prior = {0};
+    assert(acquire(&prior,url,NULL,0,key,1,domains,3));
+    swap_idle(prior);
+    failed = 0;
+    Transfer *verified = cib_http_new(url,strlen(url),NULL,0,key,32,0,1,1,2,NULL,0,
+                                      settings,1,settings+1,1,settings+2,1);
+    assert(verified && verified->session.multi == prior.multi && cleanups == 2);
+    cib_http_free(verified);
+    failed = -1;
+    assert(!cib_http_new(url,strlen(url),NULL,0,key,32,0,1,1,2,NULL,0,NULL,1,NULL,0,NULL,0));
+    assert(!cib_http_new(url,strlen(url),"ca",2,key,32,0,1,1,2,NULL,0,NULL,0,NULL,0,NULL,0));
     for (int i = 0; i < 3; i++) {
         int before = cleanups;
         Session a = {0}, b = {0}, c = {0}, d = {0}, e = {0};
         assert(acquire(&a,url,NULL,0,key,1,domains,3));
         swap_idle(a);
         settings[i]++;
+        CFDataRef snapshot = cib_http_trust_open(i);
+        uint8_t value = 0;
+        assert(snapshot && cib_http_trust_copy(snapshot,NULL,0) == 1);
+        assert(cib_http_trust_copy(snapshot,&value,1) == 1 && value == settings[i]);
+        cib_http_trust_close(snapshot);
         assert(acquire(&b,url,NULL,0,key,1,domains,3));
         assert(cleanups == before+1 && b.url);
         swap_idle(b);
         missing = i;
+        snapshot = cib_http_trust_open(i);
+        assert(snapshot && cib_http_trust_copy(snapshot,NULL,0) == 0);
+        cib_http_trust_close(snapshot);
         assert(acquire(&c,url,NULL,0,key,1,domains,3));
         assert(cleanups == before+2 && c.url);
         swap_idle(c);

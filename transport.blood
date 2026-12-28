@@ -3,8 +3,8 @@ namespace codex_infinity_blood.transport
 @repr(transparent)
 priv struct Handle { priv raw: u64 }
 pub extern service Driver {
-    fn manual() -> u8 = "cib_http_manual"
-    fn open(url: [u8], ca: [u8], proxy_key: [u8], length: u64, maximum: u64, seconds: u64, reuse: u8, domains: [u32]) -> Option<Handle> = "cib_http_new"
+    fn open(url: [u8], ca: [u8], proxy_key: [u8], length: u64, maximum: u64, seconds: u64, reuse: u8, domains: [u32],
+        user: [u8], admin: [u8], system: [u8]) -> Option<Handle> = "cib_http_new"
     fn route(h: Handle, proxy: [u8], bypass: [u8]) -> u8 = "cib_http_route"
     fn header(h: Handle, line: [u8]) -> u8 = "cib_http_header"
     fn poll(h: Handle, data: [u8], mut out: [u8]) -> i64 = "cib_http_poll"
@@ -29,7 +29,7 @@ priv fn add(h: Handle, name: str, value: str) needs { Driver } fails { std.sys.I
     if !codex_http_client.provider_headers.valid_header_value(value)
         || Driver.header(h,std.bytes.of_str("$name: $value")) == 0 { fail problem() }
 }
-pub fn native(move built: codex_http_client.request_draft.Built, ca: str, selectors: Map<str,str>, maximum: u64, unmanaged: bool) -> Transfer needs { Driver, codex_http_client.factory.Resolver, std.tasks.Tasks, std.sys.Env } fails { std.sys.IoError } {
+pub fn native(move built: codex_http_client.request_draft.Built, ca: str, selectors: Map<str,str>, maximum: u64, unmanaged: bool) -> Transfer needs { Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Env } fails { std.sys.IoError } {
     let .Some(key) = std.sys.Env.var("OPENAI_API_KEY") else { fail problem() }
     let .Some(timeout) = built.request.timeout_ns else { fail problem() }
     let .Some(data) = move built.request.body else { fail problem() }
@@ -49,13 +49,10 @@ pub fn native(move built: codex_http_client.request_draft.Built, ca: str, select
     }
     // A pinned bundle has its own byte-keyed transfer cache. The default
     // pool also depends on the platform route and mutable trust sources.
-    if reuse == 1 && ca.is_empty() {
-        let eligible = codex_http_client.proxy.pool_route(proxies,policy == .ReqwestDefault,
-            codex_http_client.custom_ca.has_custom_trust(),
-            std.os.target() is .Windows,std.os.target() is .MacOs,
-            { => match Driver.manual() { 1 => .Some(false), 2 => .Some(true), _ => .None } })
-        if eligible is .None { reuse = 0 }
-    }
+    let settings: Option<codex_http_client.proxy.HttpClientReuseKey> =
+        if reuse == 1 && ca.is_empty() { factory.reuse_key(proxies) } else { .None }
+    defer release_settings(move settings)
+    if ca.is_empty() && settings is .None { reuse = 0 }
     let address = ""
     let bypass = ""
     let route = factory.resolve_proxy_route_async(built.request.url,proxies) catch { _ => { fail problem() } }
@@ -73,9 +70,22 @@ pub fn native(move built: codex_http_client.request_draft.Built, ca: str, select
     } else {
         codex_http_client.proxy.environment_key(proxies)
     }
-    let .Some(h) = Driver.open(std.bytes.of_str(built.request.url.text),std.bytes.of_str(ca),proxy_key,data.len(),maximum,timeout/1000000000,reuse,codex_http_client.proxy.trust_domains()) else { fail problem() }
+    let empty = Vec.new<u8>()
+    let target = move built.request.url.text
+    let opened = if std.os.target() is .MacOs && settings is .Some(snapshot) {
+        snapshot.with_trust { (domains: Vec<Vec<u8>>) -> Option<Handle> =>
+            if domains.len() != 3 { return .None }
+            Driver.open(std.bytes.of_str(target),std.bytes.of_str(ca),proxy_key,data.len(),maximum,timeout/1000000000,2,[],
+                domains[0],domains[1],domains[2])
+        }
+    } else {
+        Driver.open(std.bytes.of_str(target),std.bytes.of_str(ca),proxy_key,data.len(),maximum,timeout/1000000000,reuse,
+            codex_http_client.proxy.trust_domains(),empty,empty,empty)
+    }
+    let .Some(h) = move opened else { fail problem() }
     errdefer Driver.free(h)
-    if policy == .RespectSystemProxy && Driver.route(h,std.bytes.of_str(address),std.bytes.of_str(bypass)) == 0 { fail problem() }
+    let pinned = settings is .Some(k) && k.route() == .Direct
+    if (pinned || policy == .RespectSystemProxy) && Driver.route(h,std.bytes.of_str(address),std.bytes.of_str(bypass)) == 0 { fail problem() }
     add(h,"Authorization","Bearer $key")?
     for field in built.request.headers {
         if field.sensitive || (field.name != "content-type" && field.name != "content-encoding") { fail problem() }
@@ -88,6 +98,9 @@ pub fn native(move built: codex_http_client.request_draft.Built, ca: str, select
     Transfer { child: .None, handle: .Some(h), upload: move data, scratch: Vec.filled<u8>(65536,0) }
 }
 
+priv fn release_settings(move settings: Option<codex_http_client.proxy.HttpClientReuseKey>) {
+    if move settings is .Some(k) { codex_http_client.proxy.HttpClientReuseKey.close(move k) }
+}
 pub fn Transfer.read_stdout_some(mut t: Transfer, mut bytes: std.bytes.Bytes, permit: codex_http_client.network_policy.NetworkPermit) -> u64 needs { Driver, std.sys.Process } fails { std.sys.IoError } {
     match move t.child {
         .Some(child) => {

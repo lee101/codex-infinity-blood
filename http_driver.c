@@ -21,13 +21,23 @@ static void release_trust(Trust trust) {
         if (trust.domain[i]) CFRelease(trust.domain[i]);
 }
 
+CFDataRef cib_http_trust_open(uint32_t domain) {
+    CFDataRef data = NULL;
+    OSStatus status = SecTrustSettingsCreateExternalRepresentation(domain, &data);
+    if (status == errSecNoTrustSettings) return CFDataCreate(NULL, NULL, 0);
+    return status == errSecSuccess ? data : NULL;
+}
+void cib_http_trust_close(CFDataRef data) { CFRelease(data); }
+uint64_t cib_http_trust_copy(CFDataRef data, uint8_t *out, size_t cap) {
+    size_t n = (size_t)CFDataGetLength(data);
+    if (n && cap >= n) memcpy(out, CFDataGetBytePtr(data), n);
+    return n;
+}
+
 static int read_trust(Trust *trust, const uint32_t *domains, size_t count) {
     if (!domains || count != 3) return 0;
     for (size_t i = 0; i < count; i++) {
-        CFDataRef data = NULL;
-        OSStatus status = SecTrustSettingsCreateExternalRepresentation(domains[i], &data);
-        if (status == errSecNoTrustSettings) data = CFDataCreate(NULL, NULL, 0);
-        else if (status != errSecSuccess) return 0;
+        CFDataRef data = cib_http_trust_open(domains[i]);
         if (!data) return 0;
         trust->domain[i] = data;
     }
@@ -61,6 +71,11 @@ uint8_t cib_http_manual(void) {
 }
 #else
 typedef unsigned char Trust;
+void *cib_http_trust_open(uint32_t domain) { (void)domain; return NULL; }
+void cib_http_trust_close(void *data) { (void)data; }
+uint64_t cib_http_trust_copy(void *data, uint8_t *out, size_t cap) {
+    (void)data; (void)out; (void)cap; return 0;
+}
 static void release_trust(Trust t) { (void)t; }
 static int read_trust(Trust *t, const uint32_t *domains, size_t count) {
     (void)t; (void)domains; (void)count; return 1;
@@ -138,8 +153,8 @@ void cib_http_recycle(Transfer *t) { destroy(t, 1); }
 
 static int acquire(Session *s, const char *url, const char *ca, size_t len, const unsigned char *proxy_key, int reuse,
                    const uint32_t *domains, size_t count) {
-    Trust current = {0};
-    if (reuse && !read_trust(&current, domains, count)) reuse = 0;
+    Trust current = s->trust;
+    if (reuse == 1 && !read_trust(&current, domains, count)) reuse = 0;
     Session old = swap_idle((Session){0});
     if (reuse && old.url && !memcmp(old.proxy_key,proxy_key,32) && !strcmp(old.url,url) && old.len == len &&
         (!len || !memcmp(old.roots,ca,len)) && same_trust(old.trust,current)) {
@@ -218,12 +233,31 @@ static char *text(const char *src, size_t n) {
 Transfer *cib_http_new(const char *url, size_t url_len, const char *ca, size_t ca_len,
                        const unsigned char *proxy_key, size_t key_len,
                        uint64_t total, uint64_t limit, uint64_t timeout, uint8_t reuse,
-                       const uint32_t *domains, size_t count) {
+                       const uint32_t *domains, size_t count,
+                       const uint8_t *user, size_t u, const uint8_t *admin, size_t a,
+                       const uint8_t *system, size_t n) {
     if (!proxy_key || key_len != 32 || pthread_once(&once, init_curl) || !initialized || total > INT64_MAX ||
         limit > INT64_MAX || timeout == 0 || timeout > 300) return NULL;
     Transfer *t = calloc(1,sizeof *t);
     if (!t) return NULL;
     char *dest = text(url,url_len);
+    // Only mode 2 carries a complete worker snapshot. Mode 1 (explicit CA)
+    // still reads platform trust here before comparing with the idle session.
+    if (reuse > 2) goto fail;
+#ifdef __APPLE__
+    if (reuse == 2) {
+        if (ca_len || u > INT32_MAX || a > INT32_MAX || n > INT32_MAX ||
+            (u && !user) || (a && !admin) || (n && !system)) goto fail;
+        t->session.trust.domain[0] = CFDataCreate(NULL,user,u);
+        t->session.trust.domain[1] = CFDataCreate(NULL,admin,a);
+        t->session.trust.domain[2] = CFDataCreate(NULL,system,n);
+        for (int i = 0; i < 3; i++)
+            if (!t->session.trust.domain[i]) goto fail;
+    }
+#else
+    (void)user; (void)admin; (void)system;
+    if (reuse == 2 || u || a || n) goto fail;
+#endif
     if (!dest || !acquire(&t->session,dest,ca,ca_len,proxy_key,reuse,domains,count)) goto fail;
     t->total = total;
     t->easy = curl_easy_init();

@@ -67,11 +67,25 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     driver = Path("http_driver.c").read_text()
     assert driver.count("    SET(URL,dest);") == 1
+    if sys.platform == "darwin":
+        hook = "CFDataRef cib_http_trust_open(uint32_t domain) {"
+        assert driver.count(hook) == 1
+        driver = driver.replace(hook, hook + r"""
+    if (getenv("FIXTURE_ROOT")) {
+        static unsigned reads;
+        if (domain != reads % 3) abort();
+        unsigned char bytes[] = {0, (unsigned char)domain, (unsigned char)(reads >= 6 && domain == 1)};
+        ++reads;
+        fputs("fixture-domain\n",stderr);
+        return CFDataCreate(NULL,bytes,sizeof bytes);
+    }
+""")
     (stage / "http_driver.c").write_text(
         driver.replace(
             "    SET(URL,dest);",
             """    extern curl_socket_t local_only(void *, curlsocktype, struct curl_sockaddr *);
     SET(OPENSOCKETFUNCTION,local_only);
+    if (getenv("FIXTURE_ROOT")) SET(CAINFO,getenv("FIXTURE_ROOT"));
     SET(URL,dest);""",
         )
     )
@@ -142,6 +156,21 @@ with tempfile.TemporaryDirectory() as tmp:
                     server.posts,
                 ) != (0, b"ok\nok\n", 1, 1, 2):
                     raise SystemExit((result, server.tunnels, server.posts))
+            if sys.platform == "darwin" and not windows:
+                # Keep TLS verification enabled while testing the default-trust
+                # path. The fixture driver alone knows the loopback CA file.
+                settings = dict(env, CIB_PROXY_POLICY="default", HTTP_PROXY=env["HTTPS_PROXY"])
+                settings["FIXTURE_ROOT"] = settings.pop("CODEX_CA_CERTIFICATE")
+                server.posts = server.tunnels = 0
+                result = subprocess.run(
+                    [stage / "fixture", "chat"],
+                    input=b"one\ntwo\nthree\n/quit\n",
+                    env=settings, capture_output=True, timeout=15,
+                )
+                if (result.returncode, result.stdout, result.stderr.count(b"fixture-domain"),
+                    server.tunnels, server.posts) != (0, b"ok\nok\nok\n", 9, 2, 3):
+                    raise SystemExit((result, server.tunnels, server.posts))
+                print("Worker trust snapshot reused once and rotated on admin change")
         finally:
             server.shutdown()
     print("Platform resolution, environment fallback, route reuse and cache hit passed")
