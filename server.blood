@@ -57,7 +57,12 @@ priv fn handle_rpc(mut state: RpcState, registry: codex_diagnostics.Registry, id
     if !state.ready { return rpc_error(id, -32600, "Not initialized") }
     if method is .VServerDiagnostics {
         let _ = root.field("params")?.decode<codex_infinity_blood.rpc.ServerDiagnosticsParams>()?
-        if !state.experimental { return rpc_error(id, -32600, "server/diagnostics requires experimentalApi capability") }
+        if !state.experimental {
+            let .Some(reason) = codex_experimental_api_macros.ExperimentalApi.experimental_reason(method) else {
+                return rpc_error(id, -32603, "Missing diagnostics capability gate")
+            }
+            return rpc_error(id, -32600, "$reason requires experimentalApi capability")
+        }
         return rpc_result(id, server_diagnostics(registry))
     }
     let keyed = key_configured()

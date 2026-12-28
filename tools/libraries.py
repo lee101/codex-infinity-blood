@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 ROOTS = [
+    "codex-experimental-api-macros",
     "codex-utils-cargo-bin",
     "codex-protocol-test-support",
     "codex-utils-plugins",
@@ -80,6 +81,15 @@ def libraries(root, compiler):
             manifest += "    test_caps: [.Scheduler]\n"
         manifest += "    caps: []\n}\n"
         yield Path("crates", ns), unit["source"], manifest, deps
+
+
+def experimental_inventory(root, compiler):
+    protocol = Path(root) / "app-server-protocol/src/protocol/v2"
+    sources = sorted(p for p in protocol.glob("*.rs") if not p.name.endswith("tests.rs"))
+    return subprocess.check_output([
+        compiler, "experimental-inventory", "codex_infinity_blood.rpc",
+        "codex_experimental_api_macros", *sources,
+    ], text=True)
 
 
 def stage_libraries(root, compiler, stage):

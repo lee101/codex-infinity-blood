@@ -276,6 +276,10 @@ approval-parity: cib
 context-id-parity: cib
 	python3 tools/context_id_parity.py "$(CODEX_RS)" ./cib
 
+.PHONY: experimental-parity
+experimental-parity:
+	python3 tools/experimental_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
 .PHONY: request-draft-parity
 request-draft-parity:
 	python3 tools/request_draft_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

@@ -1,0 +1,72 @@
+namespace codex_experimental_api_macros
+
+@derive(ExperimentalApi)
+enum Gate {
+    Stable,
+    @ExperimentalApi(reason:"yes") Enabled { v: bool },
+    @ExperimentalApi(reason:"test") Test(u64),
+    @ExperimentalApi(reason:"unit") Unit,
+}
+
+@derive(ExperimentalApi)
+struct Nested {
+    ignored: bool
+    @ExperimentalApi(nested:true) first: Option<Gate>
+    @ExperimentalApi(nested:true) second: Option<Vec<Gate>>
+    @ExperimentalApi(reason:"end") final__check: bool
+}
+
+test "experimental nested options stop at the first reason and skip stable payloads" {
+    let n = Nested { ignored:true,first:.None,second:.Some([]),final__check:false }
+    assert n.experimental_reason() is .None
+    n.final__check = true
+    assert n.experimental_reason() == .Some("end")
+    n.second = .Some([.Stable,.Test(9),.Unit])
+    n.first = .Some(.Stable)
+    assert n.experimental_reason() == .Some("test")
+    n.first = .Some(.Unit)
+    assert n.experimental_reason() == .Some("unit")
+    assert Nested.experimental_fields()[0].field_name == "finalCheck"
+    assert Gate.experimental_fields().is_empty()
+}
+
+@derive(ExperimentalApi)
+struct Demo {
+    @ExperimentalApi(reason:"enabled") is_enabled: bool
+    @ExperimentalApi(reason:"opt") items: Option<Vec<str>>
+    @ExperimentalApi(nested:true) gates: Vec<Gate>
+    @ExperimentalApi(reason:"last") last: Vec<str>
+}
+test "experimental reasons preserve order and distinguish absent and empty" {
+    let d = Demo {is_enabled:false,items:.None,gates:[.Stable],last:[]}
+    assert d.experimental_reason() is .None
+    d.gates.push(.Enabled { v:false })
+    assert d.experimental_reason() == .Some("yes")
+    d.items = .Some([])
+    assert d.experimental_reason() == .Some("opt")
+    d.is_enabled = true
+    assert d.experimental_reason() == .Some("enabled")
+    let rows = Demo.experimental_fields()
+    assert rows.len() == 3 && rows[0].field_name == "isEnabled" && rows[0].type_name == "Demo"
+}
+@derive(ExperimentalApi)
+struct Values {
+    @ExperimentalApi(reason:"hash") h: Map<str,bool>
+    @ExperimentalApi(reason:"btree") t: std.BTreeMap<str,bool>
+    @ExperimentalApi(reason:"always",field_name:"2") z: str
+}
+test "experimental map presence, tuple keys and nested variants" {
+    let x = Values {h:Map.new<str,bool>(),t:std.BTreeMap.new<str,bool>(),z:""}
+    assert x.experimental_reason() == .Some("always")
+    x.t.insert("k",false)
+    assert x.experimental_reason() == .Some("btree")
+    x.h.insert("k",true)
+    assert x.experimental_reason() == .Some("hash")
+    assert Values.experimental_fields()[2].field_name == "2"
+    let y = Map.new<str,Gate>()
+    y.insert("k",.Test(12))
+    assert y.experimental_reason() == .Some("test")
+    let z = std.BTreeMap.new<str,Gate>()
+    z.insert("k",.Test(12))
+    assert z.experimental_reason() == .Some("test")
+}

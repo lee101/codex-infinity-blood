@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from libraries import libraries, http_library
+from libraries import experimental_inventory, libraries, http_library
 
 root, compiler, blood = sys.argv[1:4]
 if sys.argv[4:] not in ([], ["--complete"], ["--standalone"]):
@@ -112,6 +112,8 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
     missing = set(committed) - translated
     if missing:
         raise SystemExit(f"Previously translated packages failed: {sorted(missing)}")
+    if Path("experimental_inventory.blood").read_text() != experimental_inventory(root, compiler):
+        raise SystemExit("Stale experimental field inventory")
     for path, source in http_library(root, compiler):
         if path.read_text() != source:
             raise SystemExit(f"Stale HTTP component {path}")

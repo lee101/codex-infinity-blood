@@ -34,6 +34,7 @@ Package {
         Dep { name: "codex_network_policy_types", caps: [] }
         Dep { name: "codex_utils_stream_parser", caps: [] }
         Dep { name: "codex_app_server_protocol_noop_macros", caps: [] }
+        Dep { name: "codex_experimental_api_macros", caps: [] }
         Dep { name: "codex_collaboration_mode_templates", caps: [] }
         Dep { name: "codex_tool_call_id", caps: [] }
         Dep { name: "codex_thread_context_ids", caps: [] }

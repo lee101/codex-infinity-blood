@@ -5,7 +5,7 @@ import subprocess
 import sys
 import tempfile
 
-from libraries import stage_libraries
+from libraries import experimental_inventory, stage_libraries
 
 out = pathlib.Path("generated.blood")
 with tempfile.TemporaryDirectory(dir=".") as stage:
@@ -158,6 +158,8 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
     derives_ns = "codex_app_server_protocol_noop_macros"
     derives_src = pathlib.Path(sys.argv[1]) / "app-server-protocol-noop-macros/src/lib.rs"
     rpc = pathlib.Path(stage) / "rpc.blood"
+    inventory = pathlib.Path(stage) / "experimental_inventory.blood"
+    inventory.write_text(experimental_inventory(sys.argv[1], sys.argv[2]))
     with rpc.open("w") as sink:
         for command, source, name in [
             ("dispatch", "common.rs", "client_request_definitions"),
@@ -168,6 +170,8 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             ("wire-read", "v1.rs", "GetAuthStatusParams"),
         ]:
             flags = ["--derives", derives_src, derives_ns] if command == "wire-read" else []
+            if command == "dispatch":
+                flags = ["--experimental", "codex_experimental_api_macros"]
             subprocess.run(
                 [sys.argv[2], command, rpc_source / source, "codex_infinity_blood.rpc", name, *flags],
                 stdout=sink,
@@ -267,6 +271,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
         )
     commands.replace("commands.blood")
     rpc.replace("rpc.blood")
+    inventory.replace("experimental_inventory.blood")
     ideas.replace("ideas.blood")
     patch_parser.replace("patch_parser.blood")
     continuation.replace("continuation.blood")

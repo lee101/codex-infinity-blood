@@ -1180,9 +1180,10 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 45 of 182 packages pass, including the fuzzy matcher
+reference checkout, 46 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 44 local libraries include codex-utils-cargo-bin (Unix target),
+library. The 45 local libraries include codex-experimental-api-macros,
+codex-utils-cargo-bin (Unix target),
 codex-utils-plugins, codex-uds (Unix target), codex-context-fragments,
 codex-utils-output-truncation, codex-utils-approval-presets,
 codex-turn-milestones, codex-thread-context-ids,
@@ -1192,6 +1193,14 @@ under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.
 The main agent still requires Rust.
+
+The native diagnostics endpoint gets its experimental capability reason
+from a Blood derive on the generated RPC method enum. Run
+`make experimental-parity` to compare all 200 method annotations (86
+experimental) against the Rust declaration table and all 94 exported
+field registrations against the linked Rust protocol inventory. The
+field list is generated at build time, not by linker registration.
+This does not implement all RPC handlers or inspect arbitrary payloads.
 
 `make cargo-bin-parity` compares 24 Cargo and Bazel lookups and error
 cases against the Rust crate, then checks two executable fixtures in Blood

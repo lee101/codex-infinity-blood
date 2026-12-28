@@ -1,33 +1,51 @@
 namespace codex_infinity_blood.rpc
 
+@derive(codex_experimental_api_macros.ExperimentalApi)
 pub enum Method {
     VInitialize,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "server/diagnostics")
     VServerDiagnostics,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "userVerification/status")
     VUserVerificationStatus,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "userVerification/enroll")
     VUserVerificationEnroll,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "userVerification/delete")
     VUserVerificationDelete,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "userVerification/verify")
     VUserVerificationVerify,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "userVerification/cancel")
     VUserVerificationCancel,
     VThreadStart,
     VThreadResume,
     VThreadFork,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/sample")
     VThreadSample,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/sample/cancel")
     VThreadSampleCancel,
     VThreadArchive,
     VThreadDelete,
     VThreadUnsubscribe,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/increment_elicitation")
     VThreadIncrementElicitation,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/decrement_elicitation")
     VThreadDecrementElicitation,
     VThreadSetName,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/prediction/request")
     VThreadPredictionRequest,
     VThreadGoalSet,
     VThreadGoalGet,
     VThreadGoalClear,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/queue/add")
     VThreadQueueAdd,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/queue/list")
     VThreadQueueList,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/queue/update")
     VThreadQueueUpdate,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/queue/delete")
     VThreadQueueDelete,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/queue/reorder")
     VThreadQueueReorder,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/queue/start")
     VThreadQueueStart,
     VThreadMetadataUpdate,
     VThreadAttachmentAdd,
@@ -35,48 +53,76 @@ pub enum Method {
     VThreadAttachmentOwnerList,
     VThreadAttachmentRemove,
     VThreadSectionMove,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/environment/attach")
     VThreadEnvironmentAttach,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/settings/update")
     VThreadSettingsUpdate,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/memoryMode/set")
     VThreadMemoryModeSet,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/memory/read")
     VThreadMemoryRead,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "memory/status")
     VMemoryStatus,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "memory/reset")
     VMemoryReset,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "rollout/compress")
     VRolloutCompress,
     VThreadUnarchive,
     VThreadCompactStart,
     VThreadShellCommand,
     VThreadApproveGuardianDeniedAction,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/backgroundTerminals/clean")
     VThreadBackgroundTerminalsClean,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/backgroundTerminals/list")
     VThreadBackgroundTerminalsList,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/backgroundTerminals/terminate")
     VThreadBackgroundTerminalsTerminate,
     VThreadRevert,
     VThreadList,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "project/list")
     VProjectList,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "project/read")
     VProjectRead,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "project/create")
     VProjectCreate,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "project/import")
     VProjectImport,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "project/update")
     VProjectUpdate,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "project/move")
     VProjectMove,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "project/delete")
     VProjectDelete,
     VThreadSectionList,
     VThreadSectionCreate,
     VThreadSectionUpdate,
     VThreadSectionDelete,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/search")
     VThreadSearch,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/search/stream")
     VThreadSearchStream,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/search/cancel")
     VThreadSearchCancel,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/search/stream/cancel")
     VThreadSearchStreamCancel,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/searchOccurrences")
     VThreadSearchOccurrences,
     VThreadLoadedList,
     VThreadRead,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/readState/update")
     VThreadReadStateUpdate,
     VThreadTurnsList,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/metadata/list")
     VThreadMetadataList,
     VThreadItemsList,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/items/read")
     VThreadItemsRead,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/images/read")
     VThreadImageRead,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/guardianReview")
     VThreadGuardianReview,
     VThreadInjectItems,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/prepareApprovedPlan")
     VThreadPrepareApprovedPlan,
     VSkillsList,
     VSkillsExtraRootsSet,
@@ -85,6 +131,7 @@ pub enum Method {
     VMarketplaceRemove,
     VMarketplaceUpgrade,
     VPluginList,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "plugin/search")
     VPluginSearch,
     VPluginInstalled,
     VPluginReconcile,
@@ -101,6 +148,7 @@ pub enum Method {
     VFsReadFile,
     VFsWriteFile,
     VFsCreateDirectory,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "fs/createUniqueDirectory")
     VFsCreateUniqueDirectory,
     VFsGetMetadata,
     VFsReadDirectory,
@@ -112,16 +160,25 @@ pub enum Method {
     VPluginInstall,
     VPluginUninstall,
     VTurnStart,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "turn/settings/update")
     VTurnSettingsUpdate,
     VTurnSteer,
     VTurnInterrupt,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/realtime/start")
     VThreadRealtimeStart,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/realtime/appendAudio")
     VThreadRealtimeAppendAudio,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/realtime/appendText")
     VThreadRealtimeAppendText,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/realtime/appendSpeech")
     VThreadRealtimeAppendSpeech,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/realtime/stop")
     VThreadRealtimeStop,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/timeline/list")
     VThreadTimelineList,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/realtime/list")
     VThreadRealtimeList,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "thread/realtime/listVoices")
     VThreadRealtimeListVoices,
     VReviewStart,
     VModelList,
@@ -135,42 +192,65 @@ pub enum Method {
     VExperimentalFeatureList,
     VPermissionProfileList,
     VExperimentalFeatureEnablementSet,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "remoteControl/enable")
     VRemoteControlEnable,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "remoteControl/disable")
     VRemoteControlDisable,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "remoteControl/status/read")
     VRemoteControlStatusRead,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "remoteControl/pairing/start")
     VRemoteControlPairingStart,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "remoteControl/pairing/status")
     VRemoteControlPairingStatus,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "remoteControl/client/list")
     VRemoteControlClientsList,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "remoteControl/client/revoke")
     VRemoteControlClientsRevoke,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "collaborationMode/list")
     VCollaborationModeList,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "mock/experimentalMethod")
     VMockExperimentalMethod,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "environment/add")
     VEnvironmentAdd,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "environment/info")
     VEnvironmentInfo,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "environment/status")
     VEnvironmentStatus,
     VMcpServerOauthLogin,
     VMcpServerRefresh,
     VMcpServerStatusList,
     VMcpResourceRead,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "mcpServer/event/stream/start")
     VMcpServerEventStreamStart,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "mcpServer/event/stream/stop")
     VMcpServerEventStreamStop,
     VMcpServerToolCall,
     VWindowsSandboxSetupStart,
     VWindowsSandboxReadiness,
     VLoginAccount,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "account/bedrock/discover")
     VBedrockDiscover,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "account/bedrock/setup")
     VBedrockSetup,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "account/gcp/setup")
     VGcpSetup,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "account/bedrock/checkGovCloudRequirements")
     VBedrockCheckGovCloudRequirements,
     VCancelLoginAccount,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "accountSession/add")
     VAccountSessionsAdd,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "accountSession/list")
     VAccountSessionsList,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "accountSession/switch")
     VAccountSessionsSwitch,
     VLogoutAccount,
     VGetAccountSecuritySetup,
     VGetAccountRateLimits,
     VConsumeAccountRateLimitResetCredit,
     VGetAccountTokenUsage,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "account/voiceSettings/read")
     VAccountVoiceSettingsRead,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "account/voiceSettings/write")
     VAccountVoiceSettingsWrite,
     VGetWorkspaceMessages,
     VDismissOrganizationMessage,
@@ -181,9 +261,13 @@ pub enum Method {
     VCommandExecWrite,
     VCommandExecTerminate,
     VCommandExecResize,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "process/spawn")
     VProcessSpawn,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "process/writeStdin")
     VProcessWriteStdin,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "process/kill")
     VProcessKill,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "process/resizePty")
     VProcessResizePty,
     VConfigRead,
     VExternalAgentConfigDetect,
@@ -198,8 +282,11 @@ pub enum Method {
     VGitDiffToRemote,
     VGetAuthStatus,
     VFuzzyFileSearch,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "fuzzyFileSearch/sessionStart")
     VFuzzyFileSearchSessionStart,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "fuzzyFileSearch/sessionUpdate")
     VFuzzyFileSearchSessionUpdate,
+    @codex_experimental_api_macros.ExperimentalApi(reason: "fuzzyFileSearch/sessionStop")
     VFuzzyFileSearchSessionStop,
 }
 
