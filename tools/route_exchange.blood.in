@@ -59,21 +59,32 @@ fn exchange(start: str) -> bool needs { std.sys.Net, std.tasks.Tasks, std.sys.Cl
     let url = std.url.parse(start) catch { _ => { return false } }
     let .Some(port) = url.port else { return false }
     let retry = start.ends_with("/retry")
-    let client = if retry { codex_http_client.request_draft.HttpClient.new_without_request_logging() }
-        else { codex_http_client.request_draft.HttpClient.from_parts(.Routed { protected: true },false,[]) }
+    let controller = codex_http_client.network_policy.NetworkPolicyController.new()
+    defer codex_http_client.network_policy.NetworkPolicyController.close(move controller)
+    let policy = controller.policy()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move policy)
+    if !controller.publish(policy.revision(),.Unrestricted) { return false }
+    let factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+        .with_sensitive_header_protection().with_network_policy(policy)
+    defer codex_http_client.factory.HttpClientFactory.close(move factory)
+    let observed = std.sync.Shared.new_atomic(false)
+    defer std.sync.Shared.release_atomic(move observed)
+    let backend: codex_http_client.request_draft.Backend = if retry { .Direct }
+        else { .Routed { protected:factory.protects_sensitive_headers() } }
+    let parts = codex_http_client.client_builder.HttpClientBuilder.new()
+        .without_request_logging().with_redirect_tracking(observed).into_parts(backend)
+    defer codex_http_client.client_builder.TransportOptions.close(move parts.options)
     let request = codex_http_client.transport.Request.new("GET",start)
     request.headers.push(codex_http_client.request_body.Header {
         name: "Authorization", value: std.bytes.of_str("Bearer fixture"), sensitive: true
     })
     request.response_body_limit_bytes = if retry { .Some(4) } else { .Some(17) }
     let deadline: Option<u64> = if retry { .Some(std.sys.Clock.now()+1000000000) } else { .None }
-    let network = codex_http_client.network_policy.NetworkPolicy.unmanaged()
+    let network = factory.network_policy()
     defer codex_http_client.network_policy.NetworkPolicy.close(move network)
-    let pool = codex_http_client.route_pool.Pool.new<u64>(codex_http_client.route_pool.Policy {
-        direct:false, system_proxy:false, managed:false, protected:true, redirects:true, fallback:false, unix_socket:false, ca:.Disabled
-    })
+    let pool = codex_http_client.route_pool.Pool.from_options<u64>(factory.pool_policy(parts.options),parts.options)
     defer codex_http_client.route_pool.Pool.close(move pool)
-    let result = try codex_http_client.transport.send<Buffered>(client,move request,deadline,
+    let result = try codex_http_client.transport.send<Buffered>(parts.client,move request,deadline,
         { move built, logging, end =>
             if !retry || logging || end != deadline {
                 return .Err(codex_http_client.http_errors.RequestFailure { url: .None, reason: "direct", connect: false, timeout: false })
@@ -109,7 +120,7 @@ fn exchange(start: str) -> bool needs { std.sys.Net, std.tasks.Tasks, std.sys.Cl
             let reply = codex_http_client.transport.Received.execute(move response) catch { _ => { return false } }
             let valid = reply.status == 200 && reply.headers.request_id() == .Some("/end") && reply.body.len() == 17
             let body = std.json.decode_bytes<ReplyBody>(reply.body.view_of()) catch { _ => { return false } }
-            valid && body.result == "done" && pool.count() == 2
+            valid && body.result == "done" && pool.count() == 2 && observed.with { flag => flag.load(.Relaxed) }
         },
     }
 }

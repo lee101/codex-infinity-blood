@@ -1,0 +1,80 @@
+namespace codex_http_client.factory
+
+test "factory keeps opt-in retry permission separate from the selected route" {
+    let env = Map.new<str,str>()
+    env.insert("HTTP_PROXY","http://proxy.test:8080")
+    env.insert("NO_PROXY","localhost")
+    let enabled = HttpClientFactory.new(.ReqwestDefault).with_system_proxy_fallback()
+    defer HttpClientFactory.close(move enabled)
+    let ordinary = HttpClientFactory.new(.ReqwestDefault)
+    defer HttpClientFactory.close(move ordinary)
+    assert !ordinary.allows_system_proxy_fallback() && enabled.allows_system_proxy_fallback()
+    let url = std.url.parse("wss://example.com/endpoint?v=2")?
+    let lookups = 0u64
+    assert enabled.resolve_proxy_route(url,env,{ target => lookups += 1; .Direct }) == .TransportDefault
+    assert lookups == 0
+    let system = enabled.share().with_outbound_proxy_policy(.RespectSystemProxy)
+    defer HttpClientFactory.close(move system)
+    assert !system.allows_system_proxy_fallback()
+    assert enabled.outbound_proxy_policy() == .ReqwestDefault
+    let actual = system.resolve_proxy_route(url,env,{ target =>
+        lookups += 1
+        assert target == "https://example.com/endpoint?v=2"
+        .Unavailable
+    })
+    assert lookups == 1 && actual == .Proxy { url:"http://proxy.test:8080", no_proxy:.Some("localhost") }
+    assert system.resolve_proxy_route(url,env,{ target => .Direct }) == .Direct
+    let https = std.url.parse("https://example.com/endpoint?v=2")?
+    assert system.resolve_proxy_route(https,env,{ target => .Unavailable }) == .Direct
+    assert system.resolve_proxy_route(https,env,{ target => .Proxy { url:"system" } }) == .Proxy { url:"system", no_proxy:.None }
+}
+
+test "policy ownership and header protection survive factory rerouting" {
+    let controller = codex_http_client.network_policy.NetworkPolicyController.new()
+    defer codex_http_client.network_policy.NetworkPolicyController.close(move controller)
+    let policy = controller.policy()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move policy)
+    assert controller.publish(policy.revision(),.Restricted { allowed_hosts:["a.example"] })
+    let f = HttpClientFactory.new(.ReqwestDefault).with_network_policy(policy).with_sensitive_header_protection()
+    let system = f.share().with_outbound_proxy_policy(.RespectSystemProxy)
+    HttpClientFactory.close(move f)
+    defer HttpClientFactory.close(move system)
+    let scoped = system.network_policy()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move scoped)
+    assert system.protects_sensitive_headers() && scoped.is_managed()
+    let parts = codex_http_client.client_builder.HttpClientBuilder.new().into_parts(.Routed { protected:true })
+    defer codex_http_client.client_builder.TransportOptions.close(move parts.options)
+    let config = system.pool_policy(parts.options)
+    assert config.managed && config.system_proxy && config.protected
+    assert !config.direct && !config.unix_socket && !config.fallback && config.ca == .Disabled
+    assert config.follows_redirects_manually()
+    let wrong = std.url.parse("https://b.example/")?
+    match move try scoped.acquire(wrong) {
+        .Ok(permit) => { codex_http_client.network_policy.NetworkPermit.close(move permit); assert false },
+        .Err(reason) => assert reason is .Destination,
+    }
+    let active = scoped.acquire(std.url.parse("https://a.example/")?)?
+    defer codex_http_client.network_policy.NetworkPermit.close(move active)
+    policy.invalidate()
+    assert (try active.check()) is .Err(.Revoked)
+}
+
+test "factory clones share cookie updates but replacements do not affect siblings" {
+    provide { std.sys.Random.Fixed } {
+        let uri = "https://chatgpt.com/backend-api"
+        let owner = HttpClientFactory.new(.ReqwestDefault).with_chatgpt_cookies(["owner=1"])?
+        defer HttpClientFactory.close(move owner)
+        let clone = owner.share().with_outbound_proxy_policy(.RespectSystemProxy)
+        clone.store_cookies(uri,["__cf_bm=x; Path=/; Secure","session=private; Path=/"],10)
+        let .Some(header) = owner.cookie_header(uri,11) else { HttpClientFactory.close(move clone); assert false; return }
+        assert header.sensitive && (header.value.to_str() ?? "") == "__cf_bm=x; owner=1"
+        assert owner.cookie_header("https://unrelated.example/",11) is .None
+        let replaced = HttpClientFactory.with_chatgpt_cookies(move clone,["owner=2"])?
+        let .Some(fresh) = replaced.cookie_header(uri,11) else { HttpClientFactory.close(move replaced); assert false; return }
+        assert (fresh.value.to_str() ?? "") == "owner=2"
+        let cleared = HttpClientFactory.with_chatgpt_cookies(move replaced,[])?
+        defer HttpClientFactory.close(move cleared)
+        assert cleared.cookie_header(uri,11) is .None
+        assert owner.cookie_header(uri,11) is .Some(_)
+    }
+}

@@ -34,10 +34,15 @@ pub fn native(move built: codex_http_client.request_draft.Built, ca: str, select
     let .Some(timeout) = built.request.timeout_ns else { fail problem() }
     let .Some(data) = move built.request.body else { fail problem() }
     let reuse: u8 = if unmanaged && (std.os.env("CIB_HTTP_REUSE") ?? "1") == "1" { 1 } else { 0 }
-    let policy = std.sys.Env.var("CIB_PROXY_POLICY") ?? "default"
-    if policy != "default" && policy != "system" { fail problem() }
+    let policy: codex_http_client.factory.OutboundProxyPolicy = match std.sys.Env.var("CIB_PROXY_POLICY") ?? "default" {
+        "default" => .ReqwestDefault,
+        "system" => .RespectSystemProxy,
+        _ => { fail problem() },
+    }
+    let factory = codex_http_client.factory.HttpClientFactory.new(policy)
+    defer codex_http_client.factory.HttpClientFactory.close(move factory)
     let proxies = Map.new<str,str>()
-    if reuse == 1 || policy == "system" {
+    if reuse == 1 || policy == .RespectSystemProxy {
         for name in codex_http_client.proxy.environment_names() {
             if std.sys.Env.var(name) is .Some(value) { proxies.insert(name.clone(),value.clone()) }
         }
@@ -45,7 +50,7 @@ pub fn native(move built: codex_http_client.request_draft.Built, ca: str, select
     // A pinned bundle has its own byte-keyed transfer cache. The default
     // pool also depends on the platform route and mutable trust sources.
     if reuse == 1 && ca.is_empty() {
-        let eligible = codex_http_client.proxy.pool_route(proxies,policy == "default",
+        let eligible = codex_http_client.proxy.pool_route(proxies,policy == .ReqwestDefault,
             codex_http_client.custom_ca.has_custom_trust(),
             std.os.target() is .Windows,std.os.target() is .MacOs,
             { => match Driver.manual() { 1 => .Some(false), 2 => .Some(true), _ => .None } })
@@ -53,24 +58,24 @@ pub fn native(move built: codex_http_client.request_draft.Built, ca: str, select
     }
     let address = ""
     let bypass = ""
-    let proxy_key = codex_http_client.proxy.environment_key(proxies)
-    if policy == "system" {
-        let decision = Resolver.resolve(built.request.url.text)
-        let route = codex_http_client.proxy.route(proxies,built.request.url.scheme,decision)
-        match route {
+    let route = factory.resolve_proxy_route(built.request.url,proxies,{ url => Resolver.resolve(url) })
+    let proxy_key = if policy == .RespectSystemProxy {
+        match move route {
             .Direct => {},
             .Proxy { url, no_proxy } => {
                 if url.is_empty() { fail problem() }
-                address = url.clone()
+                address = move url
                 bypass = no_proxy ?? ""
             },
             .TransportDefault => { fail problem() }
         }
-        proxy_key = std.crypto.sha256("cib-resolved-v1:${address.len()}:$address:$bypass")
+        std.crypto.sha256("cib-resolved-v1:${address.len()}:$address:$bypass")
+    } else {
+        codex_http_client.proxy.environment_key(proxies)
     }
     let .Some(h) = Driver.open(std.bytes.of_str(built.request.url.text),std.bytes.of_str(ca),proxy_key,data.len(),maximum,timeout/1000000000,reuse,codex_http_client.proxy.trust_domains()) else { fail problem() }
     errdefer Driver.free(h)
-    if policy == "system" && Driver.route(h,std.bytes.of_str(address),std.bytes.of_str(bypass)) == 0 { fail problem() }
+    if policy == .RespectSystemProxy && Driver.route(h,std.bytes.of_str(address),std.bytes.of_str(bypass)) == 0 { fail problem() }
     add(h,"Authorization","Bearer $key")?
     for field in built.request.headers {
         if field.sensitive || (field.name != "content-type" && field.name != "content-encoding") { fail problem() }

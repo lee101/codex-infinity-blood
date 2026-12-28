@@ -1069,6 +1069,20 @@ up to 16 MiB each. Blood's `tls` library parses the anchors and reports
 skipped entries. Its acceptance rules may differ from rustls. The production
 CLI continues to use libcurl for connection verification.
 
+Native Responses requests use `factory.HttpClientFactory` for proxy selection.
+Default routing skips system discovery. System routing uses the original
+scheme for environment fallback, even when the platform resolver receives
+an HTTP equivalent for a WebSocket URL. Only the selected cache key is
+computed. Allowing bootstrap fallback alone neither reroutes nor retries.
+
+Library callers can share a factory across requests. A shared handle retains
+the network policy and configured cookie jar; replacing a jar affects only
+the new handle. Release each factory with `HttpClientFactory.close` and
+each policy returned by `network_policy()` with `NetworkPolicy.close`.
+The CLI does not opt into ChatGPT cookies. Use `pool_policy(options)` with
+`Pool.from_options` to carry managed routing and sensitive-header protection
+into a route-aware pool. The host supplies platform resolution and I/O.
+
 Native Responses requests use `client_builder.HttpClientBuilder` with
 logging and redirects disabled. The builder separates request defaults
 from transport options. It represents HTTP/2, keepalive, connection timeout
@@ -1085,7 +1099,7 @@ Release the caller's atomic and close the transport options and pool
 independently; a shared pool retains its own observer handle.
 
 `make generate` calls `rust2blood http-library CODEX_RS codex_http_client`
-once for all 20 modules. The workspace audit compares every generated file
+once for all 21 modules. The workspace audit compares every generated file
 and the manifest with the checkout. The process reader enforces permit checks and response limits.
 Buffered and streaming CLI requests use the same byte budget. The native
 transfer driver and its adapter still live in the CLI. This partial library is excluded from the
