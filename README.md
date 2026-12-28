@@ -1478,6 +1478,9 @@ and populated values for each proxy variable. It also checks that changing
 the fingerprint closes the idle libcurl session. Blood tests exercise
 the 256-entry system decision cache, expiry after 60 seconds for success
 and 5 seconds for unavailability, and overlapping resolver calls.
+Cache hits can finish while another URL waits on PAC or WinHTTP. Misses
+share one discovery permit per cache and recheck the result after waiting.
+This does not offload a blocking platform call from its calling thread.
 
 The native driver defaults to libcurl routing. To opt into system
 discovery for native exec, chat or edit, set `CIB_PROXY_POLICY=system`.

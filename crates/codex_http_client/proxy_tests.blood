@@ -31,9 +31,10 @@ test "system discovery has priority over environment proxy and bypass list" {
 test "cache uses normalized endpoint, query and time after discovery" {
     let cache = Cache.new()
     defer close(move cache)
-    let ticks: u64 = 0
+    let ticks = std.sync.Atomic.new(0u64)
     let calls: u64 = 0
-    let first = cache.resolve("wss://example.org/a?q=1",{ => ticks += 1; ticks*1000000000 },{ url =>
+    let first = cache.resolve("wss://example.org/a?q=1",{ => ticks.load(.Relaxed) },{ url =>
+        ticks.store(2000000000,.Relaxed)
         calls += 1
         assert url == "https://example.org/a?q=1"
         .Unavailable
@@ -61,6 +62,33 @@ test "bounded cache evicts the soonest expiry first" {
     let _ = cache.resolve("https://example.org/new",{ => 1u64 },{ _url => .Direct })
     assert cache.resolve("https://example.org/17",{ => 2u64 },{ _url => .Direct }) == .Direct
     assert cache.entries.with { mut rows => rows.len() } == capacity()
+}
+
+test "cached proxy routes bypass a pending discovery for another URL" {
+    provide { std.tasks.PoolTasks } {
+        let cache = Cache.new()
+        defer close(move cache)
+        let started = std.sync.WaitFlag.new()
+        defer std.sync.WaitFlag.close(move started)
+        let release = std.sync.WaitFlag.new()
+        defer std.sync.WaitFlag.close(move release)
+        let hot = "https://hot/"
+        assert cache.resolve(hot,{ => 0u64 },{ _url => .Direct }) == .Direct
+        scope {
+            let worker = fork {
+                cache.resolve("https://cold/",{ => 1u64 },{ _url =>
+                    started.notify_all()
+                    if release.wait_timeout(3000000000) { return .Direct }
+                    .Unavailable
+                })
+            }
+            assert started.wait_timeout(1000000000)
+            let answer = cache.resolve(hot,{ => 2u64 },{ _url => .Unavailable })
+            release.notify_all()
+            assert std.tasks.Task.join_ok(move worker) == .Direct
+            assert answer == .Direct
+        }
+    }
 }
 
 test "overlapping resolver calls share one lookup" {
