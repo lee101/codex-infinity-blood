@@ -251,6 +251,12 @@ cached-str-parity: cib
 model-tokens: cib
 	uv run --script tools/model_tokens.py "$(CODEX_RS)"
 
+.PHONY: fragment-parity fragment-tokens
+fragment-parity: cib
+	python3 tools/fragment_parity.py "$(CODEX_RS)" ./cib "$(BLOOD)"
+fragment-tokens: cib
+	uv run --script tools/fragment_tokens.py
+
 .PHONY: output-parity output-tokens
 output-tokens: cib
 	uv run --script tools/output_tokens.py

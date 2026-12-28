@@ -2,6 +2,36 @@
 
 A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text and image requests, chat and offline helpers in Blood. The interactive coding agent, shell execution, sandboxing, account login and autonomous continuation still require Rust Codex Infinity.
 
+## Render context offline
+
+```sh
+printf 'User: Check the build.\nAssistant: Tests passed.' | ./cib context-fragment recap
+printf 'yes' | ./cib context-fragment answer q1 'Continue?'
+printf 'First line\nSecond line' | ./cib context-fragment quote
+./cib context-fragment side temporary
+make fragment-parity
+make fragment-tokens
+```
+
+These commands do not call a model or read session history. Supply only
+user-visible history for a recap. The result is a JSON message containing
+the prompt, not a generated recap. The answer command takes the answer
+from stdin. Quote emits plain text. Side emits the developer policy and
+the user-role boundary as a JSON array for `attached` or `temporary`.
+Stdin is limited to 8 MiB.
+
+The generated recap budget is 32,768 UTF-8 bytes, including 1,790 bytes
+of instructions. It is **not** an 8,192-token ceiling. With tiktoken
+0.14.0 and `o200k_base`, the [synthetic samples](benchmarks/fragment-tokens.json)
+measured 7,442 tokens for ASCII history and 18,927 for repeated multibyte
+text near that byte cap. Counts exclude request framing and other messages.
+
+`make fragment-parity` compares 53 rendered outputs and 294 mixed-media
+history edits against Rust. The latter run in a separate Blood consumer.
+Truncation counts only text bytes and moves media without joining the
+entire transcript. Shortened output text loses invalid annotations and
+log probabilities; retained slices keep their source and classification.
+
 ## Inspect approval presets offline
 
 `cib approval-presets` prints the three built-in presets as JSON, including
@@ -1048,9 +1078,10 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 40 of 182 packages pass, including the fuzzy matcher
+reference checkout, 41 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 39 local libraries include codex-utils-output-truncation, codex-utils-approval-presets,
+library. The 40 local libraries include codex-context-fragments,
+codex-utils-output-truncation, codex-utils-approval-presets,
 codex-turn-milestones, codex-thread-context-ids,
 codex-thread-context-ids-test-support and the following packages:
 codex-ansi-escape, codex-core-plugin-common, codex-terminal-detection, codex-async-utils, codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-diagnostics, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-cache, codex-utils-cached-str, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates

@@ -9,6 +9,7 @@ Package {
         macos: Link { frameworks: ["CoreFoundation", "CFNetwork", "SystemConfiguration", "Security"] }
     }
     deps: [
+        Dep { name: "codex_context_fragments", caps: [] }
         Dep { name: "codex_utils_output_truncation", caps: [] }
         Dep { name: "codex_utils_approval_presets", caps: [] }
         Dep { name: "codex_http_client", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }

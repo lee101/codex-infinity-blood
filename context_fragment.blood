@@ -1,0 +1,31 @@
+namespace codex_infinity_blood
+
+priv fn context_fragment(a: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if a.len() == 3 && a[1] == "side" && (a[2] == "attached" || a[2] == "temporary") {
+        let policy: codex_context_fragments.SideConversationPolicy = if a[2] == "attached" { .Attached } else { .Temporary }
+        let items = policy.fork_items()
+        let developer = items[0].to_json()
+        let boundary = items[1].to_json()
+        std.sys.Stdio.write_out("[$developer,$boundary]\n")?
+        return 0
+    }
+    if (a.len() == 2 && (a[1] == "recap" || a[1] == "quote")) || (a.len() == 4 && a[1] == "answer") {
+        let bytes = std.sys.Stdio.read_all_bytes(8388608)?
+        let input = bytes.to_str() catch { _ => { std.sys.Stdio.eprintln("cib: expected UTF-8"); return 2 } }
+        if a[1] == "quote" {
+            let quote = codex_context_fragments.AnsweredQuestion.quoted_question(input)
+            std.sys.Stdio.write_out("$quote\n")?
+            return 0
+        }
+        let item = if a[1] == "recap" {
+            codex_context_fragments.into_response_item(codex_context_fragments.RecapPrompt.new(input))
+        } else {
+            codex_context_fragments.into_response_item(codex_context_fragments.AnsweredQuestion.new(a[2],a[3],input))
+        }
+        let result = item.to_json()
+        std.sys.Stdio.write_out("$result\n")?
+        return 0
+    }
+    std.sys.Stdio.eprintln("Usage: cib context-fragment recap|quote|answer ID QUESTION < text or cib context-fragment side attached|temporary")
+    2
+}

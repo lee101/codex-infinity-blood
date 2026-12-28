@@ -1,0 +1,24 @@
+{
+  "tiktoken": "0.14.0",
+  "encoding": "o200k_base",
+  "recap_instructions": {
+    "bytes": 1790,
+    "tokens": 342
+  },
+  "recap_ascii": {
+    "bytes": 32768,
+    "tokens": 7442
+  },
+  "recap_multibyte": {
+    "bytes": 32766,
+    "tokens": 18927
+  },
+  "side_attached": {
+    "bytes": 3417,
+    "tokens": 634
+  },
+  "side_temporary": {
+    "bytes": 3562,
+    "tokens": 661
+  }
+}

@@ -1,0 +1,25 @@
+namespace consumer
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let samples = ["","a","é","猫","🙂","abcd","猫🙂xyz"]
+    for first in samples {
+        for last in samples {
+            for budget in 0..6 {
+                let parts = codex_context_fragments.truncate_annotated_text([
+                    codex_context_fragments.AnnotatedContent.text(first.clone(),"first",
+                        codex_context_fragments.ContentItemMetadata { provenance: .User }),
+                    codex_context_fragments.AnnotatedContent.new(
+                        .InputImage { image: .File { file_id: "pic" }, detail: .Some(.Low) },"img"),
+                    codex_context_fragments.AnnotatedContent.new(
+                        .InputAudio { audio: .Inline { audio_url: "clip" } },"audio"),
+                    codex_context_fragments.AnnotatedContent.new(.OutputText {
+                        text: last.clone(), annotations: .Some([]), logprobs: .Some([.Null]) },"last"),
+                ],budget)
+                let item = codex_context_fragments.message_from_parts("assistant",move parts)
+                codex_context_fragments.replace_unavailable_message_images(mut item,{ im => budget % 2 == 1 })
+                let line = item.to_json()
+                std.sys.Stdio.write_out("$line\n")?
+            }
+        }
+    }
+}

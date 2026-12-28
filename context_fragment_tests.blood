@@ -1,0 +1,103 @@
+namespace codex_infinity_blood
+
+test "context markers ignore ASCII case and outer whitespace but not arbitrary text" {
+    assert codex_context_fragments.matches_text<codex_context_fragments.SideConversationPolicy>(
+        " \n<SIDE_CONVERSATION>hello</side_conversation>　")
+    assert !codex_context_fragments.matches_text<codex_context_fragments.RecapPrompt>("arbitrary")
+    assert !codex_context_fragments.matches_marked_text("a","b","🙂")
+    let policy = codex_context_fragments.SideConversationPolicy.Temporary
+    assert policy.instructions(.Some(" \n")) == policy.instructions(.None)
+    assert policy.instructions(.Some("prefix ")).starts_with("prefix \n\n")
+    assert policy.instructions(.None).ends_with("without calling create_worktree.")
+}
+
+test "attributed and boxed fragments preserve producer provenance" {
+    let metadata = codex_context_fragments.ContentItemMetadata { provenance: .User }
+    let q = codex_context_fragments.AnsweredQuestion.new("id","Question?","yes")
+    let attributed = codex_context_fragments.with_metadata(move q,move metadata)
+    let item = codex_context_fragments.into_boxed_response_item(Box.new(move attributed))
+    assert item.to_json().contains("\"provenance\":{\"type\":\"user\"}")
+    let parts = codex_context_fragments.to_annotated_content(mut item)
+    assert parts is .Some(_)
+    if parts is .Some(values) {
+        assert values.len() == 1 && values[0].kind == "user.answered_question"
+        assert values[0].metadata.provenance is .User
+    }
+    assert item.to_json().contains("\"content\":[]")
+}
+
+test "history edits pad old metadata, preserve envelope and clear default attribution" {
+    let item = codex_context_fragments.ResponseItem.Message(codex_context_fragments.Message {
+        role: "assistant", phase: .Some("commentary"),
+        content: [.InputText { text: "a" },.InputText { text: "b" }],
+        internal_chat_message_metadata_passthrough: .Some(codex_context_fragments.MessageMetadata {
+            turn_id: .Some("turn"), content_token_count: .Some(37), content_item_kinds: .Some(["first"]),
+        }),
+    })
+    let parts = codex_context_fragments.to_annotated_content(mut item) ?? []
+    assert parts.len() == 2 && parts[0].kind == "first" && parts[1].kind == "unknown"
+    assert codex_context_fragments.set_annotated_content(mut item,move parts) is .Some(_)
+    let json = item.to_json()
+    assert json.contains("\"turn_id\":\"turn\"") && json.contains("\"phase\":\"commentary\"")
+    assert !json.contains("content_token_count") && !json.contains("content_item_metadata")
+    let other = codex_context_fragments.ResponseItem.Other(.Bool { value: false })
+    assert codex_context_fragments.to_annotated_content(mut other) is .None
+    assert codex_context_fragments.set_annotated_content(mut other,[]) is .None
+    assert other.to_json() == "false"
+}
+
+test "unavailable images alone become harness text" {
+    let item = codex_context_fragments.message_from_parts("user",[
+        codex_context_fragments.AnnotatedContent.new(.InputImage { image: .File { file_id: "gone" }, detail: .Some(.High) },"old"),
+        codex_context_fragments.AnnotatedContent.new(.InputImage { image: .Inline { image_url: "url" }, detail: .None },"ok"),
+        codex_context_fragments.AnnotatedContent.new(.InputAudio { audio: .File { file_id: "clip" } },"sound"),
+    ])
+    let before = item.to_json()
+    codex_context_fragments.replace_unavailable_message_images(mut item,{ im => false })
+    assert item.to_json() == before
+    codex_context_fragments.replace_unavailable_message_images(mut item,{ im => im is .File { file_id: "gone" } })
+    let parts = codex_context_fragments.to_annotated_content(mut item) ?? []
+    assert parts.len() == 3
+    assert parts[0].kind == "images.unavailable" && parts[0].metadata.provenance is .Harness { hook: false }
+    assert parts[0].content is .InputText { text: "[image unavailable]" }
+    assert parts[1].kind == "ok" && parts[1].content is .InputImage { .. }
+    assert parts[2].kind == "sound" && parts[2].content is .InputAudio { .. }
+}
+
+test "segmented edit matches contiguous string plan without merging media or leaking stale annotations" {
+    let a = ["","a","é","猫","🙂","abcdef","猫🙂xyz"]
+    for first in a {
+        for last in a {
+            for limit in 0..6 {
+                let parts = codex_context_fragments.truncate_annotated_text([
+                    codex_context_fragments.AnnotatedContent.text(first.clone(),"user",codex_context_fragments.ContentItemMetadata { provenance: .User }),
+                    codex_context_fragments.AnnotatedContent.new(.InputAudio { audio: .File { file_id: "clip" } },"sound"),
+                    codex_context_fragments.AnnotatedContent.new(.OutputText {
+                        text: last.clone(), annotations: .Some([]), logprobs: .Some([]) },"sample"),
+                ],limit)
+                let actual = ""
+                let sounds: u64 = 0
+                for part in parts {
+                    match part.content {
+                        .InputText { text: s } => {
+                            actual.push(s)
+                            if part.kind == "unknown" { assert part.metadata.provenance is .Harness { hook: false } }
+                            else { assert part.metadata.provenance is .User }
+                        },
+                        .InputAudio { .. } => { sounds += 1 },
+                        .OutputText { text: s, annotations: ann, logprobs: lp } => {
+                            actual.push(s)
+                            assert part.kind == "sample"
+                            if s == last { assert ann is .Some(_) && lp is .Some(_) }
+                            else { assert ann is .None && lp is .None }
+                        },
+                        _ => { assert false },
+                    }
+                }
+                let full = "$first$last"
+                assert actual == codex_utils_string.truncate_middle_with_token_budget(full,limit).0
+                assert sounds == 1
+            }
+        }
+    }
+}
