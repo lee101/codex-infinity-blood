@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.proxy
+namespace codex_http_client.proxy
 
 test "proxy key covers both cases, empty and absent values and field boundaries" {
     let env = Map.new<str,str>()

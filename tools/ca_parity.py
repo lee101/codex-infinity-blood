@@ -14,9 +14,9 @@ root = Path(root).resolve()
 source = root / "http-client/src/custom_ca.rs"
 rust = source.read_text()
 code = subprocess.check_output(
-    [compiler, "custom-ca", source, "codex_infinity_blood.custom_ca"]
+    [compiler, "custom-ca", source, "codex_http_client.custom_ca"]
 )
-if code != Path("custom_ca.blood").read_bytes():
+if code != Path("crates/codex_http_client/custom_ca.blood").read_bytes():
     raise SystemExit("Stale generated CA adapter")
 [version] = [
     p["version"]
@@ -53,12 +53,12 @@ oracle += rust[rust.index("trait EnvSource {") : rust.index("#[cfg(test)]\nmod t
 probe = r"""
 namespace probe
 pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
-    let selected = codex_infinity_blood.custom_ca.configured_ca_bundle()
+    let selected = codex_http_client.custom_ca.configured_ca_bundle()
     let name = if selected is .Some(bundle) { "${bundle.source_env}=${bundle.path}" } else { "" }
-    let trust = codex_infinity_blood.custom_ca.has_custom_trust()
+    let trust = codex_http_client.custom_ca.has_custom_trust()
     std.sys.Stdio.write_out("$trust:$name\n")?
     for path in std.os.args() {
-        let pem = codex_infinity_blood.custom_ca.normalize(std.sys.Fs.read(path)?)
+        let pem = codex_http_client.custom_ca.normalize(std.sys.Fs.read(path)?)
         let output = std.json.encode(pem)
         std.sys.Stdio.write_out("$output\n")?
     }

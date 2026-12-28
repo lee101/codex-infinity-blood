@@ -2,16 +2,16 @@ namespace codex_infinity_blood
 
 @derive(std.Json)
 priv struct EndpointReport {
-    destination: codex_infinity_blood.hosts.OpenAiDestination,
+    destination: codex_http_client.hosts.OpenAiDestination,
     valid_endpoint: bool,
     valid_https: bool,
 }
 
 fn endpoint_report(value: str) -> str {
     std.json.encode(EndpointReport {
-        destination: codex_infinity_blood.hosts.classify_openai_api_url(value),
-        valid_endpoint: codex_infinity_blood.hosts.validate_endpoint_url(value, "endpoint") is .Ok(_),
-        valid_https: codex_infinity_blood.hosts.validate_https_endpoint_url(value, "endpoint") is .Ok(_),
+        destination: codex_http_client.hosts.classify_openai_api_url(value),
+        valid_endpoint: codex_http_client.hosts.validate_endpoint_url(value, "endpoint") is .Ok(_),
+        valid_https: codex_http_client.hosts.validate_https_endpoint_url(value, "endpoint") is .Ok(_),
     })
 }
 
@@ -26,9 +26,9 @@ priv fn regional_endpoint(code: str) -> Option<str> {
         }
         host = "${code}.api.openai.com"
     }
-    if !codex_infinity_blood.hosts.api_host(host) { return .None }
+    if !codex_http_client.hosts.api_host(host) { return .None }
     let destination = "https://$host/v1/responses"
-    let .Some(url) = codex_infinity_blood.hosts.trusted_api_url(destination) else { return .None }
+    let .Some(url) = codex_http_client.hosts.trusted_api_url(destination) else { return .None }
     if url != destination { return .None }
     .Some(move destination)
 }
@@ -41,14 +41,14 @@ fn response_endpoint() -> Option<str> needs { std.sys.Env } {
 
 // An optional configRequirements/read result can narrow native destinations.
 // Only the existing trusted regional selector constructs the endpoint.
-priv fn request_rules(url: std.url.Url, file: Option<str>) -> codex_infinity_blood.network_policy.DestinationPolicy needs { std.sys.Fs } fails { std.sys.IoError } {
-    let local = codex_infinity_blood.network_policy.DestinationPolicy.Restricted { allowed_hosts: [url.host.clone()] }
+priv fn request_rules(url: std.url.Url, file: Option<str>) -> codex_http_client.network_policy.DestinationPolicy needs { std.sys.Fs } fails { std.sys.IoError } {
+    let local = codex_http_client.network_policy.DestinationPolicy.Restricted { allowed_hosts: [url.host.clone()] }
     let .Some(path) = file else { return move local }
     let bytes = codex_utils_path.read_bounded_nofollow(path,1048576) catch {
         _ => { fail std.sys.io(.Invalid, "application network policy unavailable") }
     }
     let json = bytes.to_str() catch { _ => { fail std.sys.io(.Invalid, "application network policy unavailable") } }
-    let .Some(rules) = codex_infinity_blood.network_policy.destinations(local,json) else {
+    let .Some(rules) = codex_http_client.network_policy.destinations(local,json) else {
         fail std.sys.io(.Invalid, "application network policy unavailable")
     }
     move rules
@@ -58,9 +58,9 @@ struct AuthorizedEndpoint {
     destination: str
     url: std.url.Url
     file: Option<str>
-    controller: codex_infinity_blood.network_policy.NetworkPolicyController
-    revision: codex_infinity_blood.network_policy.NetworkPolicyRevision
-    permit: codex_infinity_blood.network_policy.NetworkPermit
+    controller: codex_http_client.network_policy.NetworkPolicyController
+    revision: codex_http_client.network_policy.NetworkPolicyRevision
+    permit: codex_http_client.network_policy.NetworkPermit
 }
 
 fn AuthorizedEndpoint.refresh(endpoint: AuthorizedEndpoint) -> bool needs { std.sys.Fs } {
@@ -71,8 +71,8 @@ fn AuthorizedEndpoint.refresh(endpoint: AuthorizedEndpoint) -> bool needs { std.
 }
 
 fn AuthorizedEndpoint.close(move endpoint: AuthorizedEndpoint) {
-    codex_infinity_blood.network_policy.NetworkPolicyController.close(move endpoint.controller)
-    codex_infinity_blood.network_policy.NetworkPermit.close(move endpoint.permit)
+    codex_http_client.network_policy.NetworkPolicyController.close(move endpoint.controller)
+    codex_http_client.network_policy.NetworkPermit.close(move endpoint.permit)
 }
 
 fn authorize_endpoint() -> AuthorizedEndpoint needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
@@ -83,10 +83,10 @@ fn authorize_endpoint() -> AuthorizedEndpoint needs { std.sys.Env, std.sys.Fs } 
         fail std.sys.io(.Invalid,"application network policy unavailable")
     }
     let rules = request_rules(url,file)?
-    let controller = codex_infinity_blood.network_policy.NetworkPolicyController.new()
-    errdefer codex_infinity_blood.network_policy.NetworkPolicyController.close(move controller)
+    let controller = codex_http_client.network_policy.NetworkPolicyController.new()
+    errdefer codex_http_client.network_policy.NetworkPolicyController.close(move controller)
     let policy = controller.policy()
-    defer codex_infinity_blood.network_policy.NetworkPolicy.close(move policy)
+    defer codex_http_client.network_policy.NetworkPolicy.close(move policy)
     if !controller.publish(policy.revision(),rules) { fail std.sys.io(.Invalid,"application network policy unavailable") }
     let permit = policy.acquire(url) catch { _ => { fail std.sys.io(.Invalid,"application network policy denied") } }
     AuthorizedEndpoint { url: move url, file: move file, controller: move controller, revision: policy.revision(), destination: move destination, permit: move permit }
@@ -115,15 +115,15 @@ test "regional routing only permits configured API hosts" {
 
 test "classification and credential endpoint validation have different scopes" {
     let url = "https://api.openai.com/#frag"
-    assert codex_infinity_blood.hosts.is_openai_api_url(url)
-    assert codex_infinity_blood.hosts.validate_https_endpoint_url(url, "api") is .Err(_)
-    assert codex_infinity_blood.hosts.validate_endpoint_url("http://127.1/v1", "api") is .Ok(_)
-    assert codex_infinity_blood.hosts.validate_https_endpoint_url("http://127.1/v1", "api") is .Err(_)
+    assert codex_http_client.hosts.is_openai_api_url(url)
+    assert codex_http_client.hosts.validate_https_endpoint_url(url, "api") is .Err(_)
+    assert codex_http_client.hosts.validate_endpoint_url("http://127.1/v1", "api") is .Ok(_)
+    assert codex_http_client.hosts.validate_https_endpoint_url("http://127.1/v1", "api") is .Err(_)
 }
 
 test "malformed Punycode does not receive first-party classification" {
-    assert codex_infinity_blood.hosts.trusted_api_url("https://xn--a.chatgpt.com/") is .None
-    assert codex_infinity_blood.hosts.trusted_api_url("https://xn--.chatgpt.com/") is .None
-    assert codex_infinity_blood.hosts.trusted_api_url("https://xn--9ca.chatgpt.com/") is .Some(_)
-    assert codex_infinity_blood.hosts.trusted_api_url("https://api.openai.com/#frag") is .None
+    assert codex_http_client.hosts.trusted_api_url("https://xn--a.chatgpt.com/") is .None
+    assert codex_http_client.hosts.trusted_api_url("https://xn--.chatgpt.com/") is .None
+    assert codex_http_client.hosts.trusted_api_url("https://xn--9ca.chatgpt.com/") is .Some(_)
+    assert codex_http_client.hosts.trusted_api_url("https://api.openai.com/#frag") is .None
 }

@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.network_policy
+namespace codex_http_client.network_policy
 
 @derive(std.Eq)
 pub enum DestinationPolicy { Unrestricted, Restricted { allowed_hosts: Vec<str> } }

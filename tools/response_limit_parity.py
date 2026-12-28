@@ -11,11 +11,11 @@ from pathlib import Path
 root, compiler, blood = sys.argv[1:]
 root = Path(root).resolve()
 transport = root / "http-client/src/transport.rs"
-ns = "codex_infinity_blood.response_limit"
+ns = "codex_http_client.response_limit"
 code = subprocess.check_output([compiler, "response-limit", transport, ns,
-                                transport.with_name("response.rs"), "codex_infinity_blood.network_policy"])
-integrated = subprocess.check_output([compiler, "response-limit", transport, ns,
-    transport.with_name("response.rs"), "codex_infinity_blood.network_policy",
+                                transport.with_name("response.rs"), "codex_http_client.network_policy"])
+integrated = subprocess.check_output([compiler, "response-limit", transport, "codex_infinity_blood.response_limit",
+    transport.with_name("response.rs"), "codex_http_client.network_policy",
     "--transport", "codex_infinity_blood.transport"])
 if integrated != Path("response_limit.blood").read_bytes():
     raise SystemExit("Stale response_limit.blood")
@@ -89,7 +89,7 @@ fn main() {
 }
 """
 driver = r"""
-namespace codex_infinity_blood.response_limit
+namespace codex_http_client.response_limit
 priv fn report(c: Vec<u64>) -> str {
     let length: Option<u64> = if c[1] == 0 { .None } else { .Some(c[1]-1) }
     let .Some(budget) = bounded_response_stream(length, c[0]) else { return "header" }
@@ -134,9 +134,9 @@ serde_json="={version("serde_json")}"
         ["cargo", "build", "--offline", "--target-dir", "target"], cwd=stage, check=True
     )
     (stage / "package.blood").write_text(
-        f'Package {{ name: "codex_infinity_blood", version: "0.1.0", entry: "{ns}.main" }}\n'
+        f'Package {{ name: "codex_http_client", version: "0.1.0", entry: "{ns}.main" }}\n'
     )
-    (stage / "network_policy.blood").write_bytes(Path("network_policy.blood").read_bytes())
+    (stage / "network_policy.blood").write_bytes(Path("crates/codex_http_client/network_policy.blood").read_bytes())
     (stage / "library.blood").write_bytes(code)
     (stage / "main.blood").write_text(driver)
     subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)

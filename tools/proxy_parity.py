@@ -12,9 +12,9 @@ root, compiler, blood = sys.argv[1:]
 root = Path(root)
 src = root / "http-client/src"
 fresh = subprocess.check_output(
-    [compiler, "outbound-proxy", src, "codex_infinity_blood.proxy"]
+    [compiler, "outbound-proxy", src, "codex_http_client.proxy"]
 )
-if fresh != Path("proxy.blood").read_bytes():
+if fresh != Path("crates/codex_http_client/proxy.blood").read_bytes():
     raise SystemExit("Stale outbound proxy translation")
 source = (src / "outbound_proxy.rs").read_text()
 
@@ -76,7 +76,7 @@ fn main(){
 }
 """
 )
-driver = r"""namespace codex_infinity_blood.proxy
+driver = r"""namespace codex_http_client.proxy
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
     for n in 0..6561 {
         let state = n
@@ -274,9 +274,9 @@ with tempfile.TemporaryDirectory() as temp:
         "redirect",
         "provider_headers",
     ):
-        shutil.copyfile(name + ".blood", stage / (name + ".blood"))
+        shutil.copyfile("crates/codex_http_client/" + name + ".blood", stage / (name + ".blood"))
     (stage / "package.blood").write_text(
-        'Package { name: "codex_infinity_blood", entry: "codex_infinity_blood.proxy.main" }'
+        'Package { name: "codex_http_client", entry: "codex_http_client.proxy.main" }'
     )
     (stage / "main.blood").write_text(render(driver))
     subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)

@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.redirect
+namespace codex_http_client.redirect
 
 pub fn max_redirects() -> u64 { 10 }
 pub fn is_redirect(status: u64) -> bool { status == 301 || status == 302 || status == 303 || status == 307 || status == 308 }

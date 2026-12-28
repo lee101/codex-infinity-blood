@@ -13,9 +13,9 @@ root = Path(root).resolve()
 src = root / "http-client/src"
 policy = (src / "openai_endpoints.rs").read_text()
 generated = subprocess.check_output(
-    [compiler, "endpoints", src, "codex_infinity_blood.hosts"], text=True
+    [compiler, "endpoints", src, "codex_http_client.hosts"], text=True
 )
-if not Path("routes.blood").read_text().endswith(generated):
+if Path("crates/codex_http_client/hosts.blood").read_text() != generated:
     raise SystemExit("Stale generated endpoint policy")
 packages = tomllib.loads((root / "Cargo.lock").read_text())["package"]
 [version] = [
@@ -128,11 +128,11 @@ priv fn result(r: Result<std.url.Url,str>) -> str {
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let cases = std.json.decode<Vec<str>>(std.sys.Stdio.read_all_bytes(16777216)?.to_str()?)?
     for value in cases {
-        let class = std.json.encode(codex_infinity_blood.hosts.classify_openai_api_url(value))
-        let endpoint = std.json.encode(result(codex_infinity_blood.hosts.validate_endpoint_url(value,"endpoint")))
-        let secure = std.json.encode(result(codex_infinity_blood.hosts.validate_https_endpoint_url(value,"endpoint")))
-        let allowed = codex_infinity_blood.hosts.is_openai_api_url(value)
-        let trusted = std.json.encode(codex_infinity_blood.hosts.trusted_api_url(value))
+        let class = std.json.encode(codex_http_client.hosts.classify_openai_api_url(value))
+        let endpoint = std.json.encode(result(codex_http_client.hosts.validate_endpoint_url(value,"endpoint")))
+        let secure = std.json.encode(result(codex_http_client.hosts.validate_https_endpoint_url(value,"endpoint")))
+        let allowed = codex_http_client.hosts.is_openai_api_url(value)
+        let trusted = std.json.encode(codex_http_client.hosts.trusted_api_url(value))
         std.sys.Stdio.write_out("[$class,$endpoint,$secure,$allowed,$trusted]\n")?
     }
 }

@@ -1,8 +1,8 @@
-namespace codex_infinity_blood.http_errors
+namespace codex_http_client.http_errors
 
 pub enum TransportError {
-    Policy(codex_infinity_blood.network_policy.NetworkPolicyDenied),
-    Http { status: u64, url: Option<str>, headers: Option<codex_infinity_blood.request_ids.CodexHeaderMap>, body: Option<str>, retry_after: Option<codex_infinity_blood.retry_after.RetryAfter> },
+    Policy(codex_http_client.network_policy.NetworkPolicyDenied),
+    Http { status: u64, url: Option<str>, headers: Option<codex_http_client.request_ids.CodexHeaderMap>, body: Option<str>, retry_after: Option<codex_http_client.retry_after.RetryAfter> },
     RetryLimit,
     Timeout,
     Connection(RouteAwareRequestError),
@@ -17,7 +17,7 @@ pub enum StreamError {
 }
 
 pub enum RouteAwareRequestError {
-    Policy(codex_infinity_blood.network_policy.NetworkPolicyDenied),
+    Policy(codex_http_client.network_policy.NetworkPolicyDenied),
     Request(RequestFailure),
     Route(str),
     Build(str),
@@ -72,7 +72,7 @@ pub fn map_route_aware_error(move error: RouteAwareRequestError) -> TransportErr
     }
 }
 
-pub fn TransportError.retry_after(e: TransportError) -> Option<codex_infinity_blood.retry_after.RetryAfter> {
+pub fn TransportError.retry_after(e: TransportError) -> Option<codex_http_client.retry_after.RetryAfter> {
     if e is .Http { retry_after: advice, .. } { return advice.clone() }
     .None
 }

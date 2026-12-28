@@ -1,7 +1,7 @@
-namespace codex_infinity_blood.request_draft
+namespace codex_http_client.request_draft
 
-priv fn fixture(name: str, text: str) -> codex_infinity_blood.redirect.Header {
-    codex_infinity_blood.redirect.Header { name: name.clone(), value: std.bytes.of_str(text), sensitive: false }
+priv fn fixture(name: str, text: str) -> codex_http_client.redirect.Header {
+    codex_http_client.redirect.Header { name: name.clone(), value: std.bytes.of_str(text), sensitive: false }
 }
 test "draft defaults, duplicate sensitivity and cumulative deadline survive route changes" {
     let d = Draft.new("POST",std.url.parse("https://a.example/start?private=query")?,true)

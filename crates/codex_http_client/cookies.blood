@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.cookies
+namespace codex_http_client.cookies
 
 pub fn is_allowed_cloudflare_cookie_name(v_name: str) -> bool {
     ((((((((((v_name == "__cf_bm" || v_name == "__cflb") || v_name == "__cfruid") || v_name == "__cfseq") || v_name == "__cfwaitingroom") || v_name == "__oailb") || v_name == "_cfuvid") || v_name == "cf_clearance") || v_name == "cf_ob_info") || v_name == "cf_use_ob") || v_name.starts_with("cf_chl_"))
@@ -19,7 +19,7 @@ priv fn cookie_url(uri: str) -> Option<std.url.Url> {
     for c in uri.chars() { if c < 33 || c > 126 { return .None } }
     let url = std.url.parse(uri) catch { _ => { return .None } }
     if (url.scheme != "https" && url.scheme != "wss") || !url.userinfo.is_empty()
-        || url.fragment is .Some(_) || !codex_infinity_blood.hosts.is_allowed_chatgpt_host(url.host) { return .None }
+        || url.fragment is .Some(_) || !codex_http_client.hosts.is_allowed_chatgpt_host(url.host) { return .None }
     .Some(move url)
 }
 
@@ -32,8 +32,8 @@ priv fn cookie_name(s: str) -> str {
     pair.before.trim().clone()
 }
 
-priv fn sensitive(value: str) -> codex_infinity_blood.redirect.Header {
-    codex_infinity_blood.redirect.Header { name: "cookie", value: std.bytes.of_str(value), sensitive: true }
+priv fn sensitive(value: str) -> codex_http_client.redirect.Header {
+    codex_http_client.redirect.Header { name: "cookie", value: std.bytes.of_str(value), sensitive: true }
 }
 
 pub fn Infrastructure.new() -> Infrastructure needs { std.sys.Random } fails { std.sys.IoError } {
@@ -53,7 +53,7 @@ priv fn append_part(mut output: str, value: str) {
     output.push(value)
 }
 
-pub fn Infrastructure.header(state: Infrastructure, uri: str, configured: Vec<str>, now: i64) -> Option<codex_infinity_blood.redirect.Header> {
+pub fn Infrastructure.header(state: Infrastructure, uri: str, configured: Vec<str>, now: i64) -> Option<codex_http_client.redirect.Header> {
     let .Some(url) = cookie_url(uri) else { return .None }
     let output = ""
     if state.jar.cookie_header(url.host,url.path,true,now) is .Some(raw) {
@@ -70,7 +70,7 @@ pub fn Infrastructure.header(state: Infrastructure, uri: str, configured: Vec<st
 }
 
 // An explicit Cookie header always wins. Apply separately for each hop.
-pub fn Infrastructure.apply(state: Infrastructure, mut req: codex_infinity_blood.redirect.Request, configured: Vec<str>, now: i64) {
+pub fn Infrastructure.apply(state: Infrastructure, mut req: codex_http_client.redirect.Request, configured: Vec<str>, now: i64) {
     for h in req.headers { if std.text.eq_ignore_ascii_case(h.name, "cookie") { return } }
     if state.header(req.url.text,configured,now) is .Some(cookie) { req.headers.push(move cookie) }
 }
@@ -96,7 +96,7 @@ pub fn RoutingPin.capture(uri: str, set_cookie: Vec<str>, now: i64) -> Option<Ro
 
 pub fn RoutingPin.same_connection(a: RoutingPin, b: RoutingPin) -> bool { a.id == b.id }
 
-pub fn RoutingPin.header(pin: RoutingPin, uri: str, existing: Option<str>, now: i64) -> Option<codex_infinity_blood.redirect.Header> {
+pub fn RoutingPin.header(pin: RoutingPin, uri: str, existing: Option<str>, now: i64) -> Option<codex_http_client.redirect.Header> {
     let .Some(url) = cookie_url(uri) else { return .None }
     if url.host != pin.host || url.port != pin.port || url.path != pin.path { return .None }
     let .Some(value) = pin.jar.cookie_header(pin.host,pin.path,true,now) else { return .None }

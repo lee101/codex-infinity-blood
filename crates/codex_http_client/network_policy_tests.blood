@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.network_policy
+namespace codex_http_client.network_policy
 test "account permit lifecycle" {
     let c = NetworkPolicyController.new()
     defer NetworkPolicyController.close(move c)

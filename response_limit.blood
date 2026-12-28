@@ -38,11 +38,11 @@ pub fn bounded_response_tail(mut child: PolicyBody, length: Option<u64>, maximum
 // A revoked read discards its bytes and terminates the stream.
 pub struct PolicyBody {
     child: codex_infinity_blood.transport.Transfer
-    permit: codex_infinity_blood.network_policy.NetworkPermit
+    permit: codex_http_client.network_policy.NetworkPermit
     ended: bool
 }
 
-pub fn attach(move child: codex_infinity_blood.transport.Transfer, permit: codex_infinity_blood.network_policy.NetworkPermit) -> PolicyBody {
+pub fn attach(move child: codex_infinity_blood.transport.Transfer, permit: codex_http_client.network_policy.NetworkPermit) -> PolicyBody {
     PolicyBody { child: move child, permit: permit.share(), ended: false }
 }
 
@@ -61,7 +61,7 @@ pub fn PolicyBody.read_stdout_some(mut body: PolicyBody, mut bytes: std.bytes.By
 }
 
 pub fn PolicyBody.abort(move body: PolicyBody) needs { std.sys.Process, codex_infinity_blood.transport.Driver } {
-    codex_infinity_blood.network_policy.NetworkPermit.close(move body.permit)
+    codex_http_client.network_policy.NetworkPermit.close(move body.permit)
     codex_infinity_blood.transport.Transfer.abort(move body.child)
 }
 
@@ -74,6 +74,6 @@ pub fn PolicyBody.close(move body: PolicyBody) -> std.sys.Output needs { std.sys
         }
         if status is .Some(_) { break }
     }
-    codex_infinity_blood.network_policy.NetworkPermit.close(move body.permit)
+    codex_http_client.network_policy.NetworkPermit.close(move body.permit)
     codex_infinity_blood.transport.Transfer.close(move body.child)?
 }

@@ -12,8 +12,8 @@ root = Path(root).resolve()
 source = root / "http-client/src/route_aware_redirect.rs"
 generated = subprocess.check_output([compiler, "redirect", source, "probe"])
 if (
-    generated.replace(b"namespace probe", b"namespace codex_infinity_blood.redirect")
-    != Path("redirect.blood").read_bytes()
+    generated.replace(b"namespace probe", b"namespace codex_http_client.redirect")
+    != Path("crates/codex_http_client/redirect.blood").read_bytes()
 ):
     raise SystemExit("stale redirect.blood")
 

@@ -13,8 +13,8 @@ root, compiler, blood = sys.argv[1:]
 root = Path(root).resolve()
 code = subprocess.check_output([compiler, "network-policy", root, "probe"])
 if (
-    code.replace(b"namespace probe", b"namespace codex_infinity_blood.network_policy")
-    != Path("network_policy.blood").read_bytes()
+    code.replace(b"namespace probe", b"namespace codex_http_client.network_policy")
+    != Path("crates/codex_http_client/network_policy.blood").read_bytes()
 ):
     raise SystemExit("stale HTTP network policy")
 urls = [

@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.retry_after
+namespace codex_http_client.retry_after
 
 // Keep seconds separate so HTTP dates through year 9999 and long delays fit.
 pub struct TimeParts { pub seconds: u64, pub nanos: u64 }

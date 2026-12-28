@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.custom_ca
+namespace codex_http_client.custom_ca
 
 pub struct ConfiguredCaBundle { pub source_env: str, pub path: str }
 

@@ -12,9 +12,9 @@ root, compiler, blood = sys.argv[1:]
 root = Path(root).resolve()
 source = root / "http-client/src"
 fresh = subprocess.check_output(
-    [compiler, "request-draft", source, "codex_infinity_blood.request_draft"]
+    [compiler, "request-draft", source, "codex_http_client.request_draft"]
 )
-assert fresh == Path("request_draft.blood").read_bytes(), "stale request draft"
+assert fresh == Path("crates/codex_http_client/request_draft.blood").read_bytes(), "stale request draft"
 packages = tomllib.loads((root / "Cargo.lock").read_text())["package"]
 
 
@@ -96,20 +96,20 @@ builder = builder.replace("use bytes::Bytes;", "").replace(
 )
 rust = rust.replace("BUILDER", builder).replace("URLS", json.dumps(urls))
 driver = r"""
-namespace codex_infinity_blood
+namespace codex_http_client
 @derive(std.Json)
 struct Payload { query: str }
-fn field(name: str, value: str) -> codex_infinity_blood.redirect.Header {
-    codex_infinity_blood.redirect.Header { name:name.clone(), value:std.bytes.of_str(value), sensitive:false }
+fn field(name: str, value: str) -> codex_http_client.redirect.Header {
+    codex_http_client.redirect.Header { name:name.clone(), value:std.bytes.of_str(value), sensitive:false }
 }
 pub fn main() needs { std.sys.Stdio } fails { std.Malformed, std.sys.IoError } {
     for url in URLS {
         for i in 0..12 {
-            let d = codex_infinity_blood.request_draft.Draft.new("POST",std.url.parse(url)?,false)
+            let d = codex_http_client.request_draft.Draft.new("POST",std.url.parse(url)?,false)
             if i == 1 { d.header("Authorization",std.bytes.of_str("Bearer appended"),false) }
             if i == 2 || i == 3 {
                 d.header("Authorization",std.bytes.of_str("first"),false)
-                let h: Vec<codex_infinity_blood.redirect.Header> = [field("authorization","Bearer replacement"),field("Content-Type","application/custom+json")]
+                let h: Vec<codex_http_client.redirect.Header> = [field("authorization","Bearer replacement"),field("Content-Type","application/custom+json")]
                 if i == 3 { h.push(field("Authorization","second")) }
                 d.headers(move h)
                 d.header("authorization",std.bytes.of_str("last"),false)
@@ -118,7 +118,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.Malformed, std.sys.IoError } {
             if i == 5 { d.json(true) }
             if i == 6 { d.bearer_auth("token") }
             if i == 7 {
-                d.query([codex_infinity_blood.request_draft.Param {key:"a b",value:"猫+~"},codex_infinity_blood.request_draft.Param {key:"a b",value:"&=%"}])
+                d.query([codex_http_client.request_draft.Param {key:"a b",value:"猫+~"},codex_http_client.request_draft.Param {key:"a b",value:"&=%"}])
             }
             if i == 8 { d.query([]) }
             if i == 9 { d.header("bad name",std.bytes.of_str("a"),false); d.json(true) }
@@ -127,7 +127,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.Malformed, std.sys.IoError } {
             d.json(Payload {query:"test"})
             d.timeout(7000000000)
             d.version("HTTP/2.0")
-            let .Ok(built) = codex_infinity_blood.request_draft.Draft.build(move d) else { std.sys.Stdio.write_out("null\n")?; continue }
+            let .Ok(built) = codex_http_client.request_draft.Draft.build(move d) else { std.sys.Stdio.write_out("null\n")?; continue }
             let r = built.request
             let w = std.json.Writer.new()
             w.begin_array()
@@ -174,9 +174,9 @@ serde_json="1"
 serde_urlencoded="0.7"
 """)
     for module in ["request_draft", "provider_headers", "redirect"]:
-        shutil.copyfile(module + ".blood", stage / (module + ".blood"))
+        shutil.copyfile("crates/codex_http_client/" + module + ".blood", stage / (module + ".blood"))
     (stage / "package.blood").write_text(
-        'Package { name: "codex_infinity_blood", version: "0.1.0", entry: "codex_infinity_blood.main" }'
+        'Package { name: "codex_http_client", version: "0.1.0", entry: "codex_http_client.main" }'
     )
     (stage / "main.blood").write_text(driver)
     subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)

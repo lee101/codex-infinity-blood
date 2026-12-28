@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.proxy
+namespace codex_http_client.proxy
 
 // Only pass the scheme of an already parsed request. Keep private URLs out of Show.
 @derive(std.Eq)
@@ -18,7 +18,7 @@ priv fn value(env: Map<str,str>, name: str) -> Option<str> {
     }
     .None
 }
-priv fn fallback(env: Map<str,str>, keys: Vec<str>) -> codex_infinity_blood.tls_fallback.Route {
+priv fn fallback(env: Map<str,str>, keys: Vec<str>) -> codex_http_client.tls_fallback.Route {
     for key in keys {
         if value(env,key) is .Some(url) {
             return .Proxy { url: url.clone(), no_proxy: value(env,"NO_PROXY") }
@@ -26,7 +26,7 @@ priv fn fallback(env: Map<str,str>, keys: Vec<str>) -> codex_infinity_blood.tls_
     }
     .Direct
 }
-pub fn route(env: Map<str,str>, scheme: str, decision: Decision) -> codex_infinity_blood.tls_fallback.Route {
+pub fn route(env: Map<str,str>, scheme: str, decision: Decision) -> codex_http_client.tls_fallback.Route {
     match decision {
         .Direct => .Direct,
         .Proxy { url } => .Proxy { url: url.clone(), no_proxy: .None },

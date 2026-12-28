@@ -3,9 +3,9 @@ namespace codex_infinity_blood
 // Native curl copies normalized PEM bytes. The command-line transport
 // loads a private file lazily, so retain its directory through close/abort.
 struct Bundle { arg: str, dir: Option<std.r#test.TempDir> }
-priv fn prepare_bundle(bundle: codex_infinity_blood.custom_ca.ConfiguredCaBundle) -> Bundle needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+priv fn prepare_bundle(bundle: codex_http_client.custom_ca.ConfiguredCaBundle) -> Bundle needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     let raw = std.sys.Fs.read_regular_bounded(bundle.path, 16777216)?
-    let .Some(pem) = codex_infinity_blood.custom_ca.normalize(raw) else {
+    let .Some(pem) = codex_http_client.custom_ca.normalize(raw) else {
         fail std.sys.io(.Invalid, "invalid CA bundle")
     }
     if (std.os.env("CIB_HTTP_TRANSPORT") ?? "native") == "native" {
@@ -20,7 +20,7 @@ priv fn prepare_bundle(bundle: codex_infinity_blood.custom_ca.ConfiguredCaBundle
 }
 
 fn request_bundle() -> Bundle needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
-    let .Some(bundle) = codex_infinity_blood.custom_ca.configured_ca_bundle() else { return Bundle { arg: "", dir: .None } }
+    let .Some(bundle) = codex_http_client.custom_ca.configured_ca_bundle() else { return Bundle { arg: "", dir: .None } }
     let prepared = prepare_bundle(bundle) catch {
         std.sys.IoError { .. } => { fail std.sys.io(.Invalid, "cannot load CA bundle from ${bundle.source_env}") }
     }
@@ -36,7 +36,7 @@ fn close_bundle(move tmp: Bundle) needs { std.sys.Fs } {
 
 test "trusted certificate file omits OpenSSL auxiliary data and non-certificate sections" {
     let pem = "notes\r-----BEGIN TRUSTED CERTIFICATE-----\rMAMBAgMEBQ==\r-----END TRUSTED CERTIFICATE-----\r-----BEGIN X509 CRL-----\rAQID\r-----END X509 CRL-----"
-    assert codex_infinity_blood.custom_ca.normalize(pem) == .Some("-----BEGIN CERTIFICATE-----\nMAMBAgM=\n-----END CERTIFICATE-----\n")
-    assert codex_infinity_blood.custom_ca.normalize("-----BEGIN CERTIFICATE-----\n???\n-----END CERTIFICATE-----") is .None
-    assert codex_infinity_blood.custom_ca.normalize("-----BEGIN TRUSTED CERTIFICATE-----\nMIA=\n-----END TRUSTED CERTIFICATE-----") is .None
+    assert codex_http_client.custom_ca.normalize(pem) == .Some("-----BEGIN CERTIFICATE-----\nMAMBAgM=\n-----END CERTIFICATE-----\n")
+    assert codex_http_client.custom_ca.normalize("-----BEGIN CERTIFICATE-----\n???\n-----END CERTIFICATE-----") is .None
+    assert codex_http_client.custom_ca.normalize("-----BEGIN TRUSTED CERTIFICATE-----\nMIA=\n-----END TRUSTED CERTIFICATE-----") is .None
 }

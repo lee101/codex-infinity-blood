@@ -183,6 +183,8 @@ lines = ["namespace codex_infinity_blood"]
 for name, _, fn, inputs in cases:
     lines += ["", f'test "Rust parity for {fn}" {{']
     prefix = "" if name == "terminal" else "codex_infinity_blood." + name + "."
+    if name == "hosts":
+        prefix = "codex_http_client.hosts."
     for val in inputs:
         exp = bytes(json.loads(next(results))).decode()
         if not fn.startswith("is_"):
@@ -192,9 +194,9 @@ for name, _, fn, inputs in cases:
 lines += ["", 'test "Rust runtime authorization and resource header tables" {']
 for field in header_names:
     expected = literal(json.loads(next(results)))
-    lines.append(f"    assert codex_infinity_blood.headers.rust_const_{field}() == {expected}")
+    lines.append(f"    assert codex_http_client.headers.rust_const_{field}() == {expected}")
 headers = json.loads(next(results))
-lines.append("    let reserved = codex_infinity_blood.headers.rust_const_RUNTIME_AUTH_HEADERS()")
+lines.append("    let reserved = codex_http_client.headers.rust_const_RUNTIME_AUTH_HEADERS()")
 lines.append(f"    assert reserved.len() == {len(headers)}")
 for index, name in enumerate(headers):
     lines.append(f"    assert reserved[{index}] == {literal(name)}")

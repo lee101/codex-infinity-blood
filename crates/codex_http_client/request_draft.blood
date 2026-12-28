@@ -1,10 +1,10 @@
-namespace codex_infinity_blood.request_draft
+namespace codex_http_client.request_draft
 
 @derive(Copy,std.Eq)
 pub enum BuildError { InvalidHeader, InvalidUrl, UnsafeRedirect, InvalidVersion }
-priv enum Update { Replace { values: Vec<codex_infinity_blood.redirect.Header> }, Append { value: codex_infinity_blood.redirect.Header } }
+priv enum Update { Replace { values: Vec<codex_http_client.redirect.Header> }, Append { value: codex_http_client.redirect.Header } }
 pub struct Draft {
-    priv request: codex_infinity_blood.redirect.Request,
+    priv request: codex_http_client.redirect.Request,
     priv updates: Vec<Update>,
     priv protected: bool,
     priv private_body: bool,
@@ -12,7 +12,7 @@ pub struct Draft {
     priv error: Option<BuildError>,
 }
 pub struct Built {
-    pub request: codex_infinity_blood.redirect.Request,
+    pub request: codex_http_client.redirect.Request,
     pub same_origin_redirects_only: bool,
     priv protected: bool,
     priv private_body: bool,
@@ -20,13 +20,13 @@ pub struct Built {
     priv budget_ns: Option<u64>,
 }
 
-pub fn Draft.from_request(move request: codex_infinity_blood.redirect.Request, protected: bool) -> Draft {
-    let codex_infinity_blood.redirect.Request { url, method, headers, body, version, timeout_ns } = move request
-    let base = codex_infinity_blood.redirect.Request { url: move url, method: move method, headers: [], body: move body, version: move version, timeout_ns }
+pub fn Draft.from_request(move request: codex_http_client.redirect.Request, protected: bool) -> Draft {
+    let codex_http_client.redirect.Request { url, method, headers, body, version, timeout_ns } = move request
+    let base = codex_http_client.redirect.Request { url: move url, method: move method, headers: [], body: move body, version: move version, timeout_ns }
     Draft { request: move base, updates: [.Replace(move headers)], protected, private_body: false, same_origin: false, error: .None }
 }
 pub fn Draft.new(method: str, move url: std.url.Url, protected: bool) -> Draft {
-    Draft.from_request(codex_infinity_blood.redirect.Request {
+    Draft.from_request(codex_http_client.redirect.Request {
         url: move url, method: method.clone(), headers: [], version: "HTTP/1.1", timeout_ns: .None, body: .None
     },protected)
 }
@@ -35,16 +35,16 @@ pub fn Draft.same_origin_redirects_only(mut d: Draft) {
     if !d.protected { d.error = .Some(.UnsafeRedirect); return }
     d.same_origin = true
 }
-pub fn Draft.headers(mut d: Draft, move values: Vec<codex_infinity_blood.redirect.Header>) {
+pub fn Draft.headers(mut d: Draft, move values: Vec<codex_http_client.redirect.Header>) {
     if d.error is .None { d.updates.push(.Replace(move values)) }
 }
 pub fn Draft.header(mut d: Draft, name: str, move value: Vec<u8>, sensitive: bool) {
     if d.error is .Some(_) { return }
-    let .Some(key) = codex_infinity_blood.provider_headers.canonical_name(name) else { d.error = .Some(.InvalidHeader); return }
+    let .Some(key) = codex_http_client.provider_headers.canonical_name(name) else { d.error = .Some(.InvalidHeader); return }
     for b in value {
         if (b < 32 && b != 9) || b == 127 { d.error = .Some(.InvalidHeader); return }
     }
-    d.updates.push(.Append(codex_infinity_blood.redirect.Header { name: key.clone(), value: move value, sensitive }))
+    d.updates.push(.Append(codex_http_client.redirect.Header { name: key.clone(), value: move value, sensitive }))
 }
 pub fn Draft.bearer_auth(mut d: Draft, token: str) {
     d.header("authorization",std.bytes.of_str("Bearer $token"),true)
@@ -137,7 +137,7 @@ priv fn decode_component(text: str) -> Option<str> {
 }
 
 // reqwest applies URL credentials before replaying user-supplied headers.
-priv fn authority(mut r: codex_infinity_blood.redirect.Request) -> bool {
+priv fn authority(mut r: codex_http_client.redirect.Request) -> bool {
     let info = r.url.userinfo
     if info.is_empty() { return true }
     let split = info.find(":") ?? info.len()
@@ -151,24 +151,24 @@ priv fn authority(mut r: codex_infinity_blood.redirect.Request) -> bool {
     let clean = std.url.parse("$prefix$tail") catch { _ => { return false } }
     let pair = std.bytes.of_str("${user}:${pass ?? ""}")
     let encoded = std.enc.base64_str(pair,.Standard)
-    r.headers.push(codex_infinity_blood.redirect.Header { name: "authorization", value: std.bytes.of_str("Basic $encoded"), sensitive: true })
+    r.headers.push(codex_http_client.redirect.Header { name: "authorization", value: std.bytes.of_str("Basic $encoded"), sensitive: true })
     r.url = move clean
     true
 }
 
 // Replace all values of each incoming name once. Preserve the order of
 // duplicates inside each group, including when other names intervene.
-priv fn replace_group(mut target: Vec<codex_infinity_blood.redirect.Header>, values: Vec<codex_infinity_blood.redirect.Header>) -> bool {
+priv fn replace_group(mut target: Vec<codex_http_client.redirect.Header>, values: Vec<codex_http_client.redirect.Header>) -> bool {
     let replaced = Map.new<str,bool>()
     for h in values {
-        let .Some(key) = codex_infinity_blood.provider_headers.canonical_name(h.name) else { return false }
+        let .Some(key) = codex_http_client.provider_headers.canonical_name(h.name) else { return false }
         for b in h.value { if (b < 32 && b != 9) || b == 127 { return false } }
         replaced.insert(key.clone(),true)
     }
     target.retain { old => replaced.get_view(old.name) is .None }
     for h in values {
-        let .Some(key) = codex_infinity_blood.provider_headers.canonical_name(h.name) else { return false }
-        target.push(codex_infinity_blood.redirect.Header { name: key.clone(), value: h.value.clone(), sensitive: h.sensitive })
+        let .Some(key) = codex_http_client.provider_headers.canonical_name(h.name) else { return false }
+        target.push(codex_http_client.redirect.Header { name: key.clone(), value: h.value.clone(), sensitive: h.sensitive })
     }
     true
 }
@@ -192,13 +192,13 @@ pub enum HopError { InvalidScheme, TooManyRedirects, DestinationDenied, Timeout,
 
 // Defaults are a typed HTTP multimap. Supply them once, before the first
 // send. An explicit value suppresses every default under that name.
-pub fn Built.apply_defaults(mut b: Built, values: Vec<codex_infinity_blood.redirect.Header>) fails { HopError } {
+pub fn Built.apply_defaults(mut b: Built, values: Vec<codex_http_client.redirect.Header>) fails { HopError } {
     if b.redirects != 0 { fail .InvalidDefaults }
     let seen = Map.new<str,bool>()
     for h in b.request.headers { seen.insert(h.name.clone(),true) }
-    let missing = Vec.new<codex_infinity_blood.redirect.Header>()
+    let missing = Vec.new<codex_http_client.redirect.Header>()
     for h in values {
-        let .Some(name) = codex_infinity_blood.provider_headers.canonical_name(h.name) else { fail .InvalidDefaults }
+        let .Some(name) = codex_http_client.provider_headers.canonical_name(h.name) else { fail .InvalidDefaults }
         if seen.get_view(name) is .None { missing.push(h.clone()) }
     }
     if !replace_group(mut b.request.headers,missing) { fail .InvalidDefaults }
@@ -218,17 +218,17 @@ pub fn Built.prepare_hop(mut b: Built, elapsed_ns: u64, route_changed: bool, uni
 
 // .None means the response must be returned without following it.
 pub fn Built.redirect(move b: Built, status: u64, location: str) -> Option<Built> fails { HopError } {
-    if !codex_infinity_blood.redirect.is_redirect(status) { return .None }
+    if !codex_http_client.redirect.is_redirect(status) { return .None }
     let previous = b.request.url.clone()
-    let .Some(url) = codex_infinity_blood.redirect.redirect_url(previous,location) else { return .None }
+    let .Some(url) = codex_http_client.redirect.redirect_url(previous,location) else { return .None }
     let replay = !b.private_body || b.redirects != 0
-    let result = codex_infinity_blood.redirect.redirect_request(status,move b.request,replay,url.clone())
+    let result = codex_http_client.redirect.redirect_request(status,move b.request,replay,url.clone())
     let .Some(next) = move result else { return .None }
     if url.scheme != "http" && url.scheme != "https" { fail .InvalidScheme }
-    if b.redirects >= codex_infinity_blood.redirect.max_redirects() { fail .TooManyRedirects }
-    if b.same_origin_redirects_only && !codex_infinity_blood.redirect.same_origin(previous,url) { fail .DestinationDenied }
-    codex_infinity_blood.redirect.remove_sensitive_headers(mut next.headers,previous,url,b.protected)
-    codex_infinity_blood.redirect.insert_referer(mut next.headers,previous,url)
+    if b.redirects >= codex_http_client.redirect.max_redirects() { fail .TooManyRedirects }
+    if b.same_origin_redirects_only && !codex_http_client.redirect.same_origin(previous,url) { fail .DestinationDenied }
+    codex_http_client.redirect.remove_sensitive_headers(mut next.headers,previous,url,b.protected)
+    codex_http_client.redirect.insert_referer(mut next.headers,previous,url)
     .Some(Built { request: move next, same_origin_redirects_only: b.same_origin_redirects_only,
         protected: b.protected, private_body: b.private_body, redirects: b.redirects+1, budget_ns: b.budget_ns })
 }

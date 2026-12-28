@@ -32,7 +32,6 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
         for source, name in [
             ("login/src/auth/api_key.rs", "api_key"),
             ("ollama/src/url.rs", "ollama"),
-            ("http-client/src/openai_headers.rs", "headers"),
             ("apply-patch/src/seek_sequence.rs", "patch"),
             ("utils/cli/src/legacy_fields.rs", "legacy"),
             ("utils/plugins/src/mcp_connector.rs", "connector"),
@@ -47,15 +46,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 stdout=sink,
                 check=True,
             )
-        subprocess.run(
-            [
-                sys.argv[2], "endpoints",
-                pathlib.Path(sys.argv[1]) / "http-client/src",
-                "codex_infinity_blood.hosts",
-            ],
-            stdout=sink,
-            check=True,
-        )
+    routes.write_text(routes.read_text().rstrip() + "\n")
     protocol = pathlib.Path(stage) / "wire.blood"
     with protocol.open("w") as sink:
         subprocess.run(
@@ -225,113 +216,8 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 pathlib.Path(sys.argv[1]) / "http-client/src/transport.rs",
                 "codex_infinity_blood.response_limit",
                 pathlib.Path(sys.argv[1]) / "http-client/src/response.rs",
-                "codex_infinity_blood.network_policy",
+                "codex_http_client.network_policy",
                 "--transport", "codex_infinity_blood.transport",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    cookies = pathlib.Path(stage) / "cookies.blood"
-    with cookies.open("w") as sink:
-        subprocess.run(
-            [sys.argv[2], "cookies", pathlib.Path(sys.argv[1]) / "http-client/src",
-             "codex_infinity_blood.cookies"],
-            stdout=sink, check=True,
-        )
-    proxy = pathlib.Path(stage) / "proxy.blood"
-    with proxy.open("w") as sink:
-        subprocess.run(
-            [sys.argv[2], "outbound-proxy", pathlib.Path(sys.argv[1]) / "http-client/src",
-             "codex_infinity_blood.proxy"],
-            stdout=sink, check=True,
-        )
-    tls = pathlib.Path(stage) / "tls_fallback.blood"
-    with tls.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2], "tls-fallback",
-                pathlib.Path(sys.argv[1]) / "http-client/src",
-                "codex_infinity_blood.tls_fallback",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    draft = pathlib.Path(stage) / "request_draft.blood"
-    with draft.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2], "request-draft",
-                pathlib.Path(sys.argv[1]) / "http-client/src",
-                "codex_infinity_blood.request_draft",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    request_body = pathlib.Path(stage) / "request_body.blood"
-    with request_body.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2], "request-body",
-                pathlib.Path(sys.argv[1]) / "http-client/src/request.rs",
-                pathlib.Path(sys.argv[1]) / "core/src/client.rs",
-                "codex_infinity_blood.request_body",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    ca = pathlib.Path(stage) / "custom_ca.blood"
-    with ca.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2], "custom-ca",
-                pathlib.Path(sys.argv[1]) / "http-client/src/custom_ca.rs",
-                "codex_infinity_blood.custom_ca",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    errors = pathlib.Path(stage) / "http_errors.blood"
-    with errors.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2], "http-errors",
-                pathlib.Path(sys.argv[1]) / "http-client/src",
-                "codex_infinity_blood.http_errors",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    retry = pathlib.Path(stage) / "retry_after.blood"
-    with retry.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2], "retry-after",
-                pathlib.Path(sys.argv[1]) / "http-client/src/retry_after.rs",
-                "codex_infinity_blood.retry_after",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    ids = pathlib.Path(stage) / "request_ids.blood"
-    with ids.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2], "request-ids",
-                pathlib.Path(sys.argv[1]) / "http-client/src/header_map.rs",
-                "codex_infinity_blood.request_ids",
-            ],
-            stdout=sink,
-            check=True,
-        )
-    headers = pathlib.Path(stage) / "provider_headers.blood"
-    with headers.open("w") as sink:
-        subprocess.run(
-            [
-                sys.argv[2], "headers",
-                pathlib.Path(sys.argv[1]) / "model-provider-info/src/lib.rs",
-                pathlib.Path(sys.argv[1]) / "http-client/src/openai_headers.rs",
-                "codex_infinity_blood.provider_headers",
-                "ModelProviderInfo", "create_openai_provider",
             ],
             stdout=sink,
             check=True,
@@ -364,33 +250,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
             stdout=sink,
             check=True,
         )
-    redirect = pathlib.Path(stage) / "redirect.blood"
-    with redirect.open("w") as sink:
-        subprocess.run(
-            [sys.argv[2], "redirect",
-             pathlib.Path(sys.argv[1]) / "http-client/src/route_aware_redirect.rs",
-             "codex_infinity_blood.redirect"],
-            stdout=sink, check=True,
-        )
-    network = pathlib.Path(stage) / "network_policy.blood"
-    with network.open("w") as sink:
-        subprocess.run(
-            [sys.argv[2], "network-policy", sys.argv[1], "codex_infinity_blood.network_policy"],
-            stdout=sink, check=True,
-        )
-    network.replace("network_policy.blood")
-    redirect.replace("redirect.blood")
     limit.replace("response_limit.blood")
-    cookies.replace("cookies.blood")
-    proxy.replace("proxy.blood")
-    tls.replace("tls_fallback.blood")
-    draft.replace("request_draft.blood")
-    request_body.replace("request_body.blood")
-    ca.replace("custom_ca.blood")
-    errors.replace("http_errors.blood")
-    retry.replace("retry_after.blood")
-    ids.replace("request_ids.blood")
-    headers.replace("provider_headers.blood")
     openssl_provider.replace("bindings/openssl_provider.blood")
     provider.replace("bindings/codex_utils_rustls_provider/lib.blood")
     guard.replace("prompt_guard.blood")

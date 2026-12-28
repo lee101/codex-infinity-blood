@@ -80,4 +80,37 @@ def stage_libraries(root, compiler, stage):
         for name, data in [("lib.blood", source), ("package.blood", manifest)]:
             (dest / name).write_text(data)
             queued.append((dest / name, directory / name))
+    for destination, data in http_library(root, compiler):
+        source = Path(stage) / destination
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text(data)
+        queued.append((source, destination))
     return queued
+
+
+HTTP_DIR = Path("crates/codex_http_client")
+HTTP_MODULES = set("""
+    cookies custom_ca headers hosts http_errors network_policy provider_headers
+    proxy redirect request_body request_draft request_ids retry_after tls_fallback
+""".split())
+
+
+def http_library(root, compiler):
+    units = json.loads(subprocess.check_output(
+        [compiler, "http-library", root, HTTP_DIR.name]
+    ))
+    if units.keys() != HTTP_MODULES:
+        raise SystemExit(f"Unexpected HTTP modules: {units.keys() ^ HTTP_MODULES}")
+    for name, code in units.items():
+        if not code.startswith(f"namespace {HTTP_DIR.name}.{name}\n"):
+            raise SystemExit(f"Unexpected HTTP namespace for {name}")
+        yield HTTP_DIR / f"{name}.blood", code
+    yield HTTP_DIR / "package.blood", """Package {
+    name: "codex_http_client"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+}
+"""

@@ -1,0 +1,13 @@
+namespace codex_http_client.headers
+
+pub fn rust_const_CHATGPT_ACCOUNT_ID_HEADER() -> str { "chatgpt-account-id" }
+
+pub fn rust_const_OPENAI_AGENT_ASSERTION_HEADER() -> str { "x-openai-agent-assertion" }
+
+pub fn rust_const_OPENAI_FEDRAMP_HEADER() -> str { "x-openai-fedramp" }
+
+pub fn rust_const_RUNTIME_AUTH_HEADERS() -> Vec<str> { ["authorization", "x-openai-agent-assertion", "chatgpt-account-id", "x-openai-fedramp"] }
+
+pub fn rust_const_OPENAI_ORGANIZATION_HEADER() -> str { "openai-organization" }
+
+pub fn rust_const_OPENAI_PROJECT_HEADER() -> str { "openai-project" }

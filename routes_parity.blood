@@ -294,18 +294,18 @@ test "Rust parity for sanitize_slug" {
 }
 
 test "Rust parity for is_allowed_chatgpt_host" {
-    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("") == false
-    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("chatgpt.com") == true
-    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("a.chatgpt.com") == true
-    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("a.b.chatgpt.com") == true
-    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("evilchatgpt.com") == false
-    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("chatgpt.com.evil") == false
-    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("chatgpt.com.") == false
-    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("CHATGPT.COM") == false
-    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("chat.openai.com") == true
-    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("x.chat.openai.com") == false
-    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("chatgpt-staging.com") == true
-    assert codex_infinity_blood.hosts.is_allowed_chatgpt_host("a.chatgpt-staging.com") == true
+    assert codex_http_client.hosts.is_allowed_chatgpt_host("") == false
+    assert codex_http_client.hosts.is_allowed_chatgpt_host("chatgpt.com") == true
+    assert codex_http_client.hosts.is_allowed_chatgpt_host("a.chatgpt.com") == true
+    assert codex_http_client.hosts.is_allowed_chatgpt_host("a.b.chatgpt.com") == true
+    assert codex_http_client.hosts.is_allowed_chatgpt_host("evilchatgpt.com") == false
+    assert codex_http_client.hosts.is_allowed_chatgpt_host("chatgpt.com.evil") == false
+    assert codex_http_client.hosts.is_allowed_chatgpt_host("chatgpt.com.") == false
+    assert codex_http_client.hosts.is_allowed_chatgpt_host("CHATGPT.COM") == false
+    assert codex_http_client.hosts.is_allowed_chatgpt_host("chat.openai.com") == true
+    assert codex_http_client.hosts.is_allowed_chatgpt_host("x.chat.openai.com") == false
+    assert codex_http_client.hosts.is_allowed_chatgpt_host("chatgpt-staging.com") == true
+    assert codex_http_client.hosts.is_allowed_chatgpt_host("a.chatgpt-staging.com") == true
 }
 
 test "Rust parity for is_fedramp_api_key" {
@@ -361,12 +361,12 @@ test "Rust parity for sanitize_terminal_text" {
 }
 
 test "Rust runtime authorization and resource header tables" {
-    assert codex_infinity_blood.headers.rust_const_CHATGPT_ACCOUNT_ID_HEADER() == "chatgpt-account-id"
-    assert codex_infinity_blood.headers.rust_const_OPENAI_AGENT_ASSERTION_HEADER() == "x-openai-agent-assertion"
-    assert codex_infinity_blood.headers.rust_const_OPENAI_FEDRAMP_HEADER() == "x-openai-fedramp"
-    assert codex_infinity_blood.headers.rust_const_OPENAI_ORGANIZATION_HEADER() == "openai-organization"
-    assert codex_infinity_blood.headers.rust_const_OPENAI_PROJECT_HEADER() == "openai-project"
-    let reserved = codex_infinity_blood.headers.rust_const_RUNTIME_AUTH_HEADERS()
+    assert codex_http_client.headers.rust_const_CHATGPT_ACCOUNT_ID_HEADER() == "chatgpt-account-id"
+    assert codex_http_client.headers.rust_const_OPENAI_AGENT_ASSERTION_HEADER() == "x-openai-agent-assertion"
+    assert codex_http_client.headers.rust_const_OPENAI_FEDRAMP_HEADER() == "x-openai-fedramp"
+    assert codex_http_client.headers.rust_const_OPENAI_ORGANIZATION_HEADER() == "openai-organization"
+    assert codex_http_client.headers.rust_const_OPENAI_PROJECT_HEADER() == "openai-project"
+    let reserved = codex_http_client.headers.rust_const_RUNTIME_AUTH_HEADERS()
     assert reserved.len() == 4
     assert reserved[0] == "authorization"
     assert reserved[1] == "x-openai-agent-assertion"

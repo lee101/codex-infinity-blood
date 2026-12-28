@@ -25,10 +25,10 @@ pub fn process(move child: std.sys.IoChild) -> Transfer {
 }
 priv fn problem() -> std.sys.IoError { std.sys.io(.Invalid,"native HTTPS transport failed") }
 priv fn add(h: Handle, name: str, value: str) needs { Driver } fails { std.sys.IoError } {
-    if !codex_infinity_blood.provider_headers.valid_header_value(value)
+    if !codex_http_client.provider_headers.valid_header_value(value)
         || Driver.header(h,std.bytes.of_str("$name: $value")) == 0 { fail problem() }
 }
-pub fn native(move built: codex_infinity_blood.request_draft.Built, ca: str, selectors: Map<str,str>, maximum: u64, unmanaged: bool) -> Transfer needs { Driver, Resolver, std.sys.Env } fails { std.sys.IoError } {
+pub fn native(move built: codex_http_client.request_draft.Built, ca: str, selectors: Map<str,str>, maximum: u64, unmanaged: bool) -> Transfer needs { Driver, Resolver, std.sys.Env } fails { std.sys.IoError } {
     let .Some(key) = std.sys.Env.var("OPENAI_API_KEY") else { fail problem() }
     let .Some(timeout) = built.request.timeout_ns else { fail problem() }
     let .Some(data) = move built.request.body else { fail problem() }
@@ -37,16 +37,16 @@ pub fn native(move built: codex_infinity_blood.request_draft.Built, ca: str, sel
     if policy != "default" && policy != "system" { fail problem() }
     let proxies = Map.new<str,str>()
     if reuse == 1 || policy == "system" {
-        for name in codex_infinity_blood.proxy.environment_names() {
+        for name in codex_http_client.proxy.environment_names() {
             if std.sys.Env.var(name) is .Some(value) { proxies.insert(name.clone(),value.clone()) }
         }
     }
     let address = ""
     let bypass = ""
-    let proxy_key = codex_infinity_blood.proxy.environment_key(proxies)
+    let proxy_key = codex_http_client.proxy.environment_key(proxies)
     if policy == "system" {
         let decision = Resolver.resolve(built.request.url.text)
-        let route = codex_infinity_blood.proxy.route(proxies,built.request.url.scheme,decision)
+        let route = codex_http_client.proxy.route(proxies,built.request.url.scheme,decision)
         match route {
             .Direct => {},
             .Proxy { url, no_proxy } => {
@@ -73,7 +73,7 @@ pub fn native(move built: codex_infinity_blood.request_draft.Built, ca: str, sel
     Transfer { child: .None, handle: .Some(h), upload: move data, scratch: Vec.filled<u8>(65536,0) }
 }
 
-pub fn Transfer.read_stdout_some(mut t: Transfer, mut bytes: std.bytes.Bytes, permit: codex_infinity_blood.network_policy.NetworkPermit) -> u64 needs { Driver, std.sys.Process } fails { std.sys.IoError } {
+pub fn Transfer.read_stdout_some(mut t: Transfer, mut bytes: std.bytes.Bytes, permit: codex_http_client.network_policy.NetworkPermit) -> u64 needs { Driver, std.sys.Process } fails { std.sys.IoError } {
     match move t.child {
         .Some(child) => {
             let result = try child.read_stdout_some(mut bytes)
@@ -116,7 +116,7 @@ pub fn Transfer.abort(move t: Transfer) needs { Driver, std.sys.Process } {
 priv fn diagnostics(h: Handle, mut scratch: Vec<u8>) -> str needs { Driver } {
     let w = std.json.Writer.new()
     w.begin_object()
-    let names = codex_infinity_blood.request_ids.preferred_header_names()
+    let names = codex_http_client.request_ids.preferred_header_names()
     names.push("retry-after")
     for key in names {
         let n = Driver.first(h,std.bytes.of_str(key),mut scratch)

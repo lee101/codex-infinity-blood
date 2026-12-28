@@ -21,7 +21,7 @@ priv fn event_retry(obj: std.json.Cursor) -> str needs { std.sys.Clock } fails {
             .Bool => if field.value.as_bool()? { "true" } else { "false" },
             _ => { continue },
         }
-        if codex_infinity_blood.provider_headers.valid_header_value(value) {
+        if codex_http_client.provider_headers.valid_header_value(value) {
             mapped.insert(move name, move value)
         }
     }

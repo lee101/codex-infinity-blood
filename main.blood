@@ -197,7 +197,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
             let report = endpoint_report(a[2])
             std.sys.Stdio.write_out("$report\n")?
         } else if a.len() == 3 && a[1] == "host" {
-            let allowed = codex_infinity_blood.hosts.is_allowed_chatgpt_host(a[2])
+            let allowed = codex_http_client.hosts.is_allowed_chatgpt_host(a[2])
             std.sys.Stdio.write_out("chatgpt_host=$allowed\n")?
         } else if a.len() == 3 && a[1] == "ollama" {
             let compatible = codex_infinity_blood.ollama.is_openai_compatible_base_url(a[2])

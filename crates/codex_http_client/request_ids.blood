@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.request_ids
+namespace codex_http_client.request_ids
 
 // Caller supplies lowercase names and the first value per name.
 priv fn read_id(headers: Map<str, str>, name: str) -> Option<str> {

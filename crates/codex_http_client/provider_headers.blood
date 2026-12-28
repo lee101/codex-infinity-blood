@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.provider_headers
+namespace codex_http_client.provider_headers
 
 pub fn create_openai_provider_env_http_headers() -> Map<str, str> {
     let result = Map.new<str, str>()

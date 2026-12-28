@@ -16,7 +16,7 @@ pub extern service SystemProxy {
     fn pac(list: List, i: u64, timeout: u64) -> Option<List> = "cib_http_pac"
 }
 
-priv fn candidate(list: List, i: u64) -> codex_infinity_blood.proxy.Candidate needs { SystemProxy } {
+priv fn candidate(list: List, i: u64) -> codex_http_client.proxy.Candidate needs { SystemProxy } {
     let host = Vec.filled<u8>(4096,0)
     let port = Vec.filled<i32>(1,0)
     let n = SystemProxy.entry(list,i,mut host,mut port)
@@ -28,15 +28,15 @@ priv fn candidate(list: List, i: u64) -> codex_infinity_blood.proxy.Candidate ne
     .Http { host: name.clone(), port: port[0] }
 }
 
-priv fn select_list(list: List, depth: u64) -> codex_infinity_blood.proxy.Decision needs { SystemProxy } {
-    codex_infinity_blood.proxy.choose(SystemProxy.count(list),
+priv fn select_list(list: List, depth: u64) -> codex_http_client.proxy.Decision needs { SystemProxy } {
+    codex_http_client.proxy.choose(SystemProxy.count(list),
         { i => candidate(list,i) },
         { i => select_pac(list,i,depth) })
 }
 
-priv fn select_pac(list: List, index: u64, depth: u64) -> codex_infinity_blood.proxy.Decision needs { SystemProxy } {
+priv fn select_pac(list: List, index: u64, depth: u64) -> codex_http_client.proxy.Decision needs { SystemProxy } {
     if depth >= 4 { return .Unavailable }
-    let .Some(child) = SystemProxy.pac(list,index,codex_infinity_blood.proxy.pac_timeout_seconds()) else { return .Unavailable }
+    let .Some(child) = SystemProxy.pac(list,index,codex_http_client.proxy.pac_timeout_seconds()) else { return .Unavailable }
     defer SystemProxy.release(child)
     select_list(child,depth+1)
 }
@@ -51,7 +51,7 @@ priv fn win_field(settings: WinSettings, stage: u64, bypass: u8) -> Option<str> 
     .Some(move value)
 }
 
-priv fn win_stage(settings: WinSettings, stage: u64) -> codex_infinity_blood.proxy.WinResult needs { SystemProxy } {
+priv fn win_stage(settings: WinSettings, stage: u64) -> codex_http_client.proxy.WinResult needs { SystemProxy } {
     let code = SystemProxy.win_lookup(settings,stage)
     if code == 1 { return .Direct }
     if code != 2 { return .Unavailable }
@@ -60,15 +60,15 @@ priv fn win_stage(settings: WinSettings, stage: u64) -> codex_infinity_blood.pro
     .Named { servers: move servers, bypass: move bypass }
 }
 
-priv fn win_discover(url: str) -> codex_infinity_blood.proxy.Decision needs { SystemProxy } {
+priv fn win_discover(url: str) -> codex_http_client.proxy.Decision needs { SystemProxy } {
     let origin = std.url.parse(url) catch { _ => { return .Unavailable } }
     let .Some(settings) = SystemProxy.win_open(std.bytes.of_str(url)) else { return .Unavailable }
     defer SystemProxy.win_free(settings)
     let port = origin.port ?? (if origin.scheme == "https" { 443u16 } else { 80u16 })
-    codex_infinity_blood.proxy.windows_route(origin.scheme,origin.host,port.to_u64(),{ stage => win_stage(settings,stage) })
+    codex_http_client.proxy.windows_route(origin.scheme,origin.host,port.to_u64(),{ stage => win_stage(settings,stage) })
 }
 
-priv fn discover(url: str) -> codex_infinity_blood.proxy.Decision needs { SystemProxy } {
+priv fn discover(url: str) -> codex_http_client.proxy.Decision needs { SystemProxy } {
     if std.os.target() is .Windows { return win_discover(url) }
     let .Some(list) = SystemProxy.discover(std.bytes.of_str(url)) else { return .Unavailable }
     defer SystemProxy.release(list)
@@ -76,13 +76,13 @@ priv fn discover(url: str) -> codex_infinity_blood.proxy.Decision needs { System
 }
 
 pub service Resolver {
-    fn resolve(url: str) -> codex_infinity_blood.proxy.Decision
+    fn resolve(url: str) -> codex_http_client.proxy.Decision
 }
 
 pub layer LiveResolver(): Resolver needs { SystemProxy, std.sys.Clock } {
-    let cache: codex_infinity_blood.proxy.Cache = codex_infinity_blood.proxy.Cache.new()
-    defer codex_infinity_blood.proxy.close(move cache)
-    fn resolve(url: str) -> codex_infinity_blood.proxy.Decision {
+    let cache: codex_http_client.proxy.Cache = codex_http_client.proxy.Cache.new()
+    defer codex_http_client.proxy.close(move cache)
+    fn resolve(url: str) -> codex_http_client.proxy.Decision {
         cache.resolve(url,{ => std.sys.Clock.now() },{ target => discover(target) })
     }
 }

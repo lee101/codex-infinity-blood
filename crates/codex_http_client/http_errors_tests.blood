@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.http_errors
+namespace codex_http_client.http_errors
 
 priv fn failure(connect: bool, timeout: bool) -> RouteAwareRequestError {
     .Request(RequestFailure {
@@ -37,17 +37,17 @@ test "route construction and network failures remain distinct" {
 }
 
 test "HTTP summary excludes URL, headers and body while advice keeps its deadline" {
-    let h = codex_infinity_blood.request_ids.CodexHeaderMap.default()
-    h.append(codex_infinity_blood.request_ids.Header {
+    let h = codex_http_client.request_ids.CodexHeaderMap.default()
+    h.append(codex_http_client.request_ids.Header {
         name: "authorization", bytes: std.bytes.of_str("secret"), sensitive: true,
     })
     let e: TransportError = .Http {
         status: 429, url: .Some("secret"), headers: .Some(move h), body: .Some("secret"),
-        retry_after: codex_infinity_blood.retry_after.from_header_at("5", 0, 2000000000),
+        retry_after: codex_http_client.retry_after.from_header_at("5", 0, 2000000000),
     }
     assert e.summary() == "HTTP 429"
     let .Some(first) = e.retry_after() else { assert false; return }
-    assert codex_infinity_blood.retry_after.remaining_at(first,4000000000).seconds == 3
+    assert codex_http_client.retry_after.remaining_at(first,4000000000).seconds == 3
     let .Some(second) = e.retry_after() else { assert false; return }
-    assert codex_infinity_blood.retry_after.remaining_at(second,8000000000).seconds == 0
+    assert codex_http_client.retry_after.remaining_at(second,8000000000).seconds == 0
 }

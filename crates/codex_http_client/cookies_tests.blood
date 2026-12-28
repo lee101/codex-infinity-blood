@@ -1,6 +1,6 @@
-namespace codex_infinity_blood.cookies
+namespace codex_http_client.cookies
 
-priv fn header_text(header: Option<codex_infinity_blood.redirect.Header>) -> str {
+priv fn header_text(header: Option<codex_http_client.redirect.Header>) -> str {
     let .Some(value) = header else { return "" }
     assert value.sensitive && value.name == "cookie"
     value.value.to_str() ?? "invalid"
@@ -52,13 +52,13 @@ test "explicit cookie on a built request takes precedence and redirect drops the
         let store = Infrastructure.new()?
         let uri = "https://chatgpt.com/api"
         store.store(uri, ["__cf_bm=one; Secure"],1)
-        let d = codex_infinity_blood.request_draft.Draft.new("GET",std.url.parse(uri)?,true)
-        let .Ok(b) = codex_infinity_blood.request_draft.Draft.build(move d) else { assert false; return }
+        let d = codex_http_client.request_draft.Draft.new("GET",std.url.parse(uri)?,true)
+        let .Ok(b) = codex_http_client.request_draft.Draft.build(move d) else { assert false; return }
         store.apply(mut b.request,[],2)
         assert b.request.headers.len() == 1 && b.request.headers[0].sensitive
         store.apply(mut b.request,["owner=two"],3)
         assert b.request.headers.len() == 1 && b.request.headers[0].value.to_str()? == "__cf_bm=one"
-        let .Some(next) = codex_infinity_blood.request_draft.Built.redirect(move b,302,"https://other.chatgpt.com/")? else { assert false; return }
+        let .Some(next) = codex_http_client.request_draft.Built.redirect(move b,302,"https://other.chatgpt.com/")? else { assert false; return }
         for h in next.request.headers { assert h.name != "cookie" }
     }
 }

@@ -39,31 +39,31 @@ fn response_limit_bytes() -> u64 { 16777216 }
 
 fn report_response_limit() needs { std.sys.Stdio } {
     let limit = response_limit_bytes()
-    let err: codex_infinity_blood.http_errors.TransportError = .ResponseTooLarge { max_bytes: limit }
+    let err: codex_http_client.http_errors.TransportError = .ResponseTooLarge { max_bytes: limit }
     std.sys.Stdio.eprintln("cib: ${err.summary()} (${limit/1048576} MiB)")
 }
 
 priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: AuthorizedEndpoint) -> codex_infinity_blood.transport.Transfer needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     endpoint.permit.check() catch { _ => { fail std.sys.io(.Invalid,"application network policy denied") } }
     // API keys do not use the Codex backend, even when compression is enabled.
-    let compression = codex_infinity_blood.request_body.responses_request_compression(true, false, true)
-    let json = codex_infinity_blood.request_body.encoded_json(move payload)
+    let compression = codex_http_client.request_body.responses_request_compression(true, false, true)
+    let json = codex_http_client.request_body.encoded_json(move payload)
     json.omit_from_logs()
-    let .Ok(prepared) = codex_infinity_blood.request_body.into_prepared(move json, [], compression, false) else {
+    let .Ok(prepared) = codex_http_client.request_body.into_prepared(move json, [], compression, false) else {
         fail std.sys.io(.Invalid, "cannot prepare request body")
     }
-    let draft = codex_infinity_blood.request_draft.Draft.new("POST",endpoint.url.clone(),false)
+    let draft = codex_http_client.request_draft.Draft.new("POST",endpoint.url.clone(),false)
     for h in prepared.headers { draft.header(h.name,h.value.clone(),false) }
-    draft.body(codex_infinity_blood.request_body.Body.into_bytes(move prepared.body))
+    draft.body(codex_http_client.request_body.Body.into_bytes(move prepared.body))
     draft.timeout(300000000000)
-    let .Ok(built) = codex_infinity_blood.request_draft.Draft.build(move draft) else {
+    let .Ok(built) = codex_http_client.request_draft.Draft.build(move draft) else {
         fail std.sys.io(.Invalid,"cannot build request")
     }
     if built.request.url.text != endpoint.destination || built.request.method != "POST" {
         fail std.sys.io(.Invalid,"unexpected request destination or method")
     }
-    let variables = codex_infinity_blood.provider_headers.create_openai_provider_env_http_headers()
-    let selectors = codex_infinity_blood.provider_headers.build_header_map(Map.new<str, str>(), variables)
+    let variables = codex_http_client.provider_headers.create_openai_provider_env_http_headers()
+    let selectors = codex_http_client.provider_headers.build_header_map(Map.new<str, str>(), variables)
     let mode = std.os.env("CIB_HTTP_TRANSPORT") ?? "native"
     if mode == "native" {
         return codex_infinity_blood.transport.native(move built,ca,selectors,response_limit_bytes(),endpoint.file is .None)?
@@ -123,12 +123,12 @@ priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: Authoriz
 // Only consume the first value per name. Never print curl diagnostics or bodies.
 priv fn error_request_id(raw: str) -> str needs { std.sys.Env } fails { std.json.Bad } {
     let root = std.json.Cursor.new(raw)
-    let first = codex_infinity_blood.request_ids.CodexHeaderMap.default()
-    let names = codex_infinity_blood.request_ids.preferred_header_names()
+    let first = codex_http_client.request_ids.CodexHeaderMap.default()
+    let names = codex_http_client.request_ids.preferred_header_names()
     for name in names {
         let .Some(values) = root.opt_field(name)? else { continue }
         let .Some(value) = values.next_elem()? else { continue }
-        first.append(codex_infinity_blood.request_ids.Header {
+        first.append(codex_http_client.request_ids.Header {
             name: name.clone(), bytes: std.bytes.of_str(value.as_str()?), sensitive: false
         })
     }
@@ -145,20 +145,20 @@ priv fn error_request_id(raw: str) -> str needs { std.sys.Env } fails { std.json
 }
 
 // Server advice is informational. Never replay a POST on an HTTP error.
-priv fn retry_header(raw: str) -> Option<codex_infinity_blood.retry_after.RetryAfter> needs { std.sys.Clock } fails { std.json.Bad } {
+priv fn retry_header(raw: str) -> Option<codex_http_client.retry_after.RetryAfter> needs { std.sys.Clock } fails { std.json.Bad } {
     let root = std.json.Cursor.new(raw)
     let .Some(values) = root.opt_field("retry-after")? else { return .None }
     let .Some(value) = values.next_elem()? else { return .None }
-    codex_infinity_blood.retry_after.from_header(value.as_str()?)
+    codex_http_client.retry_after.from_header(value.as_str()?)
 }
 
 fn retry_message(first: Map<str, str>) -> str needs { std.sys.Clock } {
-    remaining_message(codex_infinity_blood.retry_after.from_headers(first))
+    remaining_message(codex_http_client.retry_after.from_headers(first))
 }
 
-priv fn remaining_message(value: Option<codex_infinity_blood.retry_after.RetryAfter>) -> str needs { std.sys.Clock } {
+priv fn remaining_message(value: Option<codex_http_client.retry_after.RetryAfter>) -> str needs { std.sys.Clock } {
     let .Some(advice) = value else { return "" }
-    let delay = codex_infinity_blood.retry_after.remaining_delay(advice)
+    let delay = codex_http_client.retry_after.remaining_delay(advice)
     let seconds = if delay.nanos > 0 { delay.seconds + 1 } else { delay.seconds }
     " (Retry-After: ${seconds}s)"
 }
@@ -169,7 +169,7 @@ fn request_error_suffix(response: std.sys.Output) -> str needs { std.sys.Clock, 
     let .Code(code) = response.status else { return "" }
     if code == 0 { return "" }
     if code != 22 {
-        let error = codex_infinity_blood.http_errors.map_error(.Request(codex_infinity_blood.http_errors.RequestFailure {
+        let error = codex_http_client.http_errors.map_error(.Request(codex_http_client.http_errors.RequestFailure {
             url: .None, reason: "", connect: code == 5 || code == 6 || code == 7 || code == 35 || code == 60,
             timeout: code == 28,
         }))
@@ -181,7 +181,7 @@ fn request_error_suffix(response: std.sys.Output) -> str needs { std.sys.Clock, 
     let status = std.num.parse_u64(text[0..3]) ?? 0
     if status < 400 { return "" }
     let raw = if text.len() <= 65540 { text[4..text.len()].clone() } else { "" }
-    let error: codex_infinity_blood.http_errors.TransportError = .Http {
+    let error: codex_http_client.http_errors.TransportError = .Http {
         status: status, url: .None, headers: .None, body: .None,
         retry_after: retry_header(raw) ?? .None,
     }

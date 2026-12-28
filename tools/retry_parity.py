@@ -13,14 +13,14 @@ root, compiler, blood = sys.argv[1:]
 root = Path(root).resolve()
 source = root / "http-client/src/retry_after.rs"
 generated = subprocess.check_output(
-    [compiler, "retry-after", source, "codex_infinity_blood.retry_after"]
+    [compiler, "retry-after", source, "codex_http_client.retry_after"]
 )
-if generated != Path("retry_after.blood").read_bytes():
+if generated != Path("crates/codex_http_client/retry_after.blood").read_bytes():
     raise SystemExit("Stale retry_after.blood")
 errors = subprocess.check_output(
-    [compiler, "http-errors", source.parent, "codex_infinity_blood.http_errors"]
+    [compiler, "http-errors", source.parent, "codex_http_client.http_errors"]
 )
-if errors != Path("http_errors.blood").read_bytes():
+if errors != Path("crates/codex_http_client/http_errors.blood").read_bytes():
     raise SystemExit("Stale http_errors.blood")
 packages = tomllib.loads((root / "Cargo.lock").read_text())["package"]
 
@@ -123,14 +123,14 @@ fn main(){
 }
 """
 driver = r"""
-namespace codex_infinity_blood.retry_after
+namespace codex_http_client.retry_after
 pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let bytes = std.sys.Stdio.read_all_bytes(1048576)?
     let raw = bytes.to_str() catch { _ => { return 1 } }
     let cases = std.json.decode<Vec<str>>(raw) catch { _ => { return 2 } }
     let base: u64 = 9800000000
     for value in cases {
-        let failure: codex_infinity_blood.http_errors.TransportError = .Http {
+        let failure: codex_http_client.http_errors.TransportError = .Http {
             status: 429, url: .None, headers: .None, body: .None,
             retry_after: from_header_at(value, 1704067200875000000i64, base),
         }
@@ -164,12 +164,12 @@ serde_json="1"
         ["cargo", "build", "--offline", "--target-dir", "target"], cwd=stage, check=True
     )
     (stage / "package.blood").write_text(
-        'Package { name: "codex_infinity_blood", version: "0.1.0", entry: "codex_infinity_blood.retry_after.main" }\n'
+        'Package { name: "codex_http_client", version: "0.1.0", entry: "codex_http_client.retry_after.main" }\n'
     )
     (stage / "library.blood").write_bytes(generated)
     (stage / "errors.blood").write_bytes(errors)
     for name in ("network_policy.blood", "request_ids.blood"):
-        (stage / name).write_bytes(Path(name).read_bytes())
+        (stage / name).write_bytes(Path("crates/codex_http_client", name).read_bytes())
     (stage / "main.blood").write_text(driver)
     subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)
 

@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.tls_fallback
+namespace codex_http_client.tls_fallback
 
 // Neither routes nor error chains implement Show. They can contain credentials.
 @derive(std.Eq)
@@ -103,9 +103,9 @@ pub enum RetryResult<R,E> { OriginalError, TimedOut, Failed { error: E }, Respon
 // and transport outside the mutex, under the original permit and deadline.
 pub fn RustlsClientCache.retry<V: std.Portable + std.Storable + std.Clone,R: std.Storable,E: std.Storable>(
     cache: RustlsClientCache<V>, route: Route, selected: Backend,
-    replay: Option<codex_infinity_blood.request_draft.Built>, error: Failure, proxy_pipe: bool,
+    replay: Option<codex_http_client.request_draft.Built>, error: Failure, proxy_pipe: bool,
     factory: |Route,bool| -> Result<V,E> from {}, elapsed_ns: || -> u64,
-    execute: |V,codex_infinity_blood.request_draft.Built| -> Result<R,E> from {}
+    execute: |V,codex_http_client.request_draft.Built| -> Result<R,E> from {}
 ) -> RetryResult<R,E> {
     let .Some(original) = replay else { return .OriginalError }
     if original.request.url.scheme != "https" || selected == .RustlsFallback || !should_retry_with_rustls(error) {

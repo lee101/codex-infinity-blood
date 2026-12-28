@@ -101,14 +101,14 @@ fn main(){
 }
 """.replace("METHOD", method).replace("COUNT", str(len(values) + 1))
 driver = r"""
-namespace codex_infinity_blood
+namespace codex_http_client
 
 fn run(key:str, value:str, variable:str) needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
     let extra = Map.new<str,str>()
     extra.insert(key.clone(), value.clone())
     let variables = Map.new<str,str>()
     variables.insert("X-VAL",variable.clone())
-    let output = codex_infinity_blood.provider_headers.build_header_map(extra,variables)
+    let output = codex_http_client.provider_headers.build_header_map(extra,variables)
     std.sys.Stdio.write_out("${std.json.encode(output)}\n")?
 }
 
@@ -119,21 +119,21 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
         std.text.push_scalar(mut c,n.to_u32())
         first.insert("x-request-id", move c)
         first.insert("x-oai-request-id","backup")
-        let .Some(id) = codex_infinity_blood.request_ids.preferred_request_id(first) else { return }
+        let .Some(id) = codex_http_client.request_ids.preferred_request_id(first) else { return }
         std.sys.Stdio.write_out("${std.json.encode(id)}\n")?
     }
     for n in 0..=255 {
         for k in 0..2 {
-            let h = codex_infinity_blood.request_ids.CodexHeaderMap.default()
+            let h = codex_http_client.request_ids.CodexHeaderMap.default()
             let bytes = Vec.new<u8>()
             if n == 9 || (n >= 32 && n != 127) { bytes.push(n.to_u8()) }
-            h.append(codex_infinity_blood.request_ids.Header { name:"X-Request-ID",bytes:move bytes,sensitive:k==1 })
-            h.append(codex_infinity_blood.request_ids.Header { name:"x-request-id",bytes:std.bytes.of_str("duplicate"),sensitive:false })
-            h.append(codex_infinity_blood.request_ids.Header { name:"x-ms-request-id",bytes:std.bytes.of_str("ms"),sensitive:false })
-            h.append(codex_infinity_blood.request_ids.Header { name:"cf-ray",bytes:std.bytes.of_str("ray"),sensitive:false })
-            h.append(codex_infinity_blood.request_ids.Header { name:"authorization",bytes:std.bytes.of_str("excluded"),sensitive:false })
+            h.append(codex_http_client.request_ids.Header { name:"X-Request-ID",bytes:move bytes,sensitive:k==1 })
+            h.append(codex_http_client.request_ids.Header { name:"x-request-id",bytes:std.bytes.of_str("duplicate"),sensitive:false })
+            h.append(codex_http_client.request_ids.Header { name:"x-ms-request-id",bytes:std.bytes.of_str("ms"),sensitive:false })
+            h.append(codex_http_client.request_ids.Header { name:"cf-ray",bytes:std.bytes.of_str("ray"),sensitive:false })
+            h.append(codex_http_client.request_ids.Header { name:"authorization",bytes:std.bytes.of_str("excluded"),sensitive:false })
             let summary = h.request_id_summary()
-            let copy = codex_infinity_blood.request_ids.CodexHeaderMap.into_http(h.copy_request_id_headers())
+            let copy = codex_http_client.request_ids.CodexHeaderMap.into_http(h.copy_request_id_headers())
             let w = std.json.Writer.new()
             w.begin_array()
             w.value(h.preferred_request_id() ?? "")
@@ -186,7 +186,7 @@ with tempfile.TemporaryDirectory() as tmp:
         f.write('[dev-dependencies]\npretty_assertions="1"\n')
     (stage / "src/main.rs").write_text(rust)
     subprocess.run(["cargo", "test", "--offline", "--quiet"], cwd=stage, check=True)
-    shutil.copyfile("request_ids.blood", stage / "request_ids.blood")
+    shutil.copyfile("crates/codex_http_client/request_ids.blood", stage / "request_ids.blood")
     target = stage / "target"
     subprocess.run(
         ["cargo", "build", "--release", "--offline", "--target-dir", target],
@@ -194,10 +194,10 @@ with tempfile.TemporaryDirectory() as tmp:
         check=True,
     )
     (stage / "package.blood").write_text(
-        'Package { name: "codex_infinity_blood", version: "0.1.0", entry: "codex_infinity_blood.main" }\n'
+        'Package { name: "codex_http_client", version: "0.1.0", entry: "codex_http_client.main" }\n'
     )
     (stage / "main.blood").write_text(driver)
-    shutil.copyfile("provider_headers.blood", stage / "provider_headers.blood")
+    shutil.copyfile("crates/codex_http_client/provider_headers.blood", stage / "provider_headers.blood")
     subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)
 
     def results(binary):

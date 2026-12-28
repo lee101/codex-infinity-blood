@@ -32,6 +32,7 @@ generate:
 check:
 	$(BLOOD) check
 test: cib
+	python3 tools/http_consumer.py "$(BLOOD)"
 	$(BLOOD) test
 	python3 tests/cli.py
 	python3 tests/catalog.py

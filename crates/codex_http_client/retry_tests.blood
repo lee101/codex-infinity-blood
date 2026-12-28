@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.retry_after
+namespace codex_http_client.retry_after
 
 test "retry advice keeps its deadline across multiple callers" {
     provide { std.sys.Clock.Test } {

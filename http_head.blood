@@ -54,7 +54,7 @@ priv fn scan_head(mut h: HttpHead, chunk: [u8]) -> HeadResult {
         } else if h.line_size == 0 {
             if h.status < 200 { h.status = 0; continue }
             if h.status < 300 { return .Body(i+1) }
-            if codex_infinity_blood.redirect.is_redirect(h.status) { return .Redirect }
+            if codex_http_client.redirect.is_redirect(h.status) { return .Redirect }
             if h.status >= 400 { return .Error(i+1) }
             return .Invalid
         }

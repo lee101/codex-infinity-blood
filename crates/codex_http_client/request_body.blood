@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.request_body
+namespace codex_http_client.request_body
 
 pub fn should_compress(v_enabled: bool, v_codex_backend: bool, v_openai: bool) -> bool {
     ((v_enabled && v_codex_backend) && v_openai)

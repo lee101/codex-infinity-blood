@@ -14,9 +14,9 @@ generated = subprocess.check_output(
 )
 if (
     generated.replace(
-        b"namespace probe.body", b"namespace codex_infinity_blood.request_body"
+        b"namespace probe.body", b"namespace codex_http_client.request_body"
     )
-    != Path("request_body.blood").read_bytes()
+    != Path("crates/codex_http_client/request_body.blood").read_bytes()
 ):
     raise SystemExit("stale request_body.blood")
 

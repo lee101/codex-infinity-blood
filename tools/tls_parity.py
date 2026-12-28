@@ -13,9 +13,9 @@ root, compiler, blood = sys.argv[1:]
 root = Path(root).resolve()
 source = root / "http-client/src"
 fresh = subprocess.check_output(
-    [compiler, "tls-fallback", source, "codex_infinity_blood.tls_fallback"]
+    [compiler, "tls-fallback", source, "codex_http_client.tls_fallback"]
 )
-assert fresh == Path("tls_fallback.blood").read_bytes(), "stale TLS fallback"
+assert fresh == Path("crates/codex_http_client/tls_fallback.blood").read_bytes(), "stale TLS fallback"
 packages = tomllib.loads((root / "Cargo.lock").read_text())["package"]
 
 
@@ -33,10 +33,10 @@ with tempfile.TemporaryDirectory() as tmp:
     src = stage / "src"
     src.mkdir()
     for name in ["tls_fallback", "request_draft", "redirect", "provider_headers"]:
-        shutil.copyfile(name + ".blood", stage / (name + ".blood"))
-    shutil.copyfile("tools/tls/probe.blood", stage / "probe.blood")
+        shutil.copyfile("crates/codex_http_client/" + name + ".blood", stage / (name + ".blood"))
+    shutil.copyfile("tools/tls/probe.blood.in", stage / "probe.blood")
     (stage / "package.blood").write_text(
-        'Package { name: "codex_infinity_blood", version: "0.1.0", entry: "codex_infinity_blood.tls_fallback.main" }'
+        'Package { name: "codex_http_client", version: "0.1.0", entry: "codex_http_client.tls_fallback.main" }'
     )
     subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)
     shutil.copyfile("tools/tls/oracle.rs", src / "main.rs")
@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory() as tmp:
     matrix = tests.split("let errors = ", 1)[1].split("];", 1)[0] + "]"
     cases = ast.literal_eval(matrix.replace("true", "True").replace("false", "False"))
     checks = [
-        "namespace codex_infinity_blood.tls_fallback",
+        "namespace codex_http_client.tls_fallback",
         'test "upstream negotiation messages" {',
     ]
     for message, expected in cases:

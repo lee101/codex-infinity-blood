@@ -12,9 +12,9 @@ root, compiler, blood = sys.argv[1:]
 root = Path(root).resolve()
 src = root / "http-client/src"
 fresh = subprocess.check_output(
-    [compiler, "cookies", src, "codex_infinity_blood.cookies"]
+    [compiler, "cookies", src, "codex_http_client.cookies"]
 )
-if fresh != Path("cookies.blood").read_bytes():
+if fresh != Path("crates/codex_http_client/cookies.blood").read_bytes():
     raise SystemExit("Stale HTTP cookie translation")
 packages = tomllib.loads((root / "Cargo.lock").read_text())["package"]
 
@@ -137,8 +137,8 @@ fn main(){
 }
 """
 driver = r"""
-namespace codex_infinity_blood
-priv fn show_cookie(value: Option<codex_infinity_blood.redirect.Header>) -> str {
+namespace codex_http_client
+priv fn show_cookie(value: Option<codex_http_client.redirect.Header>) -> str {
     let .Some(h) = value else { return "" }
     assert h.sensitive
     h.value.to_str() ?? "invalid"
@@ -146,7 +146,7 @@ priv fn show_cookie(value: Option<codex_infinity_blood.redirect.Header>) -> str 
 pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     provide { std.sys.Host } {
         let cases = std.json.decode<Vec<Vec<str>>>(std.sys.Stdio.read_all_bytes(1048576)?.to_str()?)?
-        let jar = codex_infinity_blood.cookies.Infrastructure.new()?
+        let jar = codex_http_client.cookies.Infrastructure.new()?
         let now = std.sys.Clock.wall().ns / 1000000000
         for row in cases {
             let headers = Vec.new<str>()
@@ -154,7 +154,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
             jar.store(row[0],headers,now)
             let fields = Vec.new<str>()
             fields.push(show_cookie(jar.header(row[1],["configured=local"],now)))
-            if codex_infinity_blood.cookies.RoutingPin.capture(row[0],headers,now)? is .Some(pin) {
+            if codex_http_client.cookies.RoutingPin.capture(row[0],headers,now)? is .Some(pin) {
                 fields.push(show_cookie(pin.header(row[1],.None,now)))
                 fields.push(show_cookie(pin.header(row[1],.Some("__oailb=old; owner=keep; __cflb=old"),now)))
             } else { fields.push(""); fields.push("") }
@@ -184,16 +184,16 @@ url="={version("url", "2.")}"
 serde_json="1"
 """)
     for file in ["cookies.blood", "redirect.blood"]:
-        shutil.copyfile(file, stage / file)
+        shutil.copyfile("crates/codex_http_client/" + file, stage / file)
     (stage / "hosts.blood").write_bytes(
         subprocess.check_output(
-            [compiler, "endpoints", src, "codex_infinity_blood.hosts"]
+            [compiler, "endpoints", src, "codex_http_client.hosts"]
         )
     )
     (stage / "main.blood").write_text(driver)
     dep = next(
         line
-        for line in Path("package.blood").read_text().splitlines()
+        for line in Path("crates/codex_http_client/package.blood").read_text().splitlines()
         if 'name: "http"' in line
     )
     grants = (
@@ -203,7 +203,7 @@ serde_json="1"
         .split("    toolchain:", 1)[0]
     )
     (stage / "package.blood").write_text(
-        'Package { name: "codex_infinity_blood", entry: "codex_infinity_blood.main", deps: ['
+        'Package { name: "codex_http_client", entry: "codex_http_client.main", deps: ['
         + dep
         + "], grants:"
         + grants

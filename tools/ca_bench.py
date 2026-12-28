@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
-source = Path("custom_ca.blood").read_text()
+source = Path("crates/codex_http_client/custom_ca.blood").read_text()
 begin = source.index("    // Borrow one line")
 end = source.index('        if line.starts_with("-----BEGIN ")', begin)
 split = (
@@ -23,7 +23,7 @@ probe = r"""
 namespace probe
 pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let input = std.sys.Fs.read("fixture.pem")?
-    let .Some(normalized) = codex_infinity_blood.custom_ca.normalize(input) else {
+    let .Some(normalized) = codex_http_client.custom_ca.normalize(input) else {
         fail std.sys.io(.Invalid, "fixture")
     }
     std.sys.Stdio.write_out(normalized)?

@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from libraries import libraries
+from libraries import libraries, http_library
 
 root, compiler, blood = sys.argv[1:4]
 if sys.argv[4:] not in ([], ["--complete"], ["--standalone"]):
@@ -112,6 +112,9 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
     missing = set(committed) - translated
     if missing:
         raise SystemExit(f"Previously translated packages failed: {sorted(missing)}")
+    for path, source in http_library(root, compiler):
+        if path.read_text() != source:
+            raise SystemExit(f"Stale HTTP component {path}")
     edges = {}
     for directory, source, manifest, deps in libraries(root, compiler):
         if (directory / "package.blood").read_text() != manifest or (

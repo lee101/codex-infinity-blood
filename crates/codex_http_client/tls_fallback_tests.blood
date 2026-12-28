@@ -1,4 +1,4 @@
-namespace codex_infinity_blood.tls_fallback
+namespace codex_http_client.tls_fallback
 
 priv fn reason(message: str) -> Cause { Cause { message: message.clone(), raw_os_error: .None } }
 priv fn protocol() -> Failure {
@@ -48,12 +48,12 @@ test "retry reuses the request and commits only successful non-pipe clients" {
     let c = RustlsClientCache.new<u64>()
     defer RustlsClientCache.close(move c)
     let url = std.url.parse("https://example.com/path")?
-    let d = codex_infinity_blood.request_draft.Draft.new("POST",url.clone(),true)
+    let d = codex_http_client.request_draft.Draft.new("POST",url.clone(),true)
     d.body([0,255])
     d.mark_private()
     d.timeout(100)
-    let .Ok(built) = codex_infinity_blood.request_draft.Draft.build(move d) else { assert false; return }
-    let replay: Option<codex_infinity_blood.request_draft.Built> = .Some(built.clone())
+    let .Ok(built) = codex_http_client.request_draft.Draft.build(move d) else { assert false; return }
+    let replay: Option<codex_http_client.request_draft.Built> = .Some(built.clone())
     let calls: u64 = 0
     let builds: u64 = 0
     for i in 0..7 {
@@ -119,9 +119,9 @@ test "unavailable replays, plain HTTP and failed factories never dispatch a retr
     defer RustlsClientCache.close(move c)
     for i in 0..3 {
         let dest = if i == 1 { "http://example.com" } else { "https://example.com" }
-        let d = codex_infinity_blood.request_draft.Draft.new("GET",std.url.parse(dest)?,false)
-        let .Ok(built) = codex_infinity_blood.request_draft.Draft.build(move d) else { assert false; return }
-        let replay: Option<codex_infinity_blood.request_draft.Built> = .None
+        let d = codex_http_client.request_draft.Draft.new("GET",std.url.parse(dest)?,false)
+        let .Ok(built) = codex_http_client.request_draft.Draft.build(move d) else { assert false; return }
+        let replay: Option<codex_http_client.request_draft.Built> = .None
         if i > 0 { replay = .Some(built.clone()) }
         let r: RetryResult<u64,str> = c.retry(.TransportDefault,.TransportDefault,replay,protocol(),false,
             { route,pipe => assert i == 2; .Err("factory") },
