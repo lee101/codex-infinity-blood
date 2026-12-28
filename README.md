@@ -542,6 +542,9 @@ wire and debug cases. The inline store cannot download external files.
 `cib exec --file path/to/source.rs "Explain the error handling"` lets the model request lines from a UTF-8 file. Repeat `--file` to select up to 16 files totaling at most 1 MiB. The client snapshots the files before any API request. It sends line counts and requested ranges using file numbers in argument order. Local paths stay out of the tool catalog. The model can read all supplied contents over multiple calls. Only use files you can share. This mode makes up to eight API requests and accepts plain output. Reads that add no new lines get corrective feedback. After two such reads the final request disables tools. No shell or write tool is exposed.
 
 Partially overlapping reads return only unseen lines with original numbers.
+Once all selected lines have been returned, the next request requires an
+answer. In the full-read retry fixture this takes two requests instead of
+four (one read instead of three). Partial reads retain the recovery budget.
 Run `uv run --script tools/file_tokens.py` after building CIB to replay three
 overlapping 100-line windows against the native CLI with a mock transport.
 On the initial fixture this reduced tool output from 4,558 to 3,026

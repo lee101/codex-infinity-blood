@@ -104,15 +104,18 @@ if 'tools' in data:
   print(json.dumps({'status':'completed','output':output}))
   sys.exit()
  assert n<=3
+ if n and model=='file-recover':
+  assert n==1 and data['tool_choice']=='none'
+  assert 'original question' in history[-1]['content']
+  assert history[-2]['output']=='1: private-first-line\n2: 猫\n3: last\n'
+  print(json.dumps({'status':'completed','output':[{'type':'message','content':[{'type':'output_text','text':'recovered'}]}]}))
+  sys.exit()
  if n==3:
   assert data['tool_choice']=='none'
   assert 'original question' in history[-1]['content']
   assert history[1]['content']=='check line two'
   assert history[1]['content'] not in history[-1]['content']
   assert 'No new evidence' in history[-2]['output']
-  if model=='file-recover':
-   print(json.dumps({'status':'completed','output':[{'type':'message','content':[{'type':'output_text','text':'recovered'}]}]}))
-   sys.exit()
   history=history[:-1]
  if n:
   assert history[-3]['encrypted_content']=='opaque'
@@ -128,7 +131,7 @@ if 'tools' in data:
  else:
   args={'offset':2,'limit':1 if n==0 or model!='file-bad-range' else 0}
   if model=='file-recover':
-   args=[{'offset':1,'limit':3},{'offset':1,'limit':1},{'offset':2,'limit':2}][n]
+   args={'offset':1,'limit':3}
   name='shell' if model=='file-other' else 'read_file'
   output=[{'type':'reasoning','encrypted_content':'opaque','summary':[]},{'type':'function_call','name':name,'arguments':json.dumps(args),'call_id':f'id{n}'}]
  reply={'status':'completed','output':output}
@@ -729,8 +732,8 @@ data=json.load(sys.stdin)
             self.assertGreater(int(metrics["tool_ns"]), 0)
             retry = self.call(*args, "file-recover", "check line two")
             self.assertEqual((retry.returncode, retry.stdout), (0, "recovered\n"))
-            self.assertEqual(retry.stderr.count("usage unavailable"), 4)
-            self.assertIn("calls=3 ", retry.stderr)
+            self.assertEqual(retry.stderr.count("usage unavailable"), 2)
+            self.assertIn("calls=1 ", retry.stderr)
             self.assertNotIn("private-first-line", retry.stderr)
             self.assertNotIn(str(path), retry.stderr)
 
