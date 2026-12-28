@@ -1,4 +1,4 @@
-"""Offline Rust/Blood comparison for the buffered HTTP RequestBuilder."""
+"""Offline Rust/Blood comparison for buffered and streaming RequestBuilder bodies."""
 
 import json
 import shutil
@@ -57,6 +57,17 @@ BUILDER
     pub fn compare() {
         let client = TransportClient { inner:reqwest::Client::builder().no_proxy().build().unwrap() };
         for url in URLS {
+            use http_body_util::BodyExt;
+            let input = futures::stream::iter([Ok::<_,std::io::Error>(vec![0u8,255]),Ok(vec![42])]);
+            let mut req = RequestBuilder::direct(&client,Method::POST,url)
+                .body("replace").body_stream(input).request.unwrap().build(&client).unwrap();
+            let replay = req.try_clone().is_some();
+            let mut body = req.body_mut().take().unwrap();
+            let mut chunks = Vec::new();
+            while let Some(frame) = futures::executor::block_on(body.frame()) {
+                chunks.push(frame.unwrap().into_data().unwrap().to_vec());
+            }
+            println!("{}",serde_json::json!([req.url().as_str(),replay,chunks]));
             for i in 0..12 {
                 let mut r = RequestBuilder::direct(&client,Method::POST,url);
                 r = match i {
@@ -90,20 +101,52 @@ BUILDER
 fn main(){builder::compare();}
 """
 builder = (source / "request_builder.rs").read_text()
-builder = builder[: builder.index("    /// Sets a streaming body")] + "}\n"
-builder = builder.replace("use bytes::Bytes;", "").replace(
-    "use futures::TryStream;", ""
-)
+builder = builder[: builder.index("    pub async fn send")] + "}\n"
 rust = rust.replace("BUILDER", builder).replace("URLS", json.dumps(urls))
 driver = r"""
 namespace codex_http_client
 @derive(std.Json)
 struct Payload { query: str }
+struct Chunks { step: u64 }
+impl codex_http_client.request_draft.UploadSource for Chunks {
+    fn poll_upload(mut s: Self) -> codex_http_client.request_draft.UploadFrame {
+        s.step += 1
+        if s.step > 2 { return .End }
+        let chunk = std.bytes.Bytes.new()
+        if s.step == 1 { chunk.push_bytes([0u8,255u8]) } else { chunk.push_bytes([42u8]) }
+        .Data(move chunk)
+    }
+    fn wait_upload(s: Self) {}
+    fn release_upload(move s: Self) { assert s.step == 3 }
+}
 fn field(name: str, value: str) -> codex_http_client.redirect.Header {
     codex_http_client.redirect.Header { name:name.clone(), value:std.bytes.of_str(value), sensitive:false }
 }
 pub fn main() needs { std.sys.Stdio } fails { std.Malformed, std.sys.IoError } {
     for url in URLS {
+        let b = codex_http_client.request_draft.HttpClient.new().post(std.url.parse(url)?)
+        b.draft.body(std.bytes.of_str("replace"))
+        let stream = codex_http_client.request_draft.RequestBuilder.body_stream(move b,Chunks { step:0 })
+        let .Ok(row) = codex_http_client.request_draft.StreamingRequest.send(move stream,
+            { move req, move u, logging =>
+                assert req.request.body is .None
+                let w = std.json.Writer.new()
+                w.begin_array()
+                w.value(req.request.url.text)
+                w.value(!req.has_streaming_body())
+                w.begin_array()
+                loop {
+                    let .Data(chunk) = u.poll() else { break }
+                    w.value(std.bytes.Bytes.into_vec(move chunk))
+                }
+                codex_http_client.request_draft.Upload.close(move u)
+                w.end_array()
+                w.end_array()
+                std.json.Writer.finish(move w)
+            },
+            { move req, move u, move defaults, logging => codex_http_client.request_draft.Upload.close(move u); "" }
+        ) else { assert false; return }
+        std.sys.Stdio.write_out("$row\n")?
         for i in 0..12 {
             let builder = codex_http_client.request_draft.HttpClient.new().post(std.url.parse(url)?)
             if i == 1 { builder.draft.header("Authorization",std.bytes.of_str("Bearer appended"),false) }
@@ -171,6 +214,9 @@ edition="2024"
 [dependencies]
 reqwest={{version="={version("reqwest", "0.12.")}",default-features=false,features=["json","stream"]}}
 http="={version("http", "1.")}"
+bytes="1"
+futures="0.3"
+http-body-util="0.1"
 serde="1"
 serde_json="1"
 serde_urlencoded="0.7"
@@ -186,7 +232,7 @@ serde_urlencoded="0.7"
     expected = subprocess.check_output(
         ["cargo", "run", "--offline", "--quiet"], cwd=stage
     ).splitlines()
-    assert len(expected) == len(urls) * 12
+    assert len(expected) == len(urls) * 13
     for i, (a, b) in enumerate(zip(actual, expected, strict=True)):
         assert json.loads(a) == json.loads(b), (i, a, b)
-    print(f"{len(expected)} buffered draft constructions matched Rust and reqwest")
+    print(f"{len(urls)*12} buffered drafts and {len(urls)} streaming uploads matched Rust and reqwest")

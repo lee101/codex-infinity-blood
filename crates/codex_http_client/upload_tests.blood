@@ -1,0 +1,84 @@
+namespace codex_http_client.request_draft
+
+priv linear struct UploadScript { step: u64, expected: u64 }
+
+impl UploadSource for UploadScript {
+    fn poll_upload(mut s: Self) -> UploadFrame {
+        s.step += 1
+        if s.step == 1 { return .Pending }
+        if s.step == 2 {
+            let chunk = std.bytes.Bytes.new()
+            chunk.push_bytes([0u8,255u8])
+            return .Data(move chunk)
+        }
+        if s.expected == 3 { return .Failed("interrupted") }
+        .End
+    }
+    fn wait_upload(s: Self) { assert s.step == 1 }
+    fn release_upload(move s: Self) {
+        let UploadScript { step, expected } = move s
+        assert step == expected
+    }
+}
+
+test "stream upload replaces buffered data and pulls on demand until failure" {
+    let b = HttpClient.new().post(std.url.parse("https://example.org/upload")?)
+    b.draft.body([42])
+    let stream = RequestBuilder.body_stream(move b,UploadScript { step:0,expected:3 })
+    let sent = StreamingRequest.send(move stream,
+        { move req, move u, log =>
+            assert req.has_streaming_body() && req.request.body is .None
+            assert u.poll() is .Pending
+            u.wait_ready()
+            let frame = u.poll()
+            if move frame is .Data(chunk) {
+                assert std.bytes.Bytes.into_vec(move chunk) == [0u8,255u8]
+            } else { assert false }
+            assert u.poll() is .Failed("interrupted")
+            assert u.poll() is .End
+            Upload.close(move u)
+            true
+        },
+        { move req, move u, move defaults, log => Upload.close(move u); false })
+    assert sent is .Ok(true)
+}
+
+test "stream upload cancellation and builder errors release without polling" {
+    let url = std.url.parse("https://example.org/a")?
+    let b = HttpClient.new().post(url.clone())
+    StreamingRequest.cancel(RequestBuilder.body_stream(move b,UploadScript { step:0,expected:0 }))
+    let invalid = HttpClient.new().post(url.clone())
+    invalid.draft.same_origin_redirects_only()
+    let stream = RequestBuilder.body_stream(move invalid,UploadScript { step:0,expected:0 })
+    let sent = StreamingRequest.send(move stream,
+        { move req, move u, log => Upload.close(move u); true },
+        { move req, move u, move defaults, log => Upload.close(move u); false })
+    assert sent is .Err(.UnsafeRedirect)
+}
+
+test "stream upload is not replayed on redirects or TLS fallback" {
+    let client = HttpClient.from_parts(.Routed { protected:true },true,[])
+    let b = client.post(std.url.parse("https://example.org/a")?)
+    let stream = RequestBuilder.body_stream(move b,UploadScript { step:0,expected:0 })
+    let sent = StreamingRequest.send(move stream,
+        { move req, move u, log => Upload.close(move u); Option<Built>.None },
+        { move req, move u, move defaults, log => Upload.close(move u); Option<Built>.Some(move req) })
+    let .Ok(.Some(req)) = move sent else { assert false; return }
+    for status in [307u64,308u64] {
+        assert Built.redirect(req.clone(),status,"/next")? is .None
+    }
+    for status in [301u64,302u64,303u64] {
+        let .Some(next) = Built.redirect(req.clone(),status,"/next")? else { assert false; return }
+        assert next.request.method == "GET" && !next.has_streaming_body()
+        assert Built.redirect(move next,307,"/again")? is .Some(_)
+    }
+    let cache = codex_http_client.tls_fallback.RustlsClientCache.new<u64>()
+    defer codex_http_client.tls_fallback.RustlsClientCache.close(move cache)
+    let cause = codex_http_client.tls_fallback.Cause { message:"TLSv1 ALERT protocol version", raw_os_error:.None }
+    let err = codex_http_client.tls_fallback.Failure { connect:true, timeout:false, sources:[move cause] }
+    assert codex_http_client.tls_fallback.should_retry_with_rustls(err)
+    let retry: codex_http_client.tls_fallback.RetryResult<u64,str> = cache.retry_buffered(
+        .Direct,.TransportDefault,req,err,false,
+        { route,pipe => assert false; .Ok(1u64) },{ => 0u64 },{ client,r => assert false; .Ok(0u64) })
+    assert retry is .OriginalError
+}

@@ -1597,12 +1597,14 @@ default headers once. Routed dispatch leaves the draft for the host pool. The tr
 adapter requires the original authorized destination and POST method. It
 only accepts content type and encoding from the draft. The two optional account selectors and API key are supplied separately.
 
-Run `make request-draft-parity` for 96 offline comparisons with the Rust
-builder and reqwest, covering URL credentials, repeated headers, query
-pairs, body replacement and invalid inputs. Blood tests exercise the
-redirect policy, including sensitive header removal and the cumulative
-timeout. Live API requests still refuse redirects. The generated draft
-does not implement the full route-aware transport or streaming uploads.
+Run `make request-draft-parity` for 96 buffered and 8 streaming comparisons
+with the Rust builder and reqwest. The offline probe checks URL credentials,
+repeated headers, query pairs, body replacement, invalid inputs, binary
+chunk boundaries and whether a stream is replayable. Blood tests cover
+pending reads, cancellation, source failure, TLS retry refusal and redirects
+that drop rather than replay the body. The generated streaming builder
+hands the driver a one-shot upload. The live CLI still uses buffered
+request bodies and refuses redirects.
 
 The Codex backend compression path is exercised offline. Run
 `make request-body-parity` with zstd and cached Cargo dependencies to
