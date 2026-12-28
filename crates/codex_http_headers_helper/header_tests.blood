@@ -1,0 +1,25 @@
+namespace codex_http_headers_helper
+
+test "header helper rejects case-insensitive and wire duplicates including escaped names" {
+    for raw in [r#"{"A":"x","a":"y"}"#,r#"{"A":"x","A":"x"}"#,r#"{"A":"x","\u0041":"y"}"#] {
+        assert (try parse_headers(raw)) is .Err(.Duplicate)
+    }
+    assert (try parse_headers(r#"{"bad name":"x"}"#)) is .Err(.InvalidName)
+    assert (try parse_headers(r#"{"a":"x\r\nb:bad"}"#)) is .Err(.InvalidValue)
+    assert (try parse_headers([255u8])) is .Err(.NonUtf8)
+}
+
+test "header helper parses only one object of string values and marks each sensitive" {
+    for raw in ["", "null", "[]", "{}", "false", "{} {}", "{", r#"{"one":4}"#, r#"{"key":false}"#,r#"{"key":[]}"#,r#"{"key":"v",}"#] {
+        if raw == "{}" { assert parse_headers(raw)?.len() == 0; continue }
+        assert (try parse_headers(raw)) is .Err(.InvalidJson)
+    }
+    let h = parse_headers(" {\"Authorization\":\"x\\ty\",\"X-Tag\":\"猫\"} \n")?
+    assert h.len() == 2
+    for name in h.names() {
+        let .Some(v) = h.get(name) else { assert false; return }
+        assert v.is_sensitive()
+    }
+    let .Some(token) = h.get("AUTHORIZATION") else { assert false; return }
+    assert token.expose() == "x\ty"
+}

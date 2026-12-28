@@ -35,6 +35,7 @@ test: cib
 	python3 tools/http_consumer.py "$(BLOOD)"
 	python3 tools/uds_consumer.py "$(BLOOD)"
 	python3 tools/cargo_bin_consumer.py "$(BLOOD)"
+	python3 tools/headers_consumer.py "$(BLOOD)"
 	$(BLOOD) test
 	python3 tests/cli.py
 	python3 tests/catalog.py
@@ -275,6 +276,10 @@ approval-parity: cib
 .PHONY: context-id-parity
 context-id-parity: cib
 	python3 tools/context_id_parity.py "$(CODEX_RS)" ./cib
+
+.PHONY: headers-helper-parity
+headers-helper-parity:
+	python3 tools/headers_consumer.py "$(BLOOD)" "$(CODEX_RS)"
 
 .PHONY: experimental-parity
 experimental-parity:

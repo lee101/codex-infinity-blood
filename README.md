@@ -1180,9 +1180,10 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 46 of 182 packages pass, including the fuzzy matcher
+reference checkout, 47 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 45 local libraries include codex-experimental-api-macros,
+library. The 46 local libraries include codex-http-headers-helper (Unix target),
+codex-experimental-api-macros,
 codex-utils-cargo-bin (Unix target),
 codex-utils-plugins, codex-uds (Unix target), codex-context-fragments,
 codex-utils-output-truncation, codex-utils-approval-presets,
@@ -1201,6 +1202,16 @@ experimental) against the Rust declaration table and all 94 exported
 field registrations against the linked Rust protocol inventory. The
 field list is generated at build time, not by linker registration.
 This does not implement all RPC handlers or inspect arbitrary payloads.
+
+`make headers-helper-parity` exercises executable and shell helpers with
+synthetic data. It compares 20 cases against Rust and tests Blood task
+cancellation separately. The helper rejects output above 64 KiB, checks
+duplicates before map insertion, and shares a ten-second deadline between
+reading stdout and waiting for exit. Both successful and failed runs
+release the owned process group. Header display is redacted; use
+`HeaderValue.expose()` only when handing a value to the transport.
+The library accepts UTF-8 command arguments and environment entries on
+macOS and Linux. It does not enable helper execution in the CLI.
 
 `make cargo-bin-parity` compares 24 Cargo and Bazel lookups and error
 cases against the Rust crate, then checks two executable fixtures in Blood

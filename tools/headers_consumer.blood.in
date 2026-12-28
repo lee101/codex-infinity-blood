@@ -1,0 +1,37 @@
+namespace consumer
+
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let cmd = codex_http_headers_helper.shell_command(args[0])
+    if args.len() > 1 && args[1] != "cancel" {
+        cmd = codex_http_headers_helper.executable_command("/bin/cat")
+        let arg = std.bytes.Bytes.new()
+        arg.push_bytes("headers.json")
+        cmd.argv.push(move arg)
+        cmd.in_dir(args[1])
+    }
+    let env = std.sys.EnvMap.empty()
+    cmd.env = .Some(std.sys.EnvMap.set(move env,"HEADER_NAME","X-Tag") catch { _ => { return 20 } })
+    provide { std.tasks.PoolTasks } {
+        if args.len() > 1 && args[1] == "cancel" {
+            scope {
+                let worker = fork { let _ = try codex_http_headers_helper.run(cmd); true }
+                std.sys.Clock.sleep(std.time.millis(400))
+                std.tasks.Task.cancel(move worker)
+            }
+            return 0
+        }
+        let h = codex_http_headers_helper.run(cmd) catch { e => {
+            std.sys.Stdio.write_out("$e\n")?
+            return 1
+        } }
+        for name in h.names() {
+            let .Some(v) = h.get(name) else { return 21 }
+            if !v.is_sensitive() || "$v" != "<redacted>" { return 22 }
+        }
+        if h.get("X-Tag") is .Some(v) && v.expose() != "ok" { return 23 }
+        if "$h" != "<redacted>" { return 24 }
+        std.sys.Stdio.write_out("ok ${h.len()}\n")?
+    }
+    0
+}
