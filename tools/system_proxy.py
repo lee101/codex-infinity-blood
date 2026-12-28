@@ -53,6 +53,7 @@ with tempfile.TemporaryDirectory() as tmp:
         Path("package.lock"),
         Path("patch_fs.c"),
         Path("process_probe.c"),
+        Path("winhttp_proxy.c"),
     ]:
         shutil.copyfile(src, stage / src.name)
     shutil.copytree("crates", stage / "crates")
@@ -74,6 +75,21 @@ with tempfile.TemporaryDirectory() as tmp:
     SET(URL,dest);""",
         )
     )
+    windows = sys.argv[2:] == ["--winhttp"]
+    if windows:
+        adapter = stage / "winhttp_proxy.c"
+        adapter.write_text(
+            adapter.read_text()
+            .replace("#ifdef _WIN32", "#if 1")
+            .replace(
+                "#include <windows.h>\n#include <winhttp.h>",
+                Path("tests/winhttp_fixture.h").read_text(),
+            )
+        )
+        platform = stage / "platform_proxy.blood"
+        platform.write_text(
+            platform.read_text().replace("if std.os.target() is .Windows", "if true")
+        )
     subprocess.run([sys.argv[1], "build", "-o", "fixture"], cwd=stage, check=True)
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         env = configure(stage, server)
@@ -85,7 +101,16 @@ with tempfile.TemporaryDirectory() as tmp:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             cases = [{"FIXTURE_UNAVAILABLE": "1"}]
-            if sys.platform == "darwin":
+            if windows:
+                for selection in ({"FIXTURE_PAC": "1"}, {"FIXTURE_WPAD": "1"}, {}):
+                    cases.append(
+                        {
+                            "HTTPS_PROXY": "http://127.0.0.1:1",
+                            "NO_PROXY": "*",
+                            **selection,
+                        }
+                    )
+            elif sys.platform == "darwin":
                 cases.append({"HTTPS_PROXY": "http://127.0.0.1:1", "NO_PROXY": "*"})
             for overrides in cases:
                 server.posts = server.tunnels = 0
@@ -96,6 +121,19 @@ with tempfile.TemporaryDirectory() as tmp:
                     capture_output=True,
                     timeout=15,
                 )
+                if windows:
+                    expected = [b"fixture-lookup"]
+                    if "FIXTURE_UNAVAILABLE" not in overrides:
+                        expected.append(b"fixture-pac")
+                    if "FIXTURE_PAC" not in overrides:
+                        expected.append(b"fixture-wpad")
+                    actual = [
+                        line
+                        for line in result.stderr.splitlines()
+                        if line.startswith(b"fixture-")
+                    ]
+                    if actual != expected:
+                        raise SystemExit((result, expected))
                 if (
                     result.returncode,
                     result.stdout,

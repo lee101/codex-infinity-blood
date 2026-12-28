@@ -101,10 +101,145 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
 """
 
 
+windows = (src / "outbound_proxy/windows.rs").read_text()
+bypass = windows[
+    windows.index("fn proxy_bypass_matches_origin(") : windows.index("#[cfg(test)]")
+]
+# The pure Windows rules have a cfg(test) gate on non-Windows hosts.
+rules = section("fn no_proxy_matches_origin(", "trait EnvSource").replace(
+    '#[cfg(any(test, target_os = "windows"))]', ""
+)
+lists = [
+    "",
+    "DIRECT",
+    "direct",
+    "http=p:80 https=q:443",
+    "https=",
+    "http=x",
+    "https=socks5://x:80",
+    "HTTPS=proxy:443",
+    "SOCKS s:9",
+    "SOCKS4 v4:8",
+    "socks5 v5:9",
+    "http [::1]:90",
+    "HTTPS tls:9443",
+    "PROXY tunnel:8080",
+    "proxy\tserver",
+    "bad unknown",
+    "ftp=unrelated",
+    "a:1 b:2 c:3",
+    "PROXY http://x?q=a",
+    "PROXY\u2003unicode:42",
+    "https://explicit",
+    "http://[::1]:8080",
+    "https=; DIRECT",
+]
+hosts = [
+    "localhost",
+    "intranet",
+    "service.corp",
+    "deep.service.corp",
+    "corp",
+    "badcorp",
+    "127.0.0.1",
+    "::1",
+    "a.b.c",
+    "foo.example.org",
+    "foofoo",
+]
+ports = [0, 80, 443, 8080, 65535]
+patterns = [
+    "",
+    "*",
+    "<LOCAL>",
+    "<local> *.corp",
+    "*.CORP",
+    "http://.corp",
+    ".corp:443",
+    "service.corp:80",
+    "service.corp:+443",
+    "[::1]",
+    "::1",
+    "[::1]:443",
+    "127.0.0.1:8080",
+    "*.example.org",
+    "foo*foo",
+    "*foo",
+    "a**b*c",
+    "*.*.*",
+    "a.b.c:65535",
+    "a.b.c:65536",
+    "intranet:0",
+    "corp;127.0.0.1,::1",
+    "X\u00a0intranet",
+    "https://*.corp:443",
+    "[corp]",
+    "service.corp:000443",
+]
+rust += rules + bypass + """
+struct RequestOrigin {host:String,port:u16}
+fn windows_checks(){
+    for s in SCHEMES {
+        for a in LISTS {
+            for b in LISTS {
+                match parse_proxy_list(&format!("{a}; {b}"),s) {
+                    ParsedProxyListDecision::Direct=>println!("D"),
+                    ParsedProxyListDecision::Proxy(url)=>println!("P{url}"),
+                    _=>println!("U")
+                }
+            }
+        }
+    }
+    for h in HOSTS {
+        let test_ports = PORTS;
+        for p in test_ports {
+            let origin=RequestOrigin{host:h.to_owned(),port:p};
+            for patterns in PATTERNS {
+                println!("{}",proxy_bypass_matches_origin(patterns,&origin));
+            }
+        }
+    }
+}
+"""
+rust = rust.replace("fn main(){", "fn main(){ windows_checks();")
+driver = driver.replace(
+    "    for n in 0..6561",
+    r"""    for s in SCHEMES {
+        for a in LISTS {
+            for b in LISTS {
+                match windows_list("$a; $b",s) {
+                    .Direct => std.sys.Stdio.write_out("D\n")?,
+                    .Proxy { url } => std.sys.Stdio.write_out("P$url\n")?,
+                    .Unavailable => std.sys.Stdio.write_out("U\n")?
+                }
+            }
+        }
+    }
+    for h in HOSTS {
+        let test_ports: Vec<u64> = PORTS
+        for p in test_ports {
+            for patterns in PATTERNS {
+                let yes = windows_bypass(patterns,h,p)
+                std.sys.Stdio.write_out("$yes\n")?
+            }
+        }
+    }
+    for n in 0..6561""",
+)
+windows_count = len(schemes) * len(lists) ** 2 + len(hosts) * len(ports) * len(patterns)
+
+
 def render(text):
-    return text.replace("NAMES", json.dumps(names)).replace(
-        "SCHEMES", json.dumps(schemes)
-    )
+    for token, values in [
+        ("NAMES", names),
+        ("SCHEMES", schemes),
+        ("LISTS", lists),
+        ("HOSTS", hosts),
+        ("PORTS", ports),
+        ("PATTERNS", patterns),
+    ]:
+        text = text.replace(token, json.dumps(values, ensure_ascii=False))
+    return text
 
 
 with tempfile.TemporaryDirectory() as temp:
@@ -146,6 +281,13 @@ with tempfile.TemporaryDirectory() as temp:
     (stage / "main.blood").write_text(render(driver))
     subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)
     actual = subprocess.check_output([stage / "probe"])
-    if len(expected.splitlines()) != 32805 or actual != expected:
+    if len(expected.splitlines()) != 32805 + windows_count or actual != expected:
+        for i, (a, b) in enumerate(
+            zip(expected.splitlines(), actual.splitlines(), strict=True)
+        ):
+            if a != b:
+                raise SystemExit(f"row {i}: Rust {a!r}, Blood {b!r}")
         raise SystemExit("Proxy route mismatch")
-    print("32,805 fallback routes matched Rust")
+    print(
+        f"32,805 fallback routes and {windows_count:,} Windows decisions matched Rust"
+    )

@@ -658,7 +658,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach a06280a68ce01bd237dd34a7fd7193b33b9fb673
+git -C ../rust2blood checkout --detach 13cce21bde5ff332159f5650c9e25b9b63eb9491
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -1242,13 +1242,13 @@ the fingerprint closes the idle libcurl session. Blood tests exercise
 the 256-entry system decision cache, expiry after 60 seconds for success
 and 5 seconds for unavailability, and overlapping resolver calls.
 
-The native driver defaults to libcurl routing. To opt into macOS system
+The native driver defaults to libcurl routing. To opt into system
 discovery for native exec, chat or edit, set `CIB_PROXY_POLICY=system`.
-This uses SystemConfiguration and CFNetwork, including configured PAC URLs
+On macOS this uses SystemConfiguration and CFNetwork, including configured PAC URLs
 and scripts. The operating system may fetch a configured PAC URL and
 evaluate it with the request URL. A direct system decision overrides
 environment proxies. An unavailable decision falls back to the environment.
-On hosts without the macOS adapter this mode uses environment fallback.
+Hosts other than macOS and Windows use environment fallback.
 The external curl transport rejects the opt-in. Use `default` or unset the
 variable to keep libcurl routing.
 
@@ -1257,7 +1257,23 @@ The native adapter processes the run loop in 50 ms slices with the
 upstream five-second timeout per PAC evaluation. The host limits nested
 PAC evaluation to four levels. The cache lives for one CLI invocation
 and the connection reuse key includes the selected route and bypass list.
-The Windows system resolver remains unported.
+The Windows implementation uses WinHTTP to read the current user's
+settings. It tries a configured PAC URL, then automatic discovery, then
+manual settings. As in the upstream Rust client, automatic logon when
+challenged is enabled for a configured PAC URL and disabled for automatic
+discovery. Missing user settings trigger auto-detection. The adapter
+limits each converted setting to 1 MiB. Windows proxy handling is
+experimental. The C adapter was cross-compiled for Windows x86-64 and
+ARM64. The complete CLI has not been run on Windows.
+
+`make proxy-parity` also compares 4,075 Windows proxy-list and bypass
+decisions with the upstream Rust functions, including IPv6, wildcard
+entries, local names, Unicode whitespace and port restrictions.
+`make winhttp-proxy` stages the CLI with a simulated WinHTTP API, checks
+the order of calls and runs two requests over a loopback TLS tunnel
+for each of four discovery scenarios. To cross-compile the adapter,
+run `zig cc -target x86_64-windows-gnu -Wall -Wextra -Werror -c winhttp_proxy.c -o /tmp/winhttp.obj`
+or substitute `aarch64-windows-gnu` as the target.
 
 `make system-proxy` tests the Core Foundation adapter on macOS with
 synthetic dictionaries and a local PAC script. A separate staged CLI

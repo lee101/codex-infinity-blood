@@ -2,7 +2,13 @@ namespace codex_infinity_blood.transport
 
 @repr(transparent)
 priv struct List { priv raw: u64 }
+@repr(transparent)
+priv struct WinSettings { priv raw: u64 }
 pub extern service SystemProxy {
+    fn win_open(url: [u8]) -> Option<WinSettings> = "cib_http_win_open"
+    fn win_free(settings: WinSettings) = "cib_http_win_free"
+    fn win_lookup(settings: WinSettings, stage: u64) -> u8 = "cib_http_win_lookup"
+    fn win_text(settings: WinSettings, stage: u64, bypass: u8, mut buf: [u8]) -> u64 = "cib_http_win_text"
     fn discover(url: [u8]) -> Option<List> = "cib_http_discover"
     fn release(list: List) = "cib_http_list_free"
     fn count(list: List) -> u64 = "cib_http_list_len"
@@ -35,7 +41,35 @@ priv fn select_pac(list: List, index: u64, depth: u64) -> codex_infinity_blood.p
     select_list(child,depth+1)
 }
 
+priv fn win_field(settings: WinSettings, stage: u64, bypass: u8) -> Option<str> needs { SystemProxy } {
+    let empty = Vec.new<u8>()
+    let n = SystemProxy.win_text(settings,stage,bypass,mut empty)
+    if n == 0 || n > 1048576 { return .None }
+    let bytes = Vec.filled<u8>(n,0)
+    if SystemProxy.win_text(settings,stage,bypass,mut bytes) != n || bytes[n-1] != 0 { return .None }
+    let value = std.text.from_utf8_slice(bytes[0..n-1]) catch { _ => { return .None } }
+    .Some(move value)
+}
+
+priv fn win_stage(settings: WinSettings, stage: u64) -> codex_infinity_blood.proxy.WinResult needs { SystemProxy } {
+    let code = SystemProxy.win_lookup(settings,stage)
+    if code == 1 { return .Direct }
+    if code != 2 { return .Unavailable }
+    let .Some(servers) = win_field(settings,stage,0) else { return .Unavailable }
+    let .Some(bypass) = win_field(settings,stage,1) else { return .Unavailable }
+    .Named { servers: move servers, bypass: move bypass }
+}
+
+priv fn win_discover(url: str) -> codex_infinity_blood.proxy.Decision needs { SystemProxy } {
+    let origin = std.url.parse(url) catch { _ => { return .Unavailable } }
+    let .Some(settings) = SystemProxy.win_open(std.bytes.of_str(url)) else { return .Unavailable }
+    defer SystemProxy.win_free(settings)
+    let port = origin.port ?? (if origin.scheme == "https" { 443u16 } else { 80u16 })
+    codex_infinity_blood.proxy.windows_route(origin.scheme,origin.host,port.to_u64(),{ stage => win_stage(settings,stage) })
+}
+
 priv fn discover(url: str) -> codex_infinity_blood.proxy.Decision needs { SystemProxy } {
+    if std.os.target() is .Windows { return win_discover(url) }
     let .Some(list) = SystemProxy.discover(std.bytes.of_str(url)) else { return .Unavailable }
     defer SystemProxy.release(list)
     select_list(list,0)

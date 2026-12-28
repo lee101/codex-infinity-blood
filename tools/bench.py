@@ -35,6 +35,7 @@ def trial(blood, flags):
         work.mkdir()
         shutil.copyfile(ROOT / "http_driver.c", work / "http_driver.c")
         shutil.copyfile(ROOT / "system_proxy.c", work / "system_proxy.c")
+        shutil.copyfile(ROOT / "winhttp_proxy.c", work / "winhttp_proxy.c")
         shutil.copyfile(ROOT / "patch_fs.c", work / "patch_fs.c")
         shutil.copyfile(ROOT / "process_probe.c", work / "process_probe.c")
         shutil.copytree(ROOT / "crates", work / "crates")

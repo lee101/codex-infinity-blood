@@ -97,3 +97,30 @@ test "system proxy candidate order and PAC results are lazy" {
     assert choose(1,{ _i => .Automatic },{ _i => .Direct }) == .Direct
     assert choose(1,{ _i => .Http { host: "[::1]", port: 0 } },{ _i => .Unavailable }) == .Proxy { url: "http://[::1]" }
 }
+
+test "Windows manual bypass applies only after automatic routes fail" {
+    let lookups: u64 = 0
+    let direct = windows_route("https","site.corp",443,{ stage =>
+        lookups += 1
+        if stage == 0 { return .Named { servers: "SOCKS ignored:1", bypass: "*" } }
+        if stage == 1 { return .Unavailable }
+        .Named { servers: "proxy:8080", bypass: "*.corp:443" }
+    })
+    assert direct == .Direct && lookups == 3
+    let automatic = windows_route("https","site.corp",443,{ _stage =>
+        lookups += 1
+        .Named { servers: "http=one:80 https=two:90", bypass: "*" }
+    })
+    assert automatic == .Proxy { url: "http://two:90" } && lookups == 4
+    assert windows_route("https","x",443,{ _stage => .Unavailable }) == .Unavailable
+}
+
+test "Windows proxy parsing preserves token precedence and origin boundaries" {
+    assert windows_list("SOCKS4 skip:1; HTTPS secure:443; DIRECT","https") == .Proxy { url: "https://secure:443" }
+    assert windows_list("http=ignored; DIRECT; PROXY unused","https") == .Direct
+    assert windows_bypass("<local> *.corp","service.corp",443)
+    assert windows_bypass("<local> *.corp","intranet",80)
+    assert !windows_bypass(".corp:443","badcorp",443)
+    assert !windows_bypass(".corp:443","service.corp",8443)
+    assert windows_bypass("[::1]","::1",443)
+}
