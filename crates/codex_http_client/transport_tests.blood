@@ -1,0 +1,107 @@
+namespace codex_http_client.response
+
+priv fn denied(permit: codex_http_client.network_policy.NetworkPermit, move frames: Vec<Frame>) -> HttpResponse<Pieces> {
+    let r = pieces(permit,move frames)
+    r.status = 401
+    r.headers.append(codex_http_client.request_ids.Header {
+        name: "Retry-After", bytes: std.bytes.of_str("10"), sensitive: false
+    })
+    r.headers.append(codex_http_client.request_ids.Header {
+        name: "retry-after", bytes: std.bytes.of_str("99"), sensitive: false
+    })
+    r.headers.append(codex_http_client.request_ids.Header {
+        name: "X-Request-Id", bytes: std.bytes.of_str("first"), sensitive: false
+    })
+    r.headers.append(codex_http_client.request_ids.Header {
+        name: "Content-Type", bytes: std.bytes.of_str("text/plain; charset=windows-1252"), sensitive: false
+    })
+    move r
+}
+priv fn broken() -> Frame {
+    .Failed(codex_http_client.http_errors.RequestFailure {
+        url: .Some("https://example.com/private"), reason: "interrupted", connect: false, timeout: true
+    })
+}
+priv fn latin() -> Frame {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_byte(233)
+    .Data(move bytes)
+}
+priv fn stream_error<S: ?Discard + std.Storable + FrameSource>(
+    move r: HttpResponse<S>, limit: Option<u64>, deadline: Option<u64>
+) -> codex_http_client.http_errors.TransportError needs { std.sys.Clock, std.tasks.Tasks } {
+    let result = try codex_http_client.transport.finish_stream(move r,"original",limit,deadline)
+    match move result {
+        .Err(e) => move e,
+        .Ok(stream) => { codex_http_client.transport.StreamResponse.close(move stream); .Network("unexpected success") },
+    }
+}
+
+test "execute distinguishes HTTP diagnostics from interrupted and oversized bodies" {
+    let p = codex_http_client.network_policy.NetworkPolicy.unmanaged()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move p)
+    let permit = p.acquire(std.url.parse("https://example.com")?)?
+    defer codex_http_client.network_policy.NetworkPermit.close(move permit)
+    provide { std.sys.Clock.Test, std.tasks.PoolTasks } {
+        let ok = codex_http_client.transport.finish_execute(pieces(permit,[part("a"),part("b")]),"u",.Some(2))?
+        assert ok.status == 200 && ok.body.to_str()? == "ab"
+        let interrupted = try codex_http_client.transport.finish_execute(denied(permit,[broken()]),"u",.None)
+        assert interrupted is .Err(.Timeout)
+        let bounded = try codex_http_client.transport.finish_execute(denied(permit,[broken()]),"u",.Some(4))
+        let .Err(.Http { status: 401, body: .None, headers: .Some(h), retry_after: .Some(retry), .. }) = bounded else { assert false; return }
+        assert h.request_id() == .Some("first")
+        std.sys.Clock.Test.advance(std.time.seconds(3))
+        assert codex_http_client.retry_after.remaining_delay(retry).seconds == 7
+        let too_big = try codex_http_client.transport.finish_execute(denied(permit,[part("abc")]),"u",.Some(2))
+        assert too_big is .Err(.ResponseTooLarge { max_bytes: 2 })
+        let strict = try codex_http_client.transport.finish_execute(denied(permit,[latin()]),"u",.Some(1))
+        assert strict is .Err(.Http { body: .None, .. })
+    }
+}
+
+test "stream diagnostics decode the declared charset but never mask policy or size failures" {
+    let c = codex_http_client.network_policy.NetworkPolicyController.new()
+    defer codex_http_client.network_policy.NetworkPolicyController.close(move c)
+    let p = c.policy()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move p)
+    assert c.publish(p.revision(),.Unrestricted)
+    let permit = p.acquire(std.url.parse("https://example.com")?)?
+    defer codex_http_client.network_policy.NetworkPermit.close(move permit)
+    provide { std.sys.Clock.Test, std.tasks.PoolTasks } {
+        let limits: Vec<Option<u64>> = [.None,.Some(4)]
+        for limit in limits {
+            let e = stream_error(denied(permit,[part("caf"),latin()]),limit,.None)
+            assert e is .Http { status: 401, body: .Some("café"), url: .Some("original"), .. }
+            let partial = stream_error(denied(permit,[part("a"),broken()]),limit,.None)
+            assert partial is .Http { status: 401, body: .None, retry_after: .Some(_), .. }
+        }
+        assert stream_error(denied(permit,[part("abc")]),.Some(2),.None) is .ResponseTooLarge { max_bytes: 2 }
+        assert stream_error(denied(permit,[part("abc")]),.Some(2),.Some(0)) is .ResponseTooLarge { max_bytes: 2 }
+        let stream = codex_http_client.transport.finish_stream(pieces(permit,[part("ok"),broken()]),"u",.None,.Some(0))?
+        defer codex_http_client.transport.StreamResponse.close(move stream)
+        let .Some(bytes) = stream.next()? else { assert false; return }
+        assert bytes.to_str()? == "ok"
+        assert (try stream.next()) is .Err(.Timeout)
+        assert stream.next()? is .None
+        p.invalidate()
+        assert stream_error(denied(permit,[part("abc")]),.Some(4),.None) is .Policy(.Revoked)
+        assert stream_error(denied(permit,[part("abc")]),.Some(4),.Some(0)) is .Policy(.Revoked)
+    }
+}
+
+test "opening deadline cancels pending diagnostic reads without losing the status" {
+    let p = codex_http_client.network_policy.NetworkPolicy.unmanaged()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move p)
+    let permit = p.acquire(std.url.parse("https://example.com")?)?
+    let waiting = std.sync.Shared.new(std.sync.WaitFlag.new())
+    defer std.sync.Shared.release_with(move waiting) { move flag => std.sync.WaitFlag.close(move flag) }
+    let payload = Payload { headers: codex_http_client.request_ids.CodexHeaderMap.default(),
+        source: Blocked { waiting: waiting.share() } }
+    let r = HttpResponse.new(429,move payload,move permit)
+    provide { std.sys.Clock.Test, std.tasks.PoolTasks } {
+        let err = stream_error(move r,.Some(32),.Some(std.sys.Clock.now()+50000000))
+        assert err is .Http { status: 429, body: .None, .. }
+        assert waiting.with { flag => flag.is_set() }
+        assert waiting.strong_count() == 1
+    }
+}

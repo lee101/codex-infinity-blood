@@ -997,7 +997,7 @@ skipped entries. Its acceptance rules may differ from rustls. The production
 CLI continues to use libcurl for connection verification.
 
 `make generate` calls `rust2blood http-library CODEX_RS codex_http_client`
-once for all 18 modules. The workspace audit compares every generated file
+once for all 19 modules. The workspace audit compares every generated file
 and the manifest with the checkout. The process reader enforces permit checks and response limits.
 Buffered and streaming CLI requests use the same byte budget. The native
 transfer driver and its adapter still live in the CLI. This partial library is excluded from the
@@ -1007,8 +1007,9 @@ The `response` module keeps a route's network permit with its final response,
 including during waits for new frames. It preserves trailer headers separately
 from data. Revocation releases the source and yields one revocation error,
 then EOF. `python3 tools/http_consumer.py blood` tests the public API with
-a loopback redirect, checking the final request ID, bounded JSON body and
-removal of cross-origin authorization. The byte reader skips trailers,
+a loopback redirect and a 429 response, checking the final request ID,
+bounded JSON body, removal of cross-origin authorization, Windows-1252
+diagnostic text and retry advice. The byte reader skips trailers,
 retains empty chunks and reuses the first buffer when collecting a body.
 The bounded reader rejects oversized exact length hints before reading,
 also checks actual bytes, and removes URLs from transport failures.
@@ -1021,6 +1022,12 @@ UTF-16, 29 single-byte encodings, Big5, EUC-JP, EUC-KR, GBK, GB18030,
 ISO-2022-JP and Shift_JIS. BOMs take precedence over the declared charset.
 Unknown labels default to UTF-8. The compiler generates the lookup tables;
 the Blood reader does not invoke a Rust decoder.
+
+The `transport` module handles delivery after header receipt. Buffered
+HTTP errors use strict UTF-8; streamed errors use charset-aware text.
+A stalled streamed diagnostic preserves the status, headers and retry
+deadline. Revocation and excessive body size take precedence over status.
+The caller still owns sending and enforcing deadlines through header receipt.
 
 ### Production package coverage
 

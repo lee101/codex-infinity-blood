@@ -96,7 +96,7 @@ HTTP_MODULES = {
     "cookies", "custom_ca", "headers", "hosts", "http_errors", "native_roots",
     "network_policy", "provider_headers", "proxy", "redirect", "request_body",
     "request_draft", "request_ids", "response", "response_limit", "retry_after", "route_pool",
-    "tls_fallback",
+    "tls_fallback", "transport",
 }
 
 

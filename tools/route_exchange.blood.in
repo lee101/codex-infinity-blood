@@ -17,7 +17,7 @@ impl codex_http_client.response.FrameSource for Buffered {
     fn release(move source: Self) {}
 }
 
-// Driver for the two fixed HTTP/1.0 loopback responses in http_consumer.py.
+// Driver for the fixed HTTP/1.0 loopback responses in http_consumer.py.
 priv fn fetch(port: u16, request: codex_http_client.redirect.Request) -> codex_http_client.route_pool.Reply<codex_http_client.response.Payload<Buffered>> needs { std.sys.Net } fails { std.sys.IoError } {
     let socket = std.sys.Net.connect(std.sys.SocketAddr.localhost(port),.None)?
     defer std.sys.Net.close_quiet(move socket)
@@ -32,25 +32,30 @@ priv fn fetch(port: u16, request: codex_http_client.redirect.Request) -> codex_h
     while bytes.len() < 4096 {
         if std.sys.Net.recv_upto(socket,mut bytes,4096)? == 0 { break }
     }
-    let text = std.bytes.to_str(bytes.view_of()) ?? ""
-    let status: u64 = if text.starts_with("HTTP/1.0 302 ") { 302 } else if text.starts_with("HTTP/1.0 200 ") { 200 } else { 0 }
+    let end: u64 = 0
+    while end+4 <= bytes.len() {
+        if bytes.byte(end) == 13 && bytes.byte(end+1) == 10 && bytes.byte(end+2) == 13 && bytes.byte(end+3) == 10 { break }
+        end += 1
+    }
+    if end+4 > bytes.len() { fail std.sys.io(.Invalid,"missing headers") }
+    let text = bytes.to_str_range(0,end) ?? ""
+    let status: u64 = if text.starts_with("HTTP/1.0 302 ") { 302 } else if text.starts_with("HTTP/1.0 200 ") { 200 }
+        else if text.starts_with("HTTP/1.0 429 ") { 429 } else { 0 }
     let location: Option<str> = .None
-    let parts = std.text.split_once(text,"\r\n\r\n") catch { _ => { fail std.sys.io(.Invalid,"missing headers") } }
     let headers = codex_http_client.request_ids.CodexHeaderMap.default()
-    for line in parts.before.lines() {
+    for line in text.lines() {
         if line.starts_with("Location: ") { location = .Some(line[10..line.len()].trim()) }
-        if line.starts_with("X-Request-ID: ") {
-            headers.append(codex_http_client.request_ids.Header { name: "X-Request-ID",
-                bytes: std.bytes.of_str(line[14..line.len()].trim()), sensitive: false })
-        }
+        let pair = std.text.split_once(line,": ") catch { _ => { continue } }
+        headers.append(codex_http_client.request_ids.Header { name: pair.before.clone(),
+            bytes: std.bytes.of_str(pair.after.trim()), sensitive: false })
     }
     let data = std.bytes.Bytes.new()
-    data.push_str(parts.after)
+    data.push_bytes(bytes.view_range(end+4,bytes.len()))
     let value = codex_http_client.response.Payload { headers: move headers, source: Buffered { data: .Some(move data) } }
     codex_http_client.route_pool.Reply { status, location: move location, value: move value }
 }
 
-fn exchange(start: str) -> bool needs { std.sys.Net, std.tasks.Tasks } {
+fn exchange(start: str) -> bool needs { std.sys.Net, std.tasks.Tasks, std.sys.Clock } {
     let url = std.url.parse(start) catch { _ => { return false } }
     let .Some(port) = url.port else { return false }
     let d = codex_http_client.request_draft.Draft.new("GET",move url,true)
@@ -73,9 +78,19 @@ fn exchange(start: str) -> bool needs { std.sys.Net, std.tasks.Tasks } {
         .Err(e) => false,
         .Ok(response) => {
             let r = codex_http_client.response.from_authorized(move response)
+            if start.ends_with("/retry") {
+                let result = try codex_http_client.transport.finish_stream(move r,start,.Some(4),.Some(std.sys.Clock.now()+1000000000))
+                match move result {
+                    .Ok(stream) => { codex_http_client.transport.StreamResponse.close(move stream); return false },
+                    .Err(e) => {
+                        let .Http { status: 429, headers: .Some(h), body: .Some("café"), retry_after: .Some(advice), .. } = e else { return false }
+                        return h.request_id() == .Some("/retry") && codex_http_client.retry_after.remaining_delay(advice).seconds > 0
+                    },
+                }
+            }
             let valid = r.status == 200 && r.headers.request_id() == .Some("/end") && r.content_length() == .Some(17)
-            let stream = codex_http_client.response.HttpResponse.bounded_stream(move r,17) catch { _ => { return false } }
-            let body = codex_http_client.response.ByteStream.json<ReplyBody,Buffered>(move stream) catch { _ => { return false } }
+            let reply = codex_http_client.transport.finish_execute(move r,start,.Some(17)) catch { _ => { return false } }
+            let body = std.json.decode_bytes<ReplyBody>(reply.body.view_of()) catch { _ => { return false } }
             valid && body.result == "done" && pool.count() == 2
         },
     }

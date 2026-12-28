@@ -19,9 +19,15 @@ class Redirect(BaseHTTPRequestHandler):
         if self.path == "/start":
             self.send_response(302)
             self.send_header("Location", f"http://localhost:{self.server.server_port}/end")
+            body = b"redirect"
+        elif self.path == "/retry":
+            self.send_response(429)
+            self.send_header("Retry-After", "30")
+            self.send_header("Content-Type", "text/plain; charset=windows-1252")
+            body = b"caf\xe9"
         else:
             self.send_response(200)
-        body = b"redirect" if self.path == "/start" else b'{"result":"done"}'
+            body = b'{"result":"done"}'
         self.send_header("X-Request-ID", self.path)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -71,11 +77,12 @@ priv fn read_child(python: str, maximum: u64, revoke: bool) -> bool needs { std.
     data.len() == 4
 }
 
-pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
     let args = std.os.args()
-    if args.len() != 2 { return 15 }
+    if args.len() != 3 { return 15 }
     provide { std.tasks.PoolTasks } {
         if !exchange(args[1]) { return 16 }
+        if !exchange(args[2]) { return 17 }
     }
     if !read_child(args[0],4,false)? { return 12 }
     if !read_child(args[0],3,false)? { return 13 }
@@ -102,9 +109,11 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Net } fails { 
         thread.start()
         try:
             start = f"http://127.0.0.1:{server.server_port}/start"
-            subprocess.run([stage / "consumer", sys.executable, start], cwd=stage, check=True, timeout=20)
+            retry = f"http://127.0.0.1:{server.server_port}/retry"
+            subprocess.run([stage / "consumer", sys.executable, start, retry], cwd=stage, check=True, timeout=20)
         finally:
             server.shutdown()
             thread.join()
-        assert server.seen == [("/start", "Bearer fixture"), ("/end", None)], server.seen
-        print("Loopback redirect: bounded JSON decoded, two requests, no forwarded authorization")
+        assert server.seen == [("/start", "Bearer fixture"), ("/end", None),
+                               ("/retry", "Bearer fixture")], server.seen
+        print("Loopback: redirect stripped authorization; bounded JSON and 429 retry diagnostics decoded")
