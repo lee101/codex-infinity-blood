@@ -35,6 +35,7 @@ def trial(blood, flags):
         work.mkdir()
         shutil.copyfile(ROOT / "http_driver.c", work / "http_driver.c")
         shutil.copyfile(ROOT / "patch_fs.c", work / "patch_fs.c")
+        shutil.copyfile(ROOT / "process_probe.c", work / "process_probe.c")
         shutil.copytree(ROOT / "crates", work / "crates")
         shutil.copyfile(ROOT / "package.lock", work / "package.lock")
         for src in ROOT.glob("*.blood"):

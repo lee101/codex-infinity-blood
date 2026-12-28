@@ -1,0 +1,45 @@
+namespace codex_diagnostics
+
+priv fn measured(g: Gauge, r: Registry) {
+    let outer = g.track(r)
+    defer release(move outer, r)
+    let inner = g.track(r)
+    assert gauges(r)[0].value == 2
+    release(move inner, r)
+    assert gauges(r)[0].value == 1
+}
+
+test "register on first increment and release nested guards once" {
+    let r = Registry.new()
+    defer close(move r)
+    let g = Gauge.new(r, "z")
+    let other = Gauge.new(r, "a")
+    let duplicate = Gauge.new(r, "a")
+    g.decrement(r)
+    assert gauges(r).is_empty()
+    measured(g,r)
+    g.decrement(r)
+    other.increment(r)
+    duplicate.increment(r)
+    let rows = gauges(r)
+    assert rows.len() == 3
+    assert rows[0].name == "a" && rows[1].name == "a"
+    assert rows[0].value == 1 && rows[1].value == 1
+    assert rows[2].name == "z" && rows[2].value == 0
+}
+
+test "concurrent first use registers once and retains all updates" {
+    provide { std.tasks.PoolTasks } {
+        let r = Registry.new()
+        defer close(move r)
+        let g = Gauge.new(r, "active")
+        scope {
+            let a = fork { for _ in 0..10000 { g.increment(r) } }
+            let b = fork { for _ in 0..10000 { g.increment(r) } }
+            std.tasks.Task.join_ok(move a)
+            std.tasks.Task.join_ok(move b)
+        }
+        let rows = gauges(r)
+        assert rows.len() == 1 && rows[0].value == 20000
+    }
+}

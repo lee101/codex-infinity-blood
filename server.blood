@@ -9,10 +9,28 @@ priv fn rpc_result(id: str, result: str) -> str {
     "{\"id\":$id,\"result\":$result}"
 }
 
-priv fn handle_rpc(mut ready: bool, id: str, method: codex_infinity_blood.rpc.Method, root: std.json.Cursor) -> str needs { std.sys.Env } fails { std.json.Bad } {
+priv struct RpcState { ready: bool, experimental: bool, active: codex_diagnostics.Gauge }
+
+priv fn server_diagnostics(registry: codex_diagnostics.Registry) -> str needs { codex_diagnostics.ProcessProbe } {
+    let snap = codex_diagnostics.snapshot(registry)
+    let rows = Vec.new<codex_infinity_blood.rpc.ServerDiagnosticsGauge>()
+    for g in snap.gauges {
+        rows.push(codex_infinity_blood.rpc.ServerDiagnosticsGauge { f_name: g.name.clone(), f_value: g.value })
+    }
+    std.json.encode(codex_infinity_blood.rpc.ServerDiagnosticsResponse {
+        f_process: codex_infinity_blood.rpc.ServerDiagnosticsProcess {
+            f_id: snap.process.id,
+            f_resident_memory_bytes: snap.process.resident_memory_bytes,
+            f_physical_footprint_bytes: snap.process.physical_footprint_bytes
+        },
+        f_gauges: move rows
+    })
+}
+
+priv fn handle_rpc(mut state: RpcState, registry: codex_diagnostics.Registry, id: str, method: codex_infinity_blood.rpc.Method, root: std.json.Cursor) -> str needs { std.sys.Env, codex_diagnostics.ProcessProbe } fails { std.json.Bad } {
     match method {
         .VInitialize => {
-            if ready { return rpc_error(id, -32600, "Already initialized") }
+            if state.ready { return rpc_error(id, -32600, "Already initialized") }
             let p = root.field("params")?.decode<codex_infinity_blood.rpc.InitializeParams>()?
             if p.f_client_info.f_name.trim().is_empty() { return rpc_error(id, -32602, "Invalid client name") }
             if p.f_capabilities is .Some(caps) {
@@ -30,12 +48,18 @@ priv fn handle_rpc(mut ready: bool, id: str, method: codex_infinity_blood.rpc.Me
             w.field_str("platformFamily", "unix")
             w.field_str("platformOs", if std.os.macos() { "macos" } else { "linux" })
             w.end_object()
-            ready = true
+            if p.f_capabilities is .Some(caps) { state.experimental = caps.f_experimental_api }
+            state.ready = true
             return rpc_result(id, std.json.Writer.finish(move w))
         }
         _ => {}
     }
-    if !ready { return rpc_error(id, -32600, "Not initialized") }
+    if !state.ready { return rpc_error(id, -32600, "Not initialized") }
+    if method is .VServerDiagnostics {
+        let _ = root.field("params")?.decode<codex_infinity_blood.rpc.ServerDiagnosticsParams>()?
+        if !state.experimental { return rpc_error(id, -32600, "server/diagnostics requires experimentalApi capability") }
+        return rpc_result(id, server_diagnostics(registry))
+    }
     let keyed = key_configured()
     match method {
         .VGetAccount => {
@@ -59,7 +83,7 @@ priv fn handle_rpc(mut ready: bool, id: str, method: codex_infinity_blood.rpc.Me
     }
 }
 
-priv fn rpc_line(mut ready: bool, line: str) -> str needs { std.sys.Env } fails { std.json.Bad } {
+priv fn rpc_line(mut state: RpcState, registry: codex_diagnostics.Registry, line: str) -> str needs { std.sys.Env, codex_diagnostics.ProcessProbe } fails { std.json.Bad } {
     let scan = std.json.Cursor.new(line)
     scan.skip_value()?
     if !scan.at_end() { return rpc_error("null", -32700, "Parse error") }
@@ -73,27 +97,31 @@ priv fn rpc_line(mut ready: bool, line: str) -> str needs { std.sys.Env } fails 
         _ => { return invalid }
     }
     let .Some(op) = codex_infinity_blood.rpc.lookup(method) else { return rpc_error(id, -32601, "Method not found") }
-    handle_rpc(mut ready, id, op, root) catch { std.json.Bad { .. } => rpc_error(id, -32602, "Invalid params") }
+    let guard = state.active.track(registry)
+    defer codex_diagnostics.release(move guard, registry)
+    handle_rpc(mut state, registry, id, op, root) catch { std.json.Bad { .. } => rpc_error(id, -32602, "Invalid params") }
 }
 
-priv fn rpc_write(mut ready: bool, line: str) needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
-    let reply = rpc_line(mut ready, line) catch { std.json.Bad { .. } => rpc_error("null", -32700, "Parse error") }
+priv fn rpc_write(mut state: RpcState, registry: codex_diagnostics.Registry, line: str) needs { std.sys.Stdio, std.sys.Env, codex_diagnostics.ProcessProbe } fails { std.sys.IoError } {
+    let reply = rpc_line(mut state, registry, line) catch { std.json.Bad { .. } => rpc_error("null", -32700, "Parse error") }
     if !reply.is_empty() { std.sys.Stdio.write_out("$reply\n")? }
 }
 
-fn rpc_server() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
-    let ready = false
+fn rpc_server() -> u8 needs { std.sys.Stdio, std.sys.Env, codex_diagnostics.ProcessProbe } fails { std.sys.IoError } {
+    let registry = codex_diagnostics.Registry.new()
+    defer codex_diagnostics.close(move registry)
+    let state = RpcState { ready: false, experimental: false, active: codex_diagnostics.Gauge.new(registry, "app.requests.in_flight") }
     let chunk = std.bytes.Bytes.new()
     let line = std.bytes.Bytes.new()
     loop {
         chunk.clear()
         if std.sys.Stdio.read_in(mut chunk)? == 0 {
-            if line.len() > 0 { rpc_write(mut ready, line.to_str() ?? "")? }
+            if line.len() > 0 { rpc_write(mut state, registry, line.to_str() ?? "")? }
             break
         }
         for byte in chunk.view_of() {
             if byte == 10 {
-                rpc_write(mut ready, line.to_str() ?? "")?
+                rpc_write(mut state, registry, line.to_str() ?? "")?
                 line.clear()
             } else {
                 if line.len() >= 8388608 { std.sys.Stdio.eprintln("cib: request exceeds 8 MiB"); return 2 }

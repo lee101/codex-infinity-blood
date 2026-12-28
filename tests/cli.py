@@ -24,6 +24,22 @@ def cli(*args, backend="/nonexistent/cib-test-backend", stdin=""):
 
 
 class Cli(unittest.TestCase):
+    def test_diagnostics(self):
+        with subprocess.Popen([binary, "diagnostics"], stdout=subprocess.PIPE) as child:
+            out, _ = child.communicate(timeout=10)
+            self.assertEqual(child.returncode, 0)
+        result = json.loads(out)
+        process = result["process"]
+        self.assertEqual(process["id"], child.pid)
+        if sys.platform in ("darwin", "linux", "win32"):
+            self.assertGreater(process["resident_memory_bytes"], 0)
+        if sys.platform == "darwin":
+            self.assertGreater(process["physical_footprint_bytes"], 0)
+        else:
+            self.assertIsNone(process.get("physical_footprint_bytes"))
+        self.assertEqual(result["gauges"], [{"name": "cib.diagnostics.active", "value": 1}])
+        self.assertEqual(cli("diagnostics", "extra").returncode, 2)
+
     def test_build_info(self):
         legacy = json.loads(cli("build-info", "--from-version", "1.2.3-rc.1").stdout)
         self.assertEqual(

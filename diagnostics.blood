@@ -1,0 +1,31 @@
+namespace codex_infinity_blood
+
+@repr(C)
+struct Usage { id: u32, available: u32, resident: u64, footprint: u64 }
+
+extern service UsageDriver {
+    fn query() -> Usage = "cib_process_snapshot"
+}
+
+layer LiveProcess: codex_diagnostics.ProcessProbe needs { UsageDriver } {
+    fn read() -> codex_diagnostics.ProcessSnapshot {
+        let usage = UsageDriver.query()
+        codex_diagnostics.ProcessSnapshot {
+            id: usage.id,
+            resident_memory_bytes: if usage.available >= 1 { .Some(usage.resident) } else { .None },
+            physical_footprint_bytes: if usage.available == 3 { .Some(usage.footprint) } else { .None }
+        }
+    }
+}
+
+fn diagnostics_command(args: Vec<str>) -> u8 needs { codex_diagnostics.ProcessProbe, std.sys.Stdio } fails { std.sys.IoError } {
+    if args.len() != 1 { std.sys.Stdio.eprintln("Usage: cib diagnostics"); return 2 }
+    let registry = codex_diagnostics.Registry.new()
+    defer codex_diagnostics.close(move registry)
+    let active = codex_diagnostics.Gauge.new(registry, "cib.diagnostics.active")
+    let guard = active.track(registry)
+    defer codex_diagnostics.release(move guard, registry)
+    let report = std.json.encode(codex_diagnostics.snapshot(registry))
+    std.sys.Stdio.write_out("$report\n")?
+    0
+}

@@ -4,7 +4,7 @@ RUST2BLOOD ?= ../rust2blood/target/release/rust2blood
 
 .PHONY: all generate check test bench clean
 all: cib
-cib: package.lock http_driver.c patch_fs.c $(wildcard *.blood crates/*/*.blood)
+cib: package.lock http_driver.c patch_fs.c process_probe.c $(wildcard *.blood crates/*/*.blood)
 	$(BLOOD) build -o cib
 
 generate:
@@ -285,3 +285,7 @@ cookie-parity:
 .PHONY: http-link-parity
 http-link-parity:
 	python3 tools/http_link_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
+
+.PHONY: diagnostics-parity
+diagnostics-parity:
+	python3 tools/diagnostics_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

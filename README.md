@@ -656,7 +656,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 7855893ed6bb7e75aef3e4c610d26f1ad86c1bb3
+git -C ../rust2blood checkout --detach b265949d8e25714ef45b5dae9f379873947901f4
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -692,7 +692,7 @@ Regeneration needs Python 3.10+, Cargo and the pinned Nucleo dependency in tools
 ### Experimental app-server transport
 
 `cib app-server --native` reads newline-delimited JSON on stdin, up to 8 MiB
-per request. It implements initialize, initialized, account/read and
+per request. It implements initialize, initialized, account/read, server/diagnostics and
 getAuthStatus. Account status reports local OPENAI_API_KEY presence only.
 No token export, refresh, persisted auth, sockets or model requests are used.
 The generated method table recognizes 200 requests, with unsupported calls
@@ -894,15 +894,37 @@ time over [five warm runs](benchmarks/libraries-arm64.json) was **4.561 s separa
 equality. This measures Rust-to-Blood library generation, excluding the
 Blood build, linking, and CLI execution.
 
+### Native process diagnostics
+
+Run `cib diagnostics` for a JSON snapshot of the current CLI process.
+The command reads the process ID, resident memory and, on macOS, physical
+footprint. An unavailable measurement is optional. The gauge
+`cib.diagnostics.active` tracks the lifetime of this command. It cannot
+inspect another process or a separate Rust agent.
+
+The native stdio app server also accepts `server/diagnostics` with
+`params: {}` after initialization with `capabilities.experimentalApi`
+enabled. It reports the native server's own `app.requests.in_flight`
+gauge. The request and response types come from the upstream protocol.
+The native server does not start Rust threads or report their gauges.
+
+The Blood library uses an explicit registry for process-wide Rust statics.
+Create each gauge once, share the registry between tasks and release linear
+guards with `defer`. The host supplies `ProcessProbe` through
+`process_probe.c`. The macOS implementation uses `proc_pid_rusage`.
+`make diagnostics-parity` compares 8,192 snapshots with the upstream
+Rust crate. Blood tests cover concurrent increments, separate gauges with
+the same name, sorting, nested guards and underflow.
+
 ### Production package coverage
 
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 34 of 182 packages pass, including the fuzzy matcher
+reference checkout, 35 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 33 local libraries are
-codex-ansi-escape, codex-core-plugin-common, codex-terminal-detection, codex-async-utils, codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-cache, codex-utils-cached-str, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
+library. The 34 local libraries are
+codex-ansi-escape, codex-core-plugin-common, codex-terminal-detection, codex-async-utils, codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-diagnostics, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-cache, codex-utils-cached-str, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.
@@ -1163,7 +1185,7 @@ adapter. Programs with no provider dependency skip automatic TLS linking.
 `MACOSX_DEPLOYMENT_TARGET=27.0 make workspace-bench` alternates three
 builds per backend. Each uses a fresh project directory and warm toolchain.
 The timer covers `blood build --release` after generation and staging.
-Both probes check the same 34 translated packages. Only referenced symbols
+These recorded probes checked the same 34 translated packages before diagnostics landed. Only referenced symbols
 need to survive linking. These [measurements](benchmarks/workspace-tls-arm64.json)
 exclude runtime preparation and cannot establish full CLI build time or size.
 

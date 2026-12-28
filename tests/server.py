@@ -31,6 +31,32 @@ def run(*lines, secret=""):
 
 
 class Server(unittest.TestCase):
+    def test_diagnostics(self):
+        init = {**INIT, "capabilities": {"experimentalApi": True}}
+        query = request("server/diagnostics")
+        before, _, duplicate, denied = run(
+            query, request("initialize", INIT), request("initialize", init), query
+        )
+        self.assertEqual(before["error"]["message"], "Not initialized")
+        self.assertEqual(duplicate["error"]["code"], -32600)
+        self.assertEqual(denied["error"], {
+            "code": -32600,
+            "message": "server/diagnostics requires experimentalApi capability",
+        })
+        _, first, invalid, second = run(
+            request("initialize", init), query,
+            request("server/diagnostics", "bad"), query, secret="not-for-diagnostics",
+        )
+        self.assertEqual(invalid["error"]["code"], -32602)
+        for reply in (first, second):
+            result = reply["result"]
+            self.assertEqual(result["gauges"], [{"name": "app.requests.in_flight", "value": 1}])
+            process = result["process"]
+            self.assertEqual(set(process), {"id", "residentMemoryBytes", "physicalFootprintBytes"})
+            self.assertGreater(process["id"], 0)
+            self.assertGreater(process["residentMemoryBytes"], 0)
+        self.assertEqual(first["result"]["process"]["id"], second["result"]["process"]["id"])
+
     def test_protocol(self):
         key = 'a"🦀' * 3000
         before, bad, init, duplicate, account, status = run(

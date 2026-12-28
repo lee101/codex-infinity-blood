@@ -171,6 +171,8 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
         for command, source, name in [
             ("dispatch", "common.rs", "client_request_definitions"),
             ("wire-read", "v1.rs", "InitializeParams"),
+            ("wire-read", "v2/diagnostics.rs", "ServerDiagnosticsParams"),
+            ("wire", "v2/diagnostics.rs", "ServerDiagnosticsResponse"),
             ("wire-read", "v2/account.rs", "GetAccountParams"),
             ("wire-read", "v1.rs", "GetAuthStatusParams"),
         ]:

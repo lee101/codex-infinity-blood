@@ -436,6 +436,30 @@ namespace codex_infinity_blood.rpc
 
 // Inbound only. Serialization predicates are excluded.
 @derive(codex_app_server_protocol_noop_macros.JsonSchema, codex_app_server_protocol_noop_macros.TS, std.Json)
+pub struct ServerDiagnosticsParams {
+}
+namespace codex_infinity_blood.rpc
+
+@derive(std.Json)
+pub struct ServerDiagnosticsProcess {
+    @std.Json(rename: "id") pub f_id: u32
+    @std.Json(rename: "residentMemoryBytes") pub f_resident_memory_bytes: Option<u64>
+    @std.Json(rename: "physicalFootprintBytes") pub f_physical_footprint_bytes: Option<u64>
+}
+@derive(std.Json)
+pub struct ServerDiagnosticsGauge {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "value") pub f_value: u64
+}
+@derive(std.Json)
+pub struct ServerDiagnosticsResponse {
+    @std.Json(rename: "process") pub f_process: ServerDiagnosticsProcess
+    @std.Json(rename: "gauges") pub f_gauges: Vec<ServerDiagnosticsGauge>
+}
+namespace codex_infinity_blood.rpc
+
+// Inbound only. Serialization predicates are excluded.
+@derive(codex_app_server_protocol_noop_macros.JsonSchema, codex_app_server_protocol_noop_macros.TS, std.Json)
 pub struct GetAccountParams {
     @std.Json(rename: "refreshToken", default: true) pub f_refresh_token: bool
 }

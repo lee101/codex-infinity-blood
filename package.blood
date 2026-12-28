@@ -3,12 +3,13 @@ Package {
     version: "0.1.0"
     entry: "codex_infinity_blood.main"
     ffi: Ffi {
-        symbols: ["cib_http_*", "cib_patch_*"]
-        common: Link { c_sources: ["http_driver.c", "patch_fs.c"], libs: ["curl"] }
+        symbols: ["cib_http_*", "cib_patch_*", "cib_process_snapshot"]
+        common: Link { c_sources: ["http_driver.c", "patch_fs.c", "process_probe.c"], libs: ["curl"] }
     }
     deps: [
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "codex_ansi_escape", caps: [] }
+        Dep { name: "codex_diagnostics", caps: [] }
         Dep { name: "codex_core_plugin_common", caps: [] }
         Dep { name: "codex_terminal_detection", caps: [] }
         Dep { name: "codex_async_utils", caps: [] }
