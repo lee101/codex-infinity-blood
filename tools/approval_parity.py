@@ -1,34 +1,16 @@
 """Compare the native CLI with Codex's actual approval presets and protocol."""
 
-import itertools
 import json
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
+from rust_oracle import compile_oracle
+
 root, cli = map(Path, sys.argv[1:])
 root, cli = root.resolve(), cli.resolve()
 packages = ["codex-protocol", "codex-utils-approval-presets"]
-artifacts = subprocess.check_output(
-    [
-        "cargo",
-        "build",
-        "--offline",
-        "--locked",
-        "--message-format=json",
-        *itertools.chain.from_iterable(("-p", name) for name in packages),
-    ],
-    cwd=root,
-)
-libs = {}
-for line in artifacts.splitlines():
-    event = json.loads(line)
-    if event["reason"] == "compiler-artifact":
-        for name in event["filenames"]:
-            if name.endswith(".rlib"):
-                libs[event["target"]["name"]] = Path(name)
-
 with tempfile.TemporaryDirectory() as tmp:
     oracle = Path(tmp) / "oracle"
     src = oracle.with_suffix(".rs")
@@ -45,20 +27,7 @@ fn main() {
     }
 }
 """)
-    cmd = [
-        "rustc",
-        "--edition=2024",
-        src,
-        "-o",
-        oracle,
-        "-L",
-        f"dependency={libs['codex_protocol'].parent / 'deps'}",
-    ]
-    for package in packages:
-        name = package.replace("-", "_")
-        cmd += ["--extern", f"{name}={libs[name]}"]
-    cmd += ["--extern", f"serde_json={libs['serde_json']}"]
-    subprocess.run(cmd, cwd=root, check=True)
+    compile_oracle(root, packages, src, oracle)
     expected = [json.loads(row) for row in subprocess.check_output([oracle]).splitlines()]
     actual = json.loads(subprocess.check_output([cli, "approval-presets"], timeout=10))
     if not expected or actual != expected:

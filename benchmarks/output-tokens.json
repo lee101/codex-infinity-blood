@@ -1,0 +1,63 @@
+{
+  "source_sha256": "916512587b0bd27a6b5ac2f47d599112edffd67f639436c1b30c68bf5fd3605c",
+  "encoding": "o200k_base",
+  "tiktoken": "0.14.0",
+  "original": {
+    "bytes": 16756,
+    "tokens": 4415
+  },
+  "mcp_original": {
+    "bytes": 17285,
+    "tokens": 4897
+  },
+  "policies": [
+    {
+      "estimated_token_budget": 256,
+      "snippet": {
+        "bytes": 1051,
+        "tokens": 277
+      },
+      "formatted": {
+        "bytes": 1131,
+        "tokens": 297
+      },
+      "mcp_byte_budget": 1024,
+      "mcp": {
+        "bytes": 1024,
+        "tokens": 274
+      }
+    },
+    {
+      "estimated_token_budget": 512,
+      "snippet": {
+        "bytes": 2075,
+        "tokens": 570
+      },
+      "formatted": {
+        "bytes": 2155,
+        "tokens": 590
+      },
+      "mcp_byte_budget": 2048,
+      "mcp": {
+        "bytes": 2046,
+        "tokens": 588
+      }
+    },
+    {
+      "estimated_token_budget": 1024,
+      "snippet": {
+        "bytes": 4123,
+        "tokens": 1090
+      },
+      "formatted": {
+        "bytes": 4203,
+        "tokens": 1110
+      },
+      "mcp_byte_budget": 4096,
+      "mcp": {
+        "bytes": 4095,
+        "tokens": 1159
+      }
+    }
+  ]
+}

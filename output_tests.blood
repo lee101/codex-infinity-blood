@@ -1,0 +1,104 @@
+namespace codex_infinity_blood
+
+priv fn item_text(text: str) -> codex_utils_output_truncation.FunctionCallOutputContentItem {
+    .InputText { text: text.clone() }
+}
+priv fn point(i: u64, at: u64) -> codex_utils_output_truncation.OutputBoundary {
+    codex_utils_output_truncation.OutputBoundary { item_index: i, text_offset: at }
+}
+
+test "output budgets round serialization up and only charge whole error characters" {
+    let budget = codex_utils_output_truncation.ErrorContextBudget.default()
+    let text = ""
+    for i in 0..85 { text.push("猫") }
+    text.push("🙂")
+    assert budget.take(text).len() == 255
+    assert budget.take(text).len() == 255
+    assert budget.take("猫").is_empty()
+    assert budget.take("abc") == "ab"
+    assert budget.take("x").is_empty()
+    assert codex_utils_output_truncation.with_serialization_allowance(.Tokens(6)) == .Tokens(8)
+    assert codex_utils_output_truncation.with_serialization_allowance(.Bytes(std.u64.MAX)) == .Bytes(std.u64.MAX)
+    assert codex_utils_output_truncation.approx_tokens_from_byte_count_i64(-1) == 0
+    assert codex_utils_output_truncation.approx_tokens_from_byte_count_i64(5) == 2
+}
+
+test "merged output remaps boundaries into header, retained text and marker" {
+    let b: Vec<codex_utils_output_truncation.OutputBoundary> = [point(0,0),point(0,2),point(1,0),point(1,8),point(2,0)]
+    let out = codex_utils_output_truncation.formatted_output_at_token_boundaries(
+        [item_text("left-head"),item_text("right-tail")],2,{ a => 1 },mut b)
+    assert out.len() == 1
+    assert out[0] is .InputText { text: _ }
+    if out[0] is .InputText { text: rendered } {
+        let head = rendered.find("left")?
+        let tail = rendered.find("tail")?
+        assert b[0] == point(0,0)
+        assert b[1] == point(0,head+2)
+        assert b[2] == point(0,tail)
+        assert b[3] == point(0,tail+2)
+        assert b[4] == point(0,rendered.len())
+    }
+}
+
+test "mixed budget normalizes UTF8 positions and places end before notices" {
+    let b: Vec<codex_utils_output_truncation.OutputBoundary> = [point(0,1),point(1,99),point(0,8),point(4,9),point(99,99)]
+    let out = codex_utils_output_truncation.mixed_output_at_token_boundaries([
+        item_text("🙂é boundary"),.InputImage { image: .Inline { image_url: "img" }, detail: .Some(.High) },
+        .InputAudio { audio: .File { file_id: "clip" } },item_text("last"),
+        .EncryptedContent { encrypted_content: "enc" }],1,{ a => 2 },mut b)
+    assert out.len() == 5
+    assert out[1] is .InputImage { .. }
+    assert out[2] is .EncryptedContent { encrypted_content: "enc" }
+    assert out[3] == item_text("[omitted 1 text items ...]")
+    assert out[4] == item_text("[omitted 1 audio items ...]")
+    assert b[0] == point(0,0)
+    assert b[1] == point(1,0) && b[2] == b[1]
+    assert b[3] == point(2,0) && b[4] == point(3,0)
+}
+
+test "premeasured audio retains charges and generated parts reset metadata" {
+    let audio = codex_utils_output_truncation.FunctionCallOutputContentItem.InputAudio { audio: .File { file_id: "clip" } }
+    let out = codex_utils_output_truncation.truncate_measured_tool_output(
+        [(audio.clone(),2),(audio.clone(),2),(item_text("abcd"),0)],.Bytes(12))
+    assert out.len() == 3 && out[0].1 == 2 && out[1].0 == item_text("abcd")
+    assert out[2].0 == item_text("[omitted 1 audio items ...]")
+    let parts = codex_utils_output_truncation.truncate_measured_tool_output_with_metadata<u64>(
+        3,{ i => if i == 0 { return (audio.clone(),1,42) }; (item_text("abcdef"),0,7) },.Tokens(2),{ => 0 })
+    assert parts.len() == 3 && parts[0].2 == 42 && parts[0].1 == 1
+    assert parts[1].2 == 0 && parts[1].0 == item_text("ab…1 tokens truncated…ef")
+    assert parts[2].2 == 0 && parts[2].0 == item_text("[omitted 1 text items ...]")
+}
+
+test "borrowed and owned output skip expensive audio without charging later text" {
+    let items: Vec<codex_utils_output_truncation.FunctionCallOutputContentItem> = [
+        item_text(""),.InputAudio { audio: .Inline { audio_url: "clip" } },
+        item_text("abcd"),.InputImage { image: .File { file_id: "image" }, detail: .None }]
+    let borrowed = codex_utils_output_truncation.truncate_function_output_items_with_policy(items,.Bytes(4),{ a => 2 })
+    let owned = codex_utils_output_truncation.formatted_truncate_function_output_items_with_policy(move items,.Tokens(1),{ a => 2 })
+    assert borrowed == owned
+    assert borrowed.len() == 3 && borrowed[0] == item_text("abcd")
+    assert borrowed[1] is .InputImage { .. }
+    assert borrowed[2] == item_text("[omitted 1 audio items ...]")
+}
+
+test "MCP previews erase authentication challenges before truncating rich results" {
+    let raw = r#"{"content":[],"isError":true,"_meta":{"mcp/www_authenticate":"never-preview-this-value","safe":true}}"#
+    let result = std.json.decode<codex_utils_output_truncation.CallToolResult>(raw)?
+    let short = codex_utils_output_truncation.truncate_mcp_tool_result(move result,97)
+    assert short.is_error == .Some(true)
+    assert short.meta is .None
+    assert !std.json.encode(short).contains("never-preview")
+}
+
+test "tool payload keeps success metadata and zero charge encrypted items" {
+    let payload = codex_utils_output_truncation.FunctionCallOutputPayload {
+        success: .Some(false), body: .ContentItems([item_text("abcdefgh"),.EncryptedContent { encrypted_content: "enc" }])
+    }
+    codex_utils_output_truncation.truncate_function_output_payload(mut payload,.Bytes(2),{ a => 0 })
+    assert payload.success == .Some(false)
+    assert payload.body is .ContentItems(_)
+    if payload.body is .ContentItems(items) {
+        assert items[0] == item_text("a…6 chars truncated…h")
+        assert items[1] is .EncryptedContent { encrypted_content: "enc" }
+    }
+}

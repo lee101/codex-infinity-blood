@@ -1048,9 +1048,9 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 39 of 182 packages pass, including the fuzzy matcher
+reference checkout, 40 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 38 local libraries include codex-utils-approval-presets,
+library. The 39 local libraries include codex-utils-output-truncation, codex-utils-approval-presets,
 codex-turn-milestones, codex-thread-context-ids,
 codex-thread-context-ids-test-support and the following packages:
 codex-ansi-escape, codex-core-plugin-common, codex-terminal-detection, codex-async-utils, codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-diagnostics, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-cache, codex-utils-cached-str, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
@@ -1109,11 +1109,27 @@ history, duplicate IDs and late callbacks. The Blood recorder requires one
 owner per invocation. Close it on every exit and release admission before
 unlocking the gate.
 
-The generated `codex-utils-string` library supplies the CLI's truncation
-and token estimates. Chat session saves measure serialized UTF-8 before
+The generated `codex-utils-output-truncation` library uses `codex-utils-string`
+for UTF-8 slicing and token estimates. Chat session saves measure serialized UTF-8 before
 allocating the output buffer and preserve the previous file if the result
 would exceed 32 MiB. These token estimates still follow the Rust byte
 heuristic. Prompt regression tests use tiktoken separately.
+
+`cib truncate formatted N TEXT` includes the original token estimate and
+line count when the text exceeds the budget. `cib truncate mcp N` accepts
+an MCP result on stdin (8 MiB maximum) and budgets the serialized response
+in **bytes**. Oversized results become a text preview. The preview strips
+the authentication challenge from metadata before rendering; results
+that already fit retain their metadata. This is not a log sanitizer.
+If even the empty preview envelope exceeds N, Rust and Blood both return
+that minimum envelope. Run `make output-parity` to compare with Rust.
+
+`make output-tokens` measures a source-file response with tiktoken 0.14.0
+and `o200k_base`. In the [recorded sample](benchmarks/output-tokens.json)
+the source contained 4,415 tokens. At an estimated 512-token budget, the
+snippet was 570 tokens and the formatted result 590. The MCP envelope went
+from 4,897 to 588 tokens at 2,048 bytes. These reductions omit content;
+they do not measure model quality or promise a hard token ceiling.
 
 `make string-parity` checks 2,720 Rust and Blood results for UTF-8 slicing,
 UUID searches, metric tags, markdown locations, ASCII JSON, JSON sizes
