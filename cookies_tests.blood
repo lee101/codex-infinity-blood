@@ -1,0 +1,64 @@
+namespace codex_infinity_blood.cookies
+
+priv fn header_text(header: Option<codex_infinity_blood.redirect.Header>) -> str {
+    let .Some(value) = header else { return "" }
+    assert value.sensitive && value.name == "cookie"
+    value.value.to_str() ?? "invalid"
+}
+
+test "infrastructure cookies exclude account data, respect expiry and isolate configured values" {
+    provide { std.sys.Random.Fixed } {
+        let store = Infrastructure.new()?
+        let uri = "wss://affinity.chatgpt.com/backend-api/codex"
+        store.store(uri, ["chatgpt_session=private", "__cf_bm=test; Max-Age=10; Path=/backend-api; Secure", "cf_chl_x=ok; Path=/"],100)
+        assert header_text(store.header(uri,["owner=one"],109)) == "__cf_bm=test; cf_chl_x=ok; owner=one"
+        assert header_text(store.header(uri,[],110)) == "cf_chl_x=ok"
+        assert header_text(store.header("https://affinity.chatgpt.com/root",["owner=two"],101)) == "cf_chl_x=ok; owner=two"
+        for url in ["ws://affinity.chatgpt.com/", "http://chatgpt.com/", "https://chatgpt.com.evil/", "https://evilchatgpt.com/", "https://api.openai.com/", "https://x.chat.openai.com/", "https://user@chatgpt.com/"] {
+            assert store.header(url,["owner=one"],101) is .None
+        }
+        assert store.header(uri,["bad=1\r\na: b"],104) is .None
+        store.store(uri, ["cf_chl_x=; Max-Age=0; Path=/"],111)
+        assert store.header(uri,[],111) is .None
+    }
+}
+
+test "connection pins are scoped to secure origin and exact endpoint independent of the global store" {
+    provide { std.sys.Random.Fixed } {
+        let uri = "wss://affinity.chatgpt.com/backend-api/codex"
+        let .Some(pin) = RoutingPin.capture(uri,["__oailb=parent; Path=/backend-api; Max-Age=10; Secure", "__cflb=native; Path=/; Max-Age=5", "session=deny"],100)? else { assert false; return }
+        let existing: Option<str> = .Some("__oailb=old; cf_clearance=keep; __cflb=old; configured=keep")
+        assert header_text(pin.header("https://affinity.chatgpt.com:443/backend-api/codex?x=1",existing,101)) == "cf_clearance=keep; configured=keep; __oailb=parent; __cflb=native"
+        assert header_text(pin.header(uri,.None,105)) == "__oailb=parent"
+        assert pin.header(uri,existing,110) is .None
+        assert pin.same_connection(pin)
+        for url in ["ws://affinity.chatgpt.com/backend-api/codex","https://other.chatgpt.com/backend-api/codex","wss://affinity.chatgpt.com:444/backend-api/codex","https://affinity.chatgpt.com/backend-api/other"] {
+            assert pin.header(url,existing,101) is .None
+        }
+        for invalid in ["__oailb=gone; Max-Age=0","__oailb=gone; Expires=Thu, 01 Jan 1970 00:00:00 GMT","__oailb=x; Path=/other","__oailb=x; Domain=evil.com","auth=deny"] {
+            assert RoutingPin.capture(uri,[invalid.clone()],100)? is .None
+        }
+        assert RoutingPin.capture(uri,["__cflb=one","__cflb=two"],100)? is .None
+        let oversized = "__oailb="
+        for i in 0..8184 { oversized.push("a") }
+        assert RoutingPin.capture(uri,[oversized.clone()],100)? is .Some(_)
+        oversized.push("a")
+        assert RoutingPin.capture(uri,[move oversized],100)? is .None
+    }
+}
+
+test "explicit cookie on a built request takes precedence and redirect drops the generated sensitive value" {
+    provide { std.sys.Random.Fixed } {
+        let store = Infrastructure.new()?
+        let uri = "https://chatgpt.com/api"
+        store.store(uri, ["__cf_bm=one; Secure"],1)
+        let d = codex_infinity_blood.request_draft.Draft.new("GET",std.url.parse(uri)?,true)
+        let .Ok(b) = codex_infinity_blood.request_draft.Draft.build(move d) else { assert false; return }
+        store.apply(mut b.request,[],2)
+        assert b.request.headers.len() == 1 && b.request.headers[0].sensitive
+        store.apply(mut b.request,["owner=two"],3)
+        assert b.request.headers.len() == 1 && b.request.headers[0].value.to_str()? == "__cf_bm=one"
+        let .Some(next) = codex_infinity_blood.request_draft.Built.redirect(move b,302,"https://other.chatgpt.com/")? else { assert false; return }
+        for h in next.request.headers { assert h.name != "cookie" }
+    }
+}

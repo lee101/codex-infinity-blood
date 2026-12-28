@@ -277,3 +277,7 @@ workspace-bench:
 .PHONY: ansi-parity
 ansi-parity:
 	python3 tools/ansi_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: cookie-parity
+cookie-parity:
+	python3 tools/cookie_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"

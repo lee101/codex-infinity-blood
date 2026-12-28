@@ -15,7 +15,7 @@ pub fn validate_plugin_segment(v_segment: str, v_kind: str) -> Result<(), str> {
         return .Err("invalid ${v_kind}: must not be empty")
     }
     let v_allow_dots = (v_kind.clone() == "plugin name")
-    if (v_allow_dots && (v_segment.clone() == "." || v_segment.clone() == "..")) {
+    if (v_allow_dots && (v_segment == "." || v_segment == "..")) {
         return .Err("invalid ${v_kind}: path traversal is not allowed")
     }
     if (v_allow_dots && ((v_segment.starts_with(".") || v_segment.ends_with(".")) || v_segment.contains(".."))) {
@@ -36,7 +36,7 @@ pub fn validate_plugin_version_segment(v_plugin_version: str) -> Result<(), str>
     if v_plugin_version.is_empty() {
         return .Err("invalid plugin version: must not be empty")
     }
-    if (v_plugin_version.clone() == "." || v_plugin_version.clone() == "..") {
+    if (v_plugin_version == "." || v_plugin_version == "..") {
         return .Err("invalid plugin version: path traversal is not allowed")
     }
     if !(for scalar in v_plugin_version.chars() { if !((rust_ascii_alphanumeric(scalar) || (((scalar == 45 || scalar == 95) || scalar == 46) || scalar == 43))) { break false } } else { true }) {

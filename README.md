@@ -656,7 +656,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach af1e2a15d89947a6eab3548a48fb1ae908651a46
+git -C ../rust2blood checkout --detach e1141b5990bc0a048891757e2fd4e5ea6ba6905f
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -1196,6 +1196,22 @@ with Python 3.10+, rustc, Blood and Git history containing `ceec66ac1`.
 The harness compares both implementations with Rust on 74 cases, warms up
 each version, then alternates order across ten timed trials per version.
 Each call contributes its length and a sampled byte to a checksum.
+
+### HTTP cookie policy
+
+`make cookie-parity` compares the original Rust cookie modules and the
+generated Blood library in 136 synthetic cases. The offline probe checks
+infrastructure cookies, routing pins and merged request headers. The jar
+accepts only allowlisted infrastructure names for secure ChatGPT hosts.
+Factory cookies stay with the caller. Routing pins expire independently
+and require the same secure origin and exact path. Explicit Cookie headers
+take precedence when applying the store to a built request.
+
+The caller owns the shared jar and supplies Unix seconds. Connection
+identity uses a UUID. Blood's HTTP package handles cookie parsing and
+storage limits. The adapter accepts visible header text and rejects URI
+credentials and fragments. The live API-key transport does not use this
+store. The full HTTP package and interactive agent are still in progress.
 
 ### Request preparation and local memory
 
