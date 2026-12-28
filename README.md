@@ -811,10 +811,10 @@ downloads tiktoken and the encoding data.
 | --- | ---: | ---: |
 | 8 ranking prompts | 671 | 454 |
 | 6 execution prompts | 419 | 285 |
-| 4 verification prompts | 291 | 217 |
-| 12 recoveries | 776 | 579 |
+| 4 verification prompts | 291 | 216 |
+| 12 recoveries | 776 | 576 |
 | 8 local steps and 1 review | 582 | 536 |
-| All 39, once each | 2,739 | 2,071 |
+| All 39, once each | 2,739 | 2,067 |
 | Longest individual prompt | 86 | 61 |
 
 The first 30 strategies are compiled into both CLIs. The last nine are
@@ -830,14 +830,14 @@ rules again before continuing.
 | Scripted chat | Original | Full rules every turn (c34dd98) | ad18f81 | cc088ff | e2dc4d4 | 9ffed94 | Current |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Priority cycle, 7 requests | 2,082 | 1,670 | 1,212 | 1,122 | 1,095 | 1,056 | 999 |
-| Four recoveries, 6 requests | 1,447 | 1,223 | 918 | 858 | 838 | 798 | 798 |
-| Maximum 24 follow-ups, 25 requests | Unmeasured | 23,315 | 15,539 | 13,883 | 13,559 | 13,059 | 11,409 |
+| Four recoveries, 6 requests | 1,447 | 1,223 | 918 | 858 | 838 | 798 | 786 |
+| Maximum 24 follow-ups, 25 requests | Unmeasured | 23,315 | 15,539 | 13,883 | 13,559 | 13,059 | 11,379 |
 
 Totals count each message's content on every request, including prior
-scripted replies. Across 24 follow-ups, reusing phase criteria reduced new user text from
-983 to 833 tokens and cumulative input by 1,650 tokens (12.6%) compared
+scripted replies. Across 24 follow-ups, reusing phase criteria and revising prompts reduced new user text from
+983 to 830 tokens and cumulative input by 1,680 tokens (12.9%) compared
 with 9ffed94. Against full rules on every turn, cumulative input fell by
-51.1%. To replay
+51.2%. To replay
 the full rules and current versions, build c34dd98 separately, keep Rust revision 9b1ef4f available in the local Git history and run
 `uv run --script tools/prompt_tokens.py ../codex-infinity/codex-rs --reference-binary /path/to/old/cib --check`.
 These tests measure text size. They cannot establish model quality, cache
