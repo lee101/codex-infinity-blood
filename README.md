@@ -671,7 +671,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 7a57cc49babb1185336a831a6e359699139859e6
+git -C ../rust2blood checkout --detach ff8465a8289a7edf058a79498f5e21d3a7cc1610
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach 9364c1d1bd49461a88243773e2a4627d1e1cb424
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -1340,7 +1340,9 @@ store. The full HTTP package and interactive agent are still in progress.
 CIB serializes borrowed conversation turns directly into a byte buffer.
 The generated request adapter supplies JSON headers and keeps wire data
 out of diagnostics. API key calls send uncompressed JSON.
-The prepared bytes move into the translated request draft. The transport
+The CLI uses the translated HTTP client's POST builder with logging disabled.
+The prepared bytes move into the request draft. Direct dispatch applies
+default headers once. Routed dispatch leaves the draft for the host pool. The transport
 adapter requires the original authorized destination and POST method. It
 only accepts content type and encoding from the draft. The two optional account selectors and API key are supplied separately.
 

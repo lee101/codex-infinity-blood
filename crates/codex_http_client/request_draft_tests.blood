@@ -61,3 +61,46 @@ test "redirect cap and non-HTTP targets" {
     }
     assert (try Built.redirect(move current,302,"/final")) is .Err(.TooManyRedirects)
 }
+
+test "client compares header names without exposing values and preserves per-name order" {
+    let c = HttpClient.from_parts(.Direct,true,[fixture("x-a","1"),fixture("x-b","2"),fixture("x-a","3")])
+    assert c.has_default_headers([fixture("X-B","2"),fixture("X-a","1"),fixture("x-A","3")])
+    assert !c.has_default_headers([fixture("x-a","3"),fixture("x-b","2"),fixture("x-a","1")])
+    assert !c.has_default_headers([fixture("x-a","1"),fixture("x-b","2")])
+    assert c.request_logging_enabled()
+    let quiet = HttpClient.without_request_logging(c.clone())
+    assert !quiet.request_logging_enabled()
+    assert c.request_logging_enabled()
+    let url = std.url.parse("https://example.com")?
+    let req = quiet.head(url.clone())
+    req.draft.header("X-B",[65],false)
+    let sent = RequestBuilder.send(move req,
+        { move built, logging => !logging && built.request.method == "HEAD" && built.request.headers.len() == 3 && built.request.headers[0].value == [65u8] },
+        { move draft, move defaults, logging => false })
+    assert sent is .Ok(true)
+}
+
+test "defer route selection until send and never dispatch a rejected request" {
+    let client = HttpClient.from_parts(.Routed { protected:true },true,[fixture("x-a","1")])
+    let url = std.url.parse("https://example.com")?
+    let req = client.delete(url.clone())
+    assert req.protects_sensitive_headers()
+    req.draft.same_origin_redirects_only()
+    let sent = RequestBuilder.send(move req,
+        { move built, logging => false },
+        { move draft, move defaults, logging => logging && draft.same_origin && draft.request.method == "DELETE" && defaults.len() == 1 })
+    assert sent is .Ok(true)
+    let bad = client.get(url.clone())
+    bad.draft.header("bad name",[65],false)
+    let rejected = RequestBuilder.send(move bad,
+        { move built, logging => true },
+        { move draft, move defaults, logging => true })
+    assert rejected is .Err(.InvalidHeader)
+    let direct = HttpClient.new().post(url.clone())
+    assert !direct.protects_sensitive_headers()
+    direct.draft.same_origin_redirects_only()
+    let invalid = RequestBuilder.send(move direct,
+        { move built, logging => true },
+        { move draft, move defaults, logging => true })
+    assert invalid is .Err(.UnsafeRedirect)
+}

@@ -52,11 +52,13 @@ priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: Authoriz
     let .Ok(prepared) = codex_http_client.request_body.into_prepared(move json, [], compression, false) else {
         fail std.sys.io(.Invalid, "cannot prepare request body")
     }
-    let draft = codex_http_client.request_draft.Draft.new("POST",endpoint.url.clone(),false)
-    for h in prepared.headers { draft.header(h.name,h.value.clone(),false) }
-    draft.body(codex_http_client.request_body.Body.into_bytes(move prepared.body))
-    draft.timeout(300000000000)
-    let .Ok(built) = codex_http_client.request_draft.Draft.build(move draft) else {
+    let builder = codex_http_client.request_draft.HttpClient.new_without_request_logging().post(endpoint.url.clone())
+    for h in prepared.headers { builder.draft.header(h.name,h.value.clone(),false) }
+    builder.draft.body(codex_http_client.request_body.Body.into_bytes(move prepared.body))
+    builder.draft.timeout(300000000000)
+    let .Ok(.Some(built)) = codex_http_client.request_draft.RequestBuilder.send(move builder,
+        { move request, logging => Option<codex_http_client.request_draft.Built>.Some(move request) },
+        { move draft, move defaults, logging => .None }) else {
         fail std.sys.io(.Invalid,"cannot build request")
     }
     if built.request.url.text != endpoint.destination || built.request.method != "POST" {

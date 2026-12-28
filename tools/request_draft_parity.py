@@ -105,29 +105,31 @@ fn field(name: str, value: str) -> codex_http_client.redirect.Header {
 pub fn main() needs { std.sys.Stdio } fails { std.Malformed, std.sys.IoError } {
     for url in URLS {
         for i in 0..12 {
-            let d = codex_http_client.request_draft.Draft.new("POST",std.url.parse(url)?,false)
-            if i == 1 { d.header("Authorization",std.bytes.of_str("Bearer appended"),false) }
+            let builder = codex_http_client.request_draft.HttpClient.new().post(std.url.parse(url)?)
+            if i == 1 { builder.draft.header("Authorization",std.bytes.of_str("Bearer appended"),false) }
             if i == 2 || i == 3 {
-                d.header("Authorization",std.bytes.of_str("first"),false)
+                builder.draft.header("Authorization",std.bytes.of_str("first"),false)
                 let h: Vec<codex_http_client.redirect.Header> = [field("authorization","Bearer replacement"),field("Content-Type","application/custom+json")]
                 if i == 3 { h.push(field("Authorization","second")) }
-                d.headers(move h)
-                d.header("authorization",std.bytes.of_str("last"),false)
+                builder.draft.headers(move h)
+                builder.draft.header("authorization",std.bytes.of_str("last"),false)
             }
-            if i == 4 { d.header("content-type",std.bytes.of_str("custom"),false); d.headers([]) }
-            if i == 5 { d.json(true) }
-            if i == 6 { d.bearer_auth("token") }
+            if i == 4 { builder.draft.header("content-type",std.bytes.of_str("custom"),false); builder.draft.headers([]) }
+            if i == 5 { builder.draft.json(true) }
+            if i == 6 { builder.draft.bearer_auth("token") }
             if i == 7 {
-                d.query([codex_http_client.request_draft.Param {key:"a b",value:"猫+~"},codex_http_client.request_draft.Param {key:"a b",value:"&=%"}])
+                builder.draft.query([codex_http_client.request_draft.Param {key:"a b",value:"猫+~"},codex_http_client.request_draft.Param {key:"a b",value:"&=%"}])
             }
-            if i == 8 { d.query([]) }
-            if i == 9 { d.header("bad name",std.bytes.of_str("a"),false); d.json(true) }
-            if i == 10 { d.bearer_auth("bad\nvalue") }
-            if i == 11 { d.same_origin_redirects_only() }
-            d.json(Payload {query:"test"})
-            d.timeout(7000000000)
-            d.version("HTTP/2.0")
-            let .Ok(built) = codex_http_client.request_draft.Draft.build(move d) else { std.sys.Stdio.write_out("null\n")?; continue }
+            if i == 8 { builder.draft.query([]) }
+            if i == 9 { builder.draft.header("bad name",std.bytes.of_str("a"),false); builder.draft.json(true) }
+            if i == 10 { builder.draft.bearer_auth("bad\nvalue") }
+            if i == 11 { builder.draft.same_origin_redirects_only() }
+            builder.draft.json(Payload {query:"test"})
+            builder.draft.timeout(7000000000)
+            builder.draft.version("HTTP/2.0")
+            let .Ok(.Some(built)) = codex_http_client.request_draft.RequestBuilder.send(move builder,
+                { move request, logging => Option<codex_http_client.request_draft.Built>.Some(move request) },
+                { move draft, move defaults, logging => .None }) else { std.sys.Stdio.write_out("null\n")?; continue }
             let r = built.request
             let w = std.json.Writer.new()
             w.begin_array()
