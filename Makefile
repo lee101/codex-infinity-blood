@@ -116,10 +116,14 @@ host-parity:
 idea-parity:
 	python3 tools/ideas_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
-.PHONY: apple-release
+.PHONY: apple-release linux-release
 apple-release:
 	@test "$$(uname -sm)" = "Darwin arm64"
-	python3 tools/apple_release.py "$(BLOOD)"
+	python3 tools/host_release.py "$(BLOOD)"
+
+linux-release:
+	@test "$$(uname -sm)" = "Linux x86_64"
+	python3 tools/host_release.py "$(BLOOD)"
 
 .PHONY: prefix-bench
 prefix-bench:

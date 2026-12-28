@@ -1,8 +1,9 @@
-"""Stamp only the final CIB entry point and atomically install a checked binary."""
+"""Stage host metadata and atomically install a checked native CIB binary."""
 
 import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -11,7 +12,12 @@ import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-target = "aarch64-apple-darwin"
+target = {
+    ("Darwin", "arm64"): "aarch64-apple-darwin",
+    ("Linux", "x86_64"): "x86_64-unknown-linux-gnu",
+}.get((platform.system(), platform.machine()))
+if not target or ("linux" in target and platform.libc_ver()[0] != "glibc"):
+    raise SystemExit("Expected Apple Silicon or x86_64 Linux with glibc")
 
 
 def commit():
@@ -49,6 +55,32 @@ with tempfile.TemporaryDirectory(dir=root, prefix=".release-") as tmp:
     shutil.copyfile(root / "patch_fs.c", stage / "patch_fs.c")
     shutil.copyfile(root / "process_probe.c", stage / "process_probe.c")
     shutil.copytree(root / "crates", stage / "crates")
+    metadata = stage / "crates/codex_build_info/lib.blood"
+    text, count = re.subn(
+        r'^pub fn build_target\(\) -> str \{ "[a-zA-Z0-9_-]+" \}$',
+        f'pub fn build_target() -> str {{ "{target}" }}',
+        metadata.read_text(),
+        flags=re.MULTILINE,
+    )
+    if count != 1:
+        raise SystemExit("Expected one generated build target")
+    metadata.write_text(text)
+    if "linux" in target and "CIB_CURL_PREFIX" in os.environ:
+        prefix = Path(os.environ["CIB_CURL_PREFIX"])
+        vendor = stage / "vendor"
+        shutil.copytree(prefix / "include/curl", vendor / "include/curl")
+        (vendor / "lib").mkdir()
+        shutil.copyfile(prefix / "lib/libcurl.so", vendor / "lib/libcurl.so")
+        manifest = stage / "package.blood"
+        text = manifest.read_text()
+        if text.count("ffi: Ffi {") != 1 or "linux: Link" in text:
+            raise SystemExit("Unexpected FFI configuration")
+        manifest.write_text(
+            text.replace(
+                "ffi: Ffi {",
+                'ffi: Ffi {\n        linux: Link { include_dirs: ["vendor/include"], lib_dirs: ["vendor/lib"] }',
+            )
+        )
     (stage / "stamp.blood").write_text(
         f'namespace codex_infinity_blood\nfn stamped_commit() -> str {{ "{stamp}" }}\n'
     )

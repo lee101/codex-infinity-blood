@@ -41,16 +41,22 @@ priv struct ReadProgress {
     next: u64
 }
 
-priv fn read_feedback(mut progress: ReadProgress, start: u64, end: u64) -> str {
-    let fresh = false
+priv fn read_window(mut progress: ReadProgress, lines: Vec<str>, base: u64, start: u64, end: u64) -> str {
+    let content = ""
+    let overlap = false
     for i in start..end {
-        if progress.covered[i] == 0 { fresh = true }
+        if progress.covered[i] != 0 { overlap = true; continue }
+        content.push("${i - base + 1}: ${lines[i]}\n")
         progress.covered[i] = 1
     }
     while progress.next < progress.covered.len() && progress.covered[progress.next] == 1 {
         progress.next += 1
     }
-    if fresh { progress.stalled = 0; return "" }
+    if !content.is_empty() {
+        progress.stalled = 0
+        if overlap { content.push("Previously shown lines omitted.") }
+        return move content
+    }
     progress.stalled += 1
     if progress.stalled >= 2 { return "No new evidence." }
     if progress.next == progress.covered.len() { return "All lines already returned. Answer now." }
@@ -102,17 +108,9 @@ priv fn file_step(raw: str, lines: Vec<str>, mut history: Vec<str>, mut progress
         if offset == 0 || limit == 0 || limit > 200 { return .Invalid }
         let start = file.start + if offset > file.length { file.length } else { offset - 1 }
         let end = if start + limit > file.start + file.length { file.start + file.length } else { start + limit }
-        let feedback = read_feedback(mut progress, start, end)
-        let content = if progress.files.len() == 1 { "" } else { "File $number\n" }
-        // Snapshot lengths stay in the developer turn for the entire request loop.
-        if !feedback.is_empty() {
-            content.push(feedback)
-        } else {
-            for i in start..end {
-                content.push("${i - file.start + 1}: ${lines[i]}\n")
-            }
-        }
-        result = tool_result(identity.as_str(), content)
+        let content = read_window(mut progress, lines, file.start, start, end)
+        result = if progress.files.len() == 1 { tool_result(identity.as_str(), content) }
+            else { tool_result(identity.as_str(), "File $number\n$content") }
         ids.push(move identity)
     }
     if !result.is_empty() {
@@ -214,14 +212,23 @@ fn run_file_agent(paths: Vec<str>, prompt: str, model: str, usage: bool) -> u8 n
 
 test "partially overlapping reads reset stalled attempts only on new evidence" {
     let p = ReadProgress { files: [], covered: Vec.filled<u8>(5, 0), stalled: 0, next: 0 }
-    assert read_feedback(mut p, 0, 2) == ""
-    assert !read_feedback(mut p, 1, 2).is_empty()
+    let lines: Vec<str> = ["a","b","c","d","e"]
+    assert read_window(mut p, lines, 0, 0, 2) == "1: a\n2: b\n"
+    assert read_window(mut p, lines, 0, 1, 2).contains("already returned")
     assert p.stalled == 1
-    assert read_feedback(mut p, 1, 4) == ""
+    assert read_window(mut p, lines, 0, 1, 4) == "3: c\n4: d\nPreviously shown lines omitted."
     assert p.next == 4 && p.stalled == 0
-    assert !read_feedback(mut p, 0, 4).is_empty()
-    assert !read_feedback(mut p, 2, 3).is_empty()
+    assert read_window(mut p, lines, 0, 0, 4).contains("First unread: 5")
+    assert read_window(mut p, lines, 0, 2, 3) == "No new evidence."
     assert p.stalled == 2
+}
+
+test "snapshot overlap preserves local numbering across holes and empty lines" {
+    let p = ReadProgress { files: [], covered: Vec.filled<u8>(5, 0), stalled: 0, next: 0 }
+    let lines: Vec<str> = ["other file","a","b","","d"]
+    assert read_window(mut p, lines, 1, 2, 3) == "2: b\n"
+    assert read_window(mut p, lines, 1, 1, 5) == "1: a\n3: \n4: d\nPreviously shown lines omitted."
+    assert p.next == 0
 }
 
 test "tool IDs serialize as strings and preserve distinct Unicode identities" {

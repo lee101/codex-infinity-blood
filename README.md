@@ -65,16 +65,18 @@ Reading the metadata does not create a configuration directory.
 * `cib build-info --id COMMIT TARGET` computes the same ID as Rust. Supply
   the full 40-character hexadecimal commit and a nonempty target triple.
 
-`make apple-release` stamps the final binary with the CIB commit from a
+`make apple-release` or `make linux-release` stamps the binary with the CIB commit from a
 clean checkout. Dirty or unversioned trees and direct Blood builds use
 `dev`. CI may set `STABLE_GIT_COMMIT` to a full commit or `dev` at build
 time. The release script validates the stamp and ID before replacing
 `cib`. It leaves checked-in Blood sources unchanged.
 
-The generated library records the Rust translation host, currently
-`aarch64-apple-darwin`. Regenerate libraries on the intended host before
-reporting build metadata for another architecture or OS. Cross-compiling
-the checked-in sources does not change that stamp. `make build-info-parity`
+Run `blood pkg fetch` first. The release targets set the generated build
+target only in a private staging directory. Linux requires x86_64 glibc
+and libcurl development files. For a non-system installation, set
+`CIB_CURL_PREFIX` to a trusted directory containing `include/curl/` and
+`lib/libcurl.so` matching the runtime library. Direct Blood builds retain
+the translation host's metadata. `make build-info-parity`
 compares 250 cases with Rust, including executable layouts, legacy metadata,
 prerelease versions and IDs for multiple targets.
 
@@ -481,6 +483,13 @@ wire and debug cases. The inline store cannot download external files.
 ### File inputs
 
 `cib exec --file path/to/source.rs "Explain the error handling"` lets the model request lines from a UTF-8 file. Repeat `--file` to select up to 16 files totaling at most 1 MiB. The client snapshots the files before any API request. It sends line counts and requested ranges using file numbers in argument order. Local paths stay out of the tool catalog. The model can read all supplied contents over multiple calls. Only use files you can share. This mode makes up to eight API requests and accepts plain output. Reads that add no new lines get corrective feedback. After two such reads the final request disables tools. No shell or write tool is exposed.
+
+Partially overlapping reads return only unseen lines with original numbers.
+Run `uv run --script tools/file_tokens.py` after building CIB to replay three
+overlapping 100-line windows against the native CLI with a mock transport.
+On the initial fixture this reduced tool output from 4,558 to 3,026
+`o200k_base` tokens (33.6%). This is not a whole-session saving and does
+not apply to the separate Rust agent's shell output.
 
 Offline commands include `cib truncate bytes 16 "some long output here"`, `cib elapsed 61000`, `cib provider host chatgpt.com`, `cib provider ollama http://localhost:11434/v1` and `cib provider key-marker`. The marker check examines an environment variable locally and only reports whether a prefix is present. It cannot authenticate a key.
 
