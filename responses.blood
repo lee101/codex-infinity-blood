@@ -52,7 +52,12 @@ priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: Authoriz
     let .Ok(prepared) = codex_http_client.request_body.into_prepared(move json, [], compression, false) else {
         fail std.sys.io(.Invalid, "cannot prepare request body")
     }
-    let builder = codex_http_client.request_draft.HttpClient.new_without_request_logging().post(endpoint.url.clone())
+    let config = codex_http_client.client_builder.HttpClientBuilder.new().without_request_logging().without_redirects()
+    let parts = codex_http_client.client_builder.HttpClientBuilder.into_parts(move config,.Direct)
+    if parts.options.follow_redirects || parts.client.request_logging_enabled() {
+        fail std.sys.io(.Invalid,"unexpected Responses client policy")
+    }
+    let builder = parts.client.post(endpoint.url.clone())
     for h in prepared.headers { builder.draft.header(h.name,h.value.clone(),false) }
     builder.draft.body(codex_http_client.request_body.Body.into_bytes(move prepared.body))
     builder.draft.timeout(300000000000)

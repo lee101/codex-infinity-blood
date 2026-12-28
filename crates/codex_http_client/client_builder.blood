@@ -1,0 +1,93 @@
+namespace codex_http_client.client_builder
+
+@derive(Copy,std.Eq)
+pub enum TlsBackend { TransportDefault, Rustls }
+
+// Durations are in nanoseconds. The host consumes transport options separately
+// from the request defaults, which must not be applied twice.
+pub struct HttpClientBuilder {
+    priv http2_prior_knowledge: bool
+    priv http2_keep_alive: Option<(u64,u64)>
+    priv disable_pool_idle_timeout: bool
+    priv default_headers: Option<Vec<codex_http_client.redirect.Header>>
+    priv follow_redirects: bool
+    priv connect_timeout: Option<u64>
+    priv chatgpt_cloudflare_cookie_store: bool
+    priv request_logging: bool
+    priv tls_backend: TlsBackend
+}
+pub struct TransportOptions {
+    pub prior_knowledge: bool
+    pub keep_alive_ns: Option<(u64,u64)>
+    pub disable_pool_idle_timeout: bool
+    pub follow_redirects: bool
+    pub connect_timeout_ns: Option<u64>
+    pub cloudflare_cookies: bool
+    pub tls_backend: TlsBackend
+}
+pub struct Parts {
+    pub options: TransportOptions
+    pub client: codex_http_client.request_draft.HttpClient
+}
+pub fn HttpClientBuilder.new() -> HttpClientBuilder {
+    HttpClientBuilder { http2_prior_knowledge: false, http2_keep_alive: .None,
+        disable_pool_idle_timeout: false, default_headers: .None, follow_redirects: true,
+        connect_timeout: .None, chatgpt_cloudflare_cookie_store: false,
+        request_logging: true, tls_backend: .TransportDefault }
+}
+pub fn HttpClientBuilder.follows_redirects(b: HttpClientBuilder) -> bool { b.follow_redirects }
+pub fn HttpClientBuilder.request_logging_enabled(b: HttpClientBuilder) -> bool { b.request_logging }
+pub fn HttpClientBuilder.into_parts(move b: HttpClientBuilder, backend: codex_http_client.request_draft.Backend) -> Parts {
+    let options = TransportOptions { prior_knowledge: b.http2_prior_knowledge,
+        keep_alive_ns: b.http2_keep_alive, disable_pool_idle_timeout: b.disable_pool_idle_timeout,
+        follow_redirects: b.follow_redirects, connect_timeout_ns: b.connect_timeout,
+        cloudflare_cookies: b.chatgpt_cloudflare_cookie_store, tls_backend: b.tls_backend }
+    let headers = move b.default_headers ?? []
+    Parts { options: move options, client: codex_http_client.request_draft.HttpClient.from_parts(backend,b.request_logging,move headers) }
+}
+
+pub fn HttpClientBuilder.http2_prior_knowledge(move b: HttpClientBuilder) -> HttpClientBuilder {
+    b.tls_backend = .Rustls
+    b.http2_prior_knowledge = true
+    move b
+}
+
+pub fn HttpClientBuilder.without_pool_idle_timeout(move b: HttpClientBuilder) -> HttpClientBuilder {
+    b.disable_pool_idle_timeout = true
+    move b
+}
+
+pub fn HttpClientBuilder.default_headers(move b: HttpClientBuilder, move headers: Vec<codex_http_client.redirect.Header>) -> HttpClientBuilder {
+    b.default_headers = .Some(move headers)
+    move b
+}
+
+pub fn HttpClientBuilder.without_redirects(move b: HttpClientBuilder) -> HttpClientBuilder {
+    b.follow_redirects = false
+    move b
+}
+
+pub fn HttpClientBuilder.with_rustls_tls(move b: HttpClientBuilder) -> HttpClientBuilder {
+    b.tls_backend = .Rustls
+    move b
+}
+
+pub fn HttpClientBuilder.http2_keep_alive(move b: HttpClientBuilder, interval: u64, timeout: u64) -> HttpClientBuilder {
+    b.http2_keep_alive = .Some((interval, timeout))
+    move b
+}
+
+pub fn HttpClientBuilder.connect_timeout(move b: HttpClientBuilder, timeout: u64) -> HttpClientBuilder {
+    b.connect_timeout = .Some(timeout)
+    move b
+}
+
+pub fn HttpClientBuilder.with_chatgpt_cloudflare_cookie_store(move b: HttpClientBuilder) -> HttpClientBuilder {
+    b.chatgpt_cloudflare_cookie_store = true
+    move b
+}
+
+pub fn HttpClientBuilder.without_request_logging(move b: HttpClientBuilder) -> HttpClientBuilder {
+    b.request_logging = false
+    move b
+}

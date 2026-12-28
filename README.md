@@ -1053,8 +1053,14 @@ up to 16 MiB each. Blood's `tls` library parses the anchors and reports
 skipped entries. Its acceptance rules may differ from rustls. The production
 CLI continues to use libcurl for connection verification.
 
+Native Responses requests use `client_builder.HttpClientBuilder` with
+logging and redirects disabled. The builder separates request defaults
+from transport options. It represents HTTP/2, keepalive, connection timeout
+and cookie settings for transport consumers; it does not enable those
+features in the CLI or replace the libcurl driver.
+
 `make generate` calls `rust2blood http-library CODEX_RS codex_http_client`
-once for all 19 modules. The workspace audit compares every generated file
+once for all 20 modules. The workspace audit compares every generated file
 and the manifest with the checkout. The process reader enforces permit checks and response limits.
 Buffered and streaming CLI requests use the same byte budget. The native
 transfer driver and its adapter still live in the CLI. This partial library is excluded from the

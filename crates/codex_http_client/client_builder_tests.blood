@@ -1,0 +1,33 @@
+namespace codex_http_client.client_builder
+
+test "HTTP builder separates transport settings from default request state" {
+    let b = HttpClientBuilder.new()
+    assert b.follows_redirects() && b.request_logging_enabled()
+    let parts = HttpClientBuilder.into_parts(move b,.Direct)
+    assert parts.options.follow_redirects && parts.client.request_logging_enabled()
+    assert parts.client.has_default_headers([])
+    assert !parts.options.prior_knowledge && !parts.options.disable_pool_idle_timeout
+    assert !parts.options.cloudflare_cookies && parts.options.tls_backend == .TransportDefault
+    assert parts.options.keep_alive_ns is .None && parts.options.connect_timeout_ns is .None
+}
+
+test "HTTP builder moves header replacements and preserves independent timeouts" {
+    let old = codex_http_client.redirect.Header { name: "x-old", value: [1], sensitive: false }
+    let h = codex_http_client.redirect.Header { name: "x-name", value: [65], sensitive: true }
+    let b = HttpClientBuilder.new().default_headers([move old]).default_headers([h.clone()])
+        .without_redirects().without_request_logging().http2_prior_knowledge()
+        .without_pool_idle_timeout().with_chatgpt_cloudflare_cookie_store()
+        .http2_keep_alive(20,9).connect_timeout(100).connect_timeout(0)
+    assert !b.follows_redirects() && !b.request_logging_enabled()
+    let p = HttpClientBuilder.into_parts(move b,.Routed { protected: true })
+    assert p.options.prior_knowledge && p.options.tls_backend == .Rustls
+    assert p.options.cloudflare_cookies && p.options.disable_pool_idle_timeout
+    assert !p.options.follow_redirects && !p.client.request_logging_enabled()
+    assert p.options.connect_timeout_ns == .Some(0)
+    let .Some(pair) = p.options.keep_alive_ns else { assert false; return }
+    let (interval,timeout) = pair
+    assert interval == 20 && timeout == 9
+    assert p.client.has_default_headers([move h])
+    let req = p.client.get(std.url.parse("https://example.test/")?)
+    assert req.protects_sensitive_headers()
+}
