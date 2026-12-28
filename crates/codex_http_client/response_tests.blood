@@ -1,0 +1,104 @@
+namespace codex_http_client.response
+
+priv struct Script { step: u64 }
+impl FrameSource for Script {
+    fn poll(mut source: Self) -> Frame {
+        source.step += 1
+        if source.step == 1 { return .Pending }
+        if source.step == 2 {
+            let data = std.bytes.Bytes.new()
+            data.push_bytes(std.bytes.of_str("abc"))
+            return .Data(move data)
+        }
+        if source.step == 3 {
+            let headers = codex_http_client.request_ids.CodexHeaderMap.default()
+            headers.append(codex_http_client.request_ids.Header {
+                name: "grpc-status", bytes: std.bytes.of_str("0"), sensitive: false
+            })
+            return .Trailers(move headers)
+        }
+        .End
+    }
+    fn wait_ready(source: Self) {}
+    fn is_end_stream(source: Self) -> bool { source.step >= 3 }
+    fn size_hint(source: Self) -> SizeHint {
+        let n: u64 = if source.step < 2 { 3 } else { 0 }
+        SizeHint { lower: n, upper: .Some(n) }
+    }
+    fn release(move source: Self) {}
+}
+
+test "authorized route transfers permit, headers, data and trailers without flattening" {
+    let p = codex_http_client.network_policy.NetworkPolicy.unmanaged()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move p)
+    let permit = p.acquire(std.url.parse("https://example.com")?)?
+    let headers = codex_http_client.request_ids.CodexHeaderMap.default()
+    headers.append(codex_http_client.request_ids.Header {
+        name: "x-request-id", bytes: std.bytes.of_str("r"), sensitive: false
+    })
+    let reply = codex_http_client.route_pool.Reply { status: 200, location: .None,
+        value: Payload { headers: move headers, source: Script { step: 0 } } }
+    let authorized = codex_http_client.route_pool.Authorized { reply: move reply, permit: move permit }
+    let r = HttpResponse.error_for_status(from_authorized(move authorized))?
+    defer HttpResponse.close(move r)
+    assert r.headers.request_id() == .Some("r")
+    assert r.size_hint().lower == 3
+    provide { std.tasks.PoolTasks } {
+        let .Data(data) = r.next_frame() else { assert false; return }
+        assert data.to_str()? == "abc"
+    }
+    assert r.size_hint().upper == .Some(0)
+    assert !r.is_end_stream()
+    let .Trailers(trailers) = r.poll_frame() else { assert false; return }
+    let values = codex_http_client.request_ids.CodexHeaderMap.into_http(move trailers)
+    assert values.len() == 1 && values[0].name == "grpc-status" && values[0].bytes == std.bytes.of_str("0")
+    assert r.is_end_stream()
+    assert r.poll_frame() is .End
+}
+
+priv struct Blocked { waiting: std.sync.Shared<std.sync.WaitFlag> }
+impl FrameSource for Blocked {
+    fn poll(mut source: Self) -> Frame { .Pending }
+    fn wait_ready(source: Self) {
+        source.waiting.with { flag => flag.notify_all() }
+        let stop = std.sync.WaitFlag.new()
+        defer std.sync.WaitFlag.close(move stop)
+        let _ = stop.wait_cancel(.Some(3000000000))
+    }
+    fn is_end_stream(source: Self) -> bool { false }
+    fn size_hint(source: Self) -> SizeHint { SizeHint { lower: 1, upper: .None } }
+    fn release(move source: Self) {
+        std.sync.Shared.release_with(move source.waiting) { move flag => std.sync.WaitFlag.close(move flag) }
+    }
+}
+
+test "pending reads wake on revocation and release once before returning EOF" {
+    let c = codex_http_client.network_policy.NetworkPolicyController.new()
+    defer codex_http_client.network_policy.NetworkPolicyController.close(move c)
+    let p = c.policy()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move p)
+    assert c.publish(p.revision(),.Unrestricted)
+    let waiting = std.sync.Shared.new(std.sync.WaitFlag.new())
+    defer std.sync.Shared.release_with(move waiting) { move flag => std.sync.WaitFlag.close(move flag) }
+    let permit = p.acquire(std.url.parse("https://example.com")?)?
+    let payload = Payload { headers: codex_http_client.request_ids.CodexHeaderMap.default(),
+        source: Blocked { waiting: waiting.share() } }
+    let r = HttpResponse.new(503,move payload,move permit)
+    defer HttpResponse.close(move r)
+    assert (try r.error_for_status_ref()) is .Err(.Status(503))
+    provide { std.tasks.PoolTasks } {
+        scope {
+            let worker = fork {
+                let ready = waiting.with { flag => flag.wait_timeout(1000000000) }
+                p.invalidate()
+                ready
+            }
+            assert r.next_frame() is .Revoked
+            assert worker.join_ok()
+        }
+    }
+    assert (try r.error_for_status_ref()) is .Err(.Revoked)
+    assert waiting.strong_count() == 1
+    assert r.poll_frame() is .End
+    assert r.is_end_stream() && r.size_hint().lower == 0 && r.size_hint().upper is .None
+}

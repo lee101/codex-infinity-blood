@@ -997,11 +997,19 @@ skipped entries. Its acceptance rules may differ from rustls. The production
 CLI continues to use libcurl for connection verification.
 
 `make generate` calls `rust2blood http-library CODEX_RS codex_http_client`
-once for all 17 modules. The workspace audit compares every generated file
+once for all 18 modules. The workspace audit compares every generated file
 and the manifest with the checkout. The process reader enforces permit checks and response limits.
 Buffered and streaming CLI requests use the same byte budget. The native
 transfer driver and its adapter still live in the CLI. This partial library is excluded from the
 completed Cargo package count.
+
+The `response` module keeps a route's network permit with its final response,
+including during waits for new frames. It preserves trailer headers separately
+from data. Revocation releases the source and yields one revocation error,
+then EOF. `python3 tools/http_consumer.py blood` tests the public API with
+a loopback redirect, checking the final request ID, body and removal of
+cross-origin authorization. Package tests exercise trailers and revocation
+with scripted sources, not a live gRPC connection.
 
 ### Production package coverage
 

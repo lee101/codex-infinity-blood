@@ -21,8 +21,11 @@ class Redirect(BaseHTTPRequestHandler):
             self.send_header("Location", f"http://localhost:{self.server.server_port}/end")
         else:
             self.send_response(200)
-        self.send_header("Content-Length", "0")
+        body = b"redirect" if self.path == "/start" else b"done"
+        self.send_header("X-Request-ID", self.path)
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
+        self.wfile.write(body)
 
     def log_message(self, *args):
         pass

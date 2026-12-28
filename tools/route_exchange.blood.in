@@ -1,7 +1,22 @@
 namespace consumer
 
-// Driver for the two fixed, bodyless loopback responses in http_consumer.py.
-priv fn fetch(port: u16, request: codex_http_client.redirect.Request) -> codex_http_client.route_pool.Reply<u64> needs { std.sys.Net } fails { std.sys.IoError } {
+priv struct Buffered { data: Option<std.bytes.Bytes> }
+impl codex_http_client.response.FrameSource for Buffered {
+    fn poll(mut source: Self) -> codex_http_client.response.Frame {
+        let .Some(data) = source.data.take() else { return .End }
+        .Data(move data)
+    }
+    fn wait_ready(source: Self) {}
+    fn is_end_stream(source: Self) -> bool { source.data is .None }
+    fn size_hint(source: Self) -> codex_http_client.response.SizeHint {
+        let n = if source.data is .Some(data) { data.len() } else { 0 }
+        codex_http_client.response.SizeHint { lower: n, upper: .Some(n) }
+    }
+    fn release(move source: Self) {}
+}
+
+// Driver for the two fixed HTTP/1.0 loopback responses in http_consumer.py.
+priv fn fetch(port: u16, request: codex_http_client.redirect.Request) -> codex_http_client.route_pool.Reply<codex_http_client.response.Payload<Buffered>> needs { std.sys.Net } fails { std.sys.IoError } {
     let socket = std.sys.Net.connect(std.sys.SocketAddr.localhost(port),.None)?
     defer std.sys.Net.close_quiet(move socket)
     let data = "GET ${request.url.path} HTTP/1.0\r\nHost: ${request.url.host}:$port\r\n"
@@ -18,10 +33,19 @@ priv fn fetch(port: u16, request: codex_http_client.redirect.Request) -> codex_h
     let text = std.bytes.to_str(bytes.view_of()) ?? ""
     let status: u64 = if text.starts_with("HTTP/1.0 302 ") { 302 } else if text.starts_with("HTTP/1.0 200 ") { 200 } else { 0 }
     let location: Option<str> = .None
-    for line in text.lines() {
+    let parts = std.text.split_once(text,"\r\n\r\n") catch { _ => { fail std.sys.io(.Invalid,"missing headers") } }
+    let headers = codex_http_client.request_ids.CodexHeaderMap.default()
+    for line in parts.before.lines() {
         if line.starts_with("Location: ") { location = .Some(line[10..line.len()].trim()) }
+        if line.starts_with("X-Request-ID: ") {
+            headers.append(codex_http_client.request_ids.Header { name: "X-Request-ID",
+                bytes: std.bytes.of_str(line[14..line.len()].trim()), sensitive: false })
+        }
     }
-    codex_http_client.route_pool.Reply { status, location: move location, value: bytes.len() }
+    let data = std.bytes.Bytes.new()
+    data.push_str(parts.after)
+    let value = codex_http_client.response.Payload { headers: move headers, source: Buffered { data: .Some(move data) } }
+    codex_http_client.route_pool.Reply { status, location: move location, value: move value }
 }
 
 fn exchange(start: str) -> bool needs { std.sys.Net, std.tasks.Tasks } {
@@ -36,7 +60,7 @@ fn exchange(start: str) -> bool needs { std.sys.Net, std.tasks.Tasks } {
         direct:false, system_proxy:false, managed:false, protected:true, redirects:true, fallback:false, unix_socket:false, ca:.Disabled
     })
     defer codex_http_client.route_pool.Pool.close(move pool)
-    let result: Result<codex_http_client.route_pool.Authorized<u64>,codex_http_client.route_pool.SendError<str>> = pool.send_authorized(
+    let result: Result<codex_http_client.route_pool.Authorized<codex_http_client.response.Payload<Buffered>>,codex_http_client.route_pool.SendError<str>> = pool.send_authorized(
         network,move b,[],{ u => if u.host == "localhost" { return .Ok(.TransportDefault) }; .Ok(.Direct) },
         { => .None },{ route,m,redirects => if redirects { return .Err("automatic redirect") }; .Ok(1) },{ => 0 },
         { selected,req =>
@@ -46,8 +70,11 @@ fn exchange(start: str) -> bool needs { std.sys.Net, std.tasks.Tasks } {
     match move result {
         .Err(e) => false,
         .Ok(response) => {
-            defer codex_http_client.route_pool.Authorized.close(move response)
-            response.reply.status == 200 && response.reply.value > 0 && pool.count() == 2
+            let r = codex_http_client.response.from_authorized(move response)
+            defer codex_http_client.response.HttpResponse.close(move r)
+            if r.status != 200 || r.headers.request_id() != .Some("/end") || r.size_hint().lower != 4 { return false }
+            let .Data(data) = r.next_frame() else { return false }
+            (data.to_str() ?? "") == "done" && r.is_end_stream() && pool.count() == 2
         },
     }
 }
