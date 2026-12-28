@@ -34,6 +34,7 @@ check:
 test: cib
 	python3 tools/http_consumer.py "$(BLOOD)"
 	python3 tools/uds_consumer.py "$(BLOOD)"
+	python3 tools/cargo_bin_consumer.py "$(BLOOD)"
 	$(BLOOD) test
 	python3 tests/cli.py
 	python3 tests/catalog.py
@@ -279,7 +280,10 @@ context-id-parity: cib
 request-draft-parity:
 	python3 tools/request_draft_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
-.PHONY: tls-parity
+.PHONY: cargo-bin-parity tls-parity
+cargo-bin-parity:
+	python3 tools/cargo_bin_consumer.py "$(BLOOD)" "$(CODEX_RS)"
+
 tls-parity:
 	python3 tools/tls_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 

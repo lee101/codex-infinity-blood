@@ -1180,9 +1180,10 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 44 of 182 packages pass, including the fuzzy matcher
+reference checkout, 45 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 43 local libraries include codex-utils-plugins, codex-uds (Unix target), codex-context-fragments,
+library. The 44 local libraries include codex-utils-cargo-bin (Unix target),
+codex-utils-plugins, codex-uds (Unix target), codex-context-fragments,
 codex-utils-output-truncation, codex-utils-approval-presets,
 codex-turn-milestones, codex-thread-context-ids,
 codex-thread-context-ids-test-support, codex-protocol-test-support and the following packages:
@@ -1191,6 +1192,13 @@ under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes
 partial ports and treats development-only targets separately.
 The main agent still requires Rust.
+
+`make cargo-bin-parity` compares 24 Cargo and Bazel lookups and error
+cases against the Rust crate, then checks two executable fixtures in Blood
+including mode bits and literal shell characters. The port targets UTF-8
+paths on macOS and Linux. Pass caller metadata via `BuildContext` and the
+target triple to `cargo_bin_from` for target-specific runners. Generated
+libraries do not embed the translating machine's checkout path.
 
 `make async-utils-parity` compares 510 exponential retry delays with
 the original Rust arithmetic, supplying the same jitter values to both

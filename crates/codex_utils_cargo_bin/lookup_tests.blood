@@ -1,0 +1,15 @@
+namespace codex_utils_cargo_bin
+
+test "Cargo keys preserve exact name before underscore fallback" {
+    assert cargo_bin_env_keys("one") == ["CARGO_BIN_EXE_one"]
+    assert cargo_bin_env_keys("a-b-c") == ["CARGO_BIN_EXE_a-b-c","CARGO_BIN_EXE_a_b_c"]
+}
+test "runfile normalization preserves leading parent components" {
+    assert normalize_runfile_path("../a/../../b") == "../../b"
+    assert normalize_runfile_path("_main/a/./b/../c/") == "_main/a/c"
+    assert normalize_runfile_path("/x/../../../z") == "/../../z"
+    let cargo = BuildContext { manifest_dir:"/checkout/tests", helper_manifest_dir:"/checkout/codex-rs/utils/cargo-bin" }
+    assert resolve_cargo_runfile(cargo,"x")? == "/checkout/codex-rs/utils/cargo-bin/x"
+    cargo.bazel = true
+    assert (try resolve_cargo_runfile(cargo,"x")) is .Err(_)
+}
