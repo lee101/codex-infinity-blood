@@ -389,6 +389,13 @@ and certificate or hostname errors block fallback. The cache holds up to
 a transport with other destinations using that route. Each destination
 must qualify separately. Blood evicts the oldest destination when full.
 
+Use `Pool.send_with_fallback` with `Policy.fallback` enabled and a factory
+that supports `BuildMode.RustlsResolved`. The classifier supplies the
+underlying transport error chain, excluding the top-level URL. Retry uses
+the existing permit, route and remaining deadline. Late or revoked
+replies do not establish an origin preference. `Pool.send_authorized`
+doesn't classify failures or initiate a retry.
+
 Run `make tls-parity` with cached Cargo dependencies. It runs the upstream
 Rust cache and classifier tests with a local client factory, checks 26
 message cases in Blood and starts a temporary server on 127.0.0.1 with

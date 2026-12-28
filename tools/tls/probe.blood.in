@@ -3,14 +3,18 @@ namespace codex_http_client.tls_fallback
 @derive(std.Json)
 struct Event { url: str, messages: Vec<str>, codes: Vec<Option<i32>>, connect: bool, timeout: bool }
 
-priv fn send(client: u64, request: codex_http_client.request_draft.Built) -> Result<u64,str> needs { std.sys.Stdio } {
+priv fn send(client: u64, request: codex_http_client.request_draft.Built) -> Result<codex_http_client.route_pool.Reply<u64>,str> needs { std.sys.Stdio } {
     let .Some(bytes) = request.request.body else { return .Err("body") }
     let body = std.text.from_utf8_slice(bytes) catch { _ => { return .Err("encoding") } }
     std.sys.Stdio.write_out("$client $body\n") catch { _ => { return .Err("write") } }
     let reply = std.bytes.Bytes.new()
     let n = std.sys.Stdio.read_in(mut reply) catch { _ => { return .Err("read") } }
-    if n != 1 || reply.view_of()[0] != 49 { return .Err("transport") }
-    .Ok(200)
+    if n != 1 { return .Err("transport") }
+    match reply.view_of()[0] {
+        49 => .Ok(codex_http_client.route_pool.Reply { status:200, location:.None, value:client }),
+        50 => .Ok(codex_http_client.route_pool.Reply { status:307, location:.Some("/redirected"), value:client }),
+        _ => .Err("transport"),
+    }
 }
 
 pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad, codex_http_client.request_draft.HopError } {
@@ -31,21 +35,42 @@ pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError, std.Malform
     }
     let error = Failure { connect: event.connect, timeout: event.timeout, sources: move sources }
     let url = std.url.parse(event.url)?
-    let d = codex_http_client.request_draft.Draft.new("POST",url.clone(),true)
-    d.timeout(5000000000)
-    d.body(std.bytes.of_str("mcp-initialize"))
-    let .Ok(req) = codex_http_client.request_draft.Draft.build(move d) else { return 3 }
-    let c = RustlsClientCache.new<u64>()
-    defer RustlsClientCache.close(move c)
-    let result: RetryResult<u64,str> = c.retry(.Direct,.TransportDefault,.Some(req.clone()),error,false,
-        { route,pipe => .Ok(1u64) }, { => 1000u64 }, { client,request => send(client,request) })
-    if !(result is .Response(_)) { return 4 }
-    let .Some(client) = c.select(url,.Direct) else { return 5 }
-    let again = codex_http_client.request_draft.Draft.new("POST",url.clone(),true)
-    again.body(std.bytes.of_str("private-initialize"))
-    again.mark_private()
-    let .Ok(second) = codex_http_client.request_draft.Draft.build(move again) else { return 6 }
-    if !(send(client,second) is .Ok(_)) { return 7 }
-    if codex_http_client.request_draft.Built.redirect(second.clone(),307,"/redirected")? is .Some(_) { return 8 }
+    let network = codex_http_client.network_policy.NetworkPolicy.unmanaged()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move network)
+    let pool = codex_http_client.route_pool.Pool.new<u64>(codex_http_client.route_pool.Policy {
+        direct:true, system_proxy:false, managed:false, protected:true, redirects:true, fallback:true, unix_socket:false, ca:.Disabled
+    })
+    defer codex_http_client.route_pool.Pool.close(move pool)
+    let native = 0u64
+    let builds = 0u64
+    provide { std.tasks.PoolTasks } {
+        for body in ["mcp-initialize","private-initialize"] {
+            let d = codex_http_client.request_draft.Draft.new("POST",url.clone(),true)
+            d.timeout(5000000000)
+            d.body(std.bytes.of_str(body))
+            if body == "private-initialize" { d.mark_private() }
+            let .Ok(req) = codex_http_client.request_draft.Draft.build(move d) else { return 3 }
+            let result: Result<codex_http_client.route_pool.Authorized<u64>,codex_http_client.route_pool.SendError<str>> =
+                pool.send_with_fallback(network,move req,[],{ u => .Err("route") },{ => .None },
+                    { route,mode,redirects =>
+                        if redirects || route != .Direct { return .Err("route") }
+                        if mode == .RustlsResolved { builds += 1; return .Ok(1) }
+                        .Ok(0)
+                    },{ => 1000 },
+                    { selected,request =>
+                        if selected.backend == .TransportDefault { native += 1; return .Err("native") }
+                        send(selected.client,request)
+                    },
+                    { e => if e == "native" { return .Some(error.clone()) }; .None })
+            match move result {
+                .Err(e) => return 4,
+                .Ok(response) => {
+                    defer codex_http_client.route_pool.Authorized.close(move response)
+                    if response.reply.status != (if body == "private-initialize" { 307 } else { 200 }) { return 5 }
+                },
+            }
+        }
+    }
+    if native != 1 || builds != 1 { return 6 }
     0
 }

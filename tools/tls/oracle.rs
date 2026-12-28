@@ -83,8 +83,13 @@ async fn main() {
             .await
             .unwrap();
         assert_eq!(response.status().as_u16(), status);
+        if status == 307 {
+            assert_eq!(response.headers()[http::header::LOCATION], "/redirected");
+        }
         assert_eq!(response.text().await.unwrap(), "ok");
-        input.write_all(b"1").unwrap();
+        input
+            .write_all(if status == 307 { b"2" } else { b"1" })
+            .unwrap();
     }
     drop(input);
     assert!(p.wait().unwrap().success());

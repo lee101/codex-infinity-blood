@@ -149,6 +149,86 @@ test "denial, revocation, deadline and private replay stop before the next wire 
     }
 }
 
+test "TLS replay stays on the same route and only commits a timely authorized success" {
+    provide { std.tasks.PoolTasks } {
+        for scenario in ["disabled","http","unclassified","certificate","deadline","build","revoked","late","failure","success"] {
+            let controller = codex_http_client.network_policy.NetworkPolicyController.new()
+            defer codex_http_client.network_policy.NetworkPolicyController.close(move controller)
+            let network = controller.policy()
+            defer codex_http_client.network_policy.NetworkPolicy.close(move network)
+            assert controller.publish(network.revision(),.Unrestricted)
+            let config = settings()
+            config.managed = true
+            config.fallback = scenario != "disabled"
+            let pool = Pool.new<u64>(config)
+            defer Pool.close(move pool)
+            let cache = pool.tls_cache()
+            defer codex_http_client.tls_fallback.RustlsClientCache.close(move cache)
+            let url = std.url.parse(if scenario == "http" { "http://a.example" } else { "https://a.example" })?
+            let route = codex_http_client.tls_fallback.Route.Proxy { url:"http://proxy.example", no_proxy:.Some("internal") }
+            let d = codex_http_client.request_draft.Draft.new("POST",url.clone(),false)
+            d.timeout(100)
+            d.mark_private()
+            d.body([11,22])
+            let .Ok(b) = codex_http_client.request_draft.Draft.build(move d) else { assert false; return }
+            let builds = 0u64
+            let calls = 0u64
+            let clock = 0u64
+            let result: Result<Authorized<u64>,SendError<str>> = pool.send_with_fallback(network,move b,[],
+                { u => .Ok(route.clone()) },{ => .None },
+                { r,m,redirects =>
+                    if redirects || r != route { return .Err("wrong route") }
+                    if m != .RustlsResolved { return .Ok(1) }
+                    builds += 1
+                    if scenario == "build" { return .Err("build") }
+                    if scenario == "revoked" { network.invalidate() }
+                    .Ok(2)
+                },
+                { =>
+                    clock += 10
+                    if scenario == "deadline" && clock >= 30 { return 100 }
+                    if scenario == "late" && clock >= 40 { return 100 }
+                    clock
+                },
+                { selected,req =>
+                    calls += 1
+                    if selected.backend == .TransportDefault { return .Err("native") }
+                    if selected.client != 2 || selected.route != route || !req.prevent_body_redirects() { return .Err("replay") }
+                    if req.request.timeout_ns != .Some(70) { return .Err("budget") }
+                    let .Some(body) = req.request.body else { return .Err("missing") }
+                    if body.len() != 2 || body[1] != 22 { return .Err("body") }
+                    if scenario == "failure" { return .Err("retry failed") }
+                    .Ok(Reply { status:307, location:.Some("/private"), value:2 })
+                },
+                { e =>
+                    if scenario == "unclassified" { return .None }
+                    let msg = if scenario == "certificate" { "bad protocol version: expired certificate" } else { "bad protocol version" }
+                    let cause = codex_http_client.tls_fallback.Cause { message:move msg, raw_os_error:.None }
+                    .Some(codex_http_client.tls_fallback.Failure { connect:true, timeout:false, sources:[move cause] })
+                })
+            match move result {
+                .Ok(response) => {
+                    defer Authorized.close(move response)
+                    assert scenario == "success" && calls == 2 && builds == 1
+                    assert response.reply.status == 307 && cache.select(url,route) == .Some(2)
+                },
+                .Err(e) => {
+                    assert cache.counts() == (0,0)
+                    match scenario {
+                        "revoked" => { assert e is .Policy(.Revoked) && calls == 1 && builds == 1 },
+                        "deadline" => { assert e is .Hop(.Timeout) && calls == 1 && builds == 1 },
+                        "late" => { assert e is .Hop(.Timeout) && calls == 2 && builds == 1 },
+                        "failure" => { assert e is .Transport("retry failed") && calls == 2 && builds == 1 },
+                        "build" => { assert e is .Transport("build") && calls == 1 && builds == 1 },
+                        "success" => assert false,
+                        _ => { assert e is .Transport("native") && calls == 1 && builds == 0 },
+                    }
+                },
+            }
+        }
+    }
+}
+
 test "failed builds and resolution errors do not enter the bounded cache" {
     let p = Pool.new<u64>(settings())
     defer Pool.close(move p)
