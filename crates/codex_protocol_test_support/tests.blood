@@ -1,0 +1,24 @@
+namespace codex_protocol_test_support
+
+priv fn extract<T: ContentItemTestExt>(move item: T) -> str {
+    ContentItemTestExt.expect_text(move item)
+}
+
+test "text extraction consumes a real annotated fragment without a second content type" {
+    let part = codex_context_fragments.AnnotatedContent.text("abc 猫\n","question",codex_context_fragments.ContentItemMetadata.default())
+    let (item,kind,metadata) = codex_context_fragments.AnnotatedContent.into_parts(move part)
+    assert kind == "question"
+    assert extract(move item) == "abc 猫\n"
+    assert extract(codex_context_fragments.input_text("")) == ""
+    let output: codex_context_fragments.ContentItem = .OutputText {
+        text:"reply", annotations:.Some([.Null]), logprobs:.Some([])
+    }
+    assert extract(move output) == "reply"
+}
+
+test "image and audio have no text even for inline references" {
+    let image: codex_context_fragments.ContentItem = .InputImage { image:.Inline { image_url:"image" }, detail:.Some(.Auto) }
+    let audio: codex_context_fragments.ContentItem = .InputAudio { audio:.Inline { audio_url:"audio" } }
+    assert codex_context_fragments.ContentItem.into_text(move image) is .None
+    assert codex_context_fragments.ContentItem.into_text(move audio) is .None
+}

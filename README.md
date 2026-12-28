@@ -32,6 +32,13 @@ Truncation counts only text bytes and moves media without joining the
 entire transcript. Shortened output text loses invalid annotations and
 log probabilities; retained slices keep their source and classification.
 
+The same target checks `codex_protocol_test_support.ContentItemTestExt`
+against Rust in an isolated consumer. Input and output text are moved
+out of the context library's shared content type. Image and audio inputs
+must fail with `expected text content`, without printing the media ID.
+Blood identifies the failing test and helper, not Rust's precise caller
+location. The CLI does not depend on the assertion package.
+
 ## Inspect approval presets offline
 
 `cib approval-presets` prints the three built-in presets as JSON, including
@@ -1120,12 +1127,12 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 43 of 182 packages pass, including the fuzzy matcher
+reference checkout, 44 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 42 local libraries include codex-utils-plugins, codex-uds (Unix target), codex-context-fragments,
+library. The 43 local libraries include codex-utils-plugins, codex-uds (Unix target), codex-context-fragments,
 codex-utils-output-truncation, codex-utils-approval-presets,
 codex-turn-milestones, codex-thread-context-ids,
-codex-thread-context-ids-test-support and the following packages:
+codex-thread-context-ids-test-support, codex-protocol-test-support and the following packages:
 codex-ansi-escape, codex-core-plugin-common, codex-terminal-detection, codex-async-utils, codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-diagnostics, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-cache, codex-utils-cached-str, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes

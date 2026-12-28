@@ -256,6 +256,7 @@ model-tokens: cib
 .PHONY: fragment-parity fragment-tokens
 fragment-parity: cib
 	python3 tools/fragment_parity.py "$(CODEX_RS)" ./cib "$(BLOOD)"
+	python3 tools/content_support_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 fragment-tokens: cib
 	uv run --script tools/fragment_tokens.py
 

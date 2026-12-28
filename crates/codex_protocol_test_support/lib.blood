@@ -1,0 +1,16 @@
+namespace codex_protocol_test_support
+
+pub trait ContentItemTestExt {
+    fn expect_text(move item: Self) -> str
+}
+
+impl ContentItemTestExt for codex_context_fragments.ContentItem {
+    fn expect_text(move item: Self) -> str {
+        let .Some(text) = codex_context_fragments.ContentItem.into_text(move item) else {
+            provide { std.r#test.RecordAsserts } { std.r#test.fail_msg("expected text content") }
+            assert false
+            return ""
+        }
+        move text
+    }
+}
