@@ -199,6 +199,21 @@ fail:
     return NULL;
 }
 
+// Explicit empty strings suppress libcurl's independent environment discovery.
+// CURLOPT_PROXY and CURLOPT_NOPROXY both copy their arguments.
+uint8_t cib_http_route(Transfer *t, const char *proxy, size_t n,
+                       const char *bypass, size_t m) {
+    if (t->started) return 0;
+    char *url = n ? text(proxy, n) : NULL;
+    char *excluded = m ? text(bypass, m) : NULL;
+    int ok = (!n || url) && (!m || excluded) &&
+        curl_easy_setopt(t->easy, CURLOPT_PROXY, url ? url : "") == CURLE_OK &&
+        curl_easy_setopt(t->easy, CURLOPT_NOPROXY, excluded ? excluded : "") == CURLE_OK;
+    free(excluded);
+    free(url);
+    return ok;
+}
+
 uint8_t cib_http_header(Transfer *t, const char *bytes, size_t n) {
     if (t->started) return 0;
     char *s = text(bytes,n);

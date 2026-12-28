@@ -4,7 +4,8 @@ Package {
     entry: "codex_infinity_blood.main"
     ffi: Ffi {
         symbols: ["cib_http_*", "cib_patch_*", "cib_process_snapshot"]
-        common: Link { c_sources: ["http_driver.c", "patch_fs.c", "process_probe.c"], libs: ["curl"] }
+        common: Link { c_sources: ["http_driver.c", "system_proxy.c", "patch_fs.c", "process_probe.c"], libs: ["curl"] }
+        macos: Link { frameworks: ["CoreFoundation", "CFNetwork", "SystemConfiguration"] }
     }
     deps: [
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }

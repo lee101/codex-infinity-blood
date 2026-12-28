@@ -658,7 +658,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach a4baba7684db817298c96cecf036e9e141ebac9f
+git -C ../rust2blood checkout --detach a06280a68ce01bd237dd34a7fd7193b33b9fb673
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -1242,10 +1242,29 @@ the fingerprint closes the idle libcurl session. Blood tests exercise
 the 256-entry system decision cache, expiry after 60 seconds for success
 and 5 seconds for unavailability, and overlapping resolver calls.
 
-The native driver uses the fingerprint for reuse. Route selection still
-uses libcurl defaults. The generated Blood resolver takes an injected
-platform lookup. macOS and Windows system proxy discovery, including PAC,
-remain to be connected.
+The native driver defaults to libcurl routing. To opt into macOS system
+discovery for native exec, chat or edit, set `CIB_PROXY_POLICY=system`.
+This uses SystemConfiguration and CFNetwork, including configured PAC URLs
+and scripts. The operating system may fetch a configured PAC URL and
+evaluate it with the request URL. A direct system decision overrides
+environment proxies. An unavailable decision falls back to the environment.
+On hosts without the macOS adapter this mode uses environment fallback.
+The external curl transport rejects the opt-in. Use `default` or unset the
+variable to keep libcurl routing.
+
+Blood checks ordered candidates and calls PAC only when encountered.
+The native adapter processes the run loop in 50 ms slices with the
+upstream five-second timeout per PAC evaluation. The host limits nested
+PAC evaluation to four levels. The cache lives for one CLI invocation
+and the connection reuse key includes the selected route and bypass list.
+The Windows system resolver remains unported.
+
+`make system-proxy` tests the Core Foundation adapter on macOS with
+synthetic dictionaries and a local PAC script. A separate staged CLI
+restricts socket connections to loopback and substitutes the settings
+source. It verifies environment fallback and, on macOS, a PAC-selected
+proxy overriding conflicting environment variables. Two requests must
+share one lookup and one CONNECT tunnel.
 
 ### HTTP cookie policy
 

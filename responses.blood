@@ -43,7 +43,7 @@ fn report_response_limit() needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("cib: ${err.summary()} (${limit/1048576} MiB)")
 }
 
-priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: AuthorizedEndpoint) -> codex_infinity_blood.transport.Transfer needs { codex_infinity_blood.transport.Driver, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: AuthorizedEndpoint) -> codex_infinity_blood.transport.Transfer needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     endpoint.permit.check() catch { _ => { fail std.sys.io(.Invalid,"application network policy denied") } }
     // API keys do not use the Codex backend, even when compression is enabled.
     let compression = codex_infinity_blood.request_body.responses_request_compression(true, false, true)
@@ -68,6 +68,7 @@ priv fn start_request(move payload: std.bytes.Bytes, ca: str, endpoint: Authoriz
     if mode == "native" {
         return codex_infinity_blood.transport.native(move built,ca,selectors,response_limit_bytes(),endpoint.file is .None)?
     }
+    if (std.os.env("CIB_PROXY_POLICY") ?? "default") != "default" { fail std.sys.io(.Invalid,"proxy policy requires native HTTP") }
     if mode != "curl" { fail std.sys.io(.Invalid,"invalid CIB_HTTP_TRANSPORT") }
     let .Some(data) = built.request.body else { fail std.sys.io(.Invalid,"missing request body") }
     let .Some(timeout) = built.request.timeout_ns else { fail std.sys.io(.Invalid,"missing timeout") }
@@ -192,12 +193,12 @@ fn request_error_suffix(response: std.sys.Output) -> str needs { std.sys.Clock, 
 priv struct StreamOptions { usage: bool, planning: bool }
 priv enum Exchange { Buffered(Option<std.sys.Output>), Streamed(u8) }
 
-fn send_request(move payload: std.bytes.Bytes) -> Option<std.sys.Output> needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+fn send_request(move payload: std.bytes.Bytes) -> Option<std.sys.Output> needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.tasks.Tasks, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
     let .Buffered(result) = request(move payload,.None)? else { fail std.sys.io(.Invalid,"unexpected stream") }
     move result
 }
 
-priv fn request(move payload: std.bytes.Bytes, stream: Option<StreamOptions>) -> Exchange needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn request(move payload: std.bytes.Bytes, stream: Option<StreamOptions>) -> Exchange needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.tasks.Tasks, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
     let endpoint = authorize_endpoint()?
     defer AuthorizedEndpoint.close(move endpoint)
     let tmp = request_bundle()?
@@ -228,7 +229,7 @@ priv fn request(move payload: std.bytes.Bytes, stream: Option<StreamOptions>) ->
     (move result)?
 }
 
-priv fn exchange(move payload: std.bytes.Bytes, ca: str, endpoint: AuthorizedEndpoint, stream: Option<StreamOptions>) -> Exchange needs { codex_infinity_blood.transport.Driver, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn exchange(move payload: std.bytes.Bytes, ca: str, endpoint: AuthorizedEndpoint, stream: Option<StreamOptions>) -> Exchange needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
     let transport = start_request(move payload, ca, endpoint)?
     let child = codex_infinity_blood.response_limit.attach(move transport,endpoint.permit)
     // Both transports check Content-Length. Count actual body bytes even if the
@@ -291,7 +292,7 @@ fn report_request_failure(err: std.sys.IoError) needs { std.sys.Stdio } {
     else { std.sys.Stdio.eprintln("cib: could not run curl 8.3+") }
 }
 
-priv fn run_prompt(move payload: std.bytes.Bytes, raw: bool) -> str needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+priv fn run_prompt(move payload: std.bytes.Bytes, raw: bool) -> str needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let result = send_request(move payload) catch {
         err => { report_request_failure(err); return "" }
     }
@@ -313,7 +314,7 @@ priv fn run_prompt(move payload: std.bytes.Bytes, raw: bool) -> str needs { code
     visible_answer(text)
 }
 
-pub fn native_exec(a: Vec<str>) -> u8 needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn native_exec(a: Vec<str>) -> u8 needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.tasks.Tasks, std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
     let append_stdin = false
     let usage = false
@@ -444,7 +445,7 @@ priv fn developer_turn(mode: ChatMode) -> Turn {
 @derive(Copy) priv enum ChatAction { Next, Exit, Failed }
 
 // Failed requests never enter history.
-priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_infinity_blood.session_header.SessionHeader, display: codex_infinity_blood.transcript_mode.TranscriptMode, line: str, limit: u64, path: str) -> ChatAction needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_infinity_blood.session_header.SessionHeader, display: codex_infinity_blood.transcript_mode.TranscriptMode, line: str, limit: u64, path: str) -> ChatAction needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let prompt = line.trim()
     if prompt == "/quit" || prompt == "/exit" { return .Exit }
     if prompt == "/model" || prompt.starts_with("/model ") {
@@ -502,7 +503,7 @@ priv struct Transcript {
     turns: Vec<Turn>
 }
 
-pub fn native_chat(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn native_chat(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.tasks.Tasks, std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
     let dir = ""
     let explicit = false
@@ -560,7 +561,7 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.
     code
 }
 
-priv fn resume_chat(model: str, explicit: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn resume_chat(model: str, explicit: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if !std.sys.Fs.exists(path)? { return chat_loop(model, path, [], display, limit)? }
     let data = codex_utils_path.read_bounded_nofollow(path, 33554432)?
     let saved = std.json.decode_bytes<Transcript>(data.view_of()) catch {
@@ -589,7 +590,7 @@ priv fn save_history(model: str, path: str, history: Vec<Turn>) -> bool needs { 
     true
 }
 
-priv fn chat_loop(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_loop(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if !display.is_owned() { return chat_input(model, path, saved, display, limit)? }
     std.sys.Stdio.write_out("\u{1b}[?1049h")?
     let code = chat_input(model, path, saved, display, limit) catch {
@@ -624,7 +625,7 @@ priv fn draw_chat(model: str, history: Vec<Turn>) needs { std.sys.Tty, std.sys.F
     }
 }
 
-priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let header = codex_infinity_blood.session_header.SessionHeader.new(model)
     let history = saved.clone()
     let mode = ChatMode.Plain
@@ -668,13 +669,13 @@ priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infin
     0
 }
 
-fn selected_response(model: str, history: Vec<Turn>) -> str needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+fn selected_response(model: str, history: Vec<Turn>) -> str needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let raw = run_prompt(body(model, .Plain, history, false, false, .None), true)
     response_text(raw) ?? ""
 }
 
 // The caller retains control of file writes.
-pub fn native_edit(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn native_edit(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if args.len() != 2 || args[1].trim().is_empty() || args[1] == "--help" {
         std.sys.Stdio.eprintln("Usage: cib edit INSTRUCTION < original > candidate\n       cib edit --write-file PATH [--write-file PATH ...] INSTRUCTION\nThe second form sends the selected files and writes validated changes directly.\nThe first form sends stdin to the model. May retry one invalid patch. Write to a separate output file.")
         return if args.len() == 2 && args[1] == "--help" { 0 } else { 2 }

@@ -4,6 +4,7 @@ namespace codex_infinity_blood.transport
 priv struct Handle { priv raw: u64 }
 pub extern service Driver {
     fn open(url: [u8], ca: [u8], proxy_key: [u8], length: u64, maximum: u64, seconds: u64, reuse: u8) -> Option<Handle> = "cib_http_new"
+    fn route(h: Handle, proxy: [u8], bypass: [u8]) -> u8 = "cib_http_route"
     fn header(h: Handle, line: [u8]) -> u8 = "cib_http_header"
     fn poll(h: Handle, data: [u8], mut out: [u8]) -> i64 = "cib_http_poll"
     fn first(h: Handle, key: [u8], mut out: [u8]) -> u64 = "cib_http_first"
@@ -27,20 +28,39 @@ priv fn add(h: Handle, name: str, value: str) needs { Driver } fails { std.sys.I
     if !codex_infinity_blood.provider_headers.valid_header_value(value)
         || Driver.header(h,std.bytes.of_str("$name: $value")) == 0 { fail problem() }
 }
-pub fn native(move built: codex_infinity_blood.request_draft.Built, ca: str, selectors: Map<str,str>, maximum: u64, unmanaged: bool) -> Transfer needs { Driver, std.sys.Env } fails { std.sys.IoError } {
+pub fn native(move built: codex_infinity_blood.request_draft.Built, ca: str, selectors: Map<str,str>, maximum: u64, unmanaged: bool) -> Transfer needs { Driver, Resolver, std.sys.Env } fails { std.sys.IoError } {
     let .Some(key) = std.sys.Env.var("OPENAI_API_KEY") else { fail problem() }
     let .Some(timeout) = built.request.timeout_ns else { fail problem() }
     let .Some(data) = move built.request.body else { fail problem() }
     let reuse: u8 = if unmanaged && (std.os.env("CIB_HTTP_REUSE") ?? "1") == "1" { 1 } else { 0 }
+    let policy = std.sys.Env.var("CIB_PROXY_POLICY") ?? "default"
+    if policy != "default" && policy != "system" { fail problem() }
     let proxies = Map.new<str,str>()
-    if reuse == 1 {
+    if reuse == 1 || policy == "system" {
         for name in codex_infinity_blood.proxy.environment_names() {
             if std.sys.Env.var(name) is .Some(value) { proxies.insert(name.clone(),value.clone()) }
         }
     }
+    let address = ""
+    let bypass = ""
     let proxy_key = codex_infinity_blood.proxy.environment_key(proxies)
+    if policy == "system" {
+        let decision = Resolver.resolve(built.request.url.text)
+        let route = codex_infinity_blood.proxy.route(proxies,built.request.url.scheme,decision)
+        match route {
+            .Direct => {},
+            .Proxy { url, no_proxy } => {
+                if url.is_empty() { fail problem() }
+                address = url.clone()
+                bypass = no_proxy ?? ""
+            },
+            .TransportDefault => { fail problem() }
+        }
+        proxy_key = std.crypto.sha256("cib-resolved-v1:${address.len()}:$address:$bypass")
+    }
     let .Some(h) = Driver.open(std.bytes.of_str(built.request.url.text),std.bytes.of_str(ca),proxy_key,data.len(),maximum,timeout/1000000000,reuse) else { fail problem() }
     errdefer Driver.free(h)
+    if policy == "system" && Driver.route(h,std.bytes.of_str(address),std.bytes.of_str(bypass)) == 0 { fail problem() }
     add(h,"Authorization","Bearer $key")?
     for field in built.request.headers {
         if field.sensitive || (field.name != "content-type" && field.name != "content-encoding") { fail problem() }

@@ -44,6 +44,7 @@ with tempfile.TemporaryDirectory(dir=root, prefix=".release-") as tmp:
     for path in root.glob("*.blood"):
         shutil.copyfile(path, stage / path.name)
     shutil.copyfile(root / "http_driver.c", stage / "http_driver.c")
+    shutil.copyfile(root / "system_proxy.c", stage / "system_proxy.c")
     shutil.copyfile(root / "patch_fs.c", stage / "patch_fs.c")
     shutil.copyfile(root / "process_probe.c", stage / "process_probe.c")
     shutil.copytree(root / "crates", stage / "crates")

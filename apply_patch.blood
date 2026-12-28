@@ -129,7 +129,7 @@ priv fn prepare_selected(mut plan: PatchPlan, patch: str) -> u64 fails { Invalid
     changed
 }
 
-fn edit_selected(args: Vec<str>) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+fn edit_selected(args: Vec<str>) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let usage = "Usage: cib edit --write-file PATH [--write-file PATH ...] INSTRUCTION"
     if args.len() < 4 || args.len() > 18 || args.len()%2 != 0 || args[args.len()-1].trim().is_empty() || args[args.len()-1] == "--help" || args[args.len()-1] == "--write-file" {
         std.sys.Stdio.eprintln(usage)

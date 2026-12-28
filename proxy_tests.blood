@@ -77,3 +77,23 @@ test "overlapping resolver calls share one lookup" {
         assert calls.load(.Relaxed) == 1
     }
 }
+
+test "system proxy candidate order and PAC results are lazy" {
+    let visited: u64 = 0
+    let scripts: u64 = 0
+    let answer = choose(5, { i =>
+        visited += 1
+        if i == 0 { return .Unsupported }
+        if i == 1 { return .Automatic }
+        if i == 2 { return .Http { host: "::1", port: 3128 } }
+        .Direct
+    }, { _i => scripts += 1; .Unavailable })
+    assert answer == .Proxy { url: "http://[::1]:3128" }
+    assert visited == 3 && scripts == 1
+    let direct = choose(2,{ i => if i == 0 { return .Direct }; .Automatic },{ _i => scripts += 1; .Unavailable })
+    assert direct == .Direct && scripts == 1
+    assert choose(0,{ _i => .Unavailable },{ _i => .Unavailable }) == .Direct
+    assert choose(1,{ _i => .Unsupported },{ _i => .Unavailable }) == .Unavailable
+    assert choose(1,{ _i => .Automatic },{ _i => .Direct }) == .Direct
+    assert choose(1,{ _i => .Http { host: "[::1]", port: 0 } },{ _i => .Unavailable }) == .Proxy { url: "http://[::1]" }
+}

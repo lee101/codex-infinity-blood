@@ -111,6 +111,8 @@ with (
         for overrides in [
             {"CODEX_CA_CERTIFICATE": ""},
             {"CIB_HTTP_TRANSPORT": "invalid"},
+            {"CIB_PROXY_POLICY": "invalid"},
+            {"CIB_PROXY_POLICY": "system", "CIB_HTTP_TRANSPORT": "curl"},
         ]:
             r = subprocess.run(
                 [binary, "exec", "hello"],

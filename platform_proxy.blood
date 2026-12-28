@@ -1,0 +1,54 @@
+namespace codex_infinity_blood.transport
+
+@repr(transparent)
+priv struct List { priv raw: u64 }
+pub extern service SystemProxy {
+    fn discover(url: [u8]) -> Option<List> = "cib_http_discover"
+    fn release(list: List) = "cib_http_list_free"
+    fn count(list: List) -> u64 = "cib_http_list_len"
+    fn entry(list: List, i: u64, mut host: [u8], mut port: [i32]) -> i64 = "cib_http_candidate"
+    fn pac(list: List, i: u64, timeout: u64) -> Option<List> = "cib_http_pac"
+}
+
+priv fn candidate(list: List, i: u64) -> codex_infinity_blood.proxy.Candidate needs { SystemProxy } {
+    let host = Vec.filled<u8>(4096,0)
+    let port = Vec.filled<i32>(1,0)
+    let n = SystemProxy.entry(list,i,mut host,mut port)
+    if n == -1 { return .Direct }
+    if n == -2 { return .Unsupported }
+    if n == -3 { return .Automatic }
+    if n <= 0 || n > 4096 { return .Unavailable }
+    let name = std.text.from_utf8_slice(host[0..n.to_u64()]) catch { _ => { return .Unavailable } }
+    .Http { host: name.clone(), port: port[0] }
+}
+
+priv fn select_list(list: List, depth: u64) -> codex_infinity_blood.proxy.Decision needs { SystemProxy } {
+    codex_infinity_blood.proxy.choose(SystemProxy.count(list),
+        { i => candidate(list,i) },
+        { i => select_pac(list,i,depth) })
+}
+
+priv fn select_pac(list: List, index: u64, depth: u64) -> codex_infinity_blood.proxy.Decision needs { SystemProxy } {
+    if depth >= 4 { return .Unavailable }
+    let .Some(child) = SystemProxy.pac(list,index,codex_infinity_blood.proxy.pac_timeout_seconds()) else { return .Unavailable }
+    defer SystemProxy.release(child)
+    select_list(child,depth+1)
+}
+
+priv fn discover(url: str) -> codex_infinity_blood.proxy.Decision needs { SystemProxy } {
+    let .Some(list) = SystemProxy.discover(std.bytes.of_str(url)) else { return .Unavailable }
+    defer SystemProxy.release(list)
+    select_list(list,0)
+}
+
+pub service Resolver {
+    fn resolve(url: str) -> codex_infinity_blood.proxy.Decision
+}
+
+pub layer LiveResolver(): Resolver needs { SystemProxy, std.sys.Clock } {
+    let cache: codex_infinity_blood.proxy.Cache = codex_infinity_blood.proxy.Cache.new()
+    defer codex_infinity_blood.proxy.close(move cache)
+    fn resolve(url: str) -> codex_infinity_blood.proxy.Decision {
+        cache.resolve(url,{ => std.sys.Clock.now() },{ target => discover(target) })
+    }
+}

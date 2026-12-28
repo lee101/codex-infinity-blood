@@ -51,7 +51,7 @@ priv fn phase_message(phase: u64, round: u64, seed: u64) -> str {
     "Text only. Review: ${codex_infinity_blood.ideas.verification_lens(round)} Fix gaps as before. Verified with work left: end [priorities-verified]. Stop=[auto-next-stop]"
 }
 
-priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64, path: str) -> bool needs { codex_infinity_blood.transport.Driver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64, path: str) -> bool needs { codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.Resolver, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let phase: u64 = 0
     let seed = codex_infinity_blood.ideas.idea_seed(history[history.len()-1].content)
     let rounds = Vec.filled<u64>(3, seed)

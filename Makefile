@@ -4,7 +4,7 @@ RUST2BLOOD ?= ../rust2blood/target/release/rust2blood
 
 .PHONY: all generate check test bench clean
 all: cib
-cib: package.lock http_driver.c patch_fs.c process_probe.c $(wildcard *.blood crates/*/*.blood)
+cib: package.lock http_driver.c system_proxy.c patch_fs.c process_probe.c $(wildcard *.blood crates/*/*.blood)
 	$(BLOOD) build -o cib
 
 generate:
@@ -293,3 +293,7 @@ diagnostics-parity:
 .PHONY: proxy-parity
 proxy-parity:
 	python3 tools/proxy_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: system-proxy
+system-proxy:
+	python3 tools/system_proxy.py "$(BLOOD)"
