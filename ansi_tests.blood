@@ -1,0 +1,18 @@
+namespace codex_infinity_blood
+
+test "ANSI styles carry across CRLF and reset without leaking to later spans" {
+    let text = codex_ansi_escape.ansi_escape("\u{1b}[1;31m猫\r\nA\u{1b}[0mB\n")
+    assert text.lines.len() == 2
+    assert text.lines[0].spans[0].content == "猫"
+    assert text.lines[0].spans[0].style == text.lines[1].spans[0].style
+    assert text.lines[1].spans[0].style.add == 1
+    assert text.lines[1].spans[1].style.fg is .Reset
+    assert text.lines[1].spans[1].style.remove == 511
+}
+
+test "incomplete true color leaves the previous style unchanged" {
+    let text = codex_ansi_escape.ansi_escape("\u{1b}[48;5;42mA\u{1b}[1;38;2;1;2mB")
+    assert text.lines[0].spans.len() == 2
+    assert text.lines[0].spans[0].style == text.lines[0].spans[1].style
+    assert text.lines[0].spans[1].content == "B"
+}

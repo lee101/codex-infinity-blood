@@ -273,3 +273,7 @@ async-utils-parity:
 .PHONY: workspace-bench
 workspace-bench:
 	@python3 tools/workspace_bench.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: ansi-parity
+ansi-parity:
+	python3 tools/ansi_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
