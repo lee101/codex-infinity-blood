@@ -62,6 +62,15 @@ test "redirect cap and non-HTTP targets" {
     assert (try Built.redirect(move current,302,"/final")) is .Err(.TooManyRedirects)
 }
 
+test "client matches ordered defaults and falls back after a shared prefix" {
+    assert HttpClient.new().has_default_headers([])
+    let c = HttpClient.from_parts(.Direct,true,[fixture("a","1"),fixture("b","2"),fixture("a","3")])
+    assert c.has_default_headers([fixture("A","1"),fixture("b","2"),fixture("a","3")])
+    assert !c.has_default_headers([fixture("A","1"),fixture("b","2"),fixture("a","4")])
+    assert c.has_default_headers([fixture("A","1"),fixture("a","3"),fixture("b","2")])
+    assert !c.has_default_headers([fixture("A","1"),fixture("a","1"),fixture("b","2")])
+}
+
 test "client compares header names without exposing values and preserves per-name order" {
     let c = HttpClient.from_parts(.Direct,true,[fixture("x-a","1"),fixture("x-b","2"),fixture("x-a","3")])
     assert c.has_default_headers([fixture("X-B","2"),fixture("X-a","1"),fixture("x-A","3")])
