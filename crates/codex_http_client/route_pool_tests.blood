@@ -89,7 +89,7 @@ test "routed send authorizes each destination and retains only the final permit"
 
 test "denial, revocation, deadline and private replay stop before the next wire send" {
     provide { std.tasks.PoolTasks } {
-        for scenario in ["denied","revoked","expired","late","private","changed","scope"] {
+        for scenario in ["denied","revoked","expired","late","private","changed","scope","dead","disabled","malformed","origin"] {
             let controller = codex_http_client.network_policy.NetworkPolicyController.new()
             defer codex_http_client.network_policy.NetworkPolicyController.close(move controller)
             let network = controller.policy()
@@ -97,9 +97,19 @@ test "denial, revocation, deadline and private replay stop before the next wire 
             assert controller.publish(network.revision(),.Restricted { allowed_hosts:["a.example"] })
             let config = settings()
             config.managed = scenario != "scope"
-            let pool = Pool.new<u64>(config)
+            config.protected = scenario == "origin"
+            let flag = std.sync.Shared.new_atomic(false)
+            defer std.sync.Shared.release_atomic(move flag)
+            let builder = codex_http_client.client_builder.HttpClientBuilder.new().with_redirect_tracking(flag)
+            if scenario == "disabled" { builder = codex_http_client.client_builder.HttpClientBuilder.without_redirects(move builder) }
+            let parts = codex_http_client.client_builder.HttpClientBuilder.into_parts(move builder,.Routed { protected:config.protected })
+            let original = Pool.from_options<u64>(config,parts.options)
+            codex_http_client.client_builder.TransportOptions.close(move parts.options)
+            let pool = original.share()
+            Pool.close(move original)
             defer Pool.close(move pool)
-            let d = codex_http_client.request_draft.Draft.new("POST",std.url.parse("https://a.example/")?,false)
+            let d = codex_http_client.request_draft.Draft.new("POST",std.url.parse("https://a.example/")?,config.protected)
+            if scenario == "origin" { d.same_origin_redirects_only() }
             d.timeout(100)
             d.body([1,2])
             d.header("proxy-authorization",[65],true)
@@ -123,21 +133,28 @@ test "denial, revocation, deadline and private replay stop before the next wire 
                 { selected,req =>
                     sends += 1
                     if sends > 1 {
+                        if scenario == "dead" { return .Err("connection failed") }
                         for h in req.request.headers { if h.name == "proxy-authorization" { return .Err("proxy credential") } }
                         return .Ok(Reply { status:200, location:.None, value:2 })
                     }
                     if req.prevent_body_redirects() != (scenario == "private") { return .Err("body protection") }
-                    let target = if scenario == "changed" { "/same-host" } else { "https://b.example/" }
+                    let target = if scenario == "changed" || scenario == "dead" { "/same-host" }
+                        else if scenario == "malformed" { "bad\nlocation" }
+                        else { "https://b.example/" }
                     .Ok(Reply { status:307, location:.Some(move target), value:1 })
                 })
+            let observed = flag.with { state => state.load(.Relaxed) }
+            assert observed == (scenario == "changed" || scenario == "denied" || scenario == "dead" || scenario == "origin")
             match move result {
                 .Ok(response) => {
                     defer Authorized.close(move response)
                     if scenario == "changed" { assert response.reply.status == 200 && sends == 2 && routes == 2 }
-                    else { assert scenario == "private" && response.reply.status == 307 && sends == 1 && routes == 1 }
+                    else { assert (scenario == "private" || scenario == "disabled" || scenario == "malformed") && response.reply.status == 307 && sends == 1 && routes == 1 }
                 },
                 .Err(e) => match scenario {
                     "denied" => { assert e is .Policy(.Destination) && sends == 1 && routes == 1 },
+                    "dead" => { assert e is .Transport("connection failed") && sends == 2 && routes == 2 },
+                    "origin" => { assert e is .Hop(.DestinationDenied) && sends == 1 && routes == 1 },
                     "revoked" => { assert e is .Policy(.Revoked) && sends == 0 },
                     "expired" => { assert e is .Hop(.Timeout) && sends == 0 },
                     "late" => { assert e is .Hop(.Timeout) && sends == 1 && routes == 1 },

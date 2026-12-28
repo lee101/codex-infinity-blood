@@ -1059,6 +1059,15 @@ from transport options. It represents HTTP/2, keepalive, connection timeout
 and cookie settings for transport consumers; it does not enable those
 features in the CLI or replace the libcurl driver.
 
+For retry-sensitive requests pass a fresh `std.sync.Shared.new_atomic(false)`
+to `with_redirect_tracking` and use `Pool.from_options`. Manual redirects
+set the flag before checking the new destination, so a blocked or failed
+second hop does not look like a failure at the original endpoint. A private
+body that cannot be replayed on a 307 does not set it. Automatic transports
+must call `options.observe_redirect()` before applying their own policy.
+Release the caller's atomic and close the transport options and pool
+independently; a shared pool retains its own observer handle.
+
 `make generate` calls `rust2blood http-library CODEX_RS codex_http_client`
 once for all 20 modules. The workspace audit compares every generated file
 and the manifest with the checkout. The process reader enforces permit checks and response limits.

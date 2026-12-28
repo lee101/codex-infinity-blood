@@ -1,9 +1,28 @@
 namespace codex_http_client.client_builder
 
+test "automatic redirect hook only notifies the latest enabled observer" {
+    let first = std.sync.Shared.new_atomic(false)
+    defer std.sync.Shared.release_atomic(move first)
+    let latest = std.sync.Shared.new_atomic(false)
+    defer std.sync.Shared.release_atomic(move latest)
+    let b = HttpClientBuilder.new().with_redirect_tracking(first).with_redirect_tracking(latest)
+    let p = HttpClientBuilder.into_parts(move b,.Direct)
+    defer TransportOptions.close(move p.options)
+    let off = HttpClientBuilder.new().with_redirect_tracking(first).without_redirects()
+    let disabled = HttpClientBuilder.into_parts(move off,.Direct)
+    defer TransportOptions.close(move disabled.options)
+    disabled.options.observe_redirect()
+    assert !latest.with { state => state.load(.Relaxed) }
+    p.options.observe_redirect()
+    assert latest.with { state => state.load(.Relaxed) }
+    assert !first.with { state => state.load(.Relaxed) }
+}
+
 test "HTTP builder separates transport settings from default request state" {
     let b = HttpClientBuilder.new()
     assert b.follows_redirects() && b.request_logging_enabled()
     let parts = HttpClientBuilder.into_parts(move b,.Direct)
+    defer TransportOptions.close(move parts.options)
     assert parts.options.follow_redirects && parts.client.request_logging_enabled()
     assert parts.client.has_default_headers([])
     assert !parts.options.prior_knowledge && !parts.options.disable_pool_idle_timeout
@@ -20,6 +39,7 @@ test "HTTP builder moves header replacements and preserves independent timeouts"
         .http2_keep_alive(20,9).connect_timeout(100).connect_timeout(0)
     assert !b.follows_redirects() && !b.request_logging_enabled()
     let p = HttpClientBuilder.into_parts(move b,.Routed { protected: true })
+    defer TransportOptions.close(move p.options)
     assert p.options.prior_knowledge && p.options.tls_backend == .Rustls
     assert p.options.cloudflare_cookies && p.options.disable_pool_idle_timeout
     assert !p.options.follow_redirects && !p.client.request_logging_enabled()
