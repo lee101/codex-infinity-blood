@@ -20,7 +20,7 @@ class Patch(unittest.TestCase):
         self.file.chmod(0o750)
 
     def patch(self, body, *args, code=0, wrapper=False):
-        data = f"*** Begin Patch\n{body}\n*** End Patch\n"
+        data = "*** Begin Patch\n" + (body + "\n" if body else "") + "*** End Patch\n"
         if wrapper:
             data = "<<'EOF'\n" + data + "EOF\n"
         result = subprocess.run(
@@ -33,6 +33,11 @@ class Patch(unittest.TestCase):
         )
         self.assertEqual(result.returncode, code, (body, result))
         return result
+
+    def test_empty_agent_result(self):
+        result = self.patch("", "--check", code=1)
+        self.assertIn(b"empty patch", result.stderr)
+        self.assertEqual(self.file.read_bytes(), b"one\r\ntwo\nthree")
 
     def test_mixed(self):
         body = """*** Update File: original

@@ -241,6 +241,13 @@ if model.startswith('selected-'):
   if len(data['input'])==2: last=last.replace('-second','-wrong')
   else: first=''
  text='*** Begin Patch\n'+first+last+'*** End Patch'
+ if model in ('selected-empty','selected-large'):
+  if len(data['input'])==2:
+   text='*** Begin Patch\n*** End Patch' if model=='selected-empty' else 'bad'*50000
+  else:
+   assert len(data['input'])==3 and len(json.dumps(data))<4096
+   assert ('Empty patch' if model=='selected-empty' else 'Match original') in data['input'][-1]['content']
+   text='*** Begin Patch\n'+last+'*** End Patch'
  print(json.dumps({'output':[{'type':'message','content':[{'type':'output_text','text':text}]}]}))
  sys.exit()
 if model.startswith('edit-'):
@@ -807,7 +814,7 @@ data=json.load(sys.stdin)
                     self.assertIn(f"Retry-After: {seconds}s", result.stderr)
 
     def test_selected_edits(self):
-        for case in ("good", "recover", "escape", "delete", "move", "repeat", "race"):
+        for case in ("good", "recover", "empty", "large", "escape", "delete", "move", "repeat", "race"):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as root:
                 files = [Path(root) / f"private-{letter}" for letter in "abc"]
                 for path, value in zip(files, ["old", "second", "third"], strict=True):
@@ -818,7 +825,7 @@ data=json.load(sys.stdin)
                     env={**self.env, "OPENAI_MODEL": "selected-" + case},
                     cwd=root, text=True, capture_output=True, timeout=10, check=False,
                 )
-                success = case in ("good", "recover")
+                success = case in ("good", "recover", "empty", "large")
                 self.assertEqual(result.returncode, 0 if success else 1, result)
                 self.assertEqual(files[0].read_text(), "new\n" if case == "good" else "old\n")
                 second = "external" if case == "race" else "changed" if success else "second"

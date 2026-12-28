@@ -602,6 +602,12 @@ label in selection order. CIB omits the filesystem paths from the request.
 The model can update each label once per response. CIB rejects unknown
 labels, duplicate headers, additions, deletions, moves and unmatched edits.
 It allows one retry and discards all changes from the failed attempt.
+The retry omits empty patch envelopes and failed replies over 4 KiB.
+Counting only the additional message content with tiktoken 0.14.0
+(`o200k_base`), an empty envelope costs 21 instead of 26 tokens.
+The deliberately malformed 150 KB fixture (`bad` repeated 50,000 times)
+costs 18 instead of 50,019. These exclude the original source, message
+framing and model output; they are not whole-request savings.
 It checks the selected files against the original snapshots before writing.
 
 **Valid edits are written immediately.** The local patch command's path
