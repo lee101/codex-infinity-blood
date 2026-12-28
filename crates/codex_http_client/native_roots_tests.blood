@@ -1,0 +1,42 @@
+namespace codex_http_client.native_roots
+
+priv fn request(loader: NativeRootsLoader<u64>, override: bool, read: || -> u64 from {}) -> u64 {
+    let roots = loader.read_with(override,read) catch { _ => { return 0 } }
+    defer std.sync.Shared.release(move roots)
+    roots.with { n => n }
+}
+
+test "a completed native root read expires even while the old store is held" {
+    let loader = NativeRootsLoader.new<u64>()
+    defer NativeRootsLoader.close(move loader)
+    let first = loader.read_with(false,{ => 1 })?
+    defer std.sync.Shared.release(move first)
+    assert request(loader,false,{ => 2 }) == 2
+    assert first.with { n => n } == 1
+}
+
+test "coalesce overlapping platform reads and bypass an in-flight read for overrides" {
+    let loader = NativeRootsLoader.new<u64>()
+    defer NativeRootsLoader.close(move loader)
+    let started = std.sync.WaitFlag.new()
+    let joined = std.sync.WaitFlag.new()
+    provide { std.tasks.PoolTasks } {
+        scope {
+            let first = fork {
+                request(loader,false,{ =>
+                    started.notify_all()
+                    let _ = joined.wait_timeout(5000000000)
+                    let _ = std.sync.WaitFlag.new().wait_timeout(50000000)
+                    11
+                })
+            }
+            assert started.wait_timeout(5000000000)
+            assert request(loader,true,{ => 22 }) == 22
+            joined.notify_all()
+            let second = request(loader,false,{ => 33 })
+            assert first.join_ok() == 11
+            assert second == 11
+        }
+    }
+    assert request(loader,false,{ => 44 }) == 44
+}

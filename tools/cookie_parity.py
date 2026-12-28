@@ -191,10 +191,10 @@ serde_json="1"
         )
     )
     (stage / "main.blood").write_text(driver)
-    dep = next(
+    dep = "\n".join(
         line
         for line in Path("crates/codex_http_client/package.blood").read_text().splitlines()
-        if 'name: "http"' in line
+        if "Dep {" in line
     )
     grants = (
         Path("workspace.blood")

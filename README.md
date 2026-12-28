@@ -671,9 +671,9 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 0affe2e8fde5c52183f9233ca319f2be0d73d50c
+git -C ../rust2blood checkout --detach 7a57cc49babb1185336a831a6e359699139859e6
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
-git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
+git -C ../codex-infinity checkout --detach 9364c1d1bd49461a88243773e2a4627d1e1cb424
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
 make generate
 make idea-parity check test
@@ -933,15 +933,23 @@ the same name, sorting, nested guards and underflow.
 
 ### Reuse the HTTP modules
 
-The CLI imports 15 generated modules from `crates/codex_http_client`.
+The HTTP library provides 16 generated modules in `crates/codex_http_client`.
 They cover endpoint checks, headers, cookies, request preparation, proxy
 selection, TLS fallback, custom trust, redirects, errors, retry timing and
 network policy. The package depends on Blood's `http` library for cookie
 storage. Run `python3 tools/http_consumer.py blood` to build and execute
 a separate consumer with just this Codex dependency.
 
+`make native-roots` builds an isolated consumer for the new trust loader.
+The loader shares overlapping platform reads. It reloads after completion
+and bypasses sharing when either `SSL_CERT_FILE` or `SSL_CERT_DIR` is set,
+including empty values. Explicit bundles and directories use regular files
+up to 16 MiB each. Blood's `tls` library parses the anchors and reports
+skipped entries. Its acceptance rules may differ from rustls. The production
+CLI continues to use libcurl for connection verification.
+
 `make generate` calls `rust2blood http-library CODEX_RS codex_http_client`
-once for all 15 modules. The workspace audit compares every generated file
+once for all 16 modules. The workspace audit compares every generated file
 and the manifest with the checkout. The process reader enforces permit checks and response limits.
 Buffered and streaming CLI requests use the same byte budget. The native
 transfer driver and its adapter still live in the CLI. This partial library is excluded from the

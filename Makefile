@@ -91,7 +91,7 @@ async-parity:
 	python3 tools/async_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
 .PHONY: migration-check
-migration-check: check test
+migration-check: check test native-roots
 	python3 tools/workspace.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --complete
 
 .PHONY: dependencies
@@ -278,6 +278,10 @@ workspace-bench:
 .PHONY: ansi-parity
 ansi-parity:
 	python3 tools/ansi_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: native-roots
+native-roots:
+	python3 tools/native_roots.py "$(CODEX_RS)" "$(BLOOD)"
 
 .PHONY: cookie-parity
 cookie-parity:

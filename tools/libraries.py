@@ -90,7 +90,7 @@ def stage_libraries(root, compiler, stage):
 
 HTTP_DIR = Path("crates/codex_http_client")
 HTTP_MODULES = set("""
-    cookies custom_ca headers hosts http_errors network_policy provider_headers
+    cookies custom_ca headers hosts http_errors native_roots network_policy provider_headers
     proxy redirect request_body request_draft request_ids response_limit retry_after tls_fallback
 """.split())
 
@@ -110,6 +110,7 @@ def http_library(root, compiler):
     version: "0.1.0"
     deps: [
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
     ]
     caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
 }
