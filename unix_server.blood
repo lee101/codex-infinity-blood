@@ -1,0 +1,58 @@
+namespace codex_infinity_blood
+
+priv fn wait_socket(fd: std.os.BorrowedFd, interest: std.sys.InterestFlag) needs { std.sys.Poll } fails { std.sys.IoError } {
+    let poll = std.sys.Poll.open()?
+    defer std.sys.Poll.close(mut poll) catch { _ => {} }
+    std.sys.Poll.register_fd(mut poll,fd,std.sys.Token { raw: 1 },std.sys.Interest.of(interest))?
+    let events = Vec.new<std.sys.PollEvent>()
+    while std.sys.Poll.wait(mut poll,mut events,.None)? == 0 {}
+}
+
+priv fn receive_request(stream: codex_uds.UnixStream, mut chunk: std.bytes.Bytes) -> u64 needs { std.os.Libc, std.sys.Poll } fails { std.sys.IoError } {
+    let buf: [u8; 8192] = [0u8; 8192]
+    loop {
+        if stream.poll_read(mut buf)? is .Some(n) {
+            chunk.push_bytes(buf[0..n])
+            return n
+        }
+        wait_socket(stream.descriptor(),.Readable)?
+    }
+}
+
+priv fn send_reply(stream: codex_uds.UnixStream, bytes: [u8]) needs { std.os.Libc, std.sys.Poll } fails { std.sys.IoError } {
+    let at: u64 = 0
+    while at < bytes.len {
+        if stream.poll_write(bytes[at..bytes.len])? is .Some(n) {
+            if n == 0 { fail std.sys.io(.BrokenPipe,"socket") }
+            at += n
+        } else {
+            wait_socket(stream.descriptor(),.Writable)?
+        }
+    }
+}
+
+priv fn remove_socket(path: str, original: std.sys.CStat) needs { std.os.Libc, std.sys.Fs } {
+    let st = std.os.lstat(path) catch { _ => { return } }
+    if std.sys.stat_dev(st) == std.sys.stat_dev(original) && std.sys.stat_ino(st) == std.sys.stat_ino(original) {
+        std.sys.Fs.remove(path) catch { _ => {} }
+    }
+}
+
+fn rpc_unix_once(dir: str) -> u8 needs { std.os.Libc, std.sys.Poll, std.sys.Fs, std.sys.Env, std.sys.Stdio, codex_diagnostics.ProcessProbe } fails { std.sys.IoError } {
+    if !dir.starts_with("/") || dir.ends_with("/") { fail std.sys.io(.Invalid,dir) }
+    codex_uds.check_private_directory(dir)?
+    let path = "$dir/cib.sock"
+    let listener = codex_uds.UnixListener.bind(path)?
+    defer codex_uds.UnixListener.close(move listener)
+    let original = std.os.lstat(path) catch { std.os.Errno { code } => { fail std.sys.io_of(code,path) } }
+    defer remove_socket(path,original)
+    loop {
+        let .Some(stream) = listener.accept()? else {
+            wait_socket(listener.descriptor(),.Readable)?
+            continue
+        }
+        defer codex_uds.UnixStream.close(move stream)
+        stream.check_peer()?
+        return rpc_session<std.sys.IoError>({ mut chunk => receive_request(stream,mut chunk)? },{ line => send_reply(stream,line)? })?
+    }
+}

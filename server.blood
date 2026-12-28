@@ -102,12 +102,18 @@ priv fn rpc_line(mut state: RpcState, registry: codex_diagnostics.Registry, line
     handle_rpc(mut state, registry, id, op, root) catch { std.json.Bad { .. } => rpc_error(id, -32602, "Invalid params") }
 }
 
-priv fn rpc_write(mut state: RpcState, registry: codex_diagnostics.Registry, line: str) needs { std.sys.Stdio, std.sys.Env, codex_diagnostics.ProcessProbe } fails { std.sys.IoError } {
+priv fn rpc_write<E>(mut state: RpcState, registry: codex_diagnostics.Registry, line: str,
+    write: (str) -> () fails E) needs { std.sys.Env, codex_diagnostics.ProcessProbe } fails E {
     let reply = rpc_line(mut state, registry, line) catch { std.json.Bad { .. } => rpc_error("null", -32700, "Parse error") }
-    if !reply.is_empty() { std.sys.Stdio.write_out("$reply\n")? }
+    if !reply.is_empty() { write("$reply\n")? }
 }
 
 fn rpc_server() -> u8 needs { std.sys.Stdio, std.sys.Env, codex_diagnostics.ProcessProbe } fails { std.sys.IoError } {
+    rpc_session<std.sys.IoError>({ mut chunk => std.sys.Stdio.read_in(mut chunk)? },{ line => std.sys.Stdio.write_out(line)? })?
+}
+
+fn rpc_session<E>(read: (mut std.bytes.Bytes) -> u64 fails E,
+    write: (str) -> () fails E) -> u8 needs { std.sys.Stdio, std.sys.Env, codex_diagnostics.ProcessProbe } fails E {
     let registry = codex_diagnostics.Registry.new()
     defer codex_diagnostics.close(move registry)
     let state = RpcState { ready: false, experimental: false, active: codex_diagnostics.Gauge.new(registry, "app.requests.in_flight") }
@@ -115,13 +121,13 @@ fn rpc_server() -> u8 needs { std.sys.Stdio, std.sys.Env, codex_diagnostics.Proc
     let line = std.bytes.Bytes.new()
     loop {
         chunk.clear()
-        if std.sys.Stdio.read_in(mut chunk)? == 0 {
-            if line.len() > 0 { rpc_write(mut state, registry, line.to_str() ?? "")? }
+        if read(mut chunk)? == 0 {
+            if line.len() > 0 { rpc_write<E>(mut state, registry, line.to_str() ?? "",write)? }
             break
         }
         for byte in chunk.view_of() {
             if byte == 10 {
-                rpc_write(mut state, registry, line.to_str() ?? "")?
+                rpc_write<E>(mut state, registry, line.to_str() ?? "",write)?
                 line.clear()
             } else {
                 if line.len() >= 8388608 { std.sys.Stdio.eprintln("cib: request exceeds 8 MiB"); return 2 }

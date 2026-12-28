@@ -33,6 +33,7 @@ check:
 	$(BLOOD) check
 test: cib
 	python3 tools/http_consumer.py "$(BLOOD)"
+	python3 tools/uds_consumer.py "$(BLOOD)"
 	$(BLOOD) test
 	python3 tests/cli.py
 	python3 tests/catalog.py
@@ -47,6 +48,7 @@ test: cib
 	python3 tests/preview.py
 	python3 tests/apply_patch.py
 	python3 tests/server.py
+	python3 tests/unix_server.py
 clean:
 	rm -f cib
 

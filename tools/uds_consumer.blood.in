@@ -1,0 +1,42 @@
+namespace consumer
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    provide { std.os.Libc } {
+        if args[0] == "root" {
+            let path = codex_uds.shared_daemon_socket_directory()?
+            std.sys.Stdio.write_out("$path\n")?
+            return 0
+        }
+        let path = args[1]
+        if args[0] == "prepare" { codex_uds.prepare_private_socket_directory(path)?; return 0 }
+        if args[0] == "check" { codex_uds.check_private_directory(path)?; return 0 }
+        if args[0] == "stale" {
+            if codex_uds.is_stale_socket_path(path)? { return 0 }
+            return 2
+        }
+        let listener = codex_uds.UnixListener.bind(path)?
+        defer codex_uds.UnixListener.close(move listener)
+        if move listener.accept()? is .Some(early) {
+            codex_uds.UnixStream.close(move early)
+            return 3
+        }
+        if !codex_uds.is_stale_socket_path(path)? { return 4 }
+        let client = codex_uds.UnixStream.connect(args[2])?
+        defer codex_uds.UnixStream.close(move client)
+        let .Some(server) = listener.accept()? else { return 5 }
+        defer codex_uds.UnixStream.close(move server)
+        server.check_peer()?
+        client.check_peer()?
+        let bytes: [u8; 32] = [0u8; 32]
+        if server.poll_read(mut bytes)? is .Some(_) { return 6 }
+        if client.poll_write("ping")? != .Some(4) { return 7 }
+        client.poll_flush()
+        client.poll_shutdown()?
+        if server.poll_read(mut bytes)? != .Some(4) || (std.bytes.to_str(bytes[0..4]) ?? "") != "ping" { return 8 }
+        if server.poll_read(mut bytes)? != .Some(0) { return 9 }
+        if server.poll_write("pong")? != .Some(4) { return 10 }
+        if client.poll_read(mut bytes)? != .Some(4) || (std.bytes.to_str(bytes[0..4]) ?? "") != "pong" { return 11 }
+        0
+    }
+}

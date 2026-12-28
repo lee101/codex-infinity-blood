@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 ROOTS = [
+    "codex-uds",
     "codex-context-fragments",
     "codex-utils-output-truncation",
     "codex-utils-approval-presets",

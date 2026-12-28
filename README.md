@@ -775,9 +775,24 @@ Regeneration needs Python 3.10+, Cargo and the pinned Nucleo dependency in tools
 `cib app-server --native` reads newline-delimited JSON on stdin, up to 8 MiB
 per request. It implements initialize, initialized, account/read, server/diagnostics and
 getAuthStatus. Account status reports local OPENAI_API_KEY presence only.
-No token export, refresh, persisted auth, sockets or model requests are used.
+No token export, refresh, persisted auth or model requests are used.
 The generated method table recognizes 200 requests, with unsupported calls
 returning -32601. Use `cib app-server` for the existing Rust server.
+
+On Linux and macOS, `cib app-server --native --unix-once PRIVATE_DIR`
+serves the same newline protocol for one connection on
+`PRIVATE_DIR/cib.sock`. Supply an absolute path without a trailing slash
+to an existing directory you control, owned by your effective UID with
+mode 0700. Use a trusted parent directory. CIB refuses to change the
+directory mode or remove a pre-existing socket. It verifies the peer UID
+before processing requests. Closing the client ends the session. On normal
+exit CIB checks the socket's device and inode before removing it. An
+interrupted server may leave a stale socket. No TCP port is opened.
+
+`python3 tools/uds_consumer.py blood` tests the generated library separately,
+including nonblocking readiness, half-close, long symlink fallback and
+directory checks. `python3 tests/unix_server.py` exercises the native server,
+including the request size limit and cleanup after a path replacement.
 
 `make method-parity` checks isolated inherent methods on local unit enums.
 It generates Rust reference values for each variant in a trusted checkout.
@@ -1078,9 +1093,9 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 41 of 182 packages pass, including the fuzzy matcher
+reference checkout, 42 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 40 local libraries include codex-context-fragments,
+library. The 41 local libraries include codex-uds (Unix target), codex-context-fragments,
 codex-utils-output-truncation, codex-utils-approval-presets,
 codex-turn-milestones, codex-thread-context-ids,
 codex-thread-context-ids-test-support and the following packages:
