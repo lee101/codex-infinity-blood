@@ -933,12 +933,20 @@ the same name, sorting, nested guards and underflow.
 
 ### Reuse the HTTP modules
 
-The HTTP library provides 16 generated modules in `crates/codex_http_client`.
+The HTTP library provides 17 generated modules in `crates/codex_http_client`.
 They cover endpoint checks, headers, cookies, request preparation, proxy
 selection, TLS fallback, custom trust, redirects, errors, retry timing and
 network policy. The package depends on Blood's `http` library for cookie
 storage. Run `python3 tools/http_consumer.py blood` to build and execute
 a separate consumer with just this Codex dependency.
+
+`route_pool.Pool` caches up to 16 transport handles per pool. It resolves
+each non-forced route before lookup, separates proxy bypass rules, checks
+the TLS fallback cache by origin, and invalidates normal clients on Unix
+socket replacement. Callers provide the resolver, socket metadata and
+transport factory. Builds are synchronous and serialized, while unrelated
+cache hits remain available. This library does not replace the CLI's
+libcurl transport or implement Tokio task cancellation.
 
 `make native-roots` builds an isolated consumer for the new trust loader.
 The loader shares overlapping platform reads. It reloads after completion
@@ -949,7 +957,7 @@ skipped entries. Its acceptance rules may differ from rustls. The production
 CLI continues to use libcurl for connection verification.
 
 `make generate` calls `rust2blood http-library CODEX_RS codex_http_client`
-once for all 16 modules. The workspace audit compares every generated file
+once for all 17 modules. The workspace audit compares every generated file
 and the manifest with the checkout. The process reader enforces permit checks and response limits.
 Buffered and streaming CLI requests use the same byte budget. The native
 transfer driver and its adapter still live in the CLI. This partial library is excluded from the

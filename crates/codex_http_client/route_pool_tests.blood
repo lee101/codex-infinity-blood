@@ -1,0 +1,103 @@
+namespace codex_http_client.route_pool
+
+priv fn settings() -> Policy {
+    Policy { direct:false, system_proxy:false, managed:false, protected:false, redirects:true, fallback:false, unix_socket:false, ca:.Disabled }
+}
+priv fn choose(p: Pool<u64>, url: std.url.Url, route: codex_http_client.tls_fallback.Route, value: u64) -> u64 {
+    let result: Result<Selected<u64>,str> = p.select(url,{ u => .Ok(route.clone()) },{ => .None },
+        { r,m,redirects => .Ok(value) })
+    let .Ok(s) = result else { return 0 }
+    s.client
+}
+
+test "pool shares route clients but separates bypass rules and TLS origins" {
+    let config = settings()
+    config.fallback = true
+    let p = Pool.new<u64>(config)
+    defer Pool.close(move p)
+    let copy = p.share()
+    defer Pool.close(move copy)
+    let url = std.url.parse("https://example.com/a")?
+    let other = std.url.parse("https://other.example/a")?
+    let a = codex_http_client.tls_fallback.Route.Proxy { url:"http://proxy.example", no_proxy:.None }
+    let b = codex_http_client.tls_fallback.Route.Proxy { url:"http://proxy.example", no_proxy:.Some("internal") }
+    assert choose(p,url,a,1) == 1
+    assert choose(copy,url,b,2) == 2
+    assert choose(copy,url,a,3) == 1
+    let tls = copy.tls_cache()
+    defer codex_http_client.tls_fallback.RustlsClientCache.close(move tls)
+    tls.remember(url,a,4)
+    assert choose(p,url,a,5) == 4
+    assert choose(p,url,b,6) == 2
+    assert choose(p,other,a,7) == 1
+    assert p.count() == 2
+}
+
+test "failed builds and resolution errors do not enter the bounded cache" {
+    let p = Pool.new<u64>(settings())
+    defer Pool.close(move p)
+    let url = std.url.parse("https://example.com")?
+    let failed: Result<Selected<u64>,str> = p.select(url,{ u => .Err("resolve") },{ => .None },
+        { r,m,redirects => assert false; .Ok(0) })
+    assert failed is .Err(_)
+    let rejected: Result<Selected<u64>,str> = p.select(url,{ u => .Ok(.Direct) },{ => .None },
+        { r,m,redirects => assert redirects; .Err("build") })
+    assert rejected is .Err(_)
+    assert p.count() == 0
+    for i in 0..24u64 {
+        assert choose(p,url,.Proxy { url:"http://proxy-$i.example",no_proxy:.None },i+1) == i+1
+    }
+    assert p.count() == 16
+}
+
+test "legacy direct bypasses resolution and socket change or missing stat evicts" {
+    let config = settings()
+    config.ca = .LegacyDirect
+    config.unix_socket = true
+    config.managed = true
+    let p = Pool.new<u64>(config)
+    defer Pool.close(move p)
+    let url = std.url.parse("https://example.com")?
+    let builds = 0u64
+    for i in 0..5u64 {
+        let result: Result<Selected<u64>,str> = p.select(url,{ u => assert false; .Err("resolve") },
+            { => if i >= 3 { return .None }
+                .Some(SocketIdentity { device:1, inode:2, ctime:3, nanos:if i == 2 { 1 } else { 0 } }) },
+            { r,m,redirects =>
+                assert r == .Direct && m == .LegacyDirect && !redirects
+                builds += 1
+                .Ok(builds)
+            })
+        let .Ok(selected) = result else { assert false; return }
+        assert selected.client == (if i == 0 { 1 } else { i })
+    }
+    assert builds == 4
+}
+
+test "a pending build leaves unrelated hits available and competing callers reuse its client" {
+    let p = Pool.new<u64>(settings())
+    defer Pool.close(move p)
+    let url = std.url.parse("https://example.com")?
+    assert choose(p,url,.Direct,1) == 1
+    let started = std.sync.WaitFlag.new()
+    let hit = std.sync.WaitFlag.new()
+    provide { std.tasks.PoolTasks } {
+        scope {
+            let first = fork {
+                let built: Result<Selected<u64>,str> = p.select(url,{ u => .Ok(.TransportDefault) },{ => .None },
+                    { r,m,redirects =>
+                        started.notify_all()
+                        if !hit.wait_timeout(5000000000) { return .Err("hit blocked") }
+                        .Ok(2)
+                    })
+                match move built { .Ok(s) => s.client, .Err(_) => 0u64 }
+            }
+            assert started.wait_timeout(5000000000)
+            assert choose(p,url,.Direct,3) == 1
+            hit.notify_all()
+            assert choose(p,url,.TransportDefault,4) == 2
+            assert first.join_ok() == 2
+        }
+    }
+    assert p.count() == 2
+}
