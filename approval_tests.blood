@@ -1,0 +1,17 @@
+namespace codex_infinity_blood
+
+test "approval preset lookup requires an exact built-in id and no inheritance" {
+    let presets = codex_utils_approval_presets.builtin_approval_presets()
+    assert presets.len() == 3
+    for preset in presets {
+        let active = preset.active_permission_profile.clone()
+        let found = codex_utils_approval_presets.builtin_permission_profile_for_active_permission_profile(active)
+        assert found == .Some(preset.permission_profile.clone())
+        active.extends = .Some("")
+        assert codex_utils_approval_presets.builtin_permission_profile_for_active_permission_profile(active) is .None
+    }
+    for id in ["", "full-access", ":Workspace", ":danger-full-access "] {
+        let active = codex_utils_approval_presets.ActivePermissionProfile.new(id)
+        assert codex_utils_approval_presets.builtin_permission_profile_for_active_permission_profile(active) is .None
+    }
+}

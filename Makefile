@@ -251,6 +251,10 @@ cached-str-parity: cib
 model-tokens: cib
 	uv run --script tools/model_tokens.py "$(CODEX_RS)"
 
+.PHONY: approval-parity
+approval-parity: cib
+	python3 tools/approval_parity.py "$(CODEX_RS)" ./cib
+
 .PHONY: context-id-parity
 context-id-parity: cib
 	python3 tools/context_id_parity.py "$(CODEX_RS)" ./cib
