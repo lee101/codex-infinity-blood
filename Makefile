@@ -287,8 +287,9 @@ preview-parity: cib
 	python3 tools/preview_parity.py "$(CODEX_RS)" ./cib
 
 .PHONY: plugin-parity
-plugin-parity:
+plugin-parity: cib
 	python3 tools/plugin_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+	python3 tools/plugin_discovery_parity.py "$(CODEX_RS)" ./cib
 
 .PHONY: terminal-parity
 terminal-parity: cib

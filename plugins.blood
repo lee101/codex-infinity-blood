@@ -1,9 +1,14 @@
 namespace codex_infinity_blood
 
 fn plugin_id(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    if args.len() != 3 || (args[1] != "remote" && args[1] != "local" && args[1] != "active") || args[2].trim().is_empty() {
-        std.sys.Stdio.eprintln("Usage: cib plugin-id remote METADATA_FILE | local KEY | active PLUGIN_DIRECTORY")
+    if args.len() != 3 || (args[1] != "remote" && args[1] != "local" && args[1] != "active" && args[1] != "manifest") || args[2].trim().is_empty() {
+        std.sys.Stdio.eprintln("Usage: cib plugin-id remote METADATA_FILE | local KEY | active PLUGIN_DIRECTORY | manifest PLUGIN_ROOT")
         return 2
+    }
+    if args[1] == "manifest" {
+        let path = codex_utils_plugins.find_plugin_manifest_path(args[2])
+        std.sys.Stdio.write_out("${std.json.encode(path)}\n")?
+        return 0
     }
     if args[1] == "active" {
         let root = codex_utils_absolute_path.AbsolutePathBuf.try_from(args[2])?

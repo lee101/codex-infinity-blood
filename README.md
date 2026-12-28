@@ -837,6 +837,15 @@ the matching Rust checkout to verify the generated prompts and scheduling.
 terminal. Piped input and output use plain text, as do terminals identified as dumb by either TERM or TERM_PROGRAM. Use /quit to restore the
 previous screen. Abrupt termination may leave the alternate screen active.
 
+`cib plugin-id manifest ROOT` prints a discovered manifest path as JSON,
+or `null`. An Agent Plugins schema under `ROOT/plugin.json` takes precedence
+even for an unsupported schema version. Other JSON falls back to
+`.codex-plugin`, `.claude-plugin`, then `.cursor-plugin`. A symlink or
+nonregular manifest blocks fallback, as does a symlink at a legacy metadata
+directory. Use a stable, trusted plugin root; discovery does not authorize
+loading the result or guard against concurrent file replacement. Compare
+with Rust using `python3 tools/plugin_discovery_parity.py CODEX_RS ./cib`.
+
 `cib plugin-id remote FILE` reads a version-1 remote installation metadata
 record and prints its trimmed ID as JSON. The file must be a regular file
 up to 16 KiB and the ID must fit in 1024 UTF-8 bytes. `cib plugin-id local KEY`
@@ -1111,9 +1120,9 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 42 of 182 packages pass, including the fuzzy matcher
+reference checkout, 43 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 41 local libraries include codex-uds (Unix target), codex-context-fragments,
+library. The 42 local libraries include codex-utils-plugins, codex-uds (Unix target), codex-context-fragments,
 codex-utils-output-truncation, codex-utils-approval-presets,
 codex-turn-milestones, codex-thread-context-ids,
 codex-thread-context-ids-test-support and the following packages:

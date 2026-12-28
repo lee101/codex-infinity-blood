@@ -128,6 +128,27 @@ class Cli(unittest.TestCase):
             (root / "local").mkdir()
             self.assertEqual(active(), "local")
 
+    def test_plugin_manifest_precedence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            legacy = root / ".codex-plugin" / "plugin.json"
+            legacy.parent.mkdir()
+            legacy.touch()
+            main = root / "plugin.json"
+
+            def found():
+                result = cli("plugin-id", "manifest", root)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return json.loads(result.stdout)
+
+            main.write_text('{"name":"unrelated"}')
+            self.assertEqual(found(), str(legacy))
+            main.write_text('{"$schema":"https://agent-plugins.org/schemas/future"}')
+            self.assertEqual(found(), str(main))
+            main.unlink()
+            main.symlink_to(legacy)
+            self.assertIsNone(found())
+
     def test_plugin_metadata_boundaries(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "metadata"

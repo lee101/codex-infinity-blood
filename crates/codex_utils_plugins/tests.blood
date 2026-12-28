@@ -1,0 +1,30 @@
+namespace codex_utils_plugins
+
+test "plugin schema distinguishes unsupported versions from unrelated manifests" {
+    assert agent_plugin_schema_status(r#"{"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"}"#) == .Supported
+    assert agent_plugin_schema_status(r#"{"\u0024schema":"https://agent-plugins.org/schemas/new"}"#) == .Unsupported
+    assert agent_plugin_schema_status(r#"{"$schema":"https://agent-plugins.org/schemas/x","other":[1e400]}"#) == .Unsupported
+    for contents in [
+        r#"{"$schema":"https://agent-plugins.org/schemas/x","$schema":null}"#,
+        r#"{"$schema":"https://agent-plugins.org/schemas/x"}{}"#, "not JSON", "[]"] {
+        assert agent_plugin_schema_status(contents) == .Unrelated
+    }
+}
+test "plugin inventory order, marketplace priority and discovery roots" {
+    let index = PluginIndex.default()
+    index.plugins.insert("z",PluginMetadata.default())
+    index.plugins.insert("a",PluginMetadata.default())
+    assert index.ordered_ids() == ["a","z"]
+    assert index == index.clone()
+    for id in ["foo@openai-bundled","x@y@openai-bundled-alpha","@openai-primary-runtime"] {
+        assert PluginPriority.for_local_id(id) == .Bundled
+    }
+    for id in ["openai-bundled","foo@openai-bundled@local","x@Openai-bundled"] {
+        assert PluginPriority.for_local_id(id) == .User
+    }
+    let root = std.json.decode<codex_utils_absolute_path.AbsolutePathBuf>(r#""/plugins/demo""#)?
+    assert migrated_command_skills_root(root).display() == "/plugins/demo/.codex-plugin/migrated-command-skills"
+    assert SkillDiscoveryMode.default() == .Recursive
+    assert sanitize_slug(" 🐈 A🐈B") == "a-b" && sanitize_name("A🐈B") == "a_b"
+    assert TOOL_MENTION_SIGIL == 36 && PLUGIN_TEXT_MENTION_SIGIL == 64
+}

@@ -10,6 +10,7 @@ Package {
     }
     deps: [
         Dep { name: "codex_uds", caps: [] }
+        Dep { name: "codex_utils_plugins", caps: [] }
         Dep { name: "codex_context_fragments", caps: [] }
         Dep { name: "codex_utils_output_truncation", caps: [] }
         Dep { name: "codex_utils_approval_presets", caps: [] }
