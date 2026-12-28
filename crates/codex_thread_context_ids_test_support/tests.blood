@@ -1,0 +1,31 @@
+namespace codex_thread_context_ids_test_support
+
+test "one sequence for prefixed item IDs and windows even at a fixed clock" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed } {
+        let ids = thread_context_ids()
+        defer codex_thread_context_ids.ThreadContextIds.close(move ids)
+        let shared = ids.share()
+        defer codex_thread_context_ids.ThreadContextIds.close(move shared)
+        let message = ids.next_item("msg")?
+        assert message.starts_with("msg_")
+        let first = std.Uuid.parse(message[4..message.len()])?
+        let window = std.Uuid.parse(shared.next_window()?)?
+        let next = ids.next_item("")?
+        let last = std.Uuid.parse(next[1..next.len()])?
+        assert first.version() == 7 && window.version() == 7 && last.version() == 7
+        assert first.after() == window && window.after() == last
+    }
+}
+
+test "request IDs use canonical thread text and the exact byte content" {
+    let ids = thread_context_ids()
+    defer codex_thread_context_ids.ThreadContextIds.close(move ids)
+    let prefix: Vec<str> = ["keep","unchanged"]
+    ids.assign_prefix_ids(mut prefix)
+    assert prefix.len() == 2 && prefix[0] == "keep" && prefix[1] == "unchanged"
+    let request = ids.request_ids(std.Uuid.nil())
+    assert request.id_by_content("msg","example") == "msg_e52de50e-a68d-5212-a72c-c1324ed3b97f"
+    let other = ids.request_ids(std.Uuid.parse("01937c2b-3d16-78e1-a46d-a1a0c83e4139")?)
+    assert other.id_by_content("input","example") == "input_1eda3a1c-05ee-56d5-b8f6-7c0532f0caf8"
+    assert other.id_by_content("input","example\n") != other.id_by_content("input","example")
+}

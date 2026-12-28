@@ -80,6 +80,17 @@ the translation host's metadata. `make build-info-parity`
 compares 250 cases with Rust, including executable layouts, legacy metadata,
 prerelease versions and IDs for multiple targets.
 
+## Thread context IDs
+
+`printf example | cib context-id 01937c2b-3d16-78e1-a46d-a1a0c83e4139 msg`
+prints `msg_1eda3a1c-05ee-56d5-b8f6-7c0532f0caf8` offline. The native
+allocator uses the exact input bytes (up to 8 MiB), including newlines,
+and a namespace derived from the canonical thread UUID. This is a
+deterministic item identifier, not a secret or authorization token.
+`make context-id-parity` builds the real Rust allocator and protocol
+offline and compares 132 inputs. The test-support package also checks
+UUIDv7 item and window allocation with a fixed clock and random source.
+
 ## Inspect an installation
 
 `cib install-info [EXECUTABLE]` reports the installation method, package
@@ -997,9 +1008,10 @@ completed Cargo package count.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 35 of 182 packages pass, including the fuzzy matcher
+reference checkout, 37 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 34 local libraries are
+library. The 36 local libraries include codex-thread-context-ids,
+codex-thread-context-ids-test-support and the following packages:
 codex-ansi-escape, codex-core-plugin-common, codex-terminal-detection, codex-async-utils, codex-attachment-store, codex-backend-openapi-models, codex-build-info, codex-diagnostics, codex-direct-tool-timing, codex-environment-id, codex-extension-items, codex-install-context, codex-network-policy-types, codex-app-server-protocol-noop-macros, codex-tool-call-id, codex-utils-absolute-path, codex-utils-cache, codex-utils-cached-str, codex-utils-critical-path, codex-utils-elapsed, codex-utils-fuzzy-match, codex-utils-head-tail-buffer, codex-utils-home-dir, codex-utils-json-equality, codex-utils-json-to-toml, codex-utils-model-facing-id, codex-utils-path, codex-utils-path-uri, codex-utils-process, codex-utils-redacted-string, codex-utils-stream-parser, codex-utils-string, codex-utils-template and codex-collaboration-mode-templates
 under `crates/`. The generated `codex-utils-rustls-provider` in
 `bindings/` runs in the linked workspace probe. This count excludes

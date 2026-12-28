@@ -1,6 +1,9 @@
 namespace codex_packages
 
 pub fn main() -> u8 {
+    let ids = codex_packages.p_codex_thread_context_ids_test_support.thread_context_ids()
+    defer codex_packages.p_codex_thread_context_ids.ThreadContextIds.close(move ids)
+    if ids.request_ids(std.Uuid.nil()).id_by_content("msg","example") != "msg_e52de50e-a68d-5212-a72c-c1324ed3b97f" { return 12 }
     if !codex_packages.p_codex_utils_json_equality.equivalent("[1]", "[1.0]") { return 6 }
     if codex_packages.p_codex_utils_string.serialized_json_bytes<str>("🚀") != 6 { return 7 }
     let path = std.json.decode<codex_packages.p_codex_utils_absolute_path.AbsolutePathBuf>(r#""/tmp/work/../probe""#) catch { _ => { return 8 } }

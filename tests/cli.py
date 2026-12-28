@@ -24,6 +24,12 @@ def cli(*args, backend="/nonexistent/cib-test-backend", stdin=""):
 
 
 class Cli(unittest.TestCase):
+    def test_context_id(self):
+        result = cli("context-id", "01937C2B-3D16-78E1-A46D-A1A0C83E4139", "msg", stdin="example")
+        self.assertEqual((result.returncode, result.stdout), (0, "msg_1eda3a1c-05ee-56d5-b8f6-7c0532f0caf8\n"))
+        self.assertEqual(cli("context-id", "not-a-uuid", "msg").returncode, 2)
+        self.assertEqual(cli("context-id").returncode, 2)
+
     def test_diagnostics(self):
         with subprocess.Popen([binary, "diagnostics"], stdout=subprocess.PIPE) as child:
             out, _ = child.communicate(timeout=10)
@@ -284,7 +290,7 @@ class Cli(unittest.TestCase):
             result = subprocess.run(
                 [binary, "agent", "--version"],
                 env={"PATH": tmp, "CIB_CODEX": alias.name},
-                capture_output=True, timeout=5,
+                capture_output=True, timeout=5, check=False,
             )
             self.assertEqual(result.returncode, 2)
 

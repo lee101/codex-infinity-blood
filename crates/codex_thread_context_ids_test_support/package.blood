@@ -1,0 +1,8 @@
+Package {
+    name: "codex_thread_context_ids_test_support"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_thread_context_ids", caps: [] }
+    ]
+    caps: []
+}

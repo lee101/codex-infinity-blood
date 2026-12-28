@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 ROOTS = [
+    "codex-thread-context-ids-test-support",
     "codex-diagnostics",
     "codex-ansi-escape",
     "codex-core-plugin-common",
@@ -34,6 +35,7 @@ ROOTS = [
 ]
 EXPECTED = {
     *ROOTS,
+    "codex-thread-context-ids",
     "codex-utils-model-facing-id",
     "codex-utils-critical-path",
     "codex-install-context",
@@ -89,10 +91,12 @@ def stage_libraries(root, compiler, stage):
 
 
 HTTP_DIR = Path("crates/codex_http_client")
-HTTP_MODULES = set("""
-    cookies custom_ca headers hosts http_errors native_roots network_policy provider_headers
-    proxy redirect request_body request_draft request_ids response_limit retry_after route_pool tls_fallback
-""".split())
+HTTP_MODULES = {
+    "cookies", "custom_ca", "headers", "hosts", "http_errors", "native_roots",
+    "network_policy", "provider_headers", "proxy", "redirect", "request_body",
+    "request_draft", "request_ids", "response_limit", "retry_after", "route_pool",
+    "tls_fallback",
+}
 
 
 def http_library(root, compiler):

@@ -251,6 +251,10 @@ cached-str-parity: cib
 model-tokens: cib
 	uv run --script tools/model_tokens.py "$(CODEX_RS)"
 
+.PHONY: context-id-parity
+context-id-parity: cib
+	python3 tools/context_id_parity.py "$(CODEX_RS)" ./cib
+
 .PHONY: request-draft-parity
 request-draft-parity:
 	python3 tools/request_draft_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
