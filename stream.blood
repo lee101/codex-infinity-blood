@@ -50,7 +50,7 @@ fn consume_sse(mut child: codex_infinity_blood.response_limit.PolicyBody, endpoi
     let tags = assistant_parser(planning)
     let short_osc = false
     let emitted = false
-    let .Some(budget) = codex_infinity_blood.response_limit.bounded_response_stream(.None, response_limit_bytes()) else { return .TooLarge }
+    let .Some(budget) = codex_http_client.response_limit.bounded_response_stream(.None, response_limit_bytes()) else { return .TooLarge }
     let complete = false
     loop {
         let n = if first && bytes.len() > 0 { bytes.len() } else {
@@ -67,7 +67,7 @@ fn consume_sse(mut child: codex_infinity_blood.response_limit.PolicyBody, endpoi
             if finish_decoding(mut decoder) is .Err(err) { std.sys.Stdio.eprintln(err.display_text()) }
             return .Invalid
         }
-        if !codex_infinity_blood.response_limit.accept_chunk(mut budget, n) { return .TooLarge }
+        if !codex_http_client.response_limit.accept_chunk(mut budget, n) { return .TooLarge }
         // Account for trailing transport bytes without replaying events.
         if complete { continue }
         let text = match decode_chunk(mut decoder, bytes.view_of()) {

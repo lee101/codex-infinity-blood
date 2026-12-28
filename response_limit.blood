@@ -1,20 +1,5 @@
 namespace codex_infinity_blood.response_limit
 
-pub struct Budget { maximum: u64, remaining: u64 }
-
-pub fn bounded_response_stream(length: Option<u64>, maximum: u64) -> Option<Budget> {
-    if length is .Some(n) { if n > maximum { return .None } }
-    .Some(Budget { maximum, remaining: maximum })
-}
-
-pub fn accept_chunk(mut budget: Budget, size: u64) -> bool {
-    if size <= budget.remaining {
-        budget.remaining -= size
-        return true
-    }
-    false
-}
-
 pub fn bounded_response_bytes(mut child: PolicyBody, length: Option<u64>, maximum: u64) -> Option<std.bytes.Bytes> needs { std.sys.Process, codex_infinity_blood.transport.Driver } fails { std.sys.IoError } {
     bounded_response_tail(mut child, length, maximum, std.bytes.Bytes.new())?
 }
@@ -22,14 +7,14 @@ pub fn bounded_response_bytes(mut child: PolicyBody, length: Option<u64>, maximu
 // The HTTP decoder may already have consumed the start of the body while
 // reading the last header line. Charge it against the same response limit.
 pub fn bounded_response_tail(mut child: PolicyBody, length: Option<u64>, maximum: u64, move body: std.bytes.Bytes) -> Option<std.bytes.Bytes> needs { std.sys.Process, codex_infinity_blood.transport.Driver } fails { std.sys.IoError } {
-    let .Some(budget) = bounded_response_stream(length, maximum) else { return .None }
-    if !accept_chunk(mut budget, body.len()) { return .None }
+    let .Some(budget) = codex_http_client.response_limit.bounded_response_stream(length, maximum) else { return .None }
+    if !codex_http_client.response_limit.accept_chunk(mut budget, body.len()) { return .None }
     let chunk = std.bytes.Bytes.new()
     loop {
         chunk.clear()
         let n = child.read_stdout_some(mut chunk)?
         if n == 0 { return .Some(move body) }
-        if !accept_chunk(mut budget, n) { return .None }
+        if !codex_http_client.response_limit.accept_chunk(mut budget, n) { return .None }
         body.push_bytes(chunk.view_of())
     }
 }

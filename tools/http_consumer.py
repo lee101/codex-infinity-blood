@@ -20,15 +20,54 @@ with tempfile.TemporaryDirectory() as folder:
     )
     (stage / "main.blood").write_text("""namespace consumer
 
-pub fn main() -> u8 {
+priv fn read_child(python: str, maximum: u64, revoke: bool) -> bool needs { std.sys.Process } fails { std.sys.IoError } {
+    let controller = codex_http_client.network_policy.NetworkPolicyController.new()
+    defer codex_http_client.network_policy.NetworkPolicyController.close(move controller)
+    let policy = controller.policy()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move policy)
+    if !controller.publish(policy.revision(), .Unrestricted) { return false }
+    let url = std.url.parse("https://example.com") catch { _ => { return false } }
+    let permit = policy.acquire(url) catch { _ => { return false } }
+    defer codex_http_client.network_policy.NetworkPermit.close(move permit)
+    let command = std.sys.argv_command([python.clone(), "-I", "-S", "-c", "print(1234,end='')"])
+    let options = std.sys.SpawnOptions {
+        stdin: .Pipe, stdout: .Capture, stderr: .Capture,
+        own_group: true, reset_sigpipe: true,
+    }
+    let child = std.sys.spawn_io(command,options)?
+    child.close_stdin()
+    let body = codex_http_client.response_limit.attach(move child,permit)
+    if revoke { policy.invalidate() }
+    let result = try codex_http_client.response_limit.bounded_response_bytes(mut body,.None,maximum)
+    if revoke || maximum < 4 {
+        codex_http_client.response_limit.PolicyBody.abort(move body)
+        if revoke { return (move result) is .Err(_) }
+        return (move result) is .Ok(.None)
+    }
+    let output = codex_http_client.response_limit.PolicyBody.close(move body)?
+    let .Ok(.Some(data)) = move result else { return false }
+    data.len() == 4
+}
+
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.len() != 1 { return 15 }
+    if !read_child(args[0],4,false)? { return 12 }
+    if !read_child(args[0],3,false)? { return 13 }
+    if !read_child(args[0],4,true)? { return 14 }
     if !codex_http_client.hosts.is_allowed_chatgpt_host("chatgpt.com") { return 1 }
     if codex_http_client.hosts.is_allowed_chatgpt_host("fakechatgpt.com") { return 2 }
     if !codex_http_client.redirect.is_redirect(307) { return 3 }
     if codex_http_client.redirect.is_redirect(304) { return 4 }
     if !codex_http_client.cookies.is_allowed_cloudflare_cookie_name("__cf_bm") { return 5 }
     if codex_http_client.cookies.is_allowed_cloudflare_cookie_name("session") { return 6 }
+    if codex_http_client.response_limit.bounded_response_stream(.Some(5),4) is .Some(_) { return 7 }
+    let .Some(budget) = codex_http_client.response_limit.bounded_response_stream(.Some(4),4) else { return 8 }
+    if !codex_http_client.response_limit.accept_chunk(mut budget,2) { return 9 }
+    if codex_http_client.response_limit.accept_chunk(mut budget,3) { return 10 }
+    if !codex_http_client.response_limit.accept_chunk(mut budget,2) { return 11 }
     0
 }
 """)
     subprocess.run([sys.argv[1], "build", "-o", "consumer"], cwd=stage, check=True)
-    subprocess.run([stage / "consumer"], cwd=stage, check=True)
+    subprocess.run([stage / "consumer", sys.executable], cwd=stage, check=True, timeout=20)

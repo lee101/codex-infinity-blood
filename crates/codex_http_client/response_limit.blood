@@ -1,0 +1,79 @@
+namespace codex_http_client.response_limit
+
+pub struct Budget { maximum: u64, remaining: u64 }
+
+pub fn bounded_response_stream(length: Option<u64>, maximum: u64) -> Option<Budget> {
+    if length is .Some(n) { if n > maximum { return .None } }
+    .Some(Budget { maximum, remaining: maximum })
+}
+
+pub fn accept_chunk(mut budget: Budget, size: u64) -> bool {
+    if size <= budget.remaining {
+        budget.remaining -= size
+        return true
+    }
+    false
+}
+
+pub fn bounded_response_bytes(mut child: PolicyBody, length: Option<u64>, maximum: u64) -> Option<std.bytes.Bytes> needs { std.sys.Process } fails { std.sys.IoError } {
+    bounded_response_tail(mut child, length, maximum, std.bytes.Bytes.new())?
+}
+
+// The HTTP decoder may already have consumed the start of the body while
+// reading the last header line. Charge it against the same response limit.
+pub fn bounded_response_tail(mut child: PolicyBody, length: Option<u64>, maximum: u64, move body: std.bytes.Bytes) -> Option<std.bytes.Bytes> needs { std.sys.Process } fails { std.sys.IoError } {
+    let .Some(budget) = bounded_response_stream(length, maximum) else { return .None }
+    if !accept_chunk(mut budget, body.len()) { return .None }
+    let chunk = std.bytes.Bytes.new()
+    loop {
+        chunk.clear()
+        let n = child.read_stdout_some(mut chunk)?
+        if n == 0 { return .Some(move body) }
+        if !accept_chunk(mut budget, n) { return .None }
+        body.push_bytes(chunk.view_of())
+    }
+}
+
+// The caller owns the cancellation scope for the duration of the exchange.
+// A revoked read discards its bytes and terminates the stream.
+pub struct PolicyBody {
+    child: std.sys.IoChild
+    permit: codex_http_client.network_policy.NetworkPermit
+    ended: bool
+}
+
+pub fn attach(move child: std.sys.IoChild, permit: codex_http_client.network_policy.NetworkPermit) -> PolicyBody {
+    PolicyBody { child: move child, permit: permit.share(), ended: false }
+}
+
+pub fn PolicyBody.check(body: PolicyBody) fails { std.sys.IoError } {
+    body.permit.check() catch { _ => { fail std.sys.io(.Invalid,"application network policy revoked") } }
+}
+
+pub fn PolicyBody.read_stdout_some(mut body: PolicyBody, mut bytes: std.bytes.Bytes) -> u64 needs { std.sys.Process } fails { std.sys.IoError } {
+    if body.ended { return 0 }
+    body.check() catch { err => { body.ended = true; fail err } }
+    let result = try body.child.read_stdout_some(mut bytes)
+    body.check() catch { err => { bytes.clear(); body.ended = true; fail err } }
+    let n = (move result)?
+    body.ended = n == 0
+    n
+}
+
+pub fn PolicyBody.abort(move body: PolicyBody) needs { std.sys.Process } {
+    codex_http_client.network_policy.NetworkPermit.close(move body.permit)
+    std.sys.IoChild.abort(move body.child)
+}
+
+// EOF can precede process exit. Keep observing cancellation while reaping.
+pub fn PolicyBody.close(move body: PolicyBody) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    loop {
+        body.check() catch { err => { PolicyBody.abort(move body); fail err } }
+        let status = body.child.wait_within(50000000) catch {
+            err => { PolicyBody.abort(move body); fail err }
+        }
+        if status is .Some(_) { break }
+    }
+    codex_http_client.network_policy.NetworkPermit.close(move body.permit)
+    std.sys.IoChild.close(move body.child)?
+}

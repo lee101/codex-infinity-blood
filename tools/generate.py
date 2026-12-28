@@ -218,6 +218,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 pathlib.Path(sys.argv[1]) / "http-client/src/response.rs",
                 "codex_http_client.network_policy",
                 "--transport", "codex_infinity_blood.transport",
+                "--budget", "codex_http_client.response_limit",
             ],
             stdout=sink,
             check=True,

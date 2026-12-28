@@ -16,7 +16,9 @@ code = subprocess.check_output([compiler, "response-limit", transport, ns,
                                 transport.with_name("response.rs"), "codex_http_client.network_policy"])
 integrated = subprocess.check_output([compiler, "response-limit", transport, "codex_infinity_blood.response_limit",
     transport.with_name("response.rs"), "codex_http_client.network_policy",
-    "--transport", "codex_infinity_blood.transport"])
+    "--transport", "codex_infinity_blood.transport", "--budget", ns])
+if code != Path("crates/codex_http_client/response_limit.blood").read_bytes():
+    raise SystemExit("Stale shared response reader")
 if integrated != Path("response_limit.blood").read_bytes():
     raise SystemExit("Stale response_limit.blood")
 source = transport.read_text()

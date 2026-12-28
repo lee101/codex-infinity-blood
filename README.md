@@ -658,7 +658,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 441ef922319f5964aa59d52afc3e7b46fcbfa251
+git -C ../rust2blood checkout --detach cfed72ebf716bd995c88d992ce3f9a3c439c8b56
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -920,7 +920,7 @@ the same name, sorting, nested guards and underflow.
 
 ### Reuse the HTTP modules
 
-The CLI imports 14 generated modules from `crates/codex_http_client`.
+The CLI imports 15 generated modules from `crates/codex_http_client`.
 They cover endpoint checks, headers, cookies, request preparation, proxy
 selection, TLS fallback, custom trust, redirects, errors, retry timing and
 network policy. The package depends on Blood's `http` library for cookie
@@ -928,9 +928,10 @@ storage. Run `python3 tools/http_consumer.py blood` to build and execute
 a separate consumer with just this Codex dependency.
 
 `make generate` calls `rust2blood http-library CODEX_RS codex_http_client`
-once for all 14 modules. The workspace audit compares every generated file
-and the manifest with the checkout. The native transfer driver and response
-reader still live in the CLI. This partial library is excluded from the
+once for all 15 modules. The workspace audit compares every generated file
+and the manifest with the checkout. The process reader enforces permit checks and response limits.
+Buffered and streaming CLI requests use the same byte budget. The native
+transfer driver and its adapter still live in the CLI. This partial library is excluded from the
 completed Cargo package count.
 
 ### Production package coverage
