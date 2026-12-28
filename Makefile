@@ -281,3 +281,7 @@ ansi-parity:
 .PHONY: cookie-parity
 cookie-parity:
 	python3 tools/cookie_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
+
+.PHONY: http-link-parity
+http-link-parity:
+	python3 tools/http_link_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"

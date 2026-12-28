@@ -656,7 +656,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach e1141b5990bc0a048891757e2fd4e5ea6ba6905f
+git -C ../rust2blood checkout --detach 7855893ed6bb7e75aef3e4c610d26f1ad86c1bb3
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach f33f1afa66cf4f4f18d3401693a16e54afde00bf
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
@@ -1196,6 +1196,18 @@ with Python 3.10+, rustc, Blood and Git history containing `ceec66ac1`.
 The harness compares both implementations with Rust on 74 cases, warms up
 each version, then alternates order across ten timed trials per version.
 Each call contributes its length and a sampled byte to a checksum.
+
+### Linking HTTP modules from Cargo
+
+Run `make http-link-parity` with the upstream Cargo dependencies cached.
+The test creates a temporary caller with a renamed dependency on the
+original `codex-http-client` crate. It compares Cargo's output byte for
+byte with a Blood executable built using
+`--modules codex-http-client chatgpt_hosts,openai_headers`. It checks
+12 host decisions, five identity headers and the runtime auth header
+count. Importing the unselected `HttpClient` must fail without producing
+an executable. This opt-in build skips the rest of the HTTP crate, which
+remains unsupported in the full workspace audit.
 
 ### HTTP cookie policy
 
