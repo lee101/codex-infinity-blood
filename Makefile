@@ -57,6 +57,7 @@ test: cib
 	python3 tests/config_toml.py
 	python3 tests/native.py
 	python3 tests/coding.py
+	python3 tests/review.py
 	python3 tests/network_live.py
 	python3 tools/native_transport.py ./cib
 	python3 tests/preview.py

@@ -515,7 +515,7 @@ priv struct Transcript {
     turns: Vec<Turn>
 }
 
-pub fn native_chat(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn native_chat(args: Vec<str>) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
     let dir = ""
     let explicit = false
@@ -585,7 +585,7 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.
     code
 }
 
-priv fn resume_chat(model: str, explicit: bool, resume: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn resume_chat(model: str, explicit: bool, resume: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if !std.sys.Fs.exists(path)? {
         if resume { std.sys.Stdio.eprintln("cib: no Blood history in session directory"); return 2 }
         return chat_loop(model, path, [], display, limit)?
@@ -617,7 +617,7 @@ priv fn save_history(model: str, path: str, history: Vec<Turn>) -> bool needs { 
     true
 }
 
-priv fn chat_loop(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_loop(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if !display.is_owned() { return chat_input(model, path, saved, display, limit)? }
     std.sys.Stdio.write_out("\u{1b}[?1049h")?
     let code = chat_input(model, path, saved, display, limit) catch {
@@ -637,7 +637,7 @@ fn chat_size() -> std.sys.Winsize needs { std.sys.Tty, std.sys.Fs } fails { std.
 priv fn draw_chat(model: str, history: Vec<Turn>, mode: ChatMode) -> u64 needs { std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let safe = sanitize_terminal_text(model).replace("\n", " ").replace("\t", " ")
     let label = match mode { .Plain => "chat", .Planning => "plan", .Default => "default" }
-    let status = if check_request_key() { "/model /plan /default /compact /clear /quit" } else { "offline: set OPENAI_API_KEY · /quit" }
+    let status = if check_request_key() { "/files /add /diff /model /plan /default /compact /clear /quit" } else { "offline: set OPENAI_API_KEY · /files /diff /quit" }
     let size = chat_size() ?? std.sys.Winsize { rows: 0, cols: 0, x_pixels: 0, y_pixels: 0 }
     let width = if size.cols == 0 { 80 } else { size.cols.to_u64() }
     let title = "cib · $safe · $label"
@@ -655,7 +655,7 @@ priv fn draw_chat(model: str, history: Vec<Turn>, mode: ChatMode) -> u64 needs {
     width
 }
 
-priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let header = codex_infinity_blood.session_header.SessionHeader.new(model)
     let history = saved.clone()
     let mode = ChatMode.Plain
@@ -672,6 +672,13 @@ priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infin
         let text = ""
         if editor {
             let .Some(input) = compose(history,width)? else { return 0 }
+            let command = input.trim()
+            if command == "/files" || command.starts_with("/add ") || command == "/add"
+                || command == "/diff" || command == "/diff --staged" || command == "/review"
+                || command.starts_with("/edit ") || command.starts_with("/find ") || command.starts_with("/view ") {
+                if !open_files(header.model,command)? { return 0 }
+                continue
+            }
             text = move input
         } else {
             if tty { std.sys.Stdio.write_out("> ")? }

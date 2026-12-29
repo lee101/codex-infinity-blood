@@ -23,10 +23,36 @@ interface does not run shell commands. On POSIX, use Left/Right to
 edit by grapheme, Up/Down to recall prompts and Ctrl-C to clear a
 draft. Paste inserts text without submitting. Type `/quit` to exit.
 
+## Inspect files and review tracked changes
+
+On a POSIX alternate screen, enter `/files` or `/add PATH` from the default
+TUI. Use `/add PATH`, `/drop NUMBER`, `/view NUMBER`, and `/find TEXT` to
+manage and inspect a selection locally, even offline. `/next`, `/back` and
+`/close` control the preview. Changing the selection clears file chat.
+`/chat` closes the workspace and restores the original chat. File chat and
+local previews are separate from the saved chat transcript.
+
+Use `/diff` for tracked changes against HEAD, or `/diff --staged` for the
+index. Only `/review` sends that preview to the model. Closing the preview
+discards the snapshot. For noninteractive use:
+
+```sh
+cib diff                    # offline
+cib review --uncommitted    # tracked changes only
+cib review --staged
+cib review --base main      # working tree vs merge base
+cib review --commit HEAD
+```
+
+Use trusted checkouts only. These commands run Git directly and exclude
+untracked files and submodules. They require UTF-8 patches up to 1 MiB
+and stop Git after 10 seconds. Inspect changes for secrets before review.
+Neither Git review nor local inspection applies edits.
+
 ## Review edits in Blood
 
 Run `./cib tui --file src/app.ts --file tests/app.test.ts` in a POSIX
-terminal with `OPENAI_API_KEY` set. This mode does not launch Codex or
+terminal. Set `OPENAI_API_KEY` for model requests. This mode does not launch Codex or
 run shell commands. Choose up to eight distinct existing UTF-8 files
 under the working directory, at most 1 MiB combined. Paths must be
 relative and cannot traverse symlinks, hard-linked files or `.git`.

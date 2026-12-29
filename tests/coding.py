@@ -43,7 +43,8 @@ class Coding(unittest.TestCase):
         self.saved = termios.tcgetattr(slave)
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, 90, 0, 0))
         args = [BINARY] if short else [BINARY, "tui"]
-        args.extend(["-m", model])
+        if model:
+            args.extend(["-m", model])
         for name in names:
             args.extend(["--file", name])
         self.proc = subprocess.Popen(
@@ -91,6 +92,85 @@ class Coding(unittest.TestCase):
         self.assertIn(b"Edits applied", self.frame(approve))
         self.assertEqual(self.a.read_text(), "new\n")
         self.assertEqual(self.b.read_text(), "changed\n")
+        self.quit()
+
+    def test_bare_tui_edit_roundtrip(self):
+        self.env["OPENAI_MODEL"] = "selected-good"
+        self.start(model=None, names=(), short=True)
+        self.assertIn(b"/files", self.frame())
+        self.assertIn(b"files: 1", self.frame("/add private-a"))
+        self.assertIn(b"Cannot add", self.frame("/add private-a"))
+        self.assertIn(b"files: 2", self.frame("/add private-b"))
+        preview = self.frame("/edit update the selected files")
+        approve = re.search(rb"/apply [0-9]{6}", preview)[0].decode()
+        self.assertIn(b"Review the changes", self.frame("/chat"))
+        self.assertIn(b"Review the changes", self.frame("/drop 1"))
+        self.assertEqual(self.a.read_text(), "old\n")
+        self.assertIn(b"Edits applied", self.frame(approve))
+        self.assertEqual(self.a.read_text(), "new\n")
+        self.assertEqual(self.b.read_text(), "changed\n")
+        self.assertIn(b"/plan", self.frame("/chat"))
+        self.assertIn(b"No files", self.frame("/files"))
+        self.quit()
+
+    def test_review_uses_preview_not_new_worktree_contents(self):
+        def git(*args):
+            subprocess.run(["git", *args], cwd=self.root, env={**self.env, "HOME": str(self.root)},
+                           check=True, timeout=10)
+
+        git("init", "-q")
+        git("add", self.a.name)
+        git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "base")
+        self.a.write_text("previewed\n")
+        self.env["OPENAI_MODEL"] = "turns"
+        self.start(model=None, names=(), short=True)
+        self.frame()
+        self.assertIn(b"Preview with /diff", self.frame("/review"))
+        self.assertIn(b"+previewed", self.frame("/diff"))
+        self.a.write_text("later\n")
+        (self.root / "curl").write_text(
+            "#!/usr/bin/env python3\n"
+            "import json,sys\n"
+            "data=json.load(sys.stdin)\n"
+            "assert '+previewed' in data['input'][-1]['content']\n"
+            "assert 'later' not in str(data)\n"
+            "print('HTTP/2 200\\r\\n\\r')\n"
+            "print(json.dumps({'output':[{'type':'message','content':["
+            "{'type':'output_text','text':'checked snapshot'}]}]}))\n"
+        )
+        self.assertIn(b"checked snapshot", self.frame("/review"))
+        self.assertIn(b"Preview with /diff", self.frame("/review"))
+        self.assertIn(b"+later", self.frame("/diff"))
+        self.frame("/close")
+        self.assertIn(b"Preview with /diff", self.frame("/review"))
+        self.quit()
+
+    def test_offline_workspace(self):
+        self.env.pop("OPENAI_API_KEY")
+        self.env["PATH"] = "/nonexistent"
+        self.b.write_text("visible\x1b[2J\n" + "line\n" * 32 + "last\n")
+        (self.root / "link").symlink_to(self.b)
+        self.start(model=None, names=(), short=True, rows=8)
+        self.frame()
+        self.assertIn(b"Cannot add", self.frame("/add link"))
+        self.assertIn(b"Cannot add", self.frame("/add ../outside"))
+        self.frame("/add private-a")
+        self.frame("/add private-b")
+        self.assertIn(b"2:34: last", self.frame("/find last"))
+        self.assertIn(b"private-b", self.frame("/files"))
+        page = self.frame("/view 2")
+        self.assertIn(b"2:1: visible", page)
+        self.assertNotIn(b"visible\x1b", page)
+        self.assertIn(b"2:6: line", self.frame("/next"))
+        self.assertIn(b"2:1: visible", self.frame("/back"))
+        self.frame("/close")
+        self.assertIn(b"Offline", self.frame("/edit replace"))
+        self.frame("/drop 1")
+        self.assertIn(b"1:34: last", self.frame("/find last"))
+        self.assertIn(b"Use /drop", self.frame("/drop 2"))
+        self.frame("/drop 1")
+        self.assertIn(b"No files", self.frame("hello"))
+        self.assertIn(b"offline:", self.frame("/chat"))
         self.quit()
 
     def test_external_change_invalidates_entire_review(self):

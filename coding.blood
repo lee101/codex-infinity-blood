@@ -17,6 +17,10 @@ priv struct Coding {
     notice: str = ""
     scroll: u64 = 0
     pending: Option<Review> = .None
+    embedded: bool = false
+    local_rows: Vec<str> = []
+    first: u64 = 0
+    diff: str = ""
 }
 
 priv fn selection(paths: Vec<str>) -> PatchPlan needs { PatchFs } fails { InvalidEdit } {
@@ -97,8 +101,17 @@ priv fn draw_coding(mut c: Coding) needs { std.sys.Tty, std.sys.Fs, std.sys.Stdi
         for i in r.first..end { frame.push(r.rows[i]); frame.push("\n") }
         if end < r.rows.len() { frame.push("/next  /back  /discard\n") }
         else { frame.push("/apply ${r.code}  /back  /discard\n") }
+    } else if !c.local_rows.is_empty() {
+        let end = std.num.min(c.first+page_size(height),c.local_rows.len())
+        frame.push(chat_clip("Local ${c.first+1}-$end/${c.local_rows.len()} · /next /back /close",width))
+        frame.push("\n")
+        for i in c.first..end {
+            frame.push(chat_clip(c.local_rows[i],width))
+            frame.push("\n")
+        }
     } else {
-        let title = "cib · ${c.model} · /files /edit /back /next /model /clear /quit"
+        let leave = if c.embedded { "/chat" } else { "/quit" }
+        let title = "cib · ${c.model} · files: ${c.paths.len()} · /add /drop /files /view /find /diff /edit /help $leave"
         frame.push(chat_clip(title,width))
         frame.push("\n")
         frame.push(coding_history(c.history,width,std.u64.saturating_sub(height,3),mut c.scroll))
@@ -129,9 +142,105 @@ priv fn review_input(mut c: Coding, prompt: str) needs { PatchFs, std.sys.Tty, s
     c.pending = .Some(move r)
 }
 
+priv fn page_size(height: u64) -> u64 {
+    if height <= 3 { 1 } else { height-3 }
+}
+
+priv fn change_selection(mut c: Coding, prompt: str) needs { PatchFs } {
+    let paths = Vec.new<str>()
+    if prompt.starts_with("/add ") {
+        let path = prompt[5..prompt.len()].trim()
+        if c.paths.len() >= 8 || path.is_empty() || sanitize_terminal_text(path) != path {
+            c.notice = "Use /add PATH (up to 8 files)."
+            return
+        }
+        paths.append_cloned(c.paths)
+        paths.push(move path)
+        let _ = selection(paths) catch {
+            _ => { c.notice = "Cannot add: select distinct regular UTF-8 files here, 1 MiB total."; return }
+        }
+    } else {
+        let n = std.num.parse_u64(prompt[6..prompt.len()].trim()) ?? 0
+        if n == 0 || n > c.paths.len() { c.notice = "Use /drop NUMBER from /files."; return }
+        for i in 0..c.paths.len() { if i+1 != n { paths.push(c.paths[i].clone()) } }
+    }
+    // File numbers change, and prior answers may contain removed source text.
+    c.paths = move paths
+    c.history.clear()
+    c.notice = "Selection updated. File chat cleared."
+}
+
+priv fn browse(mut c: Coding, prompt: str) needs { PatchFs, std.sys.Tty, std.sys.Fs } {
+    let width = code_size().0
+    c.first = 0
+    if prompt == "/files" {
+        for i in 0..c.paths.len() { review_wrap(mut c.local_rows,"file${i+1}: ${c.paths[i]}",width) }
+        if c.paths.is_empty() { c.notice = "No files. Use /add PATH." }
+        return
+    }
+    let find = prompt.starts_with("/find ")
+    let arg = prompt[6..prompt.len()].trim()
+    let n = std.num.parse_u64(arg) ?? 0
+    if !find && (n == 0 || n > c.paths.len()) { c.notice = "Use /view NUMBER from /files."; return }
+    let plan = selection(c.paths) catch { _ => { c.notice = "Cannot read selection."; return } }
+    for i in 0..plan.files.len() {
+        if !find && i+1 != n { continue }
+        let lines = std.text.lines_views(plan.files[i].original)
+        for j in 0..lines.len() {
+            if find && !lines[j].contains(arg) { continue }
+            let line = sanitize_terminal_text(lines[j].to_owned()).replace("\t","    ")
+            review_wrap(mut c.local_rows,"${i+1}:${j+1}: $line",width)
+            if c.local_rows.len() >= 4096 { c.notice = "Local preview truncated."; return }
+        }
+    }
+    if c.local_rows.is_empty() { c.notice = if find { "No matches." } else { "Empty file." } }
+}
+
+priv fn show_local(mut c: Coding, text: str) needs { std.sys.Tty, std.sys.Fs } {
+    let width = code_size().0
+    c.first = 0
+    for line in std.text.lines_views(text) {
+        review_wrap(mut c.local_rows,line.to_owned().replace("\t","    "),width)
+        if c.local_rows.len() > 4096 {
+            c.notice = "Preview too large. Review unavailable."
+            c.diff = ""
+            return
+        }
+    }
+}
+
 priv fn coding_line(mut c: Coding, prompt: str) needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Tty, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
-    c.notice = ""
+    if prompt != "/back" && prompt != "/next" { c.notice = "" }
     if c.pending is .Some(_) { review_input(mut c,prompt); return }
+    if !c.local_rows.is_empty() {
+        let page = page_size(code_size().1)
+        if prompt == "/next" {
+            if c.first+page < c.local_rows.len() { c.first += page }
+            return
+        }
+        if prompt == "/back" { c.first = std.u64.saturating_sub(c.first,page); return }
+        c.local_rows.clear()
+    }
+    let snapshot = std.mem.replace(mut c.diff,"")
+    if prompt == "/close" { return }
+    if prompt == "/diff" || prompt == "/diff --staged" {
+        let scope = if prompt == "/diff" { "--uncommitted" } else { "--staged" }
+        let patch = git_patch(scope,"") catch { _ => { c.notice = "Cannot read Git diff (UTF-8, max 1 MiB)."; return } }
+        if patch.is_empty() { c.notice = "No tracked changes."; return }
+        c.diff = sanitize_terminal_text(patch)
+        c.notice = "/review sends this tracked diff to the model. /close to discard."
+        let preview = c.diff.clone()
+        show_local(mut c,preview)
+        return
+    }
+    if prompt == "/review" {
+        if snapshot.is_empty() { c.notice = "Preview with /diff or /diff --staged first."; return }
+        if !check_request_key() { c.notice = "Offline. Set OPENAI_API_KEY before launch."; return }
+        let answer = review_patch(c.model,snapshot)
+        if answer.is_empty() { c.notice = "Review failed."; return }
+        show_local(mut c,answer)
+        return
+    }
     if prompt == "/next" || prompt == "/back" {
         let step = std.u64.saturating_sub(code_size().1,4)
         c.scroll = if prompt == "/next" { std.u64.saturating_sub(c.scroll,step) } else { c.scroll+step }
@@ -139,8 +248,27 @@ priv fn coding_line(mut c: Coding, prompt: str) needs { PatchFs, codex_infinity_
     }
     c.scroll = 0
     if prompt == "/clear" { c.history.clear(); return }
-    if prompt == "/files" {
-        for i in 0..c.paths.len() { c.notice.push("file${i+1}: ${c.paths[i]}  ") }
+    if prompt.starts_with("/add ") || prompt.starts_with("/drop ") {
+        change_selection(mut c,prompt)
+        return
+    }
+    if prompt == "/files" || prompt.starts_with("/view ") || prompt.starts_with("/find ") {
+        browse(mut c,prompt)
+        return
+    }
+    if prompt == "/help" || prompt == "/add" {
+        c.first = 0
+        c.local_rows = [
+            "/add PATH   Select a file relative to the working directory",
+            "/files   List file numbers   /drop NUMBER   Remove one",
+            "/view NUMBER   Read locally   /find TEXT   Literal search",
+            "/diff [--staged]   Preview tracked changes   /review   Send preview",
+            "/edit INSTRUCTION   Send full selection and review edits",
+            "/next /back   Page   /discard   Cancel pending changes",
+            "/model NAME   Switch model   /clear   Clear file chat",
+            "/quit   Exit without applying pending edits",
+        ]
+        if c.embedded { c.local_rows.push("/chat   Close files and return to chat") }
         return
     }
     if prompt.starts_with("/model ") {
@@ -157,6 +285,8 @@ priv fn coding_line(mut c: Coding, prompt: str) needs { PatchFs, codex_infinity_
         c.notice = "Ask a question or use /edit INSTRUCTION, /files, /clear or /quit."
         return
     }
+    if c.paths.is_empty() { c.notice = "No files. Use /add PATH."; return }
+    if !check_request_key() { c.notice = "Offline. Set OPENAI_API_KEY before launch to send requests."; return }
     let plan = selection(c.paths) catch { _ => { c.notice = "Cannot read selection. No request sent."; return } }
     if edit {
         let (width,height) = code_size()
@@ -181,17 +311,25 @@ priv fn coding_line(mut c: Coding, prompt: str) needs { PatchFs, codex_infinity_
     c.history.push(Turn { role: "assistant", content: move answer })
 }
 
-priv fn coding_input(mut c: Coding) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Tty, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn coding_input(mut c: Coding) -> bool needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Tty, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     loop {
         draw_coding(mut c)?
-        let .Some(text) = compose(c.history,code_size().0)? else { return 0 }
+        let .Some(text) = compose(c.history,code_size().0)? else { return false }
         let prompt = text.trim()
-        if prompt == "/quit" || prompt == "/exit" { return 0 }
-        if c.pending is .None && !prompt.is_empty() && (!prompt.starts_with("/") || prompt.starts_with("/edit ")) {
+        if prompt == "/quit" || prompt == "/exit" { return false }
+        if c.embedded && prompt == "/chat" && c.pending is .None { return true }
+        if c.pending is .None && !prompt.is_empty() && (!prompt.starts_with("/") || prompt.starts_with("/edit ") || prompt == "/review") {
             std.sys.Stdio.write_out("\r\u{1b}[2KWorking…")?
         }
         coding_line(mut c,prompt)
     }
+}
+
+fn open_files(model: str, command: str) -> bool needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Tty, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let safe = sanitize_terminal_text(model).replace("\n"," ").replace("\t"," ")
+    let c = Coding { paths: [], model: move safe, embedded: true }
+    coding_line(mut c,command)
+    coding_input(mut c)?
 }
 
 test "scrollback clamps at the first physical row" {
@@ -222,11 +360,10 @@ fn coding_tui(args: Vec<str>) -> u8 needs { PatchFs, codex_infinity_blood.transp
         return 2
     }
     if !check_endpoint() { return 2 }
-    if !check_request_key() { std.sys.Stdio.eprintln("cib: file review requires OPENAI_API_KEY"); return 1 }
     let _ = selection(paths) catch { _ => { std.sys.Stdio.eprintln("cib: select distinct regular UTF-8 files below the current directory, up to 1 MiB combined"); return 2 } }
     let c = Coding { paths: move paths, model: move model, notice: "Ask about selected files. /edit sends their full contents for review." }
     std.sys.Stdio.write_out("\u{1b}[?1049h")?
-    let status = coding_input(mut c) catch { err => { std.sys.Stdio.write_out("\u{1b}[?1049l")?; fail err } }
+    let _ = coding_input(mut c) catch { err => { std.sys.Stdio.write_out("\u{1b}[?1049l")?; fail err } }
     std.sys.Stdio.write_out("\u{1b}[?1049l")?
-    status
+    0
 }

@@ -231,7 +231,12 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
         }
         return 0
     }
-    if !a.is_empty() && a[0] == "chat" { provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver(), codex_infinity_blood.transport.LiveSettings() } { return native_chat(a)? } }
+    if !a.is_empty() && (a[0] == "diff" || a[0] == "review") {
+        provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver(), codex_infinity_blood.transport.LiveSettings() } {
+            return review_cli(a)?
+        }
+    }
+    if !a.is_empty() && a[0] == "chat" { provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver(), codex_infinity_blood.transport.LiveSettings() } { provide { PatchFs } { return native_chat(a)? } } }
     if !a.is_empty() && a[0] == "elapsed" {
         if a.len() != 2 { std.sys.Stdio.eprintln("Usage: cib elapsed MILLISECONDS"); return 2 }
         let ms = std.num.parse_u64(a[1]) ?? std.u64.MAX
@@ -289,12 +294,12 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
                     provide { PatchFs } { return coding_tui(a)? }
                 }
             }
-            return native_chat(a)?
+            provide { PatchFs } { return native_chat(a)? }
         }
     }
     if a.is_empty() || a[0] == "--help" || a[0] == "-h" {
         std.sys.Stdio.write_out(usage())?
-        std.sys.Stdio.write_out("Run cib in a terminal for Blood chat. Only cib agent starts Codex Infinity.\n")?
+        std.sys.Stdio.write_out("  cib diff [SCOPE]   Inspect tracked changes locally\n  cib review SCOPE [-m MODEL]   Review a Git patch (see cib review --help)\nRun cib in a terminal for Blood chat. Only cib agent starts Codex Infinity.\n")?
         std.sys.Stdio.write_out("  cib tui --file PATH [--file PATH ...] [-m MODEL]   Ask about selected files and review edits\n")?
         let names = std.text.join(codex_infinity_blood.commands.visible(), " ")
         std.sys.Stdio.write_out("\nAvailable through cib agent\n  $names\n")?
@@ -341,7 +346,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
     if a[0] == "agent" { return agent(a) }
     provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver(), codex_infinity_blood.transport.LiveSettings() } {
         match codex_infinity_blood.commands.lookup(a[0]) {
-            .Some(.VResume) => { return native_chat(a)? },
+            .Some(.VResume) => { provide { PatchFs } { return native_chat(a)? } },
             .Some(_) => {
                 std.sys.Stdio.eprintln("cib: unsupported native command or options. Use cib agent for Rust commands.")
                 return 2
