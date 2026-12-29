@@ -1,0 +1,164 @@
+namespace codex_infinity_blood
+
+priv struct Composer {
+    text: str = ""
+    caret: u64 = 0
+    escape: str = ""
+    paste: bool = false
+    draft: str = ""
+    recalled: u64 = 0
+}
+
+priv fn Composer.insert(mut e: Composer, text: str) {
+    if e.caret == e.text.len() { e.text.push(text) }
+    else { e.text = "${e.text[0..e.caret]}$text${e.text[e.caret..e.text.len()]}" }
+    e.caret += text.len()
+}
+
+priv fn Composer.previous(e: Composer) -> u64 {
+    if e.caret == 0 { return 0 }
+    std.text.prev_grapheme(e.text,e.caret)
+}
+
+priv fn Composer.next(e: Composer) -> u64 {
+    if e.caret == e.text.len() { return e.caret }
+    std.text.next_grapheme(e.text,e.caret)
+}
+
+priv fn Composer.recall(mut e: Composer, history: Vec<Turn>, older: bool) {
+    if older {
+        if e.recalled >= history.len()/2 { return }
+        if e.recalled == 0 { e.draft = e.text.clone() }
+        e.recalled += 1
+    } else {
+        if e.recalled == 0 { return }
+        e.recalled -= 1
+    }
+    e.text = if e.recalled == 0 { e.draft.clone() } else { history[history.len()-2*e.recalled].content.clone() }
+    e.caret = e.text.len()
+}
+
+priv fn Composer.key(mut e: Composer, key: str, history: Vec<Turn>) {
+    if key == "[200~" { e.paste = true; return }
+    if key == "[201~" { e.paste = false; return }
+    if e.paste { return }
+    match key {
+        "[D" | "OD" => e.caret = e.previous(),
+        "[C" | "OC" => e.caret = e.next(),
+        "[H" | "OH" | "[1~" => e.caret = 0,
+        "[F" | "OF" | "[4~" => e.caret = e.text.len(),
+        "[A" | "OA" => e.recall(history,true),
+        "[B" | "OB" => e.recall(history,false),
+        "[3~" => e.text = "${e.text[0..e.caret]}${e.text[e.next()..e.text.len()]}",
+        _ => {},
+    }
+}
+
+priv enum KeyResult { Wait, Submit, Quit, TooLong }
+
+// Keep a partial UTF-8 sequence or CSI across reads. Bracketed paste
+// contributes text only, never a line submission or editor command.
+priv fn Composer.byte(mut e: Composer, b: u8, mut pending: std.bytes.Bytes, history: Vec<Turn>) -> KeyResult {
+    if b == 3 && !e.paste {
+        if e.text.is_empty() && !e.paste { return .Quit }
+        e = Composer {}
+        pending.clear()
+        return .Wait
+    }
+    if b == 27 { e.escape = "!"; pending.clear(); return .Wait }
+    if !e.escape.is_empty() {
+        if b >= 128 || b < 32 || e.escape.len() > 16 { e.escape = ""; return .Wait }
+        e.escape.push_byte(b)
+        if e.escape == "![" || e.escape == "!O" { return .Wait }
+        if b >= 64 && b <= 126 {
+            let key = e.escape[1..e.escape.len()].clone()
+            e.escape = ""
+            e.key(key,history)
+        }
+        return .Wait
+    }
+    if e.text.len() >= 1048576 { return .TooLong }
+    if b >= 128 {
+        pending.push_byte(b)
+        if pending.len() > 4 { pending.clear(); return .Wait }
+        let text = pending.to_str() catch { _ => { return .Wait } }
+        if sanitize_terminal_text(text) == text { e.insert(text) }
+        pending.clear()
+        return .Wait
+    }
+    pending.clear()
+    if e.paste {
+        if b == 10 || b == 13 || b == 9 { e.insert(" ") }
+    } else {
+        if b == 10 || b == 13 { return .Submit }
+        if b == 4 && e.text.is_empty() { return .Quit }
+        if b == 4 { e.key("[3~",history) }
+        if b == 1 { e.caret = 0 }
+        if b == 5 { e.caret = e.text.len() }
+        if b == 21 { e.text = e.text[e.caret..e.text.len()].clone(); e.caret = 0 }
+        if b == 11 { e.text = e.text[0..e.caret].clone() }
+        if (b == 127 || b == 8) && e.caret > 0 {
+            let start = e.previous()
+            e.text = "${e.text[0..start]}${e.text[e.caret..e.text.len()]}"
+            e.caret = start
+        }
+    }
+    if b >= 32 && b < 127 {
+        if e.caret == e.text.len() { e.text.push_byte(b); e.caret += 1 }
+        else { let one = ""; one.push_byte(b); e.insert(one) }
+    }
+    .Wait
+}
+
+priv fn Composer.paint(e: Composer, width: u64) -> str {
+    let room = std.u64.saturating_sub(width,4)
+    let start = e.caret
+    let cells: u64 = 0
+    while start > 0 {
+        let prev = std.text.prev_grapheme(e.text,start)
+        let n = std.text.grapheme_width(e.text[prev..start])
+        if cells+n > room { break }
+        cells += n
+        start = prev
+    }
+    let visible = chat_clip(e.text[start..e.text.len()],room)
+    "\r\u{1b}[2K> $visible\r\u{1b}[${cells+2}C"
+}
+
+priv fn read_composer(history: Vec<Turn>, width: u64) -> Option<str> needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let e = Composer {}
+    let pending = std.bytes.Bytes.new()
+    let chunk = std.bytes.Bytes.new()
+    std.sys.Stdio.write_out("\u{1b}[?2004h> ")?
+    loop {
+        chunk.clear()
+        if std.sys.Stdio.read_in(mut chunk)? == 0 { return .None }
+        for b in chunk.view_of() {
+            match e.byte(b,mut pending,history) {
+                .Quit => { return .None },
+                .TooLong => { std.sys.Stdio.eprintln("cib: input exceeds 1 MiB"); return .None },
+                .Submit => { return .Some(move e.text) },
+                .Wait => {},
+            }
+        }
+        std.sys.Stdio.write_out(e.paint(width))?
+    }
+}
+
+// Restore line discipline before any model request or filesystem operation.
+fn compose(history: Vec<Turn>, width: u64) -> Option<str> needs { std.sys.Tty, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open("/dev/fd/0",.Read)?
+    let mode = std.sys.Tty.raw_mode(fd) catch { err => { std.sys.Fs.close(move fd)?; fail err } }
+    let input = read_composer(history,width) catch {
+        err => {
+            std.sys.Tty.restore(fd,mode) catch { _ => {} }
+            std.sys.Fs.close(move fd)?
+            std.sys.Stdio.write_out("\u{1b}[?2004l")?
+            fail err
+        }
+    }
+    std.sys.Tty.restore(fd,mode) catch { err => { std.sys.Fs.close(move fd)?; fail err } }
+    std.sys.Fs.close(move fd)?
+    std.sys.Stdio.write_out("\u{1b}[?2004l")?
+    move input
+}

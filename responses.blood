@@ -612,7 +612,7 @@ priv fn chat_loop(model: str, path: str, saved: Vec<Turn>, display: codex_infini
     code
 }
 
-priv fn chat_size() -> std.sys.Winsize needs { std.sys.Tty, std.sys.Fs } fails { std.sys.IoError } {
+fn chat_size() -> std.sys.Winsize needs { std.sys.Tty, std.sys.Fs } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open("/dev/fd/0", .ReadNonBlock)?
     let size = std.sys.Tty.winsize(fd) catch { err => { std.sys.Fs.close(move fd)?; fail err } }
     std.sys.Fs.close(move fd)?

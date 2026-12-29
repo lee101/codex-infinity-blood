@@ -1,0 +1,232 @@
+namespace codex_infinity_blood
+
+priv struct Review {
+    plan: PatchPlan
+    rows: Vec<str>
+    page: u64
+    first: u64
+    code: u64
+    width: u64
+    height: u64
+}
+
+priv struct Coding {
+    paths: Vec<str>
+    model: str
+    history: Vec<Turn> = []
+    notice: str = ""
+    scroll: u64 = 0
+    pending: Option<Review> = .None
+}
+
+priv fn selection(paths: Vec<str>) -> PatchPlan needs { PatchFs } fails { InvalidEdit } {
+    let plan = PatchPlan { files: [], bytes: 0 }
+    for path in paths {
+        let expected = plan.files.len()
+        let i = patch_file(mut plan,path)?
+        if i != expected || !plan.files[i].present || plan.bytes > 1048576 { fail InvalidEdit {} }
+    }
+    plan
+}
+
+// Review the computed bytes, not the model's description of its patch.
+// JSON quoting exposes tabs, carriage returns and other control characters.
+priv fn review_rows(plan: PatchPlan, width: u64) -> Vec<str> {
+    let rows = Vec.new<str>()
+    for file in plan.files {
+        if file.original == file.current { continue }
+        let before = std.text.split(file.original,"\n")
+        let after = std.text.split(file.current,"\n")
+        let start: u64 = 0
+        while start < before.len() && start < after.len() && before[start] == after[start] { start += 1 }
+        let old = before.len()
+        let new = after.len()
+        while old > start && new > start && before[old-1] == after[new-1] { old -= 1; new -= 1 }
+        review_wrap(mut rows,"@@ ${std.json.encode(file.path)}:${start+1}",width)
+        for i in start..old { review_wrap(mut rows,"- ${std.json.encode(before[i])}",width) }
+        for i in start..new { review_wrap(mut rows,"+ ${std.json.encode(after[i])}",width) }
+    }
+    rows
+}
+
+priv fn review_wrap(mut rows: Vec<str>, text: str, width: u64) {
+    let line = sanitize_terminal_text(text)
+    let at: u64 = 0
+    let start: u64 = 0
+    let used: u64 = 0
+    while at < line.len() {
+        let end = std.text.next_grapheme(line, at)
+        let cells = std.text.grapheme_width(line[at..end])
+        if used > 0 && used + cells > width {
+            rows.push(line[start..at].clone())
+            start = at
+            used = 0
+        }
+        at = end
+        used += cells
+    }
+    rows.push(line[start..at].clone())
+}
+
+priv fn code_size() -> (u64,u64) needs { std.sys.Tty, std.sys.Fs } {
+    let size = chat_size() ?? std.sys.Winsize { rows: 0, cols: 0, x_pixels: 0, y_pixels: 0 }
+    let width: u64 = if size.cols == 0 { 80 } else { size.cols.to_u64() }
+    let height: u64 = if size.rows == 0 { 24 } else { size.rows.to_u64() }
+    (width,height)
+}
+
+priv fn coding_history(history: Vec<Turn>, width: u64, height: u64, mut scroll: u64) -> str {
+    let text = chat_viewport(history,width,height+scroll)
+    if scroll == 0 { return text }
+    let lines = std.text.lines_views(text)
+    scroll = std.num.min(scroll,std.u64.saturating_sub(lines.len(),height))
+    let out = ""
+    for i in 0..lines.len()-scroll {
+        out.push(lines[i])
+        out.push("\n")
+    }
+    out
+}
+
+priv fn draw_coding(mut c: Coding) needs { std.sys.Tty, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let (width,height) = code_size()
+    let frame = "\u{1b}[H\u{1b}[2J"
+    if c.pending is .Some(r) {
+        let end = std.num.min(r.first+r.page,r.rows.len())
+        frame.push("Review ${r.first+1}-$end/${r.rows.len()}\n")
+        for i in r.first..end { frame.push(r.rows[i]); frame.push("\n") }
+        if end < r.rows.len() { frame.push("/next  /back  /discard\n") }
+        else { frame.push("/apply ${r.code}  /back  /discard\n") }
+    } else {
+        let title = "cib · ${c.model} · /files /edit /back /next /model /clear /quit"
+        frame.push(chat_clip(title,width))
+        frame.push("\n")
+        frame.push(coding_history(c.history,width,std.u64.saturating_sub(height,3),mut c.scroll))
+        if c.scroll > 0 { c.notice = "${c.scroll} rows above latest · /next to scroll down" }
+    }
+    frame.push(chat_clip(c.notice,width))
+    frame.push("\n")
+    std.sys.Stdio.write_out(frame)?
+}
+
+priv fn review_input(mut c: Coding, prompt: str) needs { PatchFs, std.sys.Tty, std.sys.Fs } {
+    let .Some(r) = std.mem.replace(mut c.pending,.None) else { return }
+    let (width,height) = code_size()
+    if prompt == "/discard" { c.notice = "Discarded. No changes written."; return }
+    if width != r.width || height != r.height {
+        c.notice = "Terminal resized. Review discarded; request the edit again."
+        return
+    }
+    if prompt == "/next" && r.first+r.page < r.rows.len() { r.first += r.page }
+    else if prompt == "/back" { r.first = std.u64.saturating_sub(r.first,r.page) }
+    else if prompt == "/apply ${r.code}" && r.first+r.page >= r.rows.len() {
+        if !selection_unchanged(r.plan) { c.notice = "Files changed since request. No changes written."; return }
+        if !commit_edits(r.plan) { c.notice = "Write failed. Earlier changes may have been applied."; return }
+        c.history.clear()
+        c.notice = "Edits applied. File context refreshed."
+        return
+    } else { c.notice = "Review the changes, then use the displayed command." }
+    c.pending = .Some(move r)
+}
+
+priv fn coding_line(mut c: Coding, prompt: str) needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Tty, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    c.notice = ""
+    if c.pending is .Some(_) { review_input(mut c,prompt); return }
+    if prompt == "/next" || prompt == "/back" {
+        let step = std.u64.saturating_sub(code_size().1,4)
+        c.scroll = if prompt == "/next" { std.u64.saturating_sub(c.scroll,step) } else { c.scroll+step }
+        return
+    }
+    c.scroll = 0
+    if prompt == "/clear" { c.history.clear(); return }
+    if prompt == "/files" {
+        for i in 0..c.paths.len() { c.notice.push("file${i+1}: ${c.paths[i]}  ") }
+        return
+    }
+    if prompt.starts_with("/model ") {
+        let model = prompt[7..prompt.len()].trim()
+        if model.contains(" ") || model.len() > 256 || sanitize_terminal_text(model) != model {
+            c.notice = "Invalid model."
+            return
+        }
+        c.model = move model
+        return
+    }
+    let edit = prompt.starts_with("/edit ")
+    if prompt.is_empty() || (prompt.starts_with("/") && !edit) {
+        c.notice = "Ask a question or use /edit INSTRUCTION, /files, /clear or /quit."
+        return
+    }
+    let plan = selection(c.paths) catch { _ => { c.notice = "Cannot read selection. No request sent."; return } }
+    if edit {
+        let (width,height) = code_size()
+        if width < 36 || height < 6 { c.notice = "Enlarge terminal to review."; return }
+        let count = propose_edits(mut plan,c.model,prompt[6..prompt.len()])
+        if count == 0 { c.notice = "No valid edit. Nothing written."; return }
+        let rows = review_rows(plan,width)
+        c.pending = .Some(Review { plan: move plan, rows: move rows, first: 0, page: height-4,
+            code: 100000 + std.sys.Clock.now()%900000, width, height })
+        c.notice = "Pending. Nothing written."
+        return
+    }
+    let sources = Vec.new<str>()
+    for file in move plan.files { sources.push(move file.original) }
+    c.history.push(Turn { role: "user", content: prompt.clone() })
+    let answer = ""
+    if ask_sources(sources,c.history,c.model,false,mut answer) != 0 {
+        let _ = c.history.pop() ?? Turn { role: "", content: "" }
+        c.notice = "File request failed. Try again or /clear."
+        return
+    }
+    c.history.push(Turn { role: "assistant", content: move answer })
+}
+
+priv fn coding_input(mut c: Coding) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Tty, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    loop {
+        draw_coding(mut c)?
+        let .Some(text) = compose(c.history,code_size().0)? else { return 0 }
+        let prompt = text.trim()
+        if prompt == "/quit" || prompt == "/exit" { return 0 }
+        if c.pending is .None && !prompt.is_empty() && (!prompt.starts_with("/") || prompt.starts_with("/edit ")) {
+            std.sys.Stdio.write_out("\r\u{1b}[2KWorking…")?
+        }
+        coding_line(mut c,prompt)
+    }
+}
+
+test "scrollback clamps at the first physical row" {
+    let history: Vec<Turn> = [Turn { role: "user", content: "one\ntwo\nthree\nfour" }]
+    let offset: u64 = 9
+    assert coding_history(history,20,2,mut offset) == "user  one\ntwo\n"
+    assert offset == 2
+    offset = 1
+    assert coding_history(history,20,2,mut offset) == "two\nthree\n"
+}
+
+fn coding_tui(args: Vec<str>) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Tty, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let paths = Vec.new<str>()
+    let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
+    let i: u64 = 1
+    while i < args.len() {
+        if i+1 == args.len() { std.sys.Stdio.eprintln("cib: missing file or model"); return 2 }
+        let arg = args[i+1].clone()
+        if arg.is_empty() || sanitize_terminal_text(arg) != arg || arg.contains("\n") || arg.contains("\t") { return 2 }
+        if args[i] == "--file" && paths.len() < 8 { paths.push(move arg) }
+        else if args[i] == "-m" || args[i] == "--model" { model = move arg }
+        else { std.sys.Stdio.eprintln("Usage: cib tui --file PATH [--file PATH ...] [-m MODEL] (up to 8 files)"); return 2 }
+        i += 2
+    }
+    if paths.is_empty() || model.is_empty() || model.contains("\n") || sanitize_terminal_text(model) != model { return 2 }
+    if !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) || (std.os.env("TERM") ?? "dumb") == "dumb" || codex_terminal_detection.terminal_info().name is .Dumb {
+        std.sys.Stdio.eprintln("cib: file review requires an interactive terminal")
+        return 2
+    }
+    if !check_endpoint() { return 2 }
+    if !check_request_key() { std.sys.Stdio.eprintln("cib: file review requires OPENAI_API_KEY"); return 1 }
+    let _ = selection(paths) catch { _ => { std.sys.Stdio.eprintln("cib: select distinct regular UTF-8 files below the current directory, up to 1 MiB combined"); return 2 } }
+    let c = Coding { paths: move paths, model: move model, notice: "Ask about selected files. /edit sends their full contents for review." }
+    std.sys.Stdio.write_out("\u{1b}[?1049h")?
+    let status = coding_input(mut c) catch { err => { std.sys.Stdio.write_out("\u{1b}[?1049l")?; fail err } }
+    std.sys.Stdio.write_out("\u{1b}[?1049l")?
+    status
+}

@@ -1,6 +1,6 @@
 # Codex Infinity Blood (cib)
 
-A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text and image requests, chat and offline helpers in Blood. The interactive coding agent, shell execution, sandboxing, account login and autonomous continuation still require Rust Codex Infinity.
+A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text and image requests, chat, selected-file coding and offline helpers in Blood. The full agent, shell execution, sandboxing, account login and autonomous coding still require Rust Codex Infinity.
 
 ## Start the interactive interface
 
@@ -15,6 +15,31 @@ installed. It accepts `chat` options, uses the alternate screen on
 supported terminals and shows the model and mode. You can open it
 offline; set `OPENAI_API_KEY` before launch to send messages. This
 interface does not run shell commands. Type `/quit` to exit.
+
+## Review edits in Blood
+
+Run `./cib tui --file src/app.ts --file tests/app.test.ts` in a POSIX
+terminal with `OPENAI_API_KEY` set. This mode does not launch Codex or
+run shell commands. Choose up to eight distinct existing UTF-8 files
+under the working directory, at most 1 MiB combined. Paths must be
+relative and cannot traverse symlinks, hard-linked files or `.git`.
+
+- Ask a question. The model can read bounded line ranges by file number.
+  `/files` lists the labels. `/back` and `/next` scroll through answers.
+  Use the arrow keys to edit and recall questions. `/clear` forgets them.
+- Type `/edit INSTRUCTION` to send the complete selected contents with
+  that instruction, independent of the question history. Do not select
+  sensitive files. Model requests may incur charges.
+- Review the computed changes, shown as quoted lines. Use `/next` and
+  `/back` to page through them. Type the `/apply` command with the
+  confirmation number shown on the final page, or use `/discard`.
+  `/quit` never applies pending edits. A resize invalidates the review.
+
+The CLI rechecks all selected inputs before writing and each changed
+file before replacing it. Multi-file writes are not a single transaction:
+a later write failure can leave earlier replacements in place. The
+selection and history are in memory only. Run `python3 tests/coding.py`
+after building to exercise the workflow with a fake transport.
 
 ## Render context offline
 

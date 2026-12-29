@@ -1,19 +1,6 @@
 namespace codex_infinity_blood
 
 // Chat has no tool events. Compare bounded outcome keys across this run only.
-priv fn idea_key(reply: str) -> str {
-    let key = ""
-    let count: u64 = 0
-    for c in reply.chars() {
-        if count >= 512 { break }
-        if c >= 65 && c <= 90 { std.text.push_scalar(mut key, c + 32) }
-        else if (c >= 97 && c <= 122) || c > 127 { std.text.push_scalar(mut key, c) }
-        else { continue }
-        count += 1
-    }
-    key
-}
-
 priv fn repeated_idea(keys: Vec<str>, key: str) -> bool {
     if keys.is_empty() { return false }
     if keys[keys.len()-1] == key { return true }
@@ -94,6 +81,7 @@ priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: c
 }
 
 test "idea loop detector sees changing counters and short cycles" {
+    assert idea_key("İΟΣ1🦀 — É猫") == "i\u{307}οσé猫"
     assert repeated_idea(["waiting"], idea_key("Waiting... 27"))
     assert repeated_idea(["wait","retry","wait","retry"], "wait")
     assert !repeated_idea(["wait","retry"], "progress")

@@ -284,12 +284,18 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
     }
     if !a.is_empty() && a[0] == "tui" {
         provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver(), codex_infinity_blood.transport.LiveSettings() } {
+            for arg in a {
+                if arg == "--file" {
+                    provide { PatchFs } { return coding_tui(a)? }
+                }
+            }
             return native_chat(a)?
         }
     }
     if a.is_empty() || a[0] == "--help" || a[0] == "-h" {
         std.sys.Stdio.write_out(usage())?
         std.sys.Stdio.write_out("Run cib in a terminal for the agent, or cib tui for native Blood chat.\n")?
+        std.sys.Stdio.write_out("  cib tui --file PATH [--file PATH ...] [-m MODEL]   Ask about selected files and review edits\n")?
         let names = std.text.join(codex_infinity_blood.commands.visible(), " ")
         std.sys.Stdio.write_out("\nAvailable through cib agent\n  $names\n")?
         return 0

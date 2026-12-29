@@ -8,6 +8,7 @@ cib: package.lock http_driver.c system_proxy.c winhttp_proxy.c patch_fs.c proces
 	$(BLOOD) build -o cib
 
 generate:
+	python3 tools/outcome_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --write
 	python3 tools/generate.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/hook_names.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 	python3 tools/account_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
@@ -45,6 +46,7 @@ test: cib
 	python3 tests/home.py
 	python3 tests/config_toml.py
 	python3 tests/native.py
+	python3 tests/coding.py
 	python3 tests/network_live.py
 	python3 tools/native_transport.py ./cib
 	python3 tests/preview.py
@@ -118,6 +120,7 @@ host-parity:
 
 .PHONY: idea-parity
 idea-parity:
+	python3 tools/outcome_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 	python3 tools/ideas_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
 .PHONY: apple-release linux-release
