@@ -378,6 +378,18 @@ standalone plan tags. Raw responses preserve the original payload. Plan
 mode cannot be combined with `--file`. The combined assistant parser is
 checked against Rust at 854 split points in plain and plan modes.
 
+For scripts, `cib exec --json -o answer.txt "Explain this"` emits JSONL
+on stdout. A native run emits `thread.started` and `turn.started`, then
+an `item.completed` agent message and `turn.completed` with usage, or
+`turn.failed` after a request failure. Validation errors can occur before
+the first event. Thread IDs are ephemeral, not saved sessions. File-tool
+turns total usage across requests and omit intermediate tool events.
+
+`-o` / `--output-last-message` atomically writes the final visible text
+without an added newline. The parent directory must exist. Failed turns
+leave previous output intact. Neither this option nor `--json` combines
+with `--stream` or `--raw-response`.
+
 Use `cib exec --stream` to print text as it arrives. A missing completion event returns a failure status even after partial output. Run `cib exec -m MODEL "Explain recursion"` or `cib chat -m MODEL` with OPENAI_API_KEY. These commands send text to the OpenAI Responses API and may incur charges. Use `/plan` and `/default` to switch collaboration modes for the current chat process. The built-in templates are loaded independently of saved turns. Use `/compact` in chat to summarize prior turns while retaining the initial prompt. A failed summary leaves history unchanged. By default, chat keeps history in memory. To save and resume a native conversation, use `cib chat --session DIR` with a dedicated private directory. The CLI creates it with mode 0700 and writes plaintext JSON after each turn. Reopen with the same directory to resume. One process can use a session at a time. /clear resets saved turns. This format is separate from Rust Codex rollouts. Plain text output strips terminal controls and Codex memory citation tags, including across streamed chunks. Use `cib exec --raw-response` for JSON. Run `cib agent exec` for Rust agent behavior.
 
 Native requests default to `https://api.openai.com/v1/responses`. To select

@@ -690,6 +690,67 @@ data=json.load(sys.stdin)
                 (0, "default-test " + prompt + "\n", ""),
             )
 
+    def test_exec_events(self):
+        import uuid
+
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder, "answer")
+            prompt = 'one "two"\n猫'
+            result = self.call("--json", "-o", out, "-m", "turns", prompt)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            events = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertEqual([event["type"] for event in events], [
+                "thread.started", "turn.started", "item.completed", "turn.completed"
+            ])
+            self.assertEqual(uuid.UUID(events[0]["thread_id"]).version, 4)
+            self.assertEqual(events[2]["item"], {
+                "id": "item_0", "type": "agent_message", "text": "1 " + prompt
+            })
+            self.assertEqual(events[3]["usage"], {
+                "input_tokens": 20, "cached_input_tokens": 12,
+                "cache_write_input_tokens": 0, "output_tokens": 8,
+                "reasoning_output_tokens": 3,
+            })
+            self.assertEqual(out.read_text(), "1 " + prompt)
+            self.assertEqual(out.stat().st_mode & 0o777, 0o600)
+            result = self.call("--output-last-message", out, "-m", "turns", "next")
+            self.assertEqual(result.stdout, "1 next\n")
+            self.assertEqual(out.read_text(), "1 next")
+
+    def test_exec_failed_events(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder, "answer")
+            out.write_text("keep")
+            for model in ("incomplete", "fail", "malformed"):
+                result = self.call("--experimental-json", "-o", out, "-m", model, "hello")
+                self.assertEqual(result.returncode, 1)
+                events = [json.loads(line) for line in result.stdout.splitlines()]
+                self.assertEqual([event["type"] for event in events],
+                                 ["thread.started", "turn.started", "turn.failed"])
+                self.assertNotIn("test-secret", result.stdout + result.stderr)
+                self.assertEqual(out.read_text(), "keep")
+            link = Path(folder, "link")
+            link.symlink_to(out)
+            for flags in [("--stream", "--json"), ("--raw-response", "--json"),
+                          ("--stream", "-o", out), ("-o", link), ("-o", folder)]:
+                result = self.call(*flags, "hello")
+                self.assertEqual(result.returncode, 2, result)
+                self.assertEqual(result.stdout, "")
+            self.assertEqual(out.read_text(), "keep")
+            self.assertTrue(link.is_symlink())
+
+    def test_exec_events_file_tool(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "input")
+            path.write_text("private-first-line\n猫\nlast\n")
+            result = self.call("--json", "--file", path, "-m", "file-success", "check line two")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            events = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertEqual(events[-1]["usage"]["input_tokens"], 41)
+            self.assertEqual(events[-1]["usage"]["output_tokens"], 6)
+            self.assertEqual(events[-2]["item"]["text"], "line two verified")
+            self.assertNotIn("private-first-line", result.stdout)
+
     def test_usage(self):
         for flags in [(), ("--stream",), ("--raw-response",)]:
             r = self.call("-m", "response.completed", "--usage", *flags, "hello")

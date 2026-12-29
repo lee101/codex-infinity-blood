@@ -123,7 +123,7 @@ priv fn file_step(raw: str, lines: Vec<str>, mut history: Vec<str>, mut progress
     .Answer(visible_answer(answer))
 }
 
-fn run_file_agent(paths: Vec<str>, prompt: str, model: str, usage: bool) -> u8 needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+fn run_file_agent(paths: Vec<str>, prompt: str, model: str, usage: bool, move output: ExecOutput) -> u8 needs { std.sys.Random, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let sources = Vec.new<str>()
     let remaining: u64 = 1048576
     for path in paths {
@@ -136,12 +136,13 @@ fn run_file_agent(paths: Vec<str>, prompt: str, model: str, usage: bool) -> u8 n
         sources.push(move source)
     }
     let answer = ""
-    let status = ask_sources(sources,[Turn { role: "user", content: prompt.clone() }],model,usage,mut answer)
-    if status == 0 { std.sys.Stdio.write_out("$answer\n")? }
-    status
+    if !output.start()? { return 2 }
+    let status = ask_sources(sources,[Turn { role: "user", content: prompt.clone() }],model,usage,mut answer,mut output)
+    if status != 0 { return output.failed()? }
+    output.finish(answer)?
 }
 
-fn ask_sources(sources: Vec<str>, turns: Vec<Turn>, model: str, usage: bool, mut answer: str) -> u8 needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+fn ask_sources(sources: Vec<str>, turns: Vec<Turn>, model: str, usage: bool, mut answer: str, mut output: ExecOutput) -> u8 needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let lines = Vec.new<str>()
     let files = Vec.new<Snapshot>()
     let catalog = ""
@@ -180,6 +181,7 @@ fn ask_sources(sources: Vec<str>, turns: Vec<Turn>, model: str, usage: bool, mut
             return 1
         }
         let received = if usage { std.sys.Clock.now() } else { 0 }
+        output.record(response.stdout)
         let previous = ids.len()
         let step = file_step(response.stdout, lines, mut history, mut progress, mut ids) ?? Step.Invalid
         if usage {

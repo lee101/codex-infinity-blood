@@ -95,7 +95,7 @@ priv fn inspect(text: str) -> str {
     "$lines $unit, ${text.len()} bytes, ~$tokens tokens, exceeds_highlight_limits=$over\n"
 }
 
-pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Random, std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let a = std.os.args()
     if !a.is_empty() && a[0] == "diagnostics" { provide { UsageDriver, LiveProcess } { return diagnostics_command(a)? } }
     if !a.is_empty() && a[0] == "terminal-info" { return terminal_command(a)? }

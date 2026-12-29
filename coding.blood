@@ -303,7 +303,8 @@ priv fn coding_line(mut c: Coding, prompt: str) needs { PatchFs, codex_infinity_
     for file in move plan.files { sources.push(move file.original) }
     c.history.push(Turn { role: "user", content: prompt.clone() })
     let answer = ""
-    if ask_sources(sources,c.history,c.model,false,mut answer) != 0 {
+    let output = ExecOutput {}
+    if ask_sources(sources,c.history,c.model,false,mut answer,mut output) != 0 {
         let _ = c.history.pop() ?? Turn { role: "", content: "" }
         c.notice = "File request failed. Try again or /clear."
         return

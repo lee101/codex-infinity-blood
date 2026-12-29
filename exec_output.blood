@@ -1,0 +1,96 @@
+namespace codex_infinity_blood
+
+@derive(std.Json)
+struct ExecUsage {
+    input_tokens: i64 = 0
+    cached_input_tokens: i64 = 0
+    cache_write_input_tokens: i64 = 0
+    output_tokens: i64 = 0
+    reasoning_output_tokens: i64 = 0
+}
+
+struct ExecOutput {
+    events: bool = false
+    last: str = ""
+    usage: ExecUsage = ExecUsage {}
+}
+
+priv fn counter(before: i64, delta: i64) -> i64 {
+    if delta < 0 || delta > std.i64.MAX-before { before } else { before+delta }
+}
+
+priv fn read_usage(raw: str) -> ExecUsage fails { std.json.Bad } {
+    let usage = std.json.Cursor.new(raw).field("usage")?
+    let u = ExecUsage {}
+    u.input_tokens = usage.i64_or("input_tokens",0)?
+    u.output_tokens = usage.i64_or("output_tokens",0)?
+    if usage.opt_field("input_tokens_details")? is .Some(details) {
+        u.cached_input_tokens = details.i64_or("cached_tokens",0) ?? 0
+        u.cache_write_input_tokens = details.i64_or("cache_write_tokens",0) ?? 0
+    }
+    if usage.opt_field("output_tokens_details")? is .Some(details) {
+        u.reasoning_output_tokens = details.i64_or("reasoning_tokens",0) ?? 0
+    }
+    u
+}
+
+fn ExecOutput.record(mut out: ExecOutput, raw: str) {
+    if !out.events { return }
+    let u = read_usage(raw) ?? ExecUsage {}
+    out.usage.input_tokens = counter(out.usage.input_tokens,u.input_tokens)
+    out.usage.cached_input_tokens = counter(out.usage.cached_input_tokens,u.cached_input_tokens)
+    out.usage.cache_write_input_tokens = counter(out.usage.cache_write_input_tokens,u.cache_write_input_tokens)
+    out.usage.output_tokens = counter(out.usage.output_tokens,u.output_tokens)
+    out.usage.reasoning_output_tokens = counter(out.usage.reasoning_output_tokens,u.reasoning_output_tokens)
+}
+
+priv fn output_allowed(path: str) -> bool needs { std.sys.Fs } {
+    let existing = codex_utils_path.symlink_metadata_if_exists(path) catch { _ => { return false } }
+    if existing is .Some(info) { return info.kind is .File }
+    true
+}
+
+fn ExecOutput.start(out: ExecOutput) -> bool needs { std.sys.Random, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if !out.last.is_empty() && !output_allowed(out.last) {
+        std.sys.Stdio.eprintln("cib: output must be a regular file, not a symlink or directory")
+        return false
+    }
+    if out.events {
+        let id = std.Uuid.v4() catch { std.os.Errno { code } => { fail std.sys.io_of(code,"") } }
+        let thread = ""
+        id.push_text(mut thread)
+        std.sys.Stdio.write_out("{\"type\":\"thread.started\",\"thread_id\":\"$thread\"}\n{\"type\":\"turn.started\"}\n")?
+    }
+    true
+}
+
+fn ExecOutput.failed(out: ExecOutput) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if out.events {
+        std.sys.Stdio.write_out("{\"type\":\"turn.failed\",\"error\":{\"message\":\"Native execution failed. See stderr.\"}}\n")?
+    }
+    1
+}
+
+fn ExecOutput.finish(out: ExecOutput, text: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if !out.last.is_empty() {
+        if !output_allowed(out.last) { std.sys.Stdio.eprintln("cib: invalid output file"); return out.failed()? }
+        codex_utils_path.write_atomic_existing_parent(out.last,text) catch {
+            _ => { std.sys.Stdio.eprintln("cib: cannot write last message"); return out.failed()? }
+        }
+    }
+    if out.events {
+        let message = std.json.encode(text)
+        let totals = std.json.encode(out.usage)
+        std.sys.Stdio.write_out("{\"type\":\"item.completed\",\"item\":{\"id\":\"item_0\",\"type\":\"agent_message\",\"text\":$message}}\n")?
+        std.sys.Stdio.write_out("{\"type\":\"turn.completed\",\"usage\":$totals}\n")?
+    } else { std.sys.Stdio.write_out("$text\n")? }
+    0
+}
+
+test "exec counters omit invalid deltas and accumulate multi-request turns" {
+    let out = ExecOutput { events:true }
+    out.record(r#"{"usage":{"input_tokens":5,"output_tokens":3}}"#)
+    out.record(r#"{"usage":{"input_tokens":-2,"output_tokens":4}}"#)
+    out.record(r#"{"usage":{"input_tokens":9223372036854775807}}"#)
+    assert out.usage.input_tokens == 5 && out.usage.output_tokens == 7
+}
