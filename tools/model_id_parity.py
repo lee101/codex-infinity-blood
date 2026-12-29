@@ -62,6 +62,10 @@ fn main() {
         let pair=EnvironmentIdPair::from_parts(reg,id.into());
         let saved=to_string(&maps).unwrap();
         println!("{}|{}|{}|{}",pair.registered(),pair.model(),prior,saved);
+        let alias = pair.model().to_string();
+        let names = codex_environment_id::EnvironmentNames::Assigned([pair].into());
+        println!("{}|{}|{}|{}", names.can_name(text), names.display(text).unwrap(),
+                 names.resolve(&alias).unwrap(), names.resolve(text).is_none());
         maps=from_str(&saved).unwrap();
     }
     for raw in @KEYS@ {
@@ -120,6 +124,12 @@ pub fn main() needs { std.sys.Stdio, std.Log } fails { std.sys.IoError, std.json
         let pair = codex_environment_id.EnvironmentIdPair.from_parts(move reg, ids.ModelEnvironmentId.from_id(id))
         let saved = std.json.encode(maps)
         line("${pair.registered()}|${pair.model()}|$prior|$saved")?
+        let alias = std.text.show(pair.model())
+        let names = codex_environment_id.EnvironmentNames.Assigned([move pair])
+        let shown = names.display(text) ?? ""
+        let resolved = names.resolve(alias) ?? ""
+        let hidden = names.resolve(text) is .None
+        line("${names.can_name(text)}|$shown|$resolved|$hidden")?
         maps = std.json.decode<Vec<ids.ModelIdMap>>(saved)?
     }
     for raw in @KEYS@ {
@@ -190,7 +200,7 @@ serde_json="1"
         cwd=wd,
         text=True,
     ).splitlines()
-    assert len(expected) == 16 * (1003 + len(ordinals)) + len(names) + 3 + 6 + len(keys)
+    assert len(expected) == 16 * (1003 + len(ordinals)) + len(names) + 3 + 12 + len(keys)
     for i, (want, got) in enumerate(zip(expected, actual, strict=True)):
         if want != got:
             raise SystemExit(f"case {i}: expected {want!r}, got {got!r}")

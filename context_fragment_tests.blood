@@ -1,5 +1,14 @@
 namespace codex_infinity_blood
 
+test "admitted user input retains its turn UUID in the response ID" {
+    let ids = codex_thread_context_ids.ThreadContextIds.for_thread()
+    defer codex_thread_context_ids.ThreadContextIds.close(move ids)
+    let id = std.Uuid.parse("01937c2b-3d16-78e1-a46d-a1a0c83e4139")?
+    assert ids.user_input_response_id(id) == .Some("msg_input_01937c2b-3d16-78e1-a46d-a1a0c83e4139")
+    assert codex_context_fragments.HOOK_ADDITIONAL_CONTEXT_KIND == "hooks.additional_context"
+    assert codex_core_plugin_common.REMOTE_PLUGIN_STAGING_DIR == ".remote-plugin-install-staging"
+}
+
 test "context markers ignore ASCII case and outer whitespace but not arbitrary text" {
     assert codex_context_fragments.matches_text<codex_context_fragments.SideConversationPolicy>(
         " \n<SIDE_CONVERSATION>hello</side_conversation>　")

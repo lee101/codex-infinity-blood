@@ -40,7 +40,13 @@ def cases():
             yield n, s
     text = "test\n\"\\\t猫🙂" * 32
     block = {"type": "text", "text": text}
+    link = {"type": "resource_link", "uri": "account://猫"}
+    link_size = len(json.dumps(link, separators=(",", ":"), ensure_ascii=False).encode())
+    for n in range(2 * link_size, 2 * link_size + 4):
+        yield n, {"content": [block, link]}
     for obj in [
+        {"content": [block, link, dict(link, uri="account://second")], "isError": True},
+        {"content": [dict(link, uri="x" * 600), dict(link, uri=42), link, block]},
         {"content": []},
         {"content": [block], "isError": False},
         {"content": [{"type": "text", "text": ""}, block]},

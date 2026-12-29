@@ -1261,9 +1261,9 @@ delay completion, and a pre-cancelled token takes precedence over work
 that is also ready. Migrating the remaining Tokio call sites is separate.
 
 `make model-id-parity` checks the generated model ID and environment
-libraries against the original Rust crates. The 16,442 comparisons cover
+libraries against the original Rust crates. The 16,448 comparisons cover
 decimal pool transitions, saved state, version errors, wraparound, Unicode
-salts, canonical key ordering and repeated environment registrations.
+salts, canonical key ordering, repeated registrations and alias lookup.
 Tests serialize the namespace maps between requests. The SQLite session
 store remains in Rust.
 
@@ -1306,11 +1306,13 @@ heuristic. Prompt regression tests use tiktoken separately.
 `cib truncate formatted N TEXT` includes the original token estimate and
 line count when the text exceeds the budget. `cib truncate mcp N` accepts
 an MCP result on stdin (8 MiB maximum) and budgets the serialized response
-in **bytes**. Oversized results become a text preview. The preview strips
+in **bytes**. Oversized results become a text preview followed by eligible
+`resource_link` blocks. Links with string URIs share half the byte budget
+in source order, including one separator byte each. The preview strips
 the authentication challenge from metadata before rendering; results
 that already fit retain their metadata. This is not a log sanitizer.
-If even the empty preview envelope exceeds N, Rust and Blood both return
-that minimum envelope. Run `make output-parity` to compare with Rust.
+If the envelope with retained links and an empty preview exceeds N,
+Rust and Blood still return it. Run `make output-parity` to compare with Rust.
 
 `make output-tokens` measures a source-file response with tiktoken 0.14.0
 and `o200k_base`. In the [recorded sample](benchmarks/output-tokens.json)

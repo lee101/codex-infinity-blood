@@ -1,5 +1,23 @@
 namespace codex_infinity_blood
 
+test "assigned executor aliases never fall through to registered names" {
+    let direct = codex_environment_id.EnvironmentNames.Registered
+    assert !direct.is_assigned() && direct.can_name("remote")
+    assert direct.display("remote") == .Some("remote")
+    assert direct.resolve("remote") == .Some("remote")
+    let empty = codex_environment_id.EnvironmentNames.Assigned([])
+    assert empty.is_assigned() && !empty.can_name("remote")
+    let .Ok(id) = codex_utils_model_facing_id.ModelEnvironmentId.from_str("env731") else { assert false; return }
+    let key = codex_utils_model_facing_id.RegisteredEnvironmentId.new("env123")
+    let pair = codex_environment_id.EnvironmentIdPair.from_parts(move key, id)
+    let names = codex_environment_id.EnvironmentNames.Assigned([move pair])
+    assert names.display("env123") == .Some("env731")
+    assert names.resolve("env731") == .Some("env123")
+    assert names.resolve("ENV731") is .None
+    assert names.resolve("env123") is .None
+    assert names.display("env731") is .None
+}
+
 test "environment IDs reuse the saved namespace without invoking the seed again" {
     provide { std.Log.Null } {
         let calls: u64 = 0
