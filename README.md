@@ -2,6 +2,20 @@
 
 A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text and image requests, chat and offline helpers in Blood. The interactive coding agent, shell execution, sandboxing, account login and autonomous continuation still require Rust Codex Infinity.
 
+## Start the interactive interface
+
+Run `cib` in a terminal to launch the installed Codex Infinity coding
+agent. It inherits the terminal, login, prompt settings and exit status.
+Set `CIB_CODEX` to select a different executable. With no configured or
+installed agent, `cib` opens native Blood chat instead. Redirected stdin
+or stdout keeps the no-argument help behavior.
+
+Use `cib tui` to select Blood chat explicitly, even with the agent
+installed. It accepts `chat` options, uses the alternate screen on
+supported terminals and shows the model and mode. You can open it
+offline; set `OPENAI_API_KEY` before launch to send messages. This
+interface does not run shell commands. Type `/quit` to exit.
+
 ## Render context offline
 
 ```sh

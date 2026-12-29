@@ -1027,6 +1027,64 @@ data=json.load(sys.stdin)
             os.close(master)
             os.close(slave)
 
+    def terminal_run(self, *args, env, keys=b""):
+        master, slave = pty.openpty()
+        try:
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
+            with subprocess.Popen(
+                [BINARY, *args], stdin=slave, stdout=slave, stderr=slave,
+                env={**env, "TERM": "xterm-256color"},
+            ) as child:
+                try:
+                    if keys:
+                        os.write(master, keys)
+                    code = child.wait(timeout=10)
+                    os.set_blocking(master, False)
+                    output = bytearray()
+                    while True:
+                        try:
+                            part = os.read(master, 8192)
+                        except BlockingIOError:
+                            break
+                        if not part:
+                            break
+                        output.extend(part)
+                    return code, bytes(output)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+        finally:
+            os.close(master)
+            os.close(slave)
+
+    def test_bare_terminal_inherits_agent_tty_and_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            backend = Path(tmp) / "test agent"
+            backend.write_text(
+                '#!/bin/sh\n[ "$#" = 0 ] && test -t 0 && test -t 1 && test -t 2 || exit 1\n'
+                'read line && echo "agent: $line" && exit 23\n'
+            )
+            backend.chmod(0o700)
+            code, output = self.terminal_run(env={"CIB_CODEX": str(backend)}, keys=b"hello\n")
+            self.assertEqual(code, 23, output)
+            self.assertIn(b"agent: hello", output)
+
+    def test_bare_terminal_without_backend_or_key(self):
+        code, output = self.terminal_run(env={"PATH": "/nonexistent"}, keys=b"/quit\n")
+        self.assertEqual(code, 0, output)
+        self.assertIn(b"offline: set OPENAI_API_KEY", output)
+        self.assertTrue(output.endswith(b"\x1b[?1049l"), output)
+
+    def test_native_tui_turn(self):
+        code, output = self.terminal_run(
+            "tui", "-m", "turns", env=self.env, keys=b"one\n/plan\n/quit\n"
+        )
+        self.assertEqual(code, 0, output)
+        self.assertIn(b"\x1b[?1049h", output)
+        self.assertIn(b"assistant  1 one", output)
+        self.assertIn("turns · plan".encode(), output)
+        self.assertTrue(output.endswith(b"\x1b[?1049l"), output)
+
     def test_alternate_screen(self):
         master, slave = pty.openpty()
         try:

@@ -472,6 +472,10 @@ priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_
     let model = header.model.clone()
     if prompt == "/plan" { mode = .Planning; std.sys.Stdio.eprintln("cib: plan mode"); return .Next }
     if prompt == "/default" { mode = .Default; std.sys.Stdio.eprintln("cib: default mode"); return .Next }
+    if !check_request_key() && !prompt.is_empty() && prompt != "/clear" {
+        std.sys.Stdio.eprintln("cib: set OPENAI_API_KEY before starting chat to send messages")
+        return .Next
+    }
     if prompt == "/compact" {
         if history.is_empty() { return .Next }
         let instruction = codex_infinity_blood.prompts.without_update_plan_instructions(codex_infinity_blood.compact.summarization_prompt())
@@ -515,7 +519,7 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
     let dir = ""
     let explicit = false
-    let screen = false
+    let screen = args[0] == "tui"
     let ideas = false
     let limit: u64 = 0
     let i: u64 = 1
@@ -541,7 +545,7 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.
     if limit > 0 && !ideas { std.sys.Stdio.eprintln("cib: --auto-next-limit requires --auto-next-idea"); return 2 }
     if ideas && limit == 0 { limit = 7 }
     if !check_endpoint() { return 2 }
-    if !check_request_key() {
+    if !check_request_key() && !(args[0] == "tui" && std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)) {
         std.sys.Stdio.eprintln("cib: native chat requires a nonblank OPENAI_API_KEY without invalid header characters")
         return 1
     }
@@ -615,9 +619,11 @@ priv fn chat_size() -> std.sys.Winsize needs { std.sys.Tty, std.sys.Fs } fails {
     size
 }
 
-priv fn draw_chat(model: str, history: Vec<Turn>) needs { std.sys.Tty, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn draw_chat(model: str, history: Vec<Turn>, mode: ChatMode) needs { std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let safe = sanitize_terminal_text(model)
-    std.sys.Stdio.write_out("\u{1b}[H\u{1b}[2Jcib · $safe · /model, /plan, /default, /compact, /clear or /quit\n")?
+    let label = match mode { .Plain => "chat", .Planning => "plan", .Default => "default" }
+    let status = if check_request_key() { "/model /plan /default /compact /clear /quit" } else { "offline: set OPENAI_API_KEY · /quit" }
+    std.sys.Stdio.write_out("\u{1b}[H\u{1b}[2Jcib · $safe · $label · $status\n")?
     let size = chat_size() ?? std.sys.Winsize { rows: 0, cols: 0, x_pixels: 0, y_pixels: 0 }
     let frame = codex_infinity_blood.layout.Rect { x: 0, y: 0, width: size.cols, height: size.rows }
     let margins = if size.cols > 0 && size.cols < 72 {
@@ -641,7 +647,7 @@ priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infin
     let line = std.bytes.Bytes.new()
     let tty = std.sys.Stdio.is_tty(0)
     let safe = sanitize_terminal_text(model)
-    if display.is_owned() { draw_chat(model, history)?; std.sys.Stdio.write_out("> ")? }
+    if display.is_owned() { draw_chat(model, history, mode)?; std.sys.Stdio.write_out("> ")? }
     else if tty { std.sys.Stdio.write_out("cib · $safe · /plan, /default, /compact, /clear or /quit\n> ")? }
     loop {
         chunk.clear()
@@ -666,7 +672,7 @@ priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infin
                 }
                 if !save_history(header.model, path, history)? { return 1 }
                 line.clear()
-                if display.is_owned() { draw_chat(header.model, history)? }
+                if display.is_owned() { draw_chat(header.model, history, mode)? }
                 if tty { std.sys.Stdio.write_out("> ")? }
             } else {
                 if line.len() >= 8388608 { std.sys.Stdio.eprintln("cib: input line exceeds 8 MiB"); return 2 }
