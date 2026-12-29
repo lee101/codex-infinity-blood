@@ -797,6 +797,15 @@ the platform C toolchain and libcurl, not Cargo, rustc or rust2blood.
 
 ## Regenerate from trusted source
 
+For the 30 functions in `generated.blood`, use `make check-core` to compare
+the checked-in bytes or `make generate-core` to update them. These targets
+require Python, Blood and the source trees, but no Cargo or Rust compiler.
+They build the [Blood bootstrap compiler](https://github.com/lee101/rust2blood/tree/main/bootstrap)
+at `R2B_BOOTSTRAP` (default `../rust2blood/bootstrap`). Set `CODEX_RS` to
+the Rust source directory. Full regeneration also uses this compiler
+for the core fragment, but still needs the Rust translator for libraries,
+including the four string helpers in `port.tsv`.
+
 Use Python 3.10+, a 64-bit Rust 1.99+ toolchain and Blood 0.0.24. The
 [compiler](https://github.com/lee101/rust2blood) and
 [Codex Infinity](https://github.com/lee101/codex-infinity) are separate repositories.

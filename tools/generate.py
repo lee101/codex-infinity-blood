@@ -5,21 +5,13 @@ import subprocess
 import sys
 import tempfile
 
+from generate_core import generate_core
 from libraries import experimental_inventory, stage_libraries
 
 out = pathlib.Path("generated.blood")
 with tempfile.TemporaryDirectory(dir=".") as stage:
     tmp = pathlib.Path(stage) / out.name
-    module = "utils/string/src/truncate.rs"
-    selection = pathlib.Path(stage) / "selected.tsv"
-    rows = pathlib.Path("port.tsv").read_text().splitlines()
-    selection.write_text("\n".join(r for r in rows if not r.startswith(module + "\t")))
-    with tmp.open("w") as sink:
-        subprocess.run(
-            [sys.argv[2], "port", sys.argv[1], selection, "codex_infinity_blood"],
-            stdout=sink,
-            check=True,
-        )
+    generate_core(sys.argv[1], tmp)
     model_code = pathlib.Path(stage) / "model_instructions.blood"
     with model_code.open("w") as sink:
         subprocess.run(

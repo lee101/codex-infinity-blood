@@ -1,11 +1,21 @@
 BLOOD ?= blood
 CODEX_RS ?= ../codex-infinity/codex-rs
 RUST2BLOOD ?= ../rust2blood/target/release/rust2blood
+R2B_BOOTSTRAP ?= ../rust2blood/bootstrap
 
 .PHONY: all generate check test bench clean
 all: cib
 cib: package.lock http_driver.c system_proxy.c winhttp_proxy.c patch_fs.c process_probe.c $(wildcard *.blood crates/*/*.blood)
 	$(BLOOD) build -o cib
+
+.PHONY: generate-core check-core
+generate-core check-core generate: export BLOOD := $(BLOOD)
+generate-core check-core generate: export R2B_BOOTSTRAP := $(R2B_BOOTSTRAP)
+generate-core:
+	python3 tools/generate_core.py "$(CODEX_RS)"
+
+check-core:
+	python3 tools/generate_core.py "$(CODEX_RS)" --check
 
 generate:
 	python3 tools/outcome_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --write
