@@ -1,0 +1,80 @@
+namespace codex_infinity_blood
+
+fn chat_clip(text: str, width: u64) -> str {
+    let at: u64 = 0
+    let used: u64 = 0
+    while at < text.len() {
+        let end = std.text.next_grapheme(text, at)
+        used += std.text.grapheme_width(text[at..end])
+        if used > width { break }
+        at = end
+    }
+    text[0..at].clone()
+}
+
+// Keep the last screenful of physical rows, not a screenful of turns.
+priv struct ChatRows {
+    width: u64
+    height: u64
+    rows: Vec<str> = []
+    next: u64 = 0
+}
+
+priv fn ChatRows.append(mut v: ChatRows, text: view str) {
+    if v.rows.len() < v.height { v.rows.push(text.to_owned()) }
+    else {
+        v.rows[v.next] = text.to_owned()
+        v.next = (v.next + 1) % v.height
+    }
+}
+
+priv fn ChatRows.wrap(mut v: ChatRows, text: str) {
+    let start: u64 = 0
+    let at: u64 = 0
+    let used: u64 = 0
+    while at < text.len() {
+        let end = std.text.next_grapheme(text, at)
+        let glyph = text[at..end]
+        if glyph == "\n" {
+            v.append(text[start..at])
+            start = end
+            used = 0
+        } else {
+            let cells = std.text.grapheme_width(glyph)
+            if used > 0 && used + cells > v.width {
+                v.append(text[start..at])
+                start = at
+                used = 0
+            }
+            used += cells
+        }
+        at = end
+    }
+    v.append(text[start..text.len()])
+}
+
+fn chat_viewport(history: Vec<Turn>, width: u64, height: u64) -> str {
+    if height == 0 || width < 2 { return "" }
+    let v = ChatRows { width, height }
+    for i in std.u64.saturating_sub(history.len(), height)..history.len() {
+        let role = history[i].role.clone()
+        let text = sanitize_terminal_text(history[i].content).replace("\t", "    ")
+        v.wrap("$role  $text")
+    }
+    let out = ""
+    for i in 0..v.rows.len() {
+        out.push(v.rows[(v.next + i) % v.rows.len()])
+        out.push("\n")
+    }
+    out
+}
+
+test "chat viewport preserves graphemes and clips overflowing turns" {
+    assert chat_clip("abc猫", 4) == "abc"
+    assert chat_clip("abc猫", 5) == "abc猫"
+    let turns: Vec<Turn> = [Turn { role: "user", content: "one\nabc猫e\u{301}x\n\u{1b}[31mend" }]
+    assert chat_viewport(turns, 5, 3) == "abc猫\ne\u{301}x\nend\n"
+    assert chat_viewport(turns, 5, 1) == "end\n"
+    assert chat_viewport(turns, 5, 0) == ""
+    assert chat_viewport([], 5, 3) == ""
+}

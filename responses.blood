@@ -620,23 +620,23 @@ priv fn chat_size() -> std.sys.Winsize needs { std.sys.Tty, std.sys.Fs } fails {
 }
 
 priv fn draw_chat(model: str, history: Vec<Turn>, mode: ChatMode) needs { std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let safe = sanitize_terminal_text(model)
+    let safe = sanitize_terminal_text(model).replace("\n", " ").replace("\t", " ")
     let label = match mode { .Plain => "chat", .Planning => "plan", .Default => "default" }
     let status = if check_request_key() { "/model /plan /default /compact /clear /quit" } else { "offline: set OPENAI_API_KEY · /quit" }
-    std.sys.Stdio.write_out("\u{1b}[H\u{1b}[2Jcib · $safe · $label · $status\n")?
     let size = chat_size() ?? std.sys.Winsize { rows: 0, cols: 0, x_pixels: 0, y_pixels: 0 }
+    let width = if size.cols == 0 { 80 } else { size.cols.to_u64() }
+    let title = "cib · $safe · $label"
+    let full = "$title · $status"
+    let split = std.text.str_width(full) > width && (size.rows == 0 || size.rows > 3)
+    let heading = if split { "${chat_clip(title, width)}\n${chat_clip(status, width)}" } else { chat_clip(full, width) }
+    std.sys.Stdio.write_out("\u{1b}[H\u{1b}[2J$heading\n")?
     let frame = codex_infinity_blood.layout.Rect { x: 0, y: 0, width: size.cols, height: size.rows }
-    let margins = if size.cols > 0 && size.cols < 72 {
+    let margins = if split {
         codex_infinity_blood.layout.Insets.tlbr(2, 0, 1, 0)
     } else { codex_infinity_blood.layout.Insets.vh(1, 0) }
     let inner = frame.inset(margins)
     let limit: u64 = if size.rows == 0 { 12 } else { inner.height.to_u64() }
-    let first = std.u64.saturating_sub(history.len(), limit)
-    for i in first..history.len() {
-        let label = history[i].role.clone()
-        let content = sanitize_terminal_text(history[i].content)
-        std.sys.Stdio.write_out("$label  $content\n")?
-    }
+    std.sys.Stdio.write_out(chat_viewport(history, width, limit))?
 }
 
 priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
