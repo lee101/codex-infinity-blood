@@ -35,14 +35,15 @@ class Coding(unittest.TestCase):
             "OPENAI_API_KEY": "test-fixture",
         }
 
-    def start(self, model="selected-good", rows=24, names=("private-a", "private-b")):
+    def start(self, model="selected-good", rows=24, names=("private-a", "private-b"), short=False):
         self.master, slave = pty.openpty()
         self.addCleanup(os.close, self.master)
         self.addCleanup(os.close, slave)
         self.slave = slave
         self.saved = termios.tcgetattr(slave)
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, 90, 0, 0))
-        args = [BINARY, "tui", "-m", model]
+        args = [BINARY] if short else [BINARY, "tui"]
+        args.extend(["-m", model])
         for name in names:
             args.extend(["--file", name])
         self.proc = subprocess.Popen(
@@ -124,7 +125,7 @@ class Coding(unittest.TestCase):
 
     def test_read_tool_without_backend(self):
         self.a.write_text("private-first-line\n猫\nlast\n")
-        self.start(model="file-success", names=(self.a.name,))
+        self.start(model="file-success", names=(self.a.name,), short=True)
         self.frame()
         response = self.frame("check line two")
         self.assertIn(b"assistant  line two verified", response)

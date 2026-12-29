@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 import pty
+import select
 import struct
 import subprocess
 import tempfile
@@ -1027,20 +1028,29 @@ data=json.load(sys.stdin)
             os.close(master)
             os.close(slave)
 
-    def terminal_run(self, *args, env, keys=b""):
+    def terminal_run(self, *args, env, keys=b"", rows=24):
         master, slave = pty.openpty()
         try:
-            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, 100, 0, 0))
+            original = termios.tcgetattr(slave)
             with subprocess.Popen(
                 [BINARY, *args], stdin=slave, stdout=slave, stderr=slave,
                 env={**env, "TERM": "xterm-256color"},
             ) as child:
                 try:
-                    if keys:
+                    output = bytearray()
+                    if args == ("agent",):
                         os.write(master, keys)
+                    else:
+                        for line in keys.splitlines(keepends=True):
+                            start = len(output)
+                            while b"\x1b[?2004h> " not in output[start:]:
+                                self.assertTrue(select.select([master], [], [], 5)[0], output)
+                                output.extend(os.read(master, 8192))
+                            os.write(master, line)
                     code = child.wait(timeout=10)
                     os.set_blocking(master, False)
-                    output = bytearray()
+                    self.assertEqual(termios.tcgetattr(slave), original)
                     while True:
                         try:
                             part = os.read(master, 8192)
@@ -1057,7 +1067,7 @@ data=json.load(sys.stdin)
             os.close(master)
             os.close(slave)
 
-    def test_bare_terminal_inherits_agent_tty_and_status(self):
+    def test_explicit_agent_inherits_tty_and_status(self):
         with tempfile.TemporaryDirectory() as tmp:
             backend = Path(tmp) / "test agent"
             backend.write_text(
@@ -1065,9 +1075,46 @@ data=json.load(sys.stdin)
                 'read line && echo "agent: $line" && exit 23\n'
             )
             backend.chmod(0o700)
-            code, output = self.terminal_run(env={"CIB_CODEX": str(backend)}, keys=b"hello\n")
+            code, output = self.terminal_run("agent", env={"CIB_CODEX": str(backend)}, keys=b"hello\n")
             self.assertEqual(code, 23, output)
             self.assertIn(b"agent: hello", output)
+
+    def test_native_launcher(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            agent = Path(tmp) / "codex-infinity"
+            agent.write_text("#!/bin/sh\nexit 91\n")
+            agent.chmod(0o700)
+            for env in ({"PATH": tmp}, {"CIB_CODEX": str(agent)}):
+                code, output = self.terminal_run(env=env, keys=b"/quit\n")
+                self.assertEqual(code, 0, output)
+                self.assertIn(b"offline: set OPENAI_API_KEY", output)
+            env = {**self.env, "CIB_CODEX": str(agent)}
+            code, output = self.terminal_run("-m", "turns", env=env, keys=b"one\n/quit\n")
+            self.assertEqual(code, 0, output)
+            self.assertIn(b"assistant  1 one", output)
+
+            def call(*args, stdin=""):
+                return subprocess.run([BINARY, *args], env=env, input=stdin,
+                                      capture_output=True, text=True, timeout=10)
+
+            for args in (("login",), ("--yolo3",), ("resume", "--last"), ("app-server", "--bad")):
+                result = call(*args)
+                self.assertEqual(result.returncode, 2, result)
+                self.assertFalse(result.stdout)
+            for args in (("one",), ("-m", "turns", "one"), ("--", "login"), ("-",)):
+                short = call(*args, stdin="one")
+                self.assertEqual(short.returncode, 0, short)
+                self.assertEqual(short.stdout, call("exec", *args, stdin="one").stdout)
+
+            session = Path(tmp) / "session"
+            self.assertEqual(call("resume", session).returncode, 2)
+            self.assertFalse(session.exists())
+            session.mkdir(mode=0o700)
+            self.assertEqual(call("resume", session).returncode, 2)
+            self.assertEqual(call("chat", "--session", session, "-m", "turns", stdin="one\n").stdout, "1 one\n")
+            resumed = call("resume", session, stdin="two\n")
+            self.assertEqual(resumed.returncode, 0, resumed)
+            self.assertEqual(resumed.stdout, "3 two\n")
 
     def test_bare_terminal_without_backend_or_key(self):
         code, output = self.terminal_run(env={"PATH": "/nonexistent"}, keys=b"/quit\n")
@@ -1086,30 +1133,25 @@ data=json.load(sys.stdin)
         self.assertTrue(output.endswith(b"\x1b[?1049l"), output)
 
     def test_alternate_screen(self):
-        master, slave = pty.openpty()
-        try:
-            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 3, 100, 0, 0))
-            with subprocess.Popen(
-                [BINARY, "chat", "--alt-screen", "-m", "turns"],
-                stdin=slave,
-                stdout=slave,
-                stderr=slave,
-                env={**self.env, "TERM": "xterm-256color"},
-            ) as child:
-                try:
-                    os.write(master, b"one\n/clear\n/quit\n")
-                    self.assertEqual(child.wait(timeout=10), 0)
-                    data = os.read(master, 8192)
-                    self.assertIn(b"\x1b[?1049h", data)
-                    self.assertIn(b"assistant  1 one", data)
-                    self.assertNotIn(b"user  one", data)
-                    self.assertTrue(data.endswith(b"\x1b[?1049l"), data)
-                finally:
-                    if child.poll() is None:
-                        child.kill()
-        finally:
-            os.close(master)
-            os.close(slave)
+        code, data = self.terminal_run(
+            "chat", "--alt-screen", "-m", "turns", rows=3,
+            env=self.env, keys=b"one\n/clear\n/quit\n",
+        )
+        self.assertEqual(code, 0, data)
+        self.assertIn(b"\x1b[?1049h", data)
+        self.assertIn(b"assistant  1 one", data)
+        self.assertNotIn(b"user  one", data)
+        self.assertTrue(data.endswith(b"\x1b[?1049l"), data)
+
+    def test_bare_editor(self):
+        code, data = self.terminal_run(
+            env={**self.env, "OPENAI_MODEL": "turns"},
+            keys="oe\x1b[Dn\n\x1b[A!\n\x04".encode(),
+        )
+        self.assertEqual(code, 0, data)
+        self.assertIn(b"assistant  1 one", data)
+        self.assertIn(b"assistant  3 one!", data)
+        self.assertTrue(data.endswith(b"\x1b[?2004l\x1b[?1049l"), data)
 
     def test_model_control(self):
         with tempfile.TemporaryDirectory() as root:

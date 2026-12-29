@@ -4,17 +4,24 @@ A native Blood CLI and an incremental port of [Codex Infinity](https://github.co
 
 ## Start the interactive interface
 
-Run `cib` in a terminal to launch the installed Codex Infinity coding
-agent. It inherits the terminal, login, prompt settings and exit status.
-Set `CIB_CODEX` to select a different executable. With no configured or
-installed agent, `cib` opens native Blood chat instead. Redirected stdin
+Run `cib` in a terminal for the native Blood TUI. No Rust executable is
+needed, even if `CIB_CODEX` is set. Use `cib agent [ARGS...]` explicitly
+for the separately installed Rust agent. Redirected stdin
 or stdout keeps the no-argument help behavior.
 
-Use `cib tui` to select Blood chat explicitly, even with the agent
-installed. It accepts `chat` options, uses the alternate screen on
+A quoted prompt such as `cib -m MODEL "Explain this"` runs once like
+`cib exec`. Use `cib -- "login"` to send a reserved command name as text.
+For interactive coding, use `cib --file PATH` without a prompt. Start a
+persistent chat with `cib --session DIR` in a terminal, then run
+`cib resume DIR` to continue it. Resume requires an existing private
+Blood transcript, not a Rust session ID.
+
+`cib tui` accepts `chat` options, uses the alternate screen on
 supported terminals and shows the model and mode. You can open it
 offline; set `OPENAI_API_KEY` before launch to send messages. This
-interface does not run shell commands. Type `/quit` to exit.
+interface does not run shell commands. On POSIX, use Left/Right to
+edit by grapheme, Up/Down to recall prompts and Ctrl-C to clear a
+draft. Paste inserts text without submitting. Type `/quit` to exit.
 
 ## Review edits in Blood
 
@@ -782,7 +789,11 @@ CIB_CODEX=/absolute/path/to/codex ./cib agent --help
 ./cib "Explain the current project"
 ```
 
-The default backend name is `codex-infinity`. Use `CIB_CODEX` for one trusted executable path without flags. The CLI passes arguments directly and inherits the terminal and environment. It does not add approval or sandbox flags. Arguments outside the native command set go to the backend, including ordinary prompts. Use `cib agent` for the interactive interface or to escape a native command name. Normal agent requests may use network access and incur charges. CIB checks the resolved backend file identity to reject direct recursion through an alias. Avoid wrappers that indirectly invoke cib again.
+The default backend name is `codex-infinity`. Use `CIB_CODEX` for one trusted executable path without flags. The CLI passes arguments directly and inherits the terminal and environment. It does not add approval or sandbox flags. Only `cib agent` uses this backend. Unsupported registered commands return an error rather than starting another executable. Normal agent requests may use network access and incur charges. CIB checks the resolved backend file identity to reject direct recursion through an alias. Avoid wrappers that indirectly invoke cib again.
+
+Run `python3 tests/standalone.py` after fetching the locked Blood packages
+to check a source-only build with a restricted tool PATH. It uses Blood,
+the platform C toolchain and libcurl, not Cargo, rustc or rust2blood.
 
 ## Regenerate from trusted source
 
@@ -830,7 +841,7 @@ Regeneration needs Python 3.10+, Cargo and the pinned Nucleo dependency in tools
 
 ### Experimental app-server transport
 
-`cib app-server --native` reads newline-delimited JSON on stdin, up to 8 MiB
+`cib app-server` (also `cib app-server --native`) reads newline-delimited JSON on stdin, up to 8 MiB
 per request. It implements initialize, initialized, account/read, server/diagnostics and
 getAuthStatus. Account status reports local OPENAI_API_KEY presence only.
 No token export, refresh, persisted auth or model requests are used.

@@ -1,7 +1,7 @@
 namespace codex_infinity_blood
 
 priv fn usage() -> str {
-    "cib 0.1.0 | Codex Infinity Blood\n\nNative commands\n  cib approval-presets   List built-in approval and permission profiles as JSON\n  cib diagnostics   Print process memory and gauges as JSON\n  cib terminal-info   Show terminal identity and color support as JSON\n  cib build-info   Report package version, commit, target and build ID\n  cib install-info [EXECUTABLE]   Show package layout, version and helper paths\n  cib home [--legacy|--migrate]   Show the configuration directory or run first-use migration\n  cib path MODE PATH [BASE]   Resolve paths or inspect an env:// link\n  cib context-fragment MODE   Render recap, answer, quote or side context offline\n  cib context-id THREAD_UUID KIND   Derive a prompt item ID from stdin\n  cib model-instructions [--no-personality] [--without-update-plan] [--stats] SLUG < models.json\n  cib mcp-compact   Omit duplicate MCP fallback text from stdin\n  cib plan-text [--visible]   Extract the last proposed plan or visible prose from stdin\n  cib extension-item   Validate and reserialize a Codex turn item from stdin\n  cib config-toml   Convert a JSON object on stdin to TOML\n  cib render [NAME=VALUE ...]   Render a Codex template from stdin\n  cib plugin-id remote FILE | local KEY | active DIR | manifest ROOT   Print plugin identity, active version or manifest path as JSON\n  cib app-server --native --unix-once PRIVATE_DIR   Serve one local Unix socket session\n  cib app-server --native   Experimental stdio handshake, diagnostics and account status\n  cib fold TEXT   Normalize text for case-insensitive matching\n  cib fuzzy NEEDLE TEXT   Report match score and character indices\n  cib config-fields PATH   Show accepted legacy config keys\n  cib connector NAME    Normalize a plugin name\n  cib edit INSTRUCTION   Send stdin for editing and print the candidate\n  cib apply-patch [--check]   Check or apply a local patch from stdin\n  cib edit --write-file PATH ... INSTRUCTION   Edit selected existing files in place\n  cib patch-preview PATCH   Read original text on stdin and print the updated text\n  cib provider endpoint URL | host NAME | originator NAME | ollama URL | key-marker   Offline routing diagnostics\n  cib chat [--session DIR] [--auto-next-idea]   Start or resume native chat\n  cib exec (alias e) [-i IMAGE] PROMPT|-   Text or image request using OPENAI_API_KEY\n  cib elapsed MS      Format an elapsed time\n  cib truncate formatted N TEXT   Format a token-limited tool observation\n  cib truncate mcp N   Preview an MCP result from stdin under a byte budget\n  cib truncate stream N   Retain N bytes from both ends of stdin, plus notice\n  cib truncate MODE N TEXT   Trim UTF-8 using a byte or token budget\n  cib tokens TEXT     Estimate tokens in UTF-8 text\n  cib budget N        Show byte and split budgets for N tokens\n  cib estimate N      Estimate context sizes from N bytes\n  cib defaults [--all]  Show compiled Codex defaults\n  cib inspect TEXT    Report token and syntax highlighting limits\n\nAgent commands (requires Codex Infinity)\n  cib agent [ARGS...] Forward arguments and terminal to Codex Infinity\n  cib [PROMPT|FLAGS]  Shorthand for cib agent\n\nSet CIB_CODEX to the backend executable.\n"
+    "cib 0.1.0 | Codex Infinity Blood\n\nNative commands\n  cib approval-presets   List built-in approval and permission profiles as JSON\n  cib diagnostics   Print process memory and gauges as JSON\n  cib terminal-info   Show terminal identity and color support as JSON\n  cib build-info   Report package version, commit, target and build ID\n  cib install-info [EXECUTABLE]   Show package layout, version and helper paths\n  cib home [--legacy|--migrate]   Show the configuration directory or run first-use migration\n  cib path MODE PATH [BASE]   Resolve paths or inspect an env:// link\n  cib context-fragment MODE   Render recap, answer, quote or side context offline\n  cib context-id THREAD_UUID KIND   Derive a prompt item ID from stdin\n  cib model-instructions [--no-personality] [--without-update-plan] [--stats] SLUG < models.json\n  cib mcp-compact   Omit duplicate MCP fallback text from stdin\n  cib plan-text [--visible]   Extract the last proposed plan or visible prose from stdin\n  cib extension-item   Validate and reserialize a Codex turn item from stdin\n  cib config-toml   Convert a JSON object on stdin to TOML\n  cib render [NAME=VALUE ...]   Render a Codex template from stdin\n  cib plugin-id remote FILE | local KEY | active DIR | manifest ROOT   Print plugin identity, active version or manifest path as JSON\n  cib app-server --native --unix-once PRIVATE_DIR   Serve one local Unix socket session\n  cib app-server   Experimental stdio handshake, diagnostics and account status\n  cib fold TEXT   Normalize text for case-insensitive matching\n  cib fuzzy NEEDLE TEXT   Report match score and character indices\n  cib config-fields PATH   Show accepted legacy config keys\n  cib connector NAME    Normalize a plugin name\n  cib edit INSTRUCTION   Send stdin for editing and print the candidate\n  cib apply-patch [--check]   Check or apply a local patch from stdin\n  cib edit --write-file PATH ... INSTRUCTION   Edit selected existing files in place\n  cib patch-preview PATCH   Read original text on stdin and print the updated text\n  cib provider endpoint URL | host NAME | originator NAME | ollama URL | key-marker   Offline routing diagnostics\n  cib chat [--session DIR] [--auto-next-idea]   Start or resume native chat\n  cib exec (alias e) [-i IMAGE] PROMPT|-   Text or image request using OPENAI_API_KEY\n  cib elapsed MS      Format an elapsed time\n  cib truncate formatted N TEXT   Format a token-limited tool observation\n  cib truncate mcp N   Preview an MCP result from stdin under a byte budget\n  cib truncate stream N   Retain N bytes from both ends of stdin, plus notice\n  cib truncate MODE N TEXT   Trim UTF-8 using a byte or token budget\n  cib tokens TEXT     Estimate tokens in UTF-8 text\n  cib budget N        Show byte and split budgets for N tokens\n  cib estimate N      Estimate context sizes from N bytes\n  cib defaults [--all]  Show compiled Codex defaults\n  cib inspect TEXT    Report token and syntax highlighting limits\n\nAgent commands (requires Codex Infinity)\n  cib agent [ARGS...] Forward arguments and terminal to Codex Infinity\n  cib [OPTIONS] PROMPT   Native one-shot request (see cib exec --help)\n  cib resume DIR [OPTIONS]   Continue an existing Blood chat\n\nSet CIB_CODEX to the backend executable.\n"
 }
 
 priv fn word(s: str) -> std.bytes.Bytes {
@@ -21,14 +21,14 @@ priv fn same_executable(backend: str) -> bool needs { std.sys.Fs, std.sys.Env, s
     ours.inode != 0 && ours.inode == other.inode && ours.dev == other.dev
 }
 
-priv fn agent(args: Vec<str>, offset: u64) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+priv fn agent(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let backend = std.os.env("CIB_CODEX") ?? "codex-infinity"
     if backend == "cib" || backend.ends_with("/cib") || backend.is_empty() || same_executable(backend) {
         std.sys.Stdio.eprintln("cib: CIB_CODEX must point to a separate Codex executable")
         return 2
     }
     let cmd = codex_utils_process.background_command(backend)
-    for i in offset..args.len() { cmd.argv.push(word(args[i])) }
+    for i in 1..args.len() { cmd.argv.push(word(args[i])) }
     let opts = std.sys.SpawnOptions {
         stdin: .Inherit, stdout: .Inherit, stderr: .Inherit,
         own_group: false, reset_sigpipe: true,
@@ -155,7 +155,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
         match codex_infinity_blood.commands.lookup(a[0]) {
             .Some(.VExec) => { provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver(), codex_infinity_blood.transport.LiveSettings() } { return native_exec(a)? } },
             .Some(.VAppServer) => {
-                if a.len() == 2 && a[1] == "--native" { provide { UsageDriver, LiveProcess } { return rpc_server()? } }
+                if a.len() == 1 || (a.len() == 2 && a[1] == "--native") { provide { UsageDriver, LiveProcess } { return rpc_server()? } }
                 if a.len() >= 3 && a[1] == "--native" && a[2] == "--unix-once" {
                     if a.len() != 4 { std.sys.Stdio.eprintln("Usage: cib app-server --native --unix-once PRIVATE_DIR"); return 2 }
                     provide { UsageDriver, LiveProcess, std.os.Libc, std.sys.Poll.Live } { return rpc_unix_once(a[3])? }
@@ -275,12 +275,12 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
         std.sys.Stdio.write_out("$text\n")?
         return 0
     }
-    if a.is_empty() && std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1) {
-        let backend = std.os.env("CIB_CODEX") ?? (std.sys.which("codex-infinity", .AllowScripts) ?? "")
-        if !backend.is_empty() {
-            return agent(a, 0)
-        }
-        a.push("tui")
+    let interactive = std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)
+    if interactive && chat_options_only(a) {
+        let launch = Vec.new<str>()
+        launch.push("tui")
+        launch.append_move(move a)
+        a = move launch
     }
     if !a.is_empty() && a[0] == "tui" {
         provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver(), codex_infinity_blood.transport.LiveSettings() } {
@@ -294,7 +294,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
     }
     if a.is_empty() || a[0] == "--help" || a[0] == "-h" {
         std.sys.Stdio.write_out(usage())?
-        std.sys.Stdio.write_out("Run cib in a terminal for the agent, or cib tui for native Blood chat.\n")?
+        std.sys.Stdio.write_out("Run cib in a terminal for Blood chat. Only cib agent starts Codex Infinity.\n")?
         std.sys.Stdio.write_out("  cib tui --file PATH [--file PATH ...] [-m MODEL]   Ask about selected files and review edits\n")?
         let names = std.text.join(codex_infinity_blood.commands.visible(), " ")
         std.sys.Stdio.write_out("\nAvailable through cib agent\n  $names\n")?
@@ -338,7 +338,36 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Tty, std.sys.Fs, std.sys.Env,
         std.sys.Stdio.eprintln("cib: wrong number of arguments. See cib --help")
         return 2
     }
-    agent(a, if a[0] == "agent" { 1 } else { 0 })
+    if a[0] == "agent" { return agent(a) }
+    provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver(), codex_infinity_blood.transport.LiveSettings() } {
+        match codex_infinity_blood.commands.lookup(a[0]) {
+            .Some(.VResume) => { return native_chat(a)? },
+            .Some(_) => {
+                std.sys.Stdio.eprintln("cib: unsupported native command or options. Use cib agent for Rust commands.")
+                return 2
+            },
+            .None => {
+                let request = Vec.new<str>()
+                request.push("exec")
+                request.append_move(move a)
+                return native_exec(request)?
+            },
+        }
+    }
+}
+
+// Only intercept complete interactive option lists. A prompt, even after
+// --file or -m, belongs to exec and must not open an editor instead.
+priv fn chat_options_only(args: Vec<str>) -> bool {
+    let i: u64 = 0
+    while i < args.len() {
+        match args[i] {
+            "-m" | "--model" | "--file" | "--session" | "--auto-next-limit" => { i += 2 },
+            "--auto-next-idea" | "--alt-screen" => { i += 1 },
+            _ => { return false },
+        }
+    }
+    i == args.len()
 }
 
 test "rounding and saturation" {

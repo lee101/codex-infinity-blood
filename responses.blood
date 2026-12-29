@@ -519,10 +519,19 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
     let dir = ""
     let explicit = false
-    let screen = args[0] == "tui"
+    let resume = args[0] == "resume"
+    let screen = args[0] == "tui" || resume
     let ideas = false
     let limit: u64 = 0
     let i: u64 = 1
+    if resume {
+        if args.len() < 2 || args[1].is_empty() || args[1].starts_with("-") {
+            std.sys.Stdio.eprintln("Usage: cib resume DIR [chat options]. For Rust sessions use cib agent resume.")
+            return if args.len() == 2 && (args[1] == "--help" || args[1] == "-h") { 0 } else { 2 }
+        }
+        dir = args[1].clone()
+        i = 2
+    }
     while i < args.len() {
         if args[i] == "--auto-next-idea" && !ideas { ideas = true; i += 1; continue }
         if args[i] == "--alt-screen" { screen = true; i += 1; continue }
@@ -545,7 +554,7 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.
     if limit > 0 && !ideas { std.sys.Stdio.eprintln("cib: --auto-next-limit requires --auto-next-idea"); return 2 }
     if ideas && limit == 0 { limit = 7 }
     if !check_endpoint() { return 2 }
-    if !check_request_key() && !(args[0] == "tui" && std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)) {
+    if !check_request_key() && !((args[0] == "tui" || resume) && std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)) {
         std.sys.Stdio.eprintln("cib: native chat requires a nonblank OPENAI_API_KEY without invalid header characters")
         return 1
     }
@@ -556,7 +565,10 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.
         && !(codex_terminal_detection.terminal_info().name is .Dumb)
     let display = codex_infinity_blood.transcript_mode.TranscriptMode.resolve(screen, allowed)
     if dir.is_empty() { return chat_loop(model, "", [], display, limit)? }
-    if !std.sys.Fs.exists(dir)? { std.sys.Fs.create_dir_mode(dir, 448)? }
+    if !std.sys.Fs.exists(dir)? {
+        if resume { std.sys.Stdio.eprintln("cib: session directory not found"); return 2 }
+        std.sys.Fs.create_dir_mode(dir, 448)?
+    }
     let info = std.sys.Fs.lstat(dir)?
     if !(info.kind is .Dir) || (info.mode & 63) != 0 {
         std.sys.Stdio.eprintln("cib: session directory must be private (mode 0700) and cannot be a symlink")
@@ -566,15 +578,18 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.
         std.sys.Stdio.eprintln("cib: session is already open")
         return 1
     }
-    let code = resume_chat(model, explicit, "$dir/cib-history.json", display, limit) catch {
+    let code = resume_chat(model, explicit, resume, "$dir/cib-history.json", display, limit) catch {
         err => { std.sys.Fs.Lock.release(move lock); fail err }
     }
     std.sys.Fs.Lock.release(move lock)
     code
 }
 
-priv fn resume_chat(model: str, explicit: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
-    if !std.sys.Fs.exists(path)? { return chat_loop(model, path, [], display, limit)? }
+priv fn resume_chat(model: str, explicit: bool, resume: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? {
+        if resume { std.sys.Stdio.eprintln("cib: no Blood history in session directory"); return 2 }
+        return chat_loop(model, path, [], display, limit)?
+    }
     let data = codex_utils_path.read_bounded_nofollow(path, 33554432)?
     let saved = std.json.decode_bytes<Transcript>(data.view_of()) catch {
         _ => { std.sys.Stdio.eprintln("cib: invalid transcript, original left intact"); return 2 }
@@ -619,7 +634,7 @@ fn chat_size() -> std.sys.Winsize needs { std.sys.Tty, std.sys.Fs } fails { std.
     size
 }
 
-priv fn draw_chat(model: str, history: Vec<Turn>, mode: ChatMode) needs { std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn draw_chat(model: str, history: Vec<Turn>, mode: ChatMode) -> u64 needs { std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let safe = sanitize_terminal_text(model).replace("\n", " ").replace("\t", " ")
     let label = match mode { .Plain => "chat", .Planning => "plan", .Default => "default" }
     let status = if check_request_key() { "/model /plan /default /compact /clear /quit" } else { "offline: set OPENAI_API_KEY · /quit" }
@@ -637,50 +652,54 @@ priv fn draw_chat(model: str, history: Vec<Turn>, mode: ChatMode) needs { std.sy
     let inner = frame.inset(margins)
     let limit: u64 = if size.rows == 0 { 12 } else { inner.height.to_u64() }
     std.sys.Stdio.write_out(chat_viewport(history, width, limit))?
+    width
 }
 
 priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let header = codex_infinity_blood.session_header.SessionHeader.new(model)
     let history = saved.clone()
     let mode = ChatMode.Plain
-    let chunk = std.bytes.Bytes.new()
-    let line = std.bytes.Bytes.new()
     let tty = std.sys.Stdio.is_tty(0)
-    let safe = sanitize_terminal_text(model)
-    if display.is_owned() { draw_chat(model, history, mode)?; std.sys.Stdio.write_out("> ")? }
-    else if tty { std.sys.Stdio.write_out("cib · $safe · /plan, /default, /compact, /clear or /quit\n> ")? }
+    let editor = display.is_owned() && !(std.os.target() is .Windows) && !(std.os.target() is .Wasm)
+    let chunk = std.bytes.Bytes.new()
+    let offset: u64 = 0
+    if tty && !display.is_owned() {
+        let safe = sanitize_terminal_text(model)
+        std.sys.Stdio.write_out("cib · $safe · /plan, /default, /compact, /clear or /quit\n")?
+    }
     loop {
-        chunk.clear()
-        let count = std.sys.Stdio.read_in(mut chunk)?
-        if count == 0 {
-            if line.len() != 0 {
-                match chat_line(mut history, mut mode, mut header, display, line.to_str() ?? "", limit, path)? {
-                    .Next => {},
-                    .Exit => { return 0 },
-                    .Failed => { return 1 },
+        let width = if display.is_owned() { draw_chat(header.model, history, mode)? } else { 0 }
+        let text = ""
+        if editor {
+            let .Some(input) = compose(history,width)? else { return 0 }
+            text = move input
+        } else {
+            if tty { std.sys.Stdio.write_out("> ")? }
+            let line = std.bytes.Bytes.new()
+            loop {
+                if offset == chunk.len() {
+                    chunk.clear()
+                    offset = 0
+                    if std.sys.Stdio.read_in(mut chunk)? == 0 {
+                        if line.is_empty() { return 0 }
+                        break
+                    }
                 }
-                if !save_history(header.model, path, history)? { return 1 }
-            }
-            break
-        }
-        for byte in chunk.view_of() {
-            if byte == 10 {
-                match chat_line(mut history, mut mode, mut header, display, line.to_str() ?? "", limit, path)? {
-                    .Next => {},
-                    .Exit => { return 0 },
-                    .Failed => { return 1 },
-                }
-                if !save_history(header.model, path, history)? { return 1 }
-                line.clear()
-                if display.is_owned() { draw_chat(header.model, history, mode)? }
-                if tty { std.sys.Stdio.write_out("> ")? }
-            } else {
+                let byte = chunk.view_of()[offset]
+                offset += 1
+                if byte == 10 { break }
                 if line.len() >= 8388608 { std.sys.Stdio.eprintln("cib: input line exceeds 8 MiB"); return 2 }
                 line.push_byte(byte)
             }
+            text = line.to_str() ?? ""
         }
+        match chat_line(mut history, mut mode, mut header, display, text, limit, path)? {
+            .Next => {},
+            .Exit => { return 0 },
+            .Failed => { return 1 },
+        }
+        if !save_history(header.model, path, history)? { return 1 }
     }
-    0
 }
 
 fn selected_response(model: str, history: Vec<Turn>) -> str needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {

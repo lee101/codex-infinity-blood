@@ -322,10 +322,10 @@ class Cli(unittest.TestCase):
                 '#!/bin/sh\nprintf "<%s>\\n" "$@"\ncat\necho diagnostic >&2\nexit 17\n'
             )
             backend.chmod(0o700)
-            for prefix in ([], ["agent"]):
+            for command in ("resume", "exec"):
                 r = cli(
-                    *prefix,
-                    "exec" if prefix else "resume",
+                    "agent",
+                    command,
                     "a b",
                     "$(false)",
                     "",
@@ -335,7 +335,7 @@ class Cli(unittest.TestCase):
                 self.assertEqual(r.returncode, 17, r.stderr)
                 self.assertEqual(
                     r.stdout,
-                    ("<exec>" if prefix else "<resume>")
+                    f"<{command}>"
                     + "\n<a b>\n<$(false)>\n<>\nhello\n",
                 )
                 self.assertEqual(r.stderr, "diagnostic\n")

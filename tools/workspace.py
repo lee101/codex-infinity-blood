@@ -191,7 +191,7 @@ if strict:
             + ", ".join(sorted(translated - set(committed)))
         )
     if "CIB_CODEX" in Path("main.blood").read_text():
-        issues.append("CLI still has a Rust backend fallback")
+        issues.append("Explicit cib agent compatibility command still uses a Rust backend")
     cli = next(
         p
         for p in metadata["packages"]

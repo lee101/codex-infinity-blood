@@ -34,7 +34,11 @@ priv fn Composer.recall(mut e: Composer, history: Vec<Turn>, older: bool) {
         if e.recalled == 0 { return }
         e.recalled -= 1
     }
-    e.text = if e.recalled == 0 { e.draft.clone() } else { history[history.len()-2*e.recalled].content.clone() }
+    e.text = if e.recalled == 0 { e.draft.clone() } else {
+        // Resumed transcripts are external input, unlike typed keys.
+        let saved = history[history.len()-2*e.recalled].content
+        sanitize_terminal_text(saved).replace("\n", " ").replace("\t", " ")
+    }
     e.caret = e.text.len()
 }
 
