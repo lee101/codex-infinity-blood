@@ -50,7 +50,9 @@ generate:
 	python3 tools/fuzzy_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 check:
 	$(BLOOD) check
-.PHONY: native-library-parity
+.PHONY: native-library-parity client-parity
+client-parity:
+	python3 tools/client_parity.py "$(CODEX_RS)" "$(BLOOD)"
 native-library-parity:
 	python3 tools/native_library_parity.py "$(CODEX_RS)" "$(BLOOD)"
 ci: check test
@@ -134,7 +136,7 @@ async-parity:
 	python3 tools/async_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
 .PHONY: migration-check
-migration-check: check test native-roots
+migration-check: check test native-roots client-parity native-library-parity wire-check
 	python3 tools/workspace.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --complete
 
 .PHONY: dependencies

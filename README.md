@@ -41,6 +41,29 @@ The standalone response diagnostics library embeds its generated HTTP
 header types. The CLI shares the HTTP client's types instead. Generation
 checks the two implementations for an exact match before sharing them.
 
+## Client and streaming
+
+The [Blood client](crates/codex_client/client.blood) builds provider requests,
+converts HTTP endpoints to WebSocket URLs and implements the retry loop.
+The CLI now uses its SSE decoder. It handles a split UTF-8 byte-order mark,
+CRLF across reads and multiple data lines without buffering the full stream.
+The CLI still enforces its response budget, network policy and cancellation
+checks. Streaming a response does not automatically retry a user request.
+
+`make client-parity` compiles the upstream Rust provider, retry, SSE and
+telemetry modules against an offline HTTP fixture. It checks seven endpoint
+cases, 432 retry decisions and ten event streams against a separate Blood
+consumer. It requires cached Cargo dependencies from the reference checkout.
+The Rust HTTP re-exports are not yet fully available, so `codex-client`
+remains pending in the workspace audit.
+
+For library consumers, supply a `RetryDriver` that creates a new request per
+attempt, provides a jitter factor in `[0.9, 1.1)` and uses one monotonic
+millisecond clock for absolute retry deadlines. `max_attempts` counts retries
+after the initial call. `EventChannel` supplies incrementally decoded UTF-8
+text and enforces the receive deadline. Its `send` method returns false
+when the receiver disconnects. Keep transport errors out of untrusted logs.
+
 ## Reuse the Blood JSON codecs
 
 The [wire package index](wire/README.md) lists 61 standalone Blood libraries.
@@ -1654,7 +1677,8 @@ CIB is independent of the adapter.
 Codex's production empty TS and JsonSchema derives become Blood marker
 traits and emit no schema code.
 
-`make migration-check` also runs the CLI tests and fails while packages
+`make migration-check` also runs the CLI, client, native library and wire
+comparison tests and fails while packages
 remain unsupported, generated libraries are missing, or main.blood references
 CIB_CODEX. It enumerates the codex-cli executables in Cargo metadata
 and checks both the default `codex` and explicit `--bin logs_client` targets.

@@ -10,6 +10,7 @@ Rebuild this snapshot with `make port-status`. The audit uses the OpenSSL adapte
 
 These packages expose selected behavior in Blood. They are still listed as pending below.
 
+- [`codex-client`](crates/codex_client/)
 - [`codex-http-client`](crates/codex_http_client/)
 
 ## Most frequent unresolved workspace dependencies
@@ -115,7 +116,7 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-bwrap` | unsupported custom build script |
 | `codex-chatgpt` | codex-connectors, codex-core, codex-features, codex-http-client, codex-login, codex-model-provider, codex-plugin, codex-runtime-agent-instance |
 | `codex-cli` | codex-api, codex-app-server, codex-app-server-daemon, codex-app-server-protocol, codex-app-server-test-client, codex-arg0, codex-cloud-config, codex-config, codex-core, codex-core-plugins, codex-exec, codex-exec-server, codex-exec-server-cli, codex-execpolicy, codex-extension-api, codex-features, codex-git-attribution, codex-git-utils, codex-history, codex-http-client, codex-login, codex-mcp, codex-memories-write, codex-model-provider, codex-models-manager, codex-multi-env-copy-file, codex-network-proxy, codex-plugin, codex-protocol, codex-responses-api-proxy, codex-rmcp-client, codex-rollout, codex-rollout-trace, codex-sandboxing, codex-skills-extension, codex-state, codex-tcp-tunnel, codex-thread-store, codex-tui, codex-utils-cli, codex-websocket-auth |
-| `codex-client` | codex-http-client |
+| [`codex-client`](crates/codex_client/) | codex-http-client |
 | `codex-cloud-client` | codex-http-client, codex-websocket-client |
 | `codex-cloud-config` | codex-backend-client, codex-config, codex-exec-server, codex-http-client, codex-keyring-store, codex-login, codex-otel, codex-protocol, codex-rmcp-client |
 | `codex-code-mode` | codex-code-mode-protocol, codex-http-client, codex-otel, codex-protocol |

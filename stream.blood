@@ -42,10 +42,8 @@ priv fn stream_retry(event: std.json.Cursor, kind: str) -> str needs { std.sys.C
 // Decode each transport read atomically and keep partial scalars across reads.
 fn consume_sse(mut child: codex_infinity_blood.response_limit.PolicyBody, endpoint: AuthorizedEndpoint, move bytes: std.bytes.Bytes, usage: bool, planning: bool) -> StreamResult needs { codex_infinity_blood.transport.Driver, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let first = true
-    let line = ""
+    let frames = codex_client.SseDecoder.new()
     let decoder = new_utf8()
-    let after_cr = false
-    let data = ""
     let state = Escape.Text
     let tags = assistant_parser(planning)
     let short_osc = false
@@ -74,27 +72,9 @@ fn consume_sse(mut child: codex_infinity_blood.response_limit.PolicyBody, endpoi
             .Err(err) => { std.sys.Stdio.eprintln(err.display_text()); return .Invalid },
             .Ok(decoded) => move decoded,
         }
-        let start: u64 = 0
-        for i in 0..text.len() {
-            let b = text.byte(i)
-            if after_cr {
-                after_cr = false
-                if b == 10 { start = i + 1; continue }
-            }
-            if b != 13 && b != 10 { continue }
-            after_cr = b == 13
-            let piece = text[start..i]
-            start = i + 1
-            if !line.is_empty() {
-                line.push(piece)
-                append_field(mut data, line)
-                line = ""
-                continue
-            }
-            if !piece.is_empty() {
-                append_field(mut data, piece)
-                continue
-            }
+        let at: u64 = 0
+        loop {
+            let .Some(data) = frames.next(text, mut at) else { break }
             if data.is_empty() { continue }
             let event = std.json.Cursor.new(data)
             child.check()?
@@ -120,17 +100,8 @@ fn consume_sse(mut child: codex_infinity_blood.response_limit.PolicyBody, endpoi
                 if !hint.is_empty() { std.sys.Stdio.eprintln("cib: server retry advice$hint") }
                 return .Invalid
             }
-            data = ""
         }
-        if !complete { line.push(text[start..text.len()]) }
     }
-}
-
-priv fn append_field(mut data: str, field: str) {
-    if !field.starts_with("data:") { return }
-    if !data.is_empty() { data.push("\n") }
-    let offset: u64 = if field.starts_with("data: ") { 6 } else { 5 }
-    data.push(field[offset..field.len()])
 }
 
 priv fn stream_usage(event: std.json.Cursor) -> str fails { std.json.Bad } {
