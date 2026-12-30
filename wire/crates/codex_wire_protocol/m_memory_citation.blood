@@ -1,0 +1,15 @@
+namespace codex_wire_protocol.m_memory_citation
+
+@derive(std.Json)
+pub struct MemoryCitation {
+    @std.Json(rename: "entries") pub f_entries: Vec<MemoryCitationEntry>
+    @std.Json(rename: "rolloutIds") pub f_rollout_ids: Vec<str>
+}
+
+@derive(std.Json)
+pub struct MemoryCitationEntry {
+    @std.Json(rename: "path") pub f_path: str
+    @std.Json(rename: "lineStart") pub f_line_start: u32
+    @std.Json(rename: "lineEnd") pub f_line_end: u32
+    @std.Json(rename: "note") pub f_note: str
+}

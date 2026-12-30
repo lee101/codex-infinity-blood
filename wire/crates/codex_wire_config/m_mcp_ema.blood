@@ -1,0 +1,7 @@
+namespace codex_wire_config.m_mcp_ema
+
+@derive(std.Json)
+pub enum McpEmaTokenEndpointAuthMethod {
+    @std.Json(rename: "client_secret_basic") VClientSecretBasic,
+    @std.Json(rename: "client_secret_post") VClientSecretPost,
+}

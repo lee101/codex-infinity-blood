@@ -1,0 +1,8 @@
+namespace codex_wire_codex_backend_openapi_models.m_models_delivered_toml_fragment
+
+@derive(std.Json)
+pub struct DeliveredTomlFragment {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "contents") pub f_contents: str
+}

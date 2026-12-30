@@ -1,0 +1,29 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_realtime_history
+
+@derive(std.Json)
+pub struct ThreadRealtimeListParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "sessionId") pub f_session_id: Option<str>
+    @std.Json(rename: "fromObservedAtMs") pub f_from_observed_at_ms: Option<i64>
+    @std.Json(rename: "toObservedAtMs") pub f_to_observed_at_ms: Option<i64>
+    @std.Json(rename: "order") pub f_order: Option<ThreadRealtimeOrder>
+    @std.Json(rename: "afterPosition") pub f_after_position: Option<u64>
+    @std.Json(rename: "eventId") pub f_event_id: Option<str>
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+    @std.Json(rename: "snapshotEnd") pub f_snapshot_end: Option<u64>
+    @std.Json(rename: "requiredThroughPosition") pub f_required_through_position: Option<u64>
+}
+
+@derive(std.Json)
+pub enum ThreadRealtimeOrder {
+    @std.Json(rename: "observedAt") VObservedAt,
+    @std.Json(rename: "position") VPosition,
+}
+
+@derive(std.Json)
+pub enum ThreadRealtimeCoverage {
+    @std.Json(rename: "unsupported") VUnsupported,
+    @std.Json(rename: "pending") VPending,
+    @std.Json(rename: "ready") VReady,
+}

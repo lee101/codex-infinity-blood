@@ -1,0 +1,8 @@
+namespace codex_wire_connectors.m_connector_runtime_mod
+
+@derive(std.Json)
+pub struct ConnectorRuntimeContextKey {
+    @std.Json(rename: "account_id") pub f_account_id: Option<str>
+    @std.Json(rename: "chatgpt_user_id") pub f_chatgpt_user_id: Option<str>
+    @std.Json(rename: "is_workspace_account") pub f_is_workspace_account: bool
+}

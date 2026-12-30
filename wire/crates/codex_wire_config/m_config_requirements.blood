@@ -1,0 +1,21 @@
+namespace codex_wire_config.m_config_requirements
+
+@derive(std.Json)
+pub enum NetworkDomainPermissionToml {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+pub enum NetworkUnixSocketPermissionToml {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+pub enum SandboxModeRequirement {
+    @std.Json(rename: "read-only") VReadOnly,
+    @std.Json(rename: "workspace-write") VWorkspaceWrite,
+    @std.Json(rename: "danger-full-access") VDangerFullAccess,
+    @std.Json(rename: "external-sandbox") VExternalSandbox,
+}

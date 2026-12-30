@@ -1,0 +1,16 @@
+namespace codex_wire_agent_identity.m_lib
+
+@derive(std.Json)
+pub struct AgentBillOfMaterials {
+    @std.Json(rename: "agent_version") pub f_agent_version: str
+    @std.Json(rename: "agent_harness_id") pub f_agent_harness_id: str
+    @std.Json(rename: "running_location") pub f_running_location: str
+}
+
+@derive(std.Json)
+pub struct AgentAssertionEnvelope {
+    @std.Json(rename: "agent_runtime_id") pub f_agent_runtime_id: str
+    @std.Json(rename: "task_id") pub f_task_id: str
+    @std.Json(rename: "timestamp") pub f_timestamp: str
+    @std.Json(rename: "signature") pub f_signature: str
+}

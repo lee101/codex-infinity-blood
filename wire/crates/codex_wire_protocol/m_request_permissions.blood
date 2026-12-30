@@ -1,0 +1,7 @@
+namespace codex_wire_protocol.m_request_permissions
+
+@derive(std.Json)
+pub enum PermissionGrantScope {
+    @std.Json(rename: "turn") VTurn,
+    @std.Json(rename: "session") VSession,
+}

@@ -1,0 +1,8 @@
+namespace codex_wire_git_utils.m_info
+
+@derive(std.Json)
+pub struct CommitLogEntry {
+    @std.Json(rename: "sha") pub f_sha: str
+    @std.Json(rename: "timestamp") pub f_timestamp: i64
+    @std.Json(rename: "subject") pub f_subject: str
+}

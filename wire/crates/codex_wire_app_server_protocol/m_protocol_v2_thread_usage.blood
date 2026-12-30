@@ -1,0 +1,23 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_thread_usage
+
+@derive(std.Json)
+pub struct ThreadUsage {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "estimatedUsageCreditsMicros") pub f_estimated_usage_credits_micros: i64
+    @std.Json(rename: "estimatedUsageUsdMicros") pub f_estimated_usage_usd_micros: Option<i64>
+    @std.Json(rename: "nativeUsageUsdMicros") pub f_native_usage_usd_micros: Option<i64>
+    @std.Json(rename: "groups") pub f_groups: Vec<ThreadUsageBreakdownGroup>
+}
+
+@derive(std.Json)
+pub struct ThreadUsageBreakdownGroup {
+    @std.Json(rename: "model") pub f_model: Option<str>
+    @std.Json(rename: "reasoningEffort") pub f_reasoning_effort: Option<str>
+    @std.Json(rename: "speed") pub f_speed: Option<str>
+    @std.Json(rename: "estimatedUsageCreditsMicros") pub f_estimated_usage_credits_micros: i64
+    @std.Json(rename: "netNewInputTokens") pub f_net_new_input_tokens: Option<i64>
+    @std.Json(rename: "cachedInputTokens") pub f_cached_input_tokens: Option<i64>
+    @std.Json(rename: "inputTokens") pub f_input_tokens: Option<i64>
+    @std.Json(rename: "outputTokens") pub f_output_tokens: Option<i64>
+    @std.Json(rename: "totalTokens") pub f_total_tokens: Option<i64>
+}

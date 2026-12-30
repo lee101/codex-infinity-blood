@@ -1,0 +1,6 @@
+namespace codex_wire_otel.m_config
+
+@derive(std.Json)
+pub struct StatsigMetricsSettings {
+    @std.Json(rename: "environment") pub f_environment: str
+}

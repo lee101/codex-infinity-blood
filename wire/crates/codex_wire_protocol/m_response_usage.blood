@@ -1,0 +1,7 @@
+namespace codex_wire_protocol.m_response_usage
+
+@derive(std.Json)
+pub struct ResponseUsageMetadata {
+    @std.Json(rename: "amount") pub f_amount: Option<str>
+    @std.Json(rename: "metadata") pub f_metadata: Option<std.json.Value>
+}

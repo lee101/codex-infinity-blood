@@ -1,0 +1,15 @@
+namespace codex_wire_app_server_transport.m_transport_remote_control_protocol
+
+@derive(std.Json, std.Eq, std.Ord, std.Hash)
+@std.Json(transparent)
+pub struct ClientId { pub value: str }
+
+@derive(std.Json, std.Eq, std.Ord, std.Hash)
+@std.Json(transparent)
+pub struct StreamId { pub value: str }
+
+@derive(std.Json)
+pub enum PongStatus {
+    @std.Json(rename: "active") VActive,
+    @std.Json(rename: "unknown") VUnknown,
+}

@@ -1,0 +1,21 @@
+namespace codex_wire_codex_backend_openapi_models.m_models_git_pull_request
+
+@derive(std.Json)
+pub struct GitPullRequest {
+    @std.Json(rename: "number") pub f_number: i32
+    @std.Json(rename: "url") pub f_url: str
+    @std.Json(rename: "state") pub f_state: str
+    @std.Json(rename: "merged") pub f_merged: bool
+    @std.Json(rename: "mergeable") pub f_mergeable: bool
+    @std.Json(rename: "draft", omit_empty: true) pub f_draft: Option<bool>
+    @std.Json(rename: "title", omit_empty: true) pub f_title: Option<str>
+    @std.Json(rename: "body", omit_empty: true) pub f_body: Option<str>
+    @std.Json(rename: "base", omit_empty: true) pub f_base: Option<str>
+    @std.Json(rename: "head", omit_empty: true) pub f_head: Option<str>
+    @std.Json(rename: "base_sha", omit_empty: true) pub f_base_sha: Option<str>
+    @std.Json(rename: "head_sha", omit_empty: true) pub f_head_sha: Option<str>
+    @std.Json(rename: "merge_commit_sha", omit_empty: true) pub f_merge_commit_sha: Option<str>
+    @std.Json(rename: "comments", omit_empty: true) pub f_comments: Option<std.json.Value>
+    @std.Json(rename: "diff", omit_empty: true) pub f_diff: Option<std.json.Value>
+    @std.Json(rename: "user", omit_empty: true) pub f_user: Option<std.json.Value>
+}

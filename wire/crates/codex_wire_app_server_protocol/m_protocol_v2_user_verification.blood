@@ -1,0 +1,90 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_user_verification
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct UserVerificationProof {
+    @std.Json(rename: "credentialId") pub f_credential_id: str
+    @std.Json(rename: "signature") pub f_signature: str
+}
+
+@derive(std.Json)
+pub enum UserVerificationUnavailableReason {
+    @std.Json(rename: "credentialMissing") VCredentialMissing,
+    @std.Json(rename: "biometricsUnavailable") VBiometricsUnavailable,
+    @std.Json(rename: "providerUnavailable") VProviderUnavailable,
+}
+
+@derive(std.Json)
+pub enum UserVerificationCancellationReason {
+    @std.Json(rename: "userCancelled") VUserCancelled,
+    @std.Json(rename: "interrupted") VInterrupted,
+}
+
+@derive(std.Json)
+pub enum UserVerificationFailureReason {
+    @std.Json(rename: "authenticationFailed") VAuthenticationFailed,
+    @std.Json(rename: "timeout") VTimeout,
+    @std.Json(rename: "providerError") VProviderError,
+    @std.Json(rename: "serviceError") VServiceError,
+}
+
+@derive(std.Json)
+pub enum UserVerificationInvalidRequestReason {
+    @std.Json(rename: "invalidParams") VInvalidParams,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct UserVerificationStatusParams {
+}
+
+@derive(std.Json)
+pub struct UserVerificationStatusResponse {
+    @std.Json(rename: "credentialId") pub f_credential_id: Option<str>
+    @std.Json(rename: "unavailableReason") pub f_unavailable_reason: Option<UserVerificationUnavailableReason>
+    @std.Json(rename: "unavailableMessage") pub f_unavailable_message: Option<str>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct UserVerificationEnrollParams {
+}
+
+@derive(std.Json)
+pub struct UserVerificationEnrollResponse {
+    @std.Json(rename: "credentialId") pub f_credential_id: str
+    @std.Json(rename: "algorithm") pub f_algorithm: Option<str>
+    @std.Json(rename: "publicKey") pub f_public_key: Option<str>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct UserVerificationDeleteParams {
+}
+
+@derive(std.Json)
+pub struct UserVerificationDeleteResponse {
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct UserVerificationVerifyParams {
+    @std.Json(rename: "challenge") pub f_challenge: str
+    @std.Json(rename: "title") pub f_title: str
+    @std.Json(rename: "description") pub f_description: str
+}
+
+@derive(std.Json)
+pub struct UserVerificationVerifyResponse {
+    @std.Json(rename: "proof") pub f_proof: UserVerificationProof
+    @std.Json(rename: "biometricType") pub f_biometric_type: Option<UserVerificationBiometricType>
+}
+
+@derive(std.Json)
+pub enum UserVerificationBiometricType {
+    @std.Json(rename: "fingerprint") VFingerprint,
+}
+
+@derive(std.Json)
+pub struct UserVerificationCancelResponse {
+}

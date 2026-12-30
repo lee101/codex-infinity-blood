@@ -1,0 +1,10 @@
+namespace codex_wire_core.m_environment_selection_state
+
+@derive(std.Json)
+pub enum EnvironmentStatus {
+    @std.Json(rename: "starting") VStarting,
+    @std.Json(rename: "available") VAvailable,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "reconnecting") VReconnecting,
+    @std.Json(rename: "offline") VOffline,
+}

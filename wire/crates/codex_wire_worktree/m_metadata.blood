@@ -1,0 +1,8 @@
+namespace codex_wire_worktree.m_metadata
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct OwnerRecord {
+    @std.Json(rename: "version") pub f_version: u8
+    @std.Json(rename: "ownerThreadId") pub f_owner_thread_id: str
+}

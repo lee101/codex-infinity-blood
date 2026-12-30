@@ -1,0 +1,8 @@
+namespace codex_wire_config.m_hook_config
+
+@derive(std.Json)
+pub struct HookStateToml {
+    @std.Json(rename: "enabled", omit_empty: true) pub f_enabled: Option<bool>
+    @std.Json(rename: "trusted_hash", omit_empty: true) pub f_trusted_hash: Option<str>
+    @std.Json(rename: "trusted_content_hash", omit_empty: true) pub f_trusted_content_hash: Option<str>
+}

@@ -1,0 +1,70 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_model
+
+@derive(std.Json)
+pub enum MultiAgentVersion {
+    @std.Json(rename: "disabled") VDisabled,
+    @std.Json(rename: "v1") VV1,
+    @std.Json(rename: "v2") VV2,
+}
+
+@derive(std.Json)
+pub struct ModelProviderCapabilitiesReadParams {
+}
+
+@derive(std.Json)
+pub struct ModelProviderCapabilitiesReadResponse {
+    @std.Json(rename: "imageGeneration") pub f_image_generation: bool
+    @std.Json(rename: "webSearch") pub f_web_search: bool
+}
+
+@derive(std.Json)
+pub struct ModelListParams {
+    @std.Json(rename: "modelProvider") pub f_model_provider: Option<str>
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+    @std.Json(rename: "includeHidden") pub f_include_hidden: Option<bool>
+}
+
+@derive(std.Json)
+pub struct ModelAvailabilityNux {
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct ModelServiceTier {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "description") pub f_description: str
+}
+
+@derive(std.Json)
+pub struct ModelUpgradeInfo {
+    @std.Json(rename: "model") pub f_model: str
+    @std.Json(rename: "upgradeCopy") pub f_upgrade_copy: Option<str>
+    @std.Json(rename: "modelLink") pub f_model_link: Option<str>
+    @std.Json(rename: "migrationMarkdown") pub f_migration_markdown: Option<str>
+    @std.Json(rename: "retirementAt") pub f_retirement_at: Option<i64>
+}
+
+@derive(std.Json)
+pub struct ModelListChangedNotification {
+    @std.Json(rename: "modelProvider") pub f_model_provider: str
+}
+
+@derive(std.Json)
+pub struct TurnModerationMetadataNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "metadata") pub f_metadata: std.json.Value
+}
+
+@derive(std.Json)
+pub struct ModelSafetyBufferingUpdatedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "model") pub f_model: str
+    @std.Json(rename: "useCases") pub f_use_cases: Vec<str>
+    @std.Json(rename: "reasons") pub f_reasons: Vec<str>
+    @std.Json(rename: "showBufferingUi") pub f_show_buffering_ui: bool
+    @std.Json(rename: "fasterModel") pub f_faster_model: Option<str>
+}

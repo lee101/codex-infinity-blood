@@ -1,0 +1,256 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_config
+
+@derive(std.Json)
+pub enum AppToolApproval {
+    @std.Json(rename: "auto") VAuto,
+    @std.Json(rename: "prompt") VPrompt,
+    @std.Json(rename: "writes") VWrites,
+    @std.Json(rename: "approve") VApprove,
+}
+
+@derive(std.Json)
+pub enum MergeStrategy {
+    @std.Json(rename: "replace") VReplace,
+    @std.Json(rename: "upsert") VUpsert,
+}
+
+@derive(std.Json)
+pub enum WriteStatus {
+    @std.Json(rename: "ok") VOk,
+    @std.Json(rename: "okOverridden") VOkOverridden,
+}
+
+@derive(std.Json)
+pub enum ConfigWriteErrorCode {
+    @std.Json(rename: "configLayerReadonly") VConfigLayerReadonly,
+    @std.Json(rename: "configRequirementReadonly") VConfigRequirementReadonly,
+    @std.Json(rename: "configVersionConflict") VConfigVersionConflict,
+    @std.Json(rename: "configValidationError") VConfigValidationError,
+    @std.Json(rename: "configPathNotFound") VConfigPathNotFound,
+    @std.Json(rename: "configSchemaUnknownKey") VConfigSchemaUnknownKey,
+    @std.Json(rename: "userLayerNotFound") VUserLayerNotFound,
+}
+
+@derive(std.Json)
+pub enum CliAuthCredentialsStoreMode {
+    @std.Json(rename: "file") VFile,
+    @std.Json(rename: "keyring") VKeyring,
+    @std.Json(rename: "auto") VAuto,
+    @std.Json(rename: "ephemeral") VEphemeral,
+}
+
+@derive(std.Json)
+pub struct WorkspaceAnnouncement {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "message") pub f_message: str
+    @std.Json(rename: "title") pub f_title: Option<str>
+    @std.Json(rename: "buttonLabel") pub f_button_label: Option<str>
+}
+
+@derive(std.Json)
+pub struct AutoReviewRequirements {
+    @std.Json(rename: "requiredOnModels") pub f_required_on_models: Option<Vec<str>>
+    @std.Json(rename: "ignoreRules") pub f_ignore_rules: Option<Vec<str>>
+}
+
+@derive(std.Json)
+pub struct FeedbackRequirements {
+    @std.Json(rename: "enabled") pub f_enabled: Option<bool>
+}
+
+@derive(std.Json)
+pub struct OtelToolResultLogConfig {
+    @std.Json(rename: "max_bytes") pub f_max_bytes: u64
+}
+
+@derive(std.Json)
+pub enum OtelHttpProtocol {
+    @std.Json(rename: "binary") VBinary,
+    @std.Json(rename: "json") VJson,
+}
+
+@derive(std.Json)
+pub struct BrowserUseExtensionRequirements {
+    @std.Json(rename: "requestHeaders") pub f_request_headers: Option<Vec<RequestHeader>>
+}
+
+@derive(std.Json)
+pub struct RequestHeader {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "value") pub f_value: str
+}
+
+@derive(std.Json)
+pub struct BrowserUseOriginPolicy {
+    @std.Json(rename: "access") pub f_access: Option<AllowDenyRequirement>
+    @std.Json(rename: "downloads") pub f_downloads: Option<AllowDenyRequirement>
+    @std.Json(rename: "uploads") pub f_uploads: Option<AllowDenyRequirement>
+    @std.Json(rename: "fullCdpAccess") pub f_full_cdp_access: Option<AllowDenyRequirement>
+    @std.Json(rename: "autoReview") pub f_auto_review: Option<AllowDenyRequirement>
+    @std.Json(rename: "persistentApproval") pub f_persistent_approval: Option<bool>
+    @std.Json(rename: "accessApprovalLifetime") pub f_access_approval_lifetime: Option<BrowserUseAccessApprovalLifetime>
+}
+
+@derive(std.Json)
+pub enum AllowDenyRequirement {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+pub enum BrowserUseAccessApprovalLifetime {
+    @std.Json(rename: "turn") VTurn,
+    @std.Json(rename: "thread") VThread,
+}
+
+@derive(std.Json)
+pub struct ComputerUseWindowsExeRequirement {
+    @std.Json(rename: "publisherName") pub f_publisher_name: str
+    @std.Json(rename: "productName") pub f_product_name: str
+    @std.Json(rename: "binaryName") pub f_binary_name: Option<str>
+    @std.Json(rename: "access") pub f_access: AllowDenyRequirement
+}
+
+@derive(std.Json)
+pub struct InAppBrowserRequirements {
+    @std.Json(rename: "allowExternalBrowserSettingsImport") pub f_allow_external_browser_settings_import: Option<bool>
+}
+
+@derive(std.Json)
+pub enum ConfiguredHookFailurePolicy {
+    @std.Json(rename: "continue") VContinue,
+    @std.Json(rename: "block") VBlock,
+}
+
+@derive(std.Json)
+pub enum NetworkDomainPermission {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+pub enum NetworkUnixSocketPermission {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+pub enum ResidencyRequirement {
+    @std.Json(rename: "us") VUs,
+}
+
+@derive(std.Json)
+pub enum ExternalAgentConfigMigrationItemType {
+    @std.Json(rename: "AGENTS_MD") VAgentsMd,
+    @std.Json(rename: "CONFIG") VConfig,
+    @std.Json(rename: "SKILLS") VSkills,
+    @std.Json(rename: "PLUGINS") VPlugins,
+    @std.Json(rename: "MCP_SERVER_CONFIG") VMcpServerConfig,
+    @std.Json(rename: "SUBAGENTS") VSubagents,
+    @std.Json(rename: "HOOKS") VHooks,
+    @std.Json(rename: "COMMANDS") VCommands,
+    @std.Json(rename: "MEMORY") VMemory,
+    @std.Json(rename: "SESSIONS") VSessions,
+}
+
+@derive(std.Json)
+pub struct PluginsMigration {
+    @std.Json(rename: "marketplaceName") pub f_marketplace_name: str
+    @std.Json(rename: "pluginNames") pub f_plugin_names: Vec<str>
+}
+
+@derive(std.Json)
+pub struct SkillMigration {
+    @std.Json(rename: "name") pub f_name: str
+}
+
+@derive(std.Json)
+pub struct McpServerMigration {
+    @std.Json(rename: "name") pub f_name: str
+}
+
+@derive(std.Json)
+pub struct HookMigration {
+    @std.Json(rename: "name") pub f_name: str
+}
+
+@derive(std.Json)
+pub struct SubagentMigration {
+    @std.Json(rename: "name") pub f_name: str
+}
+
+@derive(std.Json)
+pub struct CommandMigration {
+    @std.Json(rename: "name") pub f_name: str
+}
+
+@derive(std.Json)
+pub struct ExternalAgentConfigImportResponse {
+    @std.Json(rename: "importId") pub f_import_id: str
+}
+
+@derive(std.Json)
+pub struct ExternalAgentConfigImportHistoryRecordResponse {
+    @std.Json(rename: "importId") pub f_import_id: str
+}
+
+@derive(std.Json)
+pub enum ExternalAgentImportedConnectorSource {
+    @std.Json(rename: "remoteMcpServersConfig") VRemoteMcpServersConfig,
+}
+
+@derive(std.Json)
+pub struct ExternalAgentImportedConnectorCandidate {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "sessionCount") pub f_session_count: u32
+    @std.Json(rename: "source") pub f_source: ExternalAgentImportedConnectorSource
+}
+
+@derive(std.Json)
+pub enum ExternalAgentDetectedConnectorSource {
+    @std.Json(rename: "remoteMcpServersConfig") VRemoteMcpServersConfig,
+    @std.Json(rename: "sessionToolUse") VSessionToolUse,
+}
+
+@derive(std.Json)
+pub struct ExternalAgentDetectedConnectorCandidate {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "sessionCount") pub f_session_count: u32
+    @std.Json(rename: "source") pub f_source: ExternalAgentDetectedConnectorSource
+}
+
+@derive(std.Json)
+pub struct ConfigValueWriteParams {
+    @std.Json(rename: "keyPath") pub f_key_path: str
+    @std.Json(rename: "value") pub f_value: std.json.Value
+    @std.Json(rename: "mergeStrategy") pub f_merge_strategy: MergeStrategy
+    @std.Json(rename: "filePath") pub f_file_path: Option<str>
+    @std.Json(rename: "expectedVersion") pub f_expected_version: Option<str>
+}
+
+@derive(std.Json)
+pub struct ConfigEdit {
+    @std.Json(rename: "keyPath") pub f_key_path: str
+    @std.Json(rename: "value") pub f_value: std.json.Value
+    @std.Json(rename: "mergeStrategy") pub f_merge_strategy: MergeStrategy
+}
+
+@derive(std.Json)
+pub struct TextPosition {
+    @std.Json(rename: "line") pub f_line: u64
+    @std.Json(rename: "column") pub f_column: u64
+}
+
+@derive(std.Json)
+pub struct TextRange {
+    @std.Json(rename: "start") pub f_start: TextPosition
+    @std.Json(rename: "end") pub f_end: TextPosition
+}
+
+@derive(std.Json)
+pub struct ConfigWarningNotification {
+    @std.Json(rename: "summary") pub f_summary: str
+    @std.Json(rename: "details") pub f_details: Option<str>
+    @std.Json(rename: "path", omit_empty: true) pub f_path: Option<str>
+    @std.Json(rename: "range", omit_empty: true) pub f_range: Option<TextRange>
+}

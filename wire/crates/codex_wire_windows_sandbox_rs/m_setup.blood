@@ -1,0 +1,24 @@
+namespace codex_wire_windows_sandbox_rs.m_setup
+
+@derive(std.Json)
+pub struct SetupMarker {
+    @std.Json(rename: "version") pub f_version: u32
+    @std.Json(rename: "offline_username") pub f_offline_username: str
+    @std.Json(rename: "online_username") pub f_online_username: str
+    @std.Json(rename: "created_at") pub f_created_at: Option<str>
+    @std.Json(rename: "proxy_ports", default: true) pub f_proxy_ports: Vec<u16>
+    @std.Json(rename: "allow_local_binding", default: true) pub f_allow_local_binding: bool
+}
+
+@derive(std.Json)
+pub struct SandboxUserRecord {
+    @std.Json(rename: "username") pub f_username: str
+    @std.Json(rename: "password") pub f_password: str
+}
+
+@derive(std.Json)
+pub struct SandboxUsersFile {
+    @std.Json(rename: "version") pub f_version: u32
+    @std.Json(rename: "offline") pub f_offline: SandboxUserRecord
+    @std.Json(rename: "online") pub f_online: SandboxUserRecord
+}

@@ -1,0 +1,11 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_thread_list
+
+@derive(std.Json)
+pub struct ThreadImageRef {
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "itemId") pub f_item_id: str
+    @std.Json(rename: "index") pub f_index: u32
+    @std.Json(rename: "width") pub f_width: Option<u32>
+    @std.Json(rename: "height") pub f_height: Option<u32>
+    @std.Json(rename: "sourceKey") pub f_source_key: Option<str>
+}

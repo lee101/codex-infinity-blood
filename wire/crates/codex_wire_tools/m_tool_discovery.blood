@@ -1,0 +1,13 @@
+namespace codex_wire_tools.m_tool_discovery
+
+@derive(std.Json)
+pub enum DiscoverableToolType {
+    @std.Json(rename: "connector") VConnector,
+    @std.Json(rename: "plugin") VPlugin,
+}
+
+@derive(std.Json)
+pub enum DiscoverableToolAction {
+    @std.Json(rename: "install") VInstall,
+    @std.Json(rename: "enable") VEnable,
+}

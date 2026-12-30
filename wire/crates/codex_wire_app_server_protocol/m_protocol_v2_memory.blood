@@ -1,0 +1,22 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_memory
+
+@derive(std.Json)
+pub struct ThreadMemoryReadParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadMemoryReadResponse {
+    @std.Json(rename: "summary") pub f_summary: Option<str>
+}
+
+@derive(std.Json)
+pub struct MemoryStatusParams {
+    @std.Json(rename: "minConsolidatedThreads") pub f_min_consolidated_threads: Option<u32>
+}
+
+@derive(std.Json)
+pub struct MemoryStatusResponse {
+    @std.Json(rename: "v2ConsolidatedThreads") pub f_v2_consolidated_threads: u32
+    @std.Json(rename: "v2Ready") pub f_v2_ready: bool
+}

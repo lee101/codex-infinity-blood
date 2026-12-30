@@ -1,0 +1,7 @@
+namespace codex_wire_config.m_browser_computer_use_requirements
+
+@derive(std.Json)
+pub enum AllowDenyRequirementToml {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}

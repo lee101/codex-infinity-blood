@@ -1,0 +1,8 @@
+namespace codex_wire_rollout_trace.m_raw_event
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum RawToolCallRequester {
+    @std.Json(rename: "model") VModel,
+    @std.Json(rename: "code_cell") VCodeCell { @std.Json(rename: "runtime_cell_id") f_runtime_cell_id: str },
+}

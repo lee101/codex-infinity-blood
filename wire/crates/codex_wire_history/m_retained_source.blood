@@ -1,0 +1,15 @@
+namespace codex_wire_history.m_retained_source
+
+@derive(std.Json)
+pub struct RetainedSourceId {
+    @std.Json(rename: "message_id") pub f_message_id: str
+    @std.Json(rename: "turn_id") pub f_turn_id: str
+    @std.Json(rename: "role") pub f_role: RetainedSourceRole
+}
+
+@derive(std.Json)
+pub enum RetainedSourceRole {
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "assistant") VAssistant,
+    @std.Json(rename: "sender") VSender,
+}

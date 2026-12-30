@@ -1,0 +1,7 @@
+namespace codex_wire_core_plugin_common.m_installed
+
+@derive(std.Json)
+pub struct RemotePluginInstallMetadata {
+    @std.Json(rename: "schema_version") pub f_schema_version: u8
+    @std.Json(rename: "remote_plugin_id") pub f_remote_plugin_id: str
+}

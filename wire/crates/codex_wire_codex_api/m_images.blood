@@ -1,0 +1,22 @@
+namespace codex_wire_codex_api.m_images
+
+@derive(std.Json)
+pub struct GifOptions {
+    @std.Json(rename: "frame_count", omit_empty: true) pub f_frame_count: Option<u32>
+    @std.Json(rename: "frame_duration_ms", omit_empty: true) pub f_frame_duration_ms: Option<u32>
+}
+
+@derive(std.Json)
+pub enum ImageBackground {
+    @std.Json(rename: "transparent") VTransparent,
+    @std.Json(rename: "opaque") VOpaque,
+    @std.Json(rename: "auto") VAuto,
+}
+
+@derive(std.Json)
+pub enum ImageQuality {
+    @std.Json(rename: "low") VLow,
+    @std.Json(rename: "medium") VMedium,
+    @std.Json(rename: "high") VHigh,
+    @std.Json(rename: "auto") VAuto,
+}

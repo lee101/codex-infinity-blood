@@ -1,0 +1,283 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_mcp
+
+@derive(std.Json)
+pub struct ListMcpServerStatusParams {
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+    @std.Json(rename: "detail") pub f_detail: Option<McpServerStatusDetail>
+    @std.Json(rename: "threadId") pub f_thread_id: Option<str>
+    @std.Json(rename: "serverName") pub f_server_name: Option<str>
+    @std.Json(rename: "connectorId") pub f_connector_id: Option<str>
+    @std.Json(rename: "environmentId") pub f_environment_id: Option<str>
+}
+
+@derive(std.Json)
+pub enum McpServerStatusDetail {
+    @std.Json(rename: "full") VFull,
+    @std.Json(rename: "toolsAndAuthOnly") VToolsAndAuthOnly,
+}
+
+@derive(std.Json)
+pub struct McpServerEventStreamStartParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "server") pub f_server: str
+    @std.Json(rename: "subscriptionId") pub f_subscription_id: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "arguments") pub f_arguments: std.json.Value
+    @std.Json(rename: "_meta") pub f_meta: Option<std.json.Value>
+}
+
+@derive(std.Json)
+pub struct McpServerEventStreamStartResponse {
+}
+
+@derive(std.Json)
+pub struct McpServerEventStreamStopParams {
+    @std.Json(rename: "subscriptionId") pub f_subscription_id: str
+}
+
+@derive(std.Json)
+pub struct McpServerEventStreamStopResponse {
+}
+
+@derive(std.Json)
+pub struct McpServerEventNotification {
+    @std.Json(rename: "method") pub f_method: str
+    @std.Json(rename: "params") pub f_params: std.json.Value
+}
+
+@derive(std.Json)
+pub struct McpServerEventStreamNotification {
+    @std.Json(rename: "subscriptionId") pub f_subscription_id: str
+    @std.Json(rename: "notification") pub f_notification: McpServerEventNotification
+}
+
+@derive(std.Json)
+pub struct McpServerToolCallParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "server") pub f_server: str
+    @std.Json(rename: "environmentId") pub f_environment_id: Option<str>
+    @std.Json(rename: "tool") pub f_tool: str
+    @std.Json(rename: "arguments", omit_empty: true) pub f_arguments: Option<std.json.Value>
+    @std.Json(rename: "_meta", omit_empty: true) pub f_meta: Option<std.json.Value>
+}
+
+@derive(std.Json)
+pub struct McpServerToolCallResponse {
+    @std.Json(rename: "content") pub f_content: Vec<std.json.Value>
+    @std.Json(rename: "structuredContent", omit_empty: true) pub f_structured_content: Option<std.json.Value>
+    @std.Json(rename: "isError", omit_empty: true) pub f_is_error: Option<bool>
+    @std.Json(rename: "_meta", omit_empty: true) pub f_meta: Option<std.json.Value>
+}
+
+@derive(std.Json)
+pub struct McpToolCallResult {
+    @std.Json(rename: "content") pub f_content: Vec<std.json.Value>
+    @std.Json(rename: "structuredContent") pub f_structured_content: Option<std.json.Value>
+    @std.Json(rename: "_meta") pub f_meta: Option<std.json.Value>
+}
+
+@derive(std.Json)
+pub struct McpToolCallError {
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct McpServerRefreshParams {
+}
+
+@derive(std.Json)
+pub struct McpServerRefreshResponse {
+}
+
+@derive(std.Json)
+pub struct McpServerOauthLoginParams {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "environmentId") pub f_environment_id: Option<str>
+    @std.Json(rename: "threadId") pub f_thread_id: Option<str>
+    @std.Json(rename: "clientRegistration") pub f_client_registration: Option<McpServerOauthClientRegistration>
+    @std.Json(rename: "scopes", omit_empty: true) pub f_scopes: Option<Vec<str>>
+    @std.Json(rename: "timeoutSecs", omit_empty: true) pub f_timeout_secs: Option<i64>
+}
+
+@derive(std.Json)
+pub enum McpServerOauthClientRegistration {
+    @std.Json(rename: "auto") VAuto,
+    @std.Json(rename: "cimd") VCimd,
+    @std.Json(rename: "dcr") VDcr,
+}
+
+@derive(std.Json)
+pub struct McpServerOauthLoginResponse {
+    @std.Json(rename: "authorizationUrl") pub f_authorization_url: str
+    @std.Json(rename: "loginId") pub f_login_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct McpToolCallProgressNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "itemId") pub f_item_id: str
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct McpServerOauthLoginCompletedNotification {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "threadId") pub f_thread_id: Option<str>
+    @std.Json(rename: "loginId") pub f_login_id: Option<str>
+    @std.Json(rename: "success") pub f_success: bool
+    @std.Json(rename: "error", omit_empty: true) pub f_error: Option<str>
+}
+
+@derive(std.Json)
+pub enum McpServerStartupState {
+    @std.Json(rename: "starting") VStarting,
+    @std.Json(rename: "ready") VReady,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "cancelled") VCancelled,
+}
+
+@derive(std.Json)
+pub enum McpServerElicitationAction {
+    @std.Json(rename: "accept") VAccept,
+    @std.Json(rename: "decline") VDecline,
+    @std.Json(rename: "cancel") VCancel,
+}
+
+@derive(std.Json)
+pub enum McpElicitationObjectType {
+    @std.Json(rename: "object") VObject,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct McpElicitationStringSchema {
+    @std.Json(rename: "type") pub f_type_: McpElicitationStringType
+    @std.Json(rename: "title", omit_empty: true) pub f_title: Option<str>
+    @std.Json(rename: "description", omit_empty: true) pub f_description: Option<str>
+    @std.Json(rename: "minLength", omit_empty: true) pub f_min_length: Option<u32>
+    @std.Json(rename: "maxLength", omit_empty: true) pub f_max_length: Option<u32>
+    @std.Json(rename: "format", omit_empty: true) pub f_format: Option<McpElicitationStringFormat>
+    @std.Json(rename: "default", omit_empty: true) pub f_default: Option<str>
+}
+
+@derive(std.Json)
+pub enum McpElicitationStringType {
+    @std.Json(rename: "string") VString,
+}
+
+@derive(std.Json)
+pub enum McpElicitationStringFormat {
+    @std.Json(rename: "email") VEmail,
+    @std.Json(rename: "uri") VUri,
+    @std.Json(rename: "date") VDate,
+    @std.Json(rename: "date-time") VDateTime,
+}
+
+@derive(std.Json)
+pub enum McpElicitationNumberType {
+    @std.Json(rename: "number") VNumber,
+    @std.Json(rename: "integer") VInteger,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct McpElicitationBooleanSchema {
+    @std.Json(rename: "type") pub f_type_: McpElicitationBooleanType
+    @std.Json(rename: "title", omit_empty: true) pub f_title: Option<str>
+    @std.Json(rename: "description", omit_empty: true) pub f_description: Option<str>
+    @std.Json(rename: "default", omit_empty: true) pub f_default: Option<bool>
+}
+
+@derive(std.Json)
+pub enum McpElicitationBooleanType {
+    @std.Json(rename: "boolean") VBoolean,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct McpElicitationLegacyTitledEnumSchema {
+    @std.Json(rename: "type") pub f_type_: McpElicitationStringType
+    @std.Json(rename: "title", omit_empty: true) pub f_title: Option<str>
+    @std.Json(rename: "description", omit_empty: true) pub f_description: Option<str>
+    @std.Json(rename: "enum") pub f_enum_: Vec<str>
+    @std.Json(rename: "enumNames", omit_empty: true) pub f_enum_names: Option<Vec<str>>
+    @std.Json(rename: "default", omit_empty: true) pub f_default: Option<str>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct McpElicitationUntitledSingleSelectEnumSchema {
+    @std.Json(rename: "type") pub f_type_: McpElicitationStringType
+    @std.Json(rename: "title", omit_empty: true) pub f_title: Option<str>
+    @std.Json(rename: "description", omit_empty: true) pub f_description: Option<str>
+    @std.Json(rename: "enum") pub f_enum_: Vec<str>
+    @std.Json(rename: "default", omit_empty: true) pub f_default: Option<str>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct McpElicitationTitledSingleSelectEnumSchema {
+    @std.Json(rename: "type") pub f_type_: McpElicitationStringType
+    @std.Json(rename: "title", omit_empty: true) pub f_title: Option<str>
+    @std.Json(rename: "description", omit_empty: true) pub f_description: Option<str>
+    @std.Json(rename: "oneOf") pub f_one_of: Vec<McpElicitationConstOption>
+    @std.Json(rename: "default", omit_empty: true) pub f_default: Option<str>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct McpElicitationUntitledMultiSelectEnumSchema {
+    @std.Json(rename: "type") pub f_type_: McpElicitationArrayType
+    @std.Json(rename: "title", omit_empty: true) pub f_title: Option<str>
+    @std.Json(rename: "description", omit_empty: true) pub f_description: Option<str>
+    @std.Json(rename: "minItems", omit_empty: true) pub f_min_items: Option<u64>
+    @std.Json(rename: "maxItems", omit_empty: true) pub f_max_items: Option<u64>
+    @std.Json(rename: "items") pub f_items: McpElicitationUntitledEnumItems
+    @std.Json(rename: "default", omit_empty: true) pub f_default: Option<Vec<str>>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct McpElicitationTitledMultiSelectEnumSchema {
+    @std.Json(rename: "type") pub f_type_: McpElicitationArrayType
+    @std.Json(rename: "title", omit_empty: true) pub f_title: Option<str>
+    @std.Json(rename: "description", omit_empty: true) pub f_description: Option<str>
+    @std.Json(rename: "minItems", omit_empty: true) pub f_min_items: Option<u64>
+    @std.Json(rename: "maxItems", omit_empty: true) pub f_max_items: Option<u64>
+    @std.Json(rename: "items") pub f_items: McpElicitationTitledEnumItems
+    @std.Json(rename: "default", omit_empty: true) pub f_default: Option<Vec<str>>
+}
+
+@derive(std.Json)
+pub enum McpElicitationArrayType {
+    @std.Json(rename: "array") VArray,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct McpElicitationUntitledEnumItems {
+    @std.Json(rename: "type") pub f_type_: McpElicitationStringType
+    @std.Json(rename: "enum") pub f_enum_: Vec<str>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct McpElicitationTitledEnumItems {
+    @std.Json(rename: "anyOf", alias: "oneOf") pub f_any_of: Vec<McpElicitationConstOption>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct McpElicitationConstOption {
+    @std.Json(rename: "const") pub f_const_: str
+    @std.Json(rename: "title") pub f_title: str
+}
+
+@derive(std.Json)
+pub struct McpServerElicitationRequestResponse {
+    @std.Json(rename: "action") pub f_action: McpServerElicitationAction
+    @std.Json(rename: "content") pub f_content: Option<std.json.Value>
+    @std.Json(rename: "_meta") pub f_meta: Option<std.json.Value>
+}

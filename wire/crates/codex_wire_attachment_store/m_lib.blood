@@ -1,0 +1,18 @@
+namespace codex_wire_attachment_store.m_lib
+
+@derive(std.Json)
+pub struct ImageMetadata {
+    @std.Json(rename: "width", omit_empty: true) pub f_width: Option<u32>
+    @std.Json(rename: "height", omit_empty: true) pub f_height: Option<u32>
+}
+
+@derive(std.Json)
+pub struct AudioMetadata {
+    @std.Json(rename: "duration_ms", omit_empty: true) pub f_duration_ms: Option<u64>
+}
+
+@derive(std.Json)
+pub enum UploadResult {
+    @std.Json(rename: "Inline") VInline { @std.Json(rename: "bytes") f_bytes: Vec<u8> },
+    @std.Json(rename: "File") VFile { @std.Json(rename: "file_id") f_file_id: str },
+}

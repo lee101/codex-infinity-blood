@@ -1,0 +1,7 @@
+namespace codex_wire_history.m_guardian_history
+
+@derive(std.Json)
+pub struct GuardianRetainedOmissions {
+    @std.Json(rename: "user_instructions") pub f_user_instructions: bool
+    @std.Json(rename: "assistant_context") pub f_assistant_context: bool
+}

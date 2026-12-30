@@ -1,0 +1,7 @@
+namespace codex_wire_utils_path_uri.m_lib
+
+@derive(std.Json)
+pub enum PathConvention {
+    @std.Json(rename: "posix") VPosix,
+    @std.Json(rename: "windows") VWindows,
+}

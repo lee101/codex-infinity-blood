@@ -1,0 +1,38 @@
+namespace codex_wire_rollout_trace.m_model_conversation
+
+@derive(std.Json)
+pub enum ConversationRole {
+    @std.Json(rename: "system") VSystem,
+    @std.Json(rename: "developer") VDeveloper,
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "assistant") VAssistant,
+    @std.Json(rename: "tool") VTool,
+}
+
+@derive(std.Json)
+pub enum ConversationChannel {
+    @std.Json(rename: "analysis") VAnalysis,
+    @std.Json(rename: "commentary") VCommentary,
+    @std.Json(rename: "final") VFinal,
+    @std.Json(rename: "summary") VSummary,
+}
+
+@derive(std.Json)
+pub enum ConversationItemKind {
+    @std.Json(rename: "message") VMessage,
+    @std.Json(rename: "reasoning") VReasoning,
+    @std.Json(rename: "function_call") VFunctionCall,
+    @std.Json(rename: "function_call_output") VFunctionCallOutput,
+    @std.Json(rename: "custom_tool_call") VCustomToolCall,
+    @std.Json(rename: "custom_tool_call_output") VCustomToolCallOutput,
+    @std.Json(rename: "compaction_marker") VCompactionMarker,
+}
+
+@derive(std.Json)
+pub struct TokenUsage {
+    @std.Json(rename: "input_tokens") pub f_input_tokens: u64
+    @std.Json(rename: "cached_input_tokens") pub f_cached_input_tokens: u64
+    @std.Json(rename: "cache_write_input_tokens", default: true) pub f_cache_write_input_tokens: u64
+    @std.Json(rename: "output_tokens") pub f_output_tokens: u64
+    @std.Json(rename: "reasoning_output_tokens") pub f_reasoning_output_tokens: u64
+}

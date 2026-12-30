@@ -1,0 +1,13 @@
+namespace codex_wire_windows_sandbox_rs.m_runtime_ownership
+
+@derive(std.Json)
+pub enum SetupRuntime {
+    @std.Json(rename: "legacy") VLegacy,
+    @std.Json(rename: "registered") VRegistered,
+}
+
+@derive(std.Json)
+pub enum SandboxRuntimeAccount {
+    @std.Json(rename: "offline") VOffline,
+    @std.Json(rename: "online") VOnline,
+}

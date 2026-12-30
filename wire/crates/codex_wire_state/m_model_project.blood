@@ -1,0 +1,6 @@
+namespace codex_wire_state.m_model_project
+
+@derive(std.Json)
+pub struct ProjectRoot {
+    @std.Json(rename: "path") pub f_path: str
+}

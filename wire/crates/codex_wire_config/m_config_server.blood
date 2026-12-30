@@ -1,0 +1,11 @@
+namespace codex_wire_config.m_config_server
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct OAuthDiscoveryOverrides {
+    @std.Json(rename: "client_id") pub f_client_id: Option<str>
+    @std.Json(rename: "scopes") pub f_scopes: Option<Vec<str>>
+    @std.Json(rename: "resource") pub f_resource: Option<str>
+    @std.Json(rename: "redirect_port") pub f_redirect_port: Option<u16>
+    @std.Json(rename: "device_authorization_url") pub f_device_authorization_url: Option<str>
+}

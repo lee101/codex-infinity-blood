@@ -1,0 +1,7 @@
+namespace codex_wire_ext_guardian_v3.m_evidence
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct EvidenceId {
+    @std.Json(rename: "ordinal") pub f_ordinal: u64
+}

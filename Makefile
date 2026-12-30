@@ -105,6 +105,11 @@ check-fold:
 wire-parity:
 	python3 tools/wire_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
+.PHONY: wire-packages wire-check
+wire-packages wire-check: wire-parity
+	PYTHONPATH=. python3 tests/wire_packages.py
+	python3 tools/wire_packages.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" $(if $(filter wire-packages,$@),--write)
+
 .PHONY: method-parity
 method-parity:
 	python3 tools/differential.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" methods

@@ -1,0 +1,13 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_feedback
+
+@derive(std.Json)
+pub struct FeedbackModelRequestShare {
+    @std.Json(rename: "userId") pub f_user_id: str
+    @std.Json(rename: "chatgptAccountId") pub f_chatgpt_account_id: str
+}
+
+@derive(std.Json)
+pub struct FeedbackUploadResponse {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "promptHash") pub f_prompt_hash: Option<str>
+}

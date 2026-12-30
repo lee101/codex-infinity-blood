@@ -1,0 +1,6 @@
+namespace codex_wire_secrets.m_lib
+
+@derive(std.Json)
+pub enum SecretsBackendKind {
+    @std.Json(rename: "local") VLocal,
+}

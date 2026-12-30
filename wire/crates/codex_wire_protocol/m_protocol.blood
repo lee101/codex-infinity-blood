@@ -1,0 +1,686 @@
+namespace codex_wire_protocol.m_protocol
+
+@derive(std.Json, std.Eq, std.Ord, std.Hash)
+@std.Json(transparent)
+pub struct GitSha { pub value: str }
+
+@derive(std.Json)
+pub struct W3cTraceContext {
+    @std.Json(rename: "traceparent", omit_empty: true) pub f_traceparent: Option<str>
+    @std.Json(rename: "tracestate", omit_empty: true) pub f_tracestate: Option<str>
+}
+
+@derive(std.Json)
+pub enum RealtimeOutputModality {
+    @std.Json(rename: "text") VText,
+    @std.Json(rename: "audio") VAudio,
+}
+
+@derive(std.Json)
+pub enum RealtimeVoice {
+    @std.Json(rename: "alloy") VAlloy,
+    @std.Json(rename: "arbor") VArbor,
+    @std.Json(rename: "ash") VAsh,
+    @std.Json(rename: "aube") VAube,
+    @std.Json(rename: "ballad") VBallad,
+    @std.Json(rename: "breeze") VBreeze,
+    @std.Json(rename: "bubbie") VBubbie,
+    @std.Json(rename: "cedar") VCedar,
+    @std.Json(rename: "coral") VCoral,
+    @std.Json(rename: "cove") VCove,
+    @std.Json(rename: "echo") VEcho,
+    @std.Json(rename: "ember") VEmber,
+    @std.Json(rename: "haetsal") VHaetsal,
+    @std.Json(rename: "hanul") VHanul,
+    @std.Json(rename: "himari") VHimari,
+    @std.Json(rename: "juniper") VJuniper,
+    @std.Json(rename: "leher") VLeher,
+    @std.Json(rename: "maple") VMaple,
+    @std.Json(rename: "marin") VMarin,
+    @std.Json(rename: "miko") VMiko,
+    @std.Json(rename: "neer") VNeer,
+    @std.Json(rename: "porto") VPorto,
+    @std.Json(rename: "rindo") VRindo,
+    @std.Json(rename: "rio") VRio,
+    @std.Json(rename: "rivage") VRivage,
+    @std.Json(rename: "sage") VSage,
+    @std.Json(rename: "selva") VSelva,
+    @std.Json(rename: "shimmer") VShimmer,
+    @std.Json(rename: "sol") VSol,
+    @std.Json(rename: "sonna") VSonna,
+    @std.Json(rename: "spruce") VSpruce,
+    @std.Json(rename: "tinta") VTinta,
+    @std.Json(rename: "vale") VVale,
+    @std.Json(rename: "verse") VVerse,
+    @std.Json(rename: "viola") VViola,
+}
+
+@derive(std.Json)
+pub struct RealtimeVoicesList {
+    @std.Json(rename: "v1") pub f_v1: Vec<RealtimeVoice>
+    @std.Json(rename: "v2") pub f_v2: Vec<RealtimeVoice>
+    @std.Json(rename: "v3", default: true) pub f_v3: Vec<RealtimeVoice>
+    @std.Json(rename: "defaultV1") pub f_default_v1: RealtimeVoice
+    @std.Json(rename: "defaultV2") pub f_default_v2: RealtimeVoice
+}
+
+@derive(std.Json)
+pub struct RealtimeAudioFrame {
+    @std.Json(rename: "data") pub f_data: str
+    @std.Json(rename: "sample_rate") pub f_sample_rate: u32
+    @std.Json(rename: "num_channels") pub f_num_channels: u16
+    @std.Json(rename: "samples_per_channel", omit_empty: true) pub f_samples_per_channel: Option<u32>
+    @std.Json(rename: "item_id", omit_empty: true) pub f_item_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct RealtimeTranscriptDelta {
+    @std.Json(rename: "delta") pub f_delta: str
+}
+
+@derive(std.Json)
+pub struct RealtimeTranscriptDone {
+    @std.Json(rename: "text") pub f_text: str
+}
+
+@derive(std.Json)
+pub struct RealtimeTranscriptEntry {
+    @std.Json(rename: "role") pub f_role: str
+    @std.Json(rename: "text") pub f_text: str
+}
+
+@derive(std.Json)
+pub struct RealtimeHandoffRequested {
+    @std.Json(rename: "handoff_id") pub f_handoff_id: str
+    @std.Json(rename: "item_id") pub f_item_id: str
+    @std.Json(rename: "input_transcript") pub f_input_transcript: str
+    @std.Json(rename: "active_transcript") pub f_active_transcript: Vec<RealtimeTranscriptEntry>
+}
+
+@derive(std.Json)
+pub struct RealtimeNoopRequested {
+    @std.Json(rename: "call_id") pub f_call_id: str
+    @std.Json(rename: "item_id") pub f_item_id: str
+}
+
+@derive(std.Json)
+pub struct RealtimeInputAudioSpeechStarted {
+    @std.Json(rename: "item_id") pub f_item_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct RealtimeResponseCancelled {
+    @std.Json(rename: "response_id") pub f_response_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct RealtimeResponseCreated {
+    @std.Json(rename: "response_id") pub f_response_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct RealtimeResponseDone {
+    @std.Json(rename: "response_id") pub f_response_id: Option<str>
+}
+
+@derive(std.Json)
+pub enum ConversationTextRole {
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "developer") VDeveloper,
+    @std.Json(rename: "assistant") VAssistant,
+}
+
+@derive(std.Json)
+pub enum ThreadMemoryMode {
+    @std.Json(rename: "enabled") VEnabled,
+    @std.Json(rename: "disabled") VDisabled,
+}
+
+@derive(std.Json)
+pub enum ThreadHistoryMode {
+    @std.Json(rename: "legacy") VLegacy,
+    @std.Json(rename: "paginated") VPaginated,
+}
+
+@derive(std.Json)
+pub struct GranularApprovalConfig {
+    @std.Json(rename: "sandbox_approval") pub f_sandbox_approval: bool
+    @std.Json(rename: "rules") pub f_rules: bool
+    @std.Json(rename: "skill_approval", default: true) pub f_skill_approval: bool
+    @std.Json(rename: "request_permissions", default: true) pub f_request_permissions: bool
+    @std.Json(rename: "mcp_elicitations") pub f_mcp_elicitations: bool
+}
+
+@derive(std.Json)
+pub enum NetworkAccess {
+    @std.Json(rename: "restricted") VRestricted,
+    @std.Json(rename: "enabled") VEnabled,
+}
+
+@derive(std.Json)
+pub struct EnvironmentConnectionEvent {
+    @std.Json(rename: "environment_id") pub f_environment_id: str
+}
+
+@derive(std.Json)
+pub enum HookEventName {
+    @std.Json(rename: "pre_tool_use") VPreToolUse,
+    @std.Json(rename: "permission_request") VPermissionRequest,
+    @std.Json(rename: "post_tool_use") VPostToolUse,
+    @std.Json(rename: "pre_compact") VPreCompact,
+    @std.Json(rename: "post_compact") VPostCompact,
+    @std.Json(rename: "session_start") VSessionStart,
+    @std.Json(rename: "session_end") VSessionEnd,
+    @std.Json(rename: "user_prompt_submit") VUserPromptSubmit,
+    @std.Json(rename: "subagent_start") VSubagentStart,
+    @std.Json(rename: "subagent_stop") VSubagentStop,
+    @std.Json(rename: "stop") VStop,
+    @std.Json(rename: "interrupt") VInterrupt,
+    @std.Json(rename: "pre_model_request") VPreModelRequest,
+    @std.Json(rename: "post_model_request") VPostModelRequest,
+}
+
+@derive(std.Json)
+pub enum HookHandlerType {
+    @std.Json(rename: "command") VCommand,
+    @std.Json(rename: "mcp_tool") VMcpTool,
+    @std.Json(rename: "prompt") VPrompt,
+    @std.Json(rename: "agent") VAgent,
+}
+
+@derive(std.Json)
+pub enum HookExecutionMode {
+    @std.Json(rename: "sync") VSync,
+    @std.Json(rename: "async") VAsync,
+}
+
+@derive(std.Json)
+pub enum HookScope {
+    @std.Json(rename: "thread") VThread,
+    @std.Json(rename: "turn") VTurn,
+}
+
+@derive(std.Json)
+pub enum HookSource {
+    @std.Json(rename: "system") VSystem,
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "project") VProject,
+    @std.Json(rename: "mdm") VMdm,
+    @std.Json(rename: "session_flags") VSessionFlags,
+    @std.Json(rename: "plugin") VPlugin,
+    @std.Json(rename: "cloud_requirements") VCloudRequirements,
+    @std.Json(rename: "cloud_managed_config") VCloudManagedConfig,
+    @std.Json(rename: "legacy_managed_config_file") VLegacyManagedConfigFile,
+    @std.Json(rename: "legacy_managed_config_mdm") VLegacyManagedConfigMdm,
+    @std.Json(rename: "unknown") VUnknown,
+}
+
+@derive(std.Json)
+pub enum HookTrustStatus {
+    @std.Json(rename: "managed") VManaged,
+    @std.Json(rename: "untrusted") VUntrusted,
+    @std.Json(rename: "trusted") VTrusted,
+    @std.Json(rename: "modified") VModified,
+}
+
+@derive(std.Json)
+pub enum HookRunStatus {
+    @std.Json(rename: "running") VRunning,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "blocked") VBlocked,
+    @std.Json(rename: "stopped") VStopped,
+}
+
+@derive(std.Json)
+pub enum HookOutputEntryKind {
+    @std.Json(rename: "warning") VWarning,
+    @std.Json(rename: "stop") VStop,
+    @std.Json(rename: "feedback") VFeedback,
+    @std.Json(rename: "context") VContext,
+    @std.Json(rename: "error") VError,
+}
+
+@derive(std.Json)
+pub struct HookOutputEntry {
+    @std.Json(rename: "kind") pub f_kind: HookOutputEntryKind
+    @std.Json(rename: "text") pub f_text: str
+}
+
+@derive(std.Json)
+pub enum RealtimeConversationVersion {
+    @std.Json(rename: "v1") VV1,
+    @std.Json(rename: "v2") VV2,
+    @std.Json(rename: "v3") VV3,
+}
+
+@derive(std.Json)
+pub enum CodexResponseHandoffMode {
+    @std.Json(rename: "thinking") VThinking,
+    @std.Json(rename: "commentary") VCommentary,
+    @std.Json(rename: "bemTags") VBemTags,
+}
+
+@derive(std.Json)
+pub struct RealtimeConversationStartedEvent {
+    @std.Json(rename: "realtime_session_id") pub f_realtime_session_id: Option<str>
+    @std.Json(rename: "version") pub f_version: RealtimeConversationVersion
+}
+
+@derive(std.Json)
+pub struct RealtimeConversationClosedEvent {
+    @std.Json(rename: "reason", omit_empty: true) pub f_reason: Option<str>
+}
+
+@derive(std.Json)
+pub struct RealtimeConversationSdpEvent {
+    @std.Json(rename: "sdp") pub f_sdp: str
+}
+
+@derive(std.Json)
+pub enum NonSteerableTurnKind {
+    @std.Json(rename: "review") VReview,
+    @std.Json(rename: "compact") VCompact,
+}
+
+@derive(std.Json)
+pub struct GuardianResponseAttribution {
+    @std.Json(rename: "parent_turn_id") pub f_parent_turn_id: str
+    @std.Json(rename: "model") pub f_model: str
+    @std.Json(rename: "incomplete_error", default: true) pub f_incomplete_error: bool
+}
+
+@derive(std.Json)
+pub enum InferenceTimingBoundary {
+    @std.Json(rename: "first_output_text_or_refusal") VFirstOutputTextOrRefusal,
+    @std.Json(rename: "response_end") VResponseEnd,
+}
+
+@derive(std.Json)
+pub struct PlanDeltaEvent {
+    @std.Json(rename: "thread_id") pub f_thread_id: str
+    @std.Json(rename: "turn_id") pub f_turn_id: str
+    @std.Json(rename: "item_id") pub f_item_id: str
+    @std.Json(rename: "delta") pub f_delta: str
+}
+
+@derive(std.Json)
+pub struct ReasoningContentDeltaEvent {
+    @std.Json(rename: "thread_id") pub f_thread_id: str
+    @std.Json(rename: "turn_id") pub f_turn_id: str
+    @std.Json(rename: "item_id") pub f_item_id: str
+    @std.Json(rename: "delta") pub f_delta: str
+    @std.Json(rename: "summary_index", default: true) pub f_summary_index: i64
+}
+
+@derive(std.Json)
+pub struct ReasoningRawContentDeltaEvent {
+    @std.Json(rename: "thread_id") pub f_thread_id: str
+    @std.Json(rename: "turn_id") pub f_turn_id: str
+    @std.Json(rename: "item_id") pub f_item_id: str
+    @std.Json(rename: "delta") pub f_delta: str
+    @std.Json(rename: "content_index", default: true) pub f_content_index: i64
+}
+
+@derive(std.Json)
+pub struct EnteredReviewModeEvent {
+    @std.Json(rename: "target") pub f_target: ReviewTarget
+    @std.Json(rename: "user_facing_hint", omit_empty: true) pub f_user_facing_hint: Option<str>
+    @std.Json(rename: "turn_id", omit_empty: true) pub f_turn_id: Option<str>
+    @std.Json(rename: "item_id", omit_empty: true) pub f_item_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct MisalignmentErrorDetails {
+    @std.Json(rename: "error_type", omit_empty: true) pub f_error_type: Option<str>
+    @std.Json(rename: "detailed_explanation", omit_empty: true) pub f_detailed_explanation: Option<str>
+    @std.Json(rename: "steer", omit_empty: true) pub f_steer: Option<MisalignmentSteer>
+    @std.Json(rename: "review_target", omit_empty: true) pub f_review_target: Option<str>
+}
+
+@derive(std.Json)
+pub struct MisalignmentSteer {
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct WarningEvent {
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct AuthRecoveryEvent {
+    @std.Json(rename: "provider") pub f_provider: str
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub enum ModelRerouteReason {
+    @std.Json(rename: "high_risk_cyber_activity") VHighRiskCyberActivity,
+}
+
+@derive(std.Json)
+pub struct ModelRerouteEvent {
+    @std.Json(rename: "from_model") pub f_from_model: str
+    @std.Json(rename: "to_model") pub f_to_model: str
+    @std.Json(rename: "reason") pub f_reason: ModelRerouteReason
+}
+
+@derive(std.Json)
+pub enum ModelVerification {
+    @std.Json(rename: "trusted_access_for_cyber") VTrustedAccessForCyber,
+}
+
+@derive(std.Json)
+pub struct ModelVerificationEvent {
+    @std.Json(rename: "verifications") pub f_verifications: Vec<ModelVerification>
+}
+
+@derive(std.Json)
+pub struct TurnModerationMetadataEvent {
+    @std.Json(rename: "metadata") pub f_metadata: std.json.Value
+}
+
+@derive(std.Json)
+pub struct SafetyBufferingEvent {
+    @std.Json(rename: "model") pub f_model: str
+    @std.Json(rename: "use_cases") pub f_use_cases: Vec<str>
+    @std.Json(rename: "reasons") pub f_reasons: Vec<str>
+    @std.Json(rename: "show_buffering_ui") pub f_show_buffering_ui: bool
+    @std.Json(rename: "faster_model") pub f_faster_model: Option<str>
+}
+
+@derive(std.Json)
+pub struct SpawnServiceTierOverride {
+    @std.Json(rename: "inherited_service_tier", omit_empty: true) pub f_inherited_service_tier: Option<str>
+}
+
+@derive(std.Json)
+pub struct GuardianRetentionPolicy {
+    @std.Json(rename: "assistant_record_bytes", omit_empty: true) pub f_assistant_record_bytes: Option<u64>
+    @std.Json(rename: "user_record_bytes", omit_empty: true) pub f_user_record_bytes: Option<u64>
+}
+
+@derive(std.Json)
+pub enum RateLimitReachedType {
+    @std.Json(rename: "rate_limit_reached") VRateLimitReached,
+    @std.Json(rename: "workspace_owner_credits_depleted") VWorkspaceOwnerCreditsDepleted,
+    @std.Json(rename: "workspace_member_credits_depleted") VWorkspaceMemberCreditsDepleted,
+    @std.Json(rename: "workspace_owner_usage_limit_reached") VWorkspaceOwnerUsageLimitReached,
+    @std.Json(rename: "workspace_member_usage_limit_reached") VWorkspaceMemberUsageLimitReached,
+}
+
+@derive(std.Json)
+pub struct CreditsSnapshot {
+    @std.Json(rename: "has_credits") pub f_has_credits: bool
+    @std.Json(rename: "unlimited") pub f_unlimited: bool
+    @std.Json(rename: "balance") pub f_balance: Option<str>
+}
+
+@derive(std.Json)
+pub enum SpendControlUnit {
+    @std.Json(rename: "credit") VCredit,
+    @std.Json(rename: "usd") VUsd,
+}
+
+@derive(std.Json)
+pub enum UserMessageImageKind {
+    @std.Json(rename: "inline") VInline,
+    @std.Json(rename: "file") VFile,
+}
+
+@derive(std.Json)
+pub enum UserMessageAudioKind {
+    @std.Json(rename: "inline") VInline,
+    @std.Json(rename: "file") VFile,
+}
+
+@derive(std.Json)
+pub struct AgentReasoningEvent {
+    @std.Json(rename: "text") pub f_text: str
+}
+
+@derive(std.Json)
+pub struct AgentReasoningRawContentEvent {
+    @std.Json(rename: "text") pub f_text: str
+}
+
+@derive(std.Json)
+pub struct AgentReasoningSectionBreakEvent {
+    @std.Json(rename: "item_id", default: true) pub f_item_id: str
+    @std.Json(rename: "summary_index", default: true) pub f_summary_index: i64
+}
+
+@derive(std.Json)
+pub struct McpInvocation {
+    @std.Json(rename: "server") pub f_server: str
+    @std.Json(rename: "environment_id", omit_empty: true) pub f_environment_id: Option<str>
+    @std.Json(rename: "tool") pub f_tool: str
+    @std.Json(rename: "arguments") pub f_arguments: Option<std.json.Value>
+}
+
+@derive(std.Json)
+pub struct McpToolCallProgressEvent {
+    @std.Json(rename: "call_id") pub f_call_id: str
+    @std.Json(rename: "turn_id") pub f_turn_id: str
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct WebSearchBeginEvent {
+    @std.Json(rename: "call_id") pub f_call_id: str
+}
+
+@derive(std.Json)
+pub struct ImageGenerationBeginEvent {
+    @std.Json(rename: "call_id") pub f_call_id: str
+}
+
+@derive(std.Json)
+pub enum InternalSessionSource {
+    @std.Json(rename: "memory_consolidation") VMemoryConsolidation,
+    @std.Json(rename: "guardian") VGuardian,
+}
+
+@derive(std.Json)
+pub enum MultiAgentVersion {
+    @std.Json(rename: "disabled") VDisabled,
+    @std.Json(rename: "v1") VV1,
+    @std.Json(rename: "v2") VV2,
+    @std.Json(rename: "v3") VV3,
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ReviewTarget {
+    @std.Json(rename: "uncommittedChanges") VUncommittedChanges,
+    @std.Json(rename: "baseBranch") VBaseBranch { @std.Json(rename: "branch") f_branch: str },
+    @std.Json(rename: "commit") VCommit { @std.Json(rename: "sha") f_sha: str, @std.Json(rename: "title") f_title: Option<str> },
+    @std.Json(rename: "custom") VCustom { @std.Json(rename: "instructions") f_instructions: str },
+}
+
+@derive(std.Json)
+pub struct ReviewRequest {
+    @std.Json(rename: "target") pub f_target: ReviewTarget
+    @std.Json(rename: "user_facing_hint", omit_empty: true) pub f_user_facing_hint: Option<str>
+}
+
+@derive(std.Json)
+pub struct ReviewLineRange {
+    @std.Json(rename: "start") pub f_start: u32
+    @std.Json(rename: "end") pub f_end: u32
+}
+
+@derive(std.Json)
+pub enum ExecCommandSource {
+    @std.Json(rename: "agent") VAgent,
+    @std.Json(rename: "user_shell") VUserShell,
+    @std.Json(rename: "unified_exec_startup") VUnifiedExecStartup,
+    @std.Json(rename: "unified_exec_interaction") VUnifiedExecInteraction,
+}
+
+@derive(std.Json)
+pub enum ExecCommandStatus {
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "declined") VDeclined,
+}
+
+@derive(std.Json)
+pub enum ExecOutputStream {
+    @std.Json(rename: "stdout") VStdout,
+    @std.Json(rename: "stderr") VStderr,
+}
+
+@derive(std.Json)
+pub struct ExecCommandOutputDeltaEvent {
+    @std.Json(rename: "call_id") pub f_call_id: str
+    @std.Json(rename: "stream") pub f_stream: ExecOutputStream
+    @std.Json(rename: "chunk") pub f_chunk: Vec<u8>
+}
+
+@derive(std.Json)
+pub struct TerminalInteractionEvent {
+    @std.Json(rename: "call_id") pub f_call_id: str
+    @std.Json(rename: "process_id") pub f_process_id: str
+    @std.Json(rename: "stdin") pub f_stdin: str
+}
+
+@derive(std.Json)
+pub struct DeprecationNoticeEvent {
+    @std.Json(rename: "summary") pub f_summary: str
+    @std.Json(rename: "details", omit_empty: true) pub f_details: Option<str>
+}
+
+@derive(std.Json)
+pub struct ThreadRolledBackEvent {
+    @std.Json(rename: "num_turns") pub f_num_turns: u32
+}
+
+@derive(std.Json)
+pub struct StreamInfoEvent {
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub enum PatchApplyStatus {
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "declined") VDeclined,
+}
+
+@derive(std.Json)
+pub struct TurnDiffEvent {
+    @std.Json(rename: "unified_diff") pub f_unified_diff: str
+}
+
+@derive(std.Json)
+pub struct McpStartupUpdateEvent {
+    @std.Json(rename: "server") pub f_server: str
+    @std.Json(rename: "environment_id", omit_empty: true) pub f_environment_id: Option<str>
+    @std.Json(rename: "status") pub f_status: McpStartupStatus
+    @std.Json(rename: "duration_ms", omit_empty: true) pub f_duration_ms: Option<u64>
+}
+
+@derive(std.Json)
+@std.Json(tag: "state")
+pub enum McpStartupStatus {
+    @std.Json(rename: "starting") VStarting,
+    @std.Json(rename: "ready") VReady,
+    @std.Json(rename: "failed") VFailed { @std.Json(rename: "error") f_error: str, @std.Json(rename: "reason", omit_empty: true) f_reason: Option<McpStartupFailureReason> },
+    @std.Json(rename: "cancelled") VCancelled,
+}
+
+@derive(std.Json)
+pub enum McpStartupFailureReason {
+    @std.Json(rename: "reauthentication_required") VReauthenticationRequired,
+}
+
+@derive(std.Json)
+pub struct McpStartupCompleteEvent {
+    @std.Json(rename: "ready") pub f_ready: Vec<str>
+    @std.Json(rename: "failed") pub f_failed: Vec<McpStartupFailure>
+    @std.Json(rename: "cancelled") pub f_cancelled: Vec<str>
+}
+
+@derive(std.Json)
+pub struct McpStartupFailure {
+    @std.Json(rename: "server") pub f_server: str
+    @std.Json(rename: "error") pub f_error: str
+}
+
+@derive(std.Json)
+pub enum McpAuthStatus {
+    @std.Json(rename: "unknown") VUnknown,
+    @std.Json(rename: "unsupported") VUnsupported,
+    @std.Json(rename: "not_logged_in") VNotLoggedIn,
+    @std.Json(rename: "bearer_token") VBearerToken,
+    @std.Json(rename: "o_auth") VOAuth,
+}
+
+@derive(std.Json)
+pub struct RealtimeConversationListVoicesResponseEvent {
+    @std.Json(rename: "voices") pub f_voices: RealtimeVoicesList
+}
+
+@derive(std.Json)
+pub enum SkillScope {
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "repo") VRepo,
+    @std.Json(rename: "system") VSystem,
+    @std.Json(rename: "admin") VAdmin,
+}
+
+@derive(std.Json)
+pub struct SkillDependencies {
+    @std.Json(rename: "tools") pub f_tools: Vec<SkillToolDependency>
+}
+
+@derive(std.Json)
+pub struct SkillToolDependency {
+    @std.Json(rename: "type") pub f_type: str
+    @std.Json(rename: "value") pub f_value: str
+    @std.Json(rename: "description", omit_empty: true) pub f_description: Option<str>
+    @std.Json(rename: "transport", omit_empty: true) pub f_transport: Option<str>
+    @std.Json(rename: "command", omit_empty: true) pub f_command: Option<str>
+    @std.Json(rename: "url", omit_empty: true) pub f_url: Option<str>
+}
+
+@derive(std.Json)
+pub struct SessionNetworkProxyRuntime {
+    @std.Json(rename: "http_addr") pub f_http_addr: str
+    @std.Json(rename: "socks_addr") pub f_socks_addr: str
+}
+
+@derive(std.Json)
+pub enum ThreadGoalStatus {
+    @std.Json(rename: "active") VActive,
+    @std.Json(rename: "paused") VPaused,
+    @std.Json(rename: "blocked") VBlocked,
+    @std.Json(rename: "usageLimited") VUsageLimited,
+    @std.Json(rename: "budgetLimited") VBudgetLimited,
+    @std.Json(rename: "complete") VComplete,
+}
+
+@derive(std.Json)
+pub struct Chunk {
+    @std.Json(rename: "orig_index") pub f_orig_index: u32
+    @std.Json(rename: "deleted_lines") pub f_deleted_lines: Vec<str>
+    @std.Json(rename: "inserted_lines") pub f_inserted_lines: Vec<str>
+}
+
+@derive(std.Json)
+pub enum TurnAbortReason {
+    @std.Json(rename: "interrupted") VInterrupted,
+    @std.Json(rename: "replaced") VReplaced,
+    @std.Json(rename: "review_ended") VReviewEnded,
+    @std.Json(rename: "budget_limited") VBudgetLimited,
+}
+
+@derive(std.Json)
+pub enum SubAgentActivityKind {
+    @std.Json(rename: "started") VStarted,
+    @std.Json(rename: "interacted") VInteracted,
+    @std.Json(rename: "interrupted") VInterrupted,
+    @std.Json(rename: "completed") VCompleted,
+}

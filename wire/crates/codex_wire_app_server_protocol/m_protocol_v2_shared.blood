@@ -1,0 +1,22 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_shared
+
+@derive(std.Json)
+pub enum NonSteerableTurnKind {
+    @std.Json(rename: "review") VReview,
+    @std.Json(rename: "compact") VCompact,
+}
+
+@derive(std.Json)
+pub enum AskForApproval {
+    @std.Json(rename: "untrusted") VUnlessTrusted,
+    @std.Json(rename: "on-request") VOnRequest,
+    @std.Json(rename: "granular") VGranular { @std.Json(rename: "sandbox_approval") f_sandbox_approval: bool, @std.Json(rename: "rules") f_rules: bool, @std.Json(rename: "skill_approval", default: true) f_skill_approval: bool, @std.Json(rename: "request_permissions", default: true) f_request_permissions: bool, @std.Json(rename: "mcp_elicitations") f_mcp_elicitations: bool },
+    @std.Json(rename: "never") VNever,
+}
+
+@derive(std.Json)
+pub enum SandboxMode {
+    @std.Json(rename: "read-only") VReadOnly,
+    @std.Json(rename: "workspace-write") VWorkspaceWrite,
+    @std.Json(rename: "danger-full-access") VDangerFullAccess,
+}

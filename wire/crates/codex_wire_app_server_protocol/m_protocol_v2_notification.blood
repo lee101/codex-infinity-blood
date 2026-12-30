@@ -1,0 +1,34 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_notification
+
+@derive(std.Json)
+pub struct AuthRecoveryNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "provider") pub f_provider: str
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct DeprecationNoticeNotification {
+    @std.Json(rename: "summary") pub f_summary: str
+    @std.Json(rename: "details") pub f_details: Option<str>
+}
+
+@derive(std.Json)
+pub struct WarningNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: Option<str>
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct GuardianWarningNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct StrictReviewRequiredNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "startedAtMs") pub f_started_at_ms: i64
+}

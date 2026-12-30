@@ -1,0 +1,7 @@
+namespace codex_wire_core.m_context_world_state_agents_md
+
+@derive(std.Json)
+pub struct AgentsMdSnapshot {
+    @std.Json(rename: "directory") pub f_directory: Option<str>
+    @std.Json(rename: "text") pub f_text: Option<str>
+}

@@ -41,6 +41,22 @@ The standalone response diagnostics library embeds its generated HTTP
 header types. The CLI shares the HTTP client's types instead. Generation
 checks the two implementations for an exact match before sharing them.
 
+## Reuse the Blood JSON codecs
+
+The [wire package index](wire/README.md) lists 61 standalone Blood libraries.
+They cover 1,177 JSON records and enums, including 562 from the app-server
+protocol and 223 from the core protocol. You can use them without Rust,
+the CLI or a model provider. For example, copy
+[`codex_wire_protocol`](wire/crates/codex_wire_protocol) into your Blood
+workspace's `crates/` folder and add this entry to your package's `deps`:
+
+```blood
+Dep { name: "codex_wire_protocol", caps: [] }
+```
+
+These packages handle data on the wire, not the services behind it.
+They are **not** added to the [whole-package migration count](PORTS.md).
+
 ## Start the interactive interface
 
 Run `cib` in a terminal for the native Blood TUI. No Rust executable is
@@ -976,7 +992,11 @@ Regeneration needs Python 3.10+, Cargo and the pinned Nucleo dependency in tools
 
 `cib truncate stream N` reads binary stdin in chunks. It retains at most N input bytes divided between the beginning and end. When bytes are dropped it inserts the original Codex omission notice outside that budget. Retained ranges can split UTF-8. Use the text-oriented truncation modes when valid UTF-8 is required.
 
-`make wire-parity` compiles Serde reference declarations from the trusted source checkout and compares JSON round trips in a separate Blood package. On the reference checkout 1,136 records and enums passed 2,878 sample comparisons. These are a separate check from the shape inventory and can overlap it. The inbound server uses generated InitializeParams, InitializeCapabilities and GetAccountParams decoders. The file tool uses the generated transparent ToolCallId wrapper to track calls.
+`make wire-parity` compiles Serde reference declarations from the trusted source checkout and compares JSON round trips in an isolated Blood package. On the reference checkout, 1,179 records and enums passed 2,974 sample comparisons, including two test-only types. These checks can overlap the shape inventory.
+
+`make wire-check` also checks the published codecs for drift and compiles a separate consumer against all 61 packages. The consumer compares 2,970 examples with Rust. Run `make wire-packages` to regenerate the files after updating the translator or reference checkout. Both targets depend on the `wire-catalog` command in the [pinned translator](PORTS.md). Only use trusted Rust sources.
+
+The inbound server uses generated InitializeParams, InitializeCapabilities and GetAccountParams decoders. The file tool uses the generated transparent ToolCallId wrapper to track calls.
 
 ### Experimental app-server transport
 

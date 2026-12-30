@@ -1,0 +1,139 @@
+namespace codex_wire_protocol.m_items
+
+@derive(std.Json)
+pub enum FunctionCallOutputKind {
+    @std.Json(rename: "toolResult") VToolResult,
+    @std.Json(rename: "delegation") VDelegation,
+    @std.Json(rename: "automation") VAutomation,
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum AgentMessageContent {
+    @std.Json(rename: "Text") VText { @std.Json(rename: "text") f_text: str },
+}
+
+@derive(std.Json)
+pub enum AgentMessageDelivery {
+    @std.Json(rename: "async") VAsync,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct AsyncUserInputQuestion {
+    @std.Json(rename: "title") pub f_title: str
+    @std.Json(rename: "options") pub f_options: Option<Vec<str>>
+}
+
+pub enum AgentMessageFormat {
+    VIntelligentUi,
+    VUnknown,
+}
+@derive(std.Json)
+@std.Json(transparent)
+priv struct WireKey_AgentMessageFormat { value: str }
+impl std.Json for AgentMessageFormat {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let text = match x {
+            .VIntelligentUi => "intelligent_ui",
+            .VUnknown => "unknown",
+        }
+        text.to_json(mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        AgentMessageFormat.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let key = WireKey_AgentMessageFormat.from_json_at(bytes, mut at, depth)?
+        match key.value {
+            "intelligent_ui" => .VIntelligentUi,
+            _ => .VUnknown,
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "string", found: .Missing }
+    }
+}
+
+@derive(std.Json)
+pub struct RenderedAgentMessage {
+    @std.Json(rename: "markdown", omit_empty: true) pub f_markdown: Option<str>
+}
+
+@derive(std.Json)
+pub struct PlanItem {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "text") pub f_text: str
+}
+
+@derive(std.Json)
+pub struct ReasoningItem {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "summary_text") pub f_summary_text: Vec<str>
+    @std.Json(rename: "raw_content", default: true) pub f_raw_content: Vec<str>
+}
+
+@derive(std.Json)
+pub enum CommandExecutionStatus {
+    @std.Json(rename: "in_progress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "declined") VDeclined,
+}
+
+@derive(std.Json)
+pub enum DynamicToolCallStatus {
+    @std.Json(rename: "in_progress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+}
+
+@derive(std.Json)
+pub enum CollabAgentTool {
+    @std.Json(rename: "spawn_agent") VSpawnAgent,
+    @std.Json(rename: "send_input") VSendInput,
+    @std.Json(rename: "resume_agent") VResumeAgent,
+    @std.Json(rename: "wait") VWait,
+    @std.Json(rename: "close_agent") VCloseAgent,
+    @std.Json(rename: "send_message") VSendMessage,
+    @std.Json(rename: "followup_task") VFollowupTask,
+    @std.Json(rename: "interrupt_agent") VInterruptAgent,
+    @std.Json(rename: "list_agents") VListAgents,
+}
+
+@derive(std.Json)
+pub enum CollabAgentToolCallStatus {
+    @std.Json(rename: "in_progress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "interrupted") VInterrupted,
+}
+
+@derive(std.Json)
+pub struct McpAppUi {
+    @std.Json(rename: "resourceUri") pub f_resource_uri: str
+    @std.Json(rename: "preferredModelDisplayMode") pub f_preferred_model_display_mode: McpAppDisplayMode
+}
+
+@derive(std.Json)
+pub enum McpAppDisplayMode {
+    @std.Json(rename: "inline") VInline,
+    @std.Json(rename: "fullscreen") VFullscreen,
+}
+
+@derive(std.Json)
+pub enum McpToolCallStatus {
+    @std.Json(rename: "inProgress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+}
+
+@derive(std.Json)
+pub struct McpToolCallError {
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct ContextCompactionItem {
+    @std.Json(rename: "id") pub f_id: str
+}

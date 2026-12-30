@@ -1,0 +1,80 @@
+namespace codex_wire_thread_store.m_types
+
+@derive(std.Json)
+pub struct ExtraConfig {
+}
+
+@derive(std.Json)
+pub enum InheritedHistoryVisibility {
+    @std.Json(rename: "Full") VFull,
+    @std.Json(rename: "ModelContextOnly") VModelContextOnly,
+}
+
+@derive(std.Json)
+pub enum ThreadSortKey {
+    @std.Json(rename: "CreatedAt") VCreatedAt,
+    @std.Json(rename: "UpdatedAt") VUpdatedAt,
+    @std.Json(rename: "RecencyAt") VRecencyAt,
+    @std.Json(rename: "SectionPosition") VSectionPosition,
+}
+
+@derive(std.Json)
+pub enum SortDirection {
+    @std.Json(rename: "Asc") VAsc,
+    @std.Json(rename: "Desc") VDesc,
+}
+
+@derive(std.Json)
+pub enum ThreadSearchSourceKind {
+    @std.Json(rename: "cli") VCli,
+    @std.Json(rename: "vsCode") VVsCode,
+    @std.Json(rename: "exec") VExec,
+    @std.Json(rename: "appServer") VAppServer,
+    @std.Json(rename: "subAgent") VSubAgent,
+    @std.Json(rename: "subAgentReview") VSubAgentReview,
+    @std.Json(rename: "subAgentCompact") VSubAgentCompact,
+    @std.Json(rename: "subAgentThreadSpawn") VSubAgentThreadSpawn,
+    @std.Json(rename: "subAgentOther") VSubAgentOther,
+    @std.Json(rename: "unknown") VUnknown,
+}
+
+@derive(std.Json)
+pub enum StoredTurnItemsView {
+    @std.Json(rename: "NotLoaded") VNotLoaded,
+    @std.Json(rename: "Summary") VSummary,
+}
+
+@derive(std.Json)
+pub enum StoredTurnStatus {
+    @std.Json(rename: "Completed") VCompleted,
+    @std.Json(rename: "Interrupted") VInterrupted,
+    @std.Json(rename: "Failed") VFailed,
+    @std.Json(rename: "InProgress") VInProgress,
+}
+
+@derive(std.Json)
+pub enum ItemSortKey {
+    @std.Json(rename: "CreatedAtOrdinal") VCreatedAtOrdinal,
+    @std.Json(rename: "UpdatedAtOrdinal") VUpdatedAtOrdinal,
+}
+
+@derive(std.Json)
+pub struct SearchTextRange {
+    @std.Json(rename: "start") pub f_start: u32
+    @std.Json(rename: "end") pub f_end: u32
+}
+
+@derive(std.Json)
+pub struct StoredThreadOccurrence {
+    @std.Json(rename: "turn_id") pub f_turn_id: str
+    @std.Json(rename: "item_id") pub f_item_id: str
+    @std.Json(rename: "snippet") pub f_snippet: str
+    @std.Json(rename: "snippet_match_range") pub f_snippet_match_range: SearchTextRange
+    @std.Json(rename: "turn_cursor") pub f_turn_cursor: str
+}
+
+@derive(std.Json)
+pub struct ThreadOccurrenceSearchPage {
+    @std.Json(rename: "items") pub f_items: Vec<StoredThreadOccurrence>
+    @std.Json(rename: "next_cursor") pub f_next_cursor: Option<str>
+}

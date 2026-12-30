@@ -1,0 +1,9 @@
+namespace codex_wire_linux_sandbox.m_helper_mounts
+
+@derive(std.Json)
+pub enum ExpectedMount {
+    @std.Json(rename: "Bind") VBind { @std.Json(rename: "dev") f_dev: u64, @std.Json(rename: "ino") f_ino: u64, @std.Json(rename: "read_only") f_read_only: bool },
+    @std.Json(rename: "FileMask") VFileMask,
+    @std.Json(rename: "Tmpfs") VTmpfs { @std.Json(rename: "permissions") f_permissions: Option<u16>, @std.Json(rename: "read_only") f_read_only: bool },
+    @std.Json(rename: "Proc") VProc,
+}

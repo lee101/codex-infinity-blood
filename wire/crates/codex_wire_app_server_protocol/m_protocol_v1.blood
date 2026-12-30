@@ -1,0 +1,31 @@
+namespace codex_wire_app_server_protocol.m_protocol_v1
+
+@derive(std.Json)
+pub struct ClientInfo {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "title") pub f_title: Option<str>
+    @std.Json(rename: "version") pub f_version: str
+}
+
+@derive(std.Json)
+pub struct ConversationGitInfo {
+    @std.Json(rename: "sha") pub f_sha: Option<str>
+    @std.Json(rename: "branch") pub f_branch: Option<str>
+    @std.Json(rename: "origin_url") pub f_origin_url: Option<str>
+}
+
+@derive(std.Json)
+pub struct LoginApiKeyParams {
+    @std.Json(rename: "apiKey") pub f_api_key: str
+}
+
+@derive(std.Json)
+pub struct GetAuthStatusParams {
+    @std.Json(rename: "includeToken") pub f_include_token: Option<bool>
+    @std.Json(rename: "refreshToken") pub f_refresh_token: Option<bool>
+}
+
+@derive(std.Json)
+pub struct Tools {
+    @std.Json(rename: "webSearch") pub f_web_search: Option<bool>
+}

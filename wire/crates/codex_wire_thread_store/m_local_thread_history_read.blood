@@ -1,0 +1,9 @@
+namespace codex_wire_thread_store.m_local_thread_history_read
+
+@derive(std.Json)
+@std.Json(tag: "kind")
+pub enum CursorScope {
+    @std.Json(rename: "turns") VTurns,
+    @std.Json(rename: "itemsByCreatedAtOrdinal") VItemsByCreatedAtOrdinal,
+    @std.Json(rename: "itemsByUpdatedAtOrdinal") VItemsByUpdatedAtOrdinal,
+}

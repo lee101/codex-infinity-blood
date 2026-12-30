@@ -1,0 +1,59 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_process
+
+@derive(std.Json)
+pub struct ProcessTerminalSize {
+    @std.Json(rename: "rows") pub f_rows: u16
+    @std.Json(rename: "cols") pub f_cols: u16
+}
+
+@derive(std.Json)
+pub struct ProcessSpawnResponse {
+}
+
+@derive(std.Json)
+pub struct ProcessWriteStdinResponse {
+}
+
+@derive(std.Json)
+pub struct ProcessKillParams {
+    @std.Json(rename: "processHandle") pub f_process_handle: str
+}
+
+@derive(std.Json)
+pub struct ProcessKillResponse {
+}
+
+@derive(std.Json)
+pub struct ProcessResizePtyParams {
+    @std.Json(rename: "processHandle") pub f_process_handle: str
+    @std.Json(rename: "size") pub f_size: ProcessTerminalSize
+}
+
+@derive(std.Json)
+pub struct ProcessResizePtyResponse {
+}
+
+@derive(std.Json)
+pub enum ProcessOutputStream {
+    @std.Json(rename: "stdout") VStdout,
+    @std.Json(rename: "stderr") VStderr,
+}
+
+@derive(std.Json)
+pub struct ProcessOutputDeltaNotification {
+    @std.Json(rename: "processHandle") pub f_process_handle: str
+    @std.Json(rename: "stream") pub f_stream: ProcessOutputStream
+    @std.Json(rename: "deltaBase64") pub f_delta_base64: str
+    @std.Json(rename: "capReached") pub f_cap_reached: bool
+}
+
+@derive(std.Json)
+pub struct ProcessExitedNotification {
+    @std.Json(rename: "processHandle") pub f_process_handle: str
+    @std.Json(rename: "exitCode") pub f_exit_code: i32
+    @std.Json(rename: "outputDrainTimedOut") pub f_output_drain_timed_out: Option<bool>
+    @std.Json(rename: "stdout") pub f_stdout: str
+    @std.Json(rename: "stdoutCapReached") pub f_stdout_cap_reached: bool
+    @std.Json(rename: "stderr") pub f_stderr: str
+    @std.Json(rename: "stderrCapReached") pub f_stderr_cap_reached: bool
+}

@@ -1,0 +1,9 @@
+namespace codex_wire_codex_backend_openapi_models.m_models_config_file_response
+
+@derive(std.Json)
+pub struct ConfigFileResponse {
+    @std.Json(rename: "contents", omit_empty: true) pub f_contents: Option<str>
+    @std.Json(rename: "sha256", omit_empty: true) pub f_sha256: Option<str>
+    @std.Json(rename: "updated_at", omit_empty: true) pub f_updated_at: Option<str>
+    @std.Json(rename: "updated_by_user_id", omit_empty: true) pub f_updated_by_user_id: Option<str>
+}

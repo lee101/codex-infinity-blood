@@ -1,0 +1,21 @@
+namespace codex_wire_rmcp_client.m_user_verification
+
+@derive(std.Json)
+pub enum UserVerificationReason {
+    @std.Json(rename: "userCancelled") VUserCancelled,
+    @std.Json(rename: "userDeclined") VUserDeclined,
+    @std.Json(rename: "credentialMissing") VCredentialMissing,
+    @std.Json(rename: "biometricsUnavailable") VBiometricsUnavailable,
+    @std.Json(rename: "providerUnavailable") VProviderUnavailable,
+    @std.Json(rename: "authenticationFailed") VAuthenticationFailed,
+    @std.Json(rename: "timeout") VTimeout,
+    @std.Json(rename: "providerError") VProviderError,
+    @std.Json(rename: "serviceError") VServiceError,
+    @std.Json(rename: "invalidParams") VInvalidParams,
+    @std.Json(rename: "invalidProof") VInvalidProof,
+    @std.Json(rename: "invalidResponse") VInvalidResponse,
+    @std.Json(rename: "responseError") VResponseError,
+    @std.Json(rename: "responseChannelClosed") VResponseChannelClosed,
+    @std.Json(rename: "interrupted") VInterrupted,
+    @std.Json(rename: "approvalUnavailable") VApprovalUnavailable,
+}

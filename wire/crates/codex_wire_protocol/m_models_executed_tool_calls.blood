@@ -1,0 +1,9 @@
+namespace codex_wire_protocol.m_models_executed_tool_calls
+
+@derive(std.Json)
+pub struct ExecutedToolCallTruncation {
+    @std.Json(rename: "original_bytes") pub f_original_bytes: u64
+    @std.Json(rename: "max_bytes") pub f_max_bytes: u64
+    @std.Json(rename: "omitted_calls", omit_empty: true) pub f_omitted_calls: Option<u64>
+    @std.Json(rename: "original_name_bytes", omit_empty: true) pub f_original_name_bytes: Option<u64>
+}

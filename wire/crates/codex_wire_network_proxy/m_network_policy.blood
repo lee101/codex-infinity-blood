@@ -1,0 +1,9 @@
+namespace codex_wire_network_proxy.m_network_policy
+
+@derive(std.Json)
+pub enum NetworkProtocol {
+    @std.Json(rename: "http") VHttp,
+    @std.Json(rename: "https_connect") VHttpsConnect,
+    @std.Json(rename: "socks5_tcp") VSocks5Tcp,
+    @std.Json(rename: "socks5_udp") VSocks5Udp,
+}

@@ -1,0 +1,8 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_plugin_search
+
+@derive(std.Json)
+pub enum PluginSearchScope {
+    @std.Json(rename: "global") VGlobal,
+    @std.Json(rename: "workspace") VWorkspace,
+    @std.Json(rename: "personal") VPersonal,
+}

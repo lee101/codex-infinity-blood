@@ -1,0 +1,130 @@
+namespace codex_wire_plugin_materialization.m_remote
+
+@derive(std.Json)
+pub enum RemoteAppTemplateUnavailableReason {
+    @std.Json(rename: "NOT_CONFIGURED_FOR_WORKSPACE") VNotConfiguredForWorkspace,
+    @std.Json(rename: "NO_ACTIVE_WORKSPACE") VNoActiveWorkspace,
+}
+
+@derive(std.Json)
+pub enum RemotePluginScope {
+    @std.Json(rename: "GLOBAL") VGlobal,
+    @std.Json(rename: "USER") VUser,
+    @std.Json(rename: "WORKSPACE") VWorkspace,
+}
+
+@derive(std.Json)
+pub struct RemotePluginSkillInterfaceResponse {
+    @std.Json(rename: "display_name") pub f_display_name: Option<str>
+    @std.Json(rename: "short_description") pub f_short_description: Option<str>
+    @std.Json(rename: "brand_color") pub f_brand_color: Option<str>
+    @std.Json(rename: "default_prompt") pub f_default_prompt: Option<str>
+    @std.Json(rename: "icon_small_url") pub f_icon_small_url: Option<str>
+    @std.Json(rename: "icon_large_url") pub f_icon_large_url: Option<str>
+}
+
+@derive(std.Json)
+pub struct RemotePluginSkillResponse {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "description") pub f_description: str
+    @std.Json(rename: "interface") pub f_interface: Option<RemotePluginSkillInterfaceResponse>
+}
+
+@derive(std.Json)
+pub struct RemotePluginReleaseInterfaceResponse {
+    @std.Json(rename: "short_description") pub f_short_description: Option<str>
+    @std.Json(rename: "long_description") pub f_long_description: Option<str>
+    @std.Json(rename: "developer_name") pub f_developer_name: Option<str>
+    @std.Json(rename: "category") pub f_category: Option<str>
+    @std.Json(rename: "capabilities", default: true) pub f_capabilities: Vec<str>
+    @std.Json(rename: "website_url") pub f_website_url: Option<str>
+    @std.Json(rename: "privacy_policy_url") pub f_privacy_policy_url: Option<str>
+    @std.Json(rename: "terms_of_service_url") pub f_terms_of_service_url: Option<str>
+    @std.Json(rename: "brand_color") pub f_brand_color: Option<str>
+    @std.Json(rename: "default_prompt") pub f_default_prompt: Option<str>
+    @std.Json(rename: "default_prompts") pub f_default_prompts: Option<Vec<str>>
+    @std.Json(rename: "composer_icon_url") pub f_composer_icon_url: Option<str>
+    @std.Json(rename: "logo_url") pub f_logo_url: Option<str>
+    @std.Json(rename: "logo_url_dark") pub f_logo_url_dark: Option<str>
+    @std.Json(rename: "screenshot_urls", default: true) pub f_screenshot_urls: Vec<str>
+}
+
+@derive(std.Json)
+pub struct RemotePluginMcpServerResponse {
+    @std.Json(rename: "key") pub f_key: str
+}
+
+@derive(std.Json)
+pub struct RemoteAppTemplateResponse {
+    @std.Json(rename: "template_id") pub f_template_id: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "description") pub f_description: Option<str>
+    @std.Json(rename: "category") pub f_category: Option<str>
+    @std.Json(rename: "canonical_connector_id") pub f_canonical_connector_id: Option<str>
+    @std.Json(rename: "logo_url") pub f_logo_url: Option<str>
+    @std.Json(rename: "logo_url_dark") pub f_logo_url_dark: Option<str>
+    @std.Json(rename: "materialized_app_ids", default: true) pub f_materialized_app_ids: Vec<str>
+    @std.Json(rename: "reason") pub f_reason: Option<RemoteAppTemplateUnavailableReason>
+}
+
+pub enum RemotePluginInstallPolicySource {
+    VWorkspaceSetting,
+    VImplicitCanonicalApp,
+    VUnknown,
+}
+@derive(std.Json)
+@std.Json(transparent)
+priv struct WireKey_RemotePluginInstallPolicySource { value: str }
+impl std.Json for RemotePluginInstallPolicySource {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let text = match x {
+            .VWorkspaceSetting => "WORKSPACE_SETTING",
+            .VImplicitCanonicalApp => "IMPLICIT_CANONICAL_APP",
+            .VUnknown => "Unknown",
+        }
+        text.to_json(mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        RemotePluginInstallPolicySource.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let key = WireKey_RemotePluginInstallPolicySource.from_json_at(bytes, mut at, depth)?
+        match key.value {
+            "WORKSPACE_SETTING" => .VWorkspaceSetting,
+            "IMPLICIT_CANONICAL_APP" => .VImplicitCanonicalApp,
+            _ => .VUnknown,
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "string", found: .Missing }
+    }
+}
+
+@derive(std.Json)
+pub struct RemotePluginDirectorySharePrincipal {
+    @std.Json(rename: "principal_type") pub f_principal_type: RemotePluginSharePrincipalType
+    @std.Json(rename: "principal_id") pub f_principal_id: str
+    @std.Json(rename: "role") pub f_role: RemotePluginSharePrincipalRole
+    @std.Json(rename: "name") pub f_name: str
+}
+
+@derive(std.Json)
+pub enum RemotePluginShareDiscoverability {
+    @std.Json(rename: "LISTED") VListed,
+    @std.Json(rename: "UNLISTED") VUnlisted,
+    @std.Json(rename: "PRIVATE") VPrivate,
+}
+
+@derive(std.Json)
+pub enum RemotePluginSharePrincipalType {
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "group") VGroup,
+    @std.Json(rename: "workspace") VWorkspace,
+}
+
+@derive(std.Json)
+pub enum RemotePluginSharePrincipalRole {
+    @std.Json(rename: "reader") VReader,
+    @std.Json(rename: "editor") VEditor,
+    @std.Json(rename: "owner") VOwner,
+}

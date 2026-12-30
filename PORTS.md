@@ -2,7 +2,7 @@
 
 **56 of 182** packages passed the standalone translation and link audit. **126** still need work. A passing translation does not prove runtime equivalence.
 
-Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 4bd5aa6241](https://github.com/lee101/rust2blood/tree/4bd5aa62410b4dde5e23523fca4dede2f9f7744e)
+Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 37a8e78e09](https://github.com/lee101/rust2blood/tree/37a8e78e093e1af50f4b6825bf159a4c13a46cd0)
 
 Rebuild this snapshot with `make port-status`. The audit uses the OpenSSL adapter. It checks Cargo membership, portable sources, linking and a TLS runtime probe.
 

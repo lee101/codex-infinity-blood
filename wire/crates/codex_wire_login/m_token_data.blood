@@ -1,0 +1,7 @@
+namespace codex_wire_login.m_token_data
+
+@derive(std.Json)
+pub struct AccountOAuthProvenance {
+    @std.Json(rename: "issuer") pub f_issuer: str
+    @std.Json(rename: "client_id") pub f_client_id: str
+}

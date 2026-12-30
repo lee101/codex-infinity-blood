@@ -1,0 +1,81 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_turn_metadata
+
+@derive(std.Json)
+pub struct ThreadTurnMetadataWebSearch {
+    @std.Json(rename: "query") pub f_query: Option<str>
+    @std.Json(rename: "queries") pub f_queries: Vec<str>
+    @std.Json(rename: "viewedUrl") pub f_viewed_url: Option<str>
+    @std.Json(rename: "links") pub f_links: Vec<ThreadTurnSearchLink>
+}
+
+@derive(std.Json)
+pub enum ThreadTurnMetadataResourceActivity {
+    @std.Json(rename: "read") VRead,
+    @std.Json(rename: "created") VCreated,
+    @std.Json(rename: "updated") VUpdated,
+}
+
+@derive(std.Json)
+pub struct ThreadTurnSearchLink {
+    @std.Json(rename: "url") pub f_url: str
+    @std.Json(rename: "title") pub f_title: Option<str>
+}
+
+@derive(std.Json)
+pub enum AutomationDeleteStatus {
+    @std.Json(rename: "deleted") VDeleted,
+    @std.Json(rename: "not_found") VNotFound,
+}
+
+@derive(std.Json)
+pub struct AutomationSnapshot {
+    @std.Json(rename: "kind") pub f_kind: AutomationKind
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "rrule") pub f_rrule: str
+}
+
+@derive(std.Json)
+pub enum AutomationKind {
+    @std.Json(rename: "cron") VCron,
+    @std.Json(rename: "heartbeat") VHeartbeat,
+}
+
+@derive(std.Json)
+pub struct BrowserHistory {
+    @std.Json(rename: "provider") pub f_provider: str
+    @std.Json(rename: "browser_id") pub f_browser_id: str
+}
+
+@derive(std.Json)
+pub enum WebMcpCallKind {
+    @std.Json(rename: "listTools") VListTools,
+    @std.Json(rename: "invokeTool") VInvokeTool,
+}
+
+@derive(std.Json)
+pub struct ThreadMetadataListParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: Option<str>
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+}
+
+@derive(std.Json)
+pub struct SiteMcpConnection {
+}
+
+@derive(std.Json)
+pub struct SiteScheduleSuggestion {
+    @std.Json(rename: "title") pub f_title: str
+    @std.Json(rename: "schedule") pub f_schedule: Option<str>
+}
+
+@derive(std.Json)
+pub struct SiteAutomation {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "title") pub f_title: str
+    @std.Json(rename: "is_enabled") pub f_is_enabled: bool
+    @std.Json(rename: "schedule") pub f_schedule: str
+    @std.Json(rename: "display_schedule") pub f_display_schedule: Option<str>
+    @std.Json(rename: "next_run_times") pub f_next_run_times: Option<Vec<str>>
+}

@@ -1,0 +1,7 @@
+namespace codex_wire_thread_store.m_local_history_account
+
+@derive(std.Json)
+pub struct LocalHistoryAccount {
+    @std.Json(rename: "user_id") pub f_user_id: Option<str>
+    @std.Json(rename: "account_id") pub f_account_id: Option<str>
+}

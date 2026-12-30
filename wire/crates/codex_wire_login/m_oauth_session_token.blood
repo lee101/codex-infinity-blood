@@ -1,0 +1,9 @@
+namespace codex_wire_login.m_oauth_session_token
+
+@derive(std.Json)
+pub struct StoredToken {
+    @std.Json(rename: "access_token") pub f_access_token: str
+    @std.Json(rename: "authorization_id", omit_empty: true) pub f_authorization_id: Option<str>
+    @std.Json(rename: "refresh_token", omit_empty: true) pub f_refresh_token: Option<str>
+    @std.Json(rename: "expires_at", omit_empty: true) pub f_expires_at: Option<i64>
+}

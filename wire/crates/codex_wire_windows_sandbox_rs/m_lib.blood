@@ -1,0 +1,8 @@
+namespace codex_wire_windows_sandbox_rs.m_lib
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct WindowsSandboxProvisioningSettings {
+    @std.Json(rename: "proxy_ports") pub f_proxy_ports: Vec<u16>
+    @std.Json(rename: "allow_local_binding") pub f_allow_local_binding: bool
+}

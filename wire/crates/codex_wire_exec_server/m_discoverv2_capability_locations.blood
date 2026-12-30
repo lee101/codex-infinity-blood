@@ -1,0 +1,8 @@
+namespace codex_wire_exec_server.m_discoverv2_capability_locations
+
+@derive(std.Json)
+pub struct InstalledPlugin {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "version") pub f_version: str
+    @std.Json(rename: "remote_plugin_id") pub f_remote_plugin_id: Option<str>
+}

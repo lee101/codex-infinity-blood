@@ -1,0 +1,9 @@
+namespace codex_wire_codex_backend_openapi_models.m_models_rate_limit_window_snapshot
+
+@derive(std.Json)
+pub struct RateLimitWindowSnapshot {
+    @std.Json(rename: "used_percent") pub f_used_percent: i32
+    @std.Json(rename: "limit_window_seconds") pub f_limit_window_seconds: i32
+    @std.Json(rename: "reset_after_seconds") pub f_reset_after_seconds: i32
+    @std.Json(rename: "reset_at") pub f_reset_at: i32
+}

@@ -1,0 +1,7 @@
+namespace codex_wire_protocol.m_openai_models_guardian_v2
+
+@derive(std.Json)
+pub enum AsyncClassifierMode {
+    @std.Json(rename: "snapshot") VSnapshot,
+    @std.Json(rename: "conversation") VConversation,
+}

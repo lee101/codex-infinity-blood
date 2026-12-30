@@ -1,0 +1,19 @@
+namespace codex_wire_protocol.m_permissions
+
+@derive(std.Json)
+pub enum NetworkSandboxPolicy {
+    @std.Json(rename: "restricted") VRestricted,
+    @std.Json(rename: "enabled") VEnabled,
+}
+
+@derive(std.Json)
+pub enum FileSystemSandboxEntryMissingPathBehavior {
+    @std.Json(rename: "skip") VSkip,
+}
+
+@derive(std.Json)
+pub enum FileSystemSandboxKind {
+    @std.Json(rename: "restricted") VRestricted,
+    @std.Json(rename: "unrestricted") VUnrestricted,
+    @std.Json(rename: "external-sandbox") VExternalSandbox,
+}

@@ -1,0 +1,16 @@
+namespace codex_wire_message_board.m_permissions
+
+@derive(std.Json)
+pub struct BoardPermissions {
+    @std.Json(rename: "create_channel") pub f_create_channel: bool
+    @std.Json(rename: "edit_metadata") pub f_edit_metadata: bool
+    @std.Json(rename: "manage_permissions") pub f_manage_permissions: bool
+}
+
+@derive(std.Json)
+pub struct ChannelPermissions {
+    @std.Json(rename: "read") pub f_read: bool
+    @std.Json(rename: "post") pub f_post: bool
+    @std.Json(rename: "reply") pub f_reply: bool
+    @std.Json(rename: "edit_metadata") pub f_edit_metadata: bool
+}

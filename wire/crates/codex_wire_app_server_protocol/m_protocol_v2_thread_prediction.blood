@@ -1,0 +1,25 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_thread_prediction
+
+@derive(std.Json)
+pub struct ThreadPredictionRequestParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "sourceTurnId") pub f_source_turn_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadPredictionRequestResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadPredictionUpdatedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "sourceTurnId") pub f_source_turn_id: str
+    @std.Json(rename: "result") pub f_result: ThreadPredictionResult
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ThreadPredictionResult {
+    @std.Json(rename: "completed") VCompleted { @std.Json(rename: "text") f_text: Option<str> },
+    @std.Json(rename: "failed") VFailed,
+}

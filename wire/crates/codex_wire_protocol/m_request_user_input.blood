@@ -1,0 +1,29 @@
+namespace codex_wire_protocol.m_request_user_input
+
+@derive(std.Json)
+pub struct RequestUserInputQuestionOption {
+    @std.Json(rename: "label") pub f_label: str
+    @std.Json(rename: "description") pub f_description: str
+}
+
+@derive(std.Json)
+pub struct RequestUserInputQuestion {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "header") pub f_header: str
+    @std.Json(rename: "question") pub f_question: str
+    @std.Json(rename: "isOther", default: true) pub f_is_other: bool
+    @std.Json(rename: "isSecret", default: true) pub f_is_secret: bool
+    @std.Json(rename: "options", omit_empty: true) pub f_options: Option<Vec<RequestUserInputQuestionOption>>
+}
+
+@derive(std.Json)
+pub struct RequestUserInputArgs {
+    @std.Json(rename: "questions") pub f_questions: Vec<RequestUserInputQuestion>
+    @std.Json(rename: "isBlocking") pub f_is_blocking: bool
+    @std.Json(rename: "autoResolutionMs", omit_empty: true) pub f_auto_resolution_ms: Option<u64>
+}
+
+@derive(std.Json)
+pub struct RequestUserInputAnswer {
+    @std.Json(rename: "answers") pub f_answers: Vec<str>
+}

@@ -1,0 +1,18 @@
+namespace codex_wire_tui.m_token_usage
+
+@derive(std.Json)
+pub struct TokenUsage {
+    @std.Json(rename: "input_tokens") pub f_input_tokens: i64
+    @std.Json(rename: "cached_input_tokens") pub f_cached_input_tokens: i64
+    @std.Json(rename: "cache_write_input_tokens", default: true) pub f_cache_write_input_tokens: i64
+    @std.Json(rename: "output_tokens") pub f_output_tokens: i64
+    @std.Json(rename: "reasoning_output_tokens") pub f_reasoning_output_tokens: i64
+    @std.Json(rename: "total_tokens") pub f_total_tokens: i64
+}
+
+@derive(std.Json)
+pub struct TokenUsageInfo {
+    @std.Json(rename: "total_token_usage") pub f_total_token_usage: TokenUsage
+    @std.Json(rename: "last_token_usage") pub f_last_token_usage: TokenUsage
+    @std.Json(rename: "model_context_window") pub f_model_context_window: Option<i64>
+}

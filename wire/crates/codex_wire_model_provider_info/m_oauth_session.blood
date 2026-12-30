@@ -1,0 +1,7 @@
+namespace codex_wire_model_provider_info.m_oauth_session
+
+@derive(std.Json)
+pub enum OAuthCredentialsStore {
+    @std.Json(rename: "keyring") VKeyring,
+    @std.Json(rename: "file") VFile,
+}

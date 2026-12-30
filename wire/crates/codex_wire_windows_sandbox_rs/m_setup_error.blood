@@ -1,0 +1,41 @@
+namespace codex_wire_windows_sandbox_rs.m_setup_error
+
+@derive(std.Json)
+pub enum SetupErrorCode {
+    @std.Json(rename: "orchestrator_sandbox_dir_create_failed") VOrchestratorSandboxDirCreateFailed,
+    @std.Json(rename: "orchestrator_elevation_check_failed") VOrchestratorElevationCheckFailed,
+    @std.Json(rename: "orchestrator_elevation_required") VOrchestratorElevationRequired,
+    @std.Json(rename: "orchestrator_payload_serialize_failed") VOrchestratorPayloadSerializeFailed,
+    @std.Json(rename: "orchestrator_helper_launch_failed") VOrchestratorHelperLaunchFailed,
+    @std.Json(rename: "orchestrator_helper_launch_canceled") VOrchestratorHelperLaunchCanceled,
+    @std.Json(rename: "orchestrator_helper_exit_nonzero") VOrchestratorHelperExitNonzero,
+    @std.Json(rename: "orchestrator_helper_report_read_failed") VOrchestratorHelperReportReadFailed,
+    @std.Json(rename: "orchestrator_helper_incomplete") VOrchestratorHelperIncomplete,
+    @std.Json(rename: "registered_service_timed_out") VRegisteredServiceTimedOut,
+    @std.Json(rename: "registered_service_pipe_closed") VRegisteredServicePipeClosed,
+    @std.Json(rename: "helper_request_args_failed") VHelperRequestArgsFailed,
+    @std.Json(rename: "helper_sandbox_dir_create_failed") VHelperSandboxDirCreateFailed,
+    @std.Json(rename: "helper_log_failed") VHelperLogFailed,
+    @std.Json(rename: "helper_user_provision_failed") VHelperUserProvisionFailed,
+    @std.Json(rename: "helper_users_group_create_failed") VHelperUsersGroupCreateFailed,
+    @std.Json(rename: "helper_user_create_or_update_failed") VHelperUserCreateOrUpdateFailed,
+    @std.Json(rename: "helper_dpapi_protect_failed") VHelperDpapiProtectFailed,
+    @std.Json(rename: "helper_users_file_write_failed") VHelperUsersFileWriteFailed,
+    @std.Json(rename: "helper_setup_marker_write_failed") VHelperSetupMarkerWriteFailed,
+    @std.Json(rename: "helper_sid_resolve_failed") VHelperSidResolveFailed,
+    @std.Json(rename: "helper_capability_sid_failed") VHelperCapabilitySidFailed,
+    @std.Json(rename: "helper_firewall_com_init_failed") VHelperFirewallComInitFailed,
+    @std.Json(rename: "helper_firewall_policy_access_failed") VHelperFirewallPolicyAccessFailed,
+    @std.Json(rename: "helper_firewall_policy_ineffective") VHelperFirewallPolicyIneffective,
+    @std.Json(rename: "helper_firewall_rule_create_or_add_failed") VHelperFirewallRuleCreateOrAddFailed,
+    @std.Json(rename: "helper_firewall_rule_verify_failed") VHelperFirewallRuleVerifyFailed,
+    @std.Json(rename: "helper_read_acl_helper_spawn_failed") VHelperReadAclHelperSpawnFailed,
+    @std.Json(rename: "helper_sandbox_lock_failed") VHelperSandboxLockFailed,
+    @std.Json(rename: "helper_unknown_error") VHelperUnknownError,
+}
+
+@derive(std.Json)
+pub struct SetupErrorReport {
+    @std.Json(rename: "code") pub f_code: SetupErrorCode
+    @std.Json(rename: "message") pub f_message: str
+}

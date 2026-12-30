@@ -1,0 +1,14 @@
+namespace codex_wire_state.m_model_thread_metadata
+
+@derive(std.Json)
+pub struct ThreadSectionAppearance {
+    @std.Json(rename: "icon") pub f_icon: Option<str>
+    @std.Json(rename: "color") pub f_color: Option<str>
+}
+
+@derive(std.Json)
+pub struct ThreadSection {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "appearance") pub f_appearance: Option<ThreadSectionAppearance>
+}

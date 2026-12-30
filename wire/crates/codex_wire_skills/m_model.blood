@@ -1,0 +1,17 @@
+namespace codex_wire_skills.m_model
+
+@derive(std.Json)
+pub struct SkillDependencies {
+    @std.Json(rename: "tools") pub f_tools: Vec<SkillToolDependency>
+}
+
+@derive(std.Json)
+pub struct SkillToolDependency {
+    @std.Json(rename: "type") pub f_type: str
+    @std.Json(rename: "value") pub f_value: str
+    @std.Json(rename: "description") pub f_description: Option<str>
+    @std.Json(rename: "transport") pub f_transport: Option<str>
+    @std.Json(rename: "command") pub f_command: Option<str>
+    @std.Json(rename: "url") pub f_url: Option<str>
+    @std.Json(rename: "oauthCallbackPort") pub f_oauth_callback_port: Option<u16>
+}

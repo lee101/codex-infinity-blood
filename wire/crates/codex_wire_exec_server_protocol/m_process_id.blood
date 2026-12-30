@@ -1,0 +1,5 @@
+namespace codex_wire_exec_server_protocol.m_process_id
+
+@derive(std.Json, std.Eq, std.Ord, std.Hash)
+@std.Json(transparent)
+pub struct ProcessId { pub value: str }

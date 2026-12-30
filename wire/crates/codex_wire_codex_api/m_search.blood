@@ -1,0 +1,166 @@
+namespace codex_wire_codex_api.m_search
+
+@derive(std.Json)
+pub struct SearchCommands {
+    @std.Json(rename: "search_query", omit_empty: true) pub f_search_query: Option<Vec<SearchQuery>>
+    @std.Json(rename: "literature_search_query", omit_empty: true) pub f_literature_search_query: Option<Vec<SearchQuery>>
+    @std.Json(rename: "image_query", omit_empty: true) pub f_image_query: Option<Vec<SearchQuery>>
+    @std.Json(rename: "open", omit_empty: true) pub f_open: Option<Vec<OpenOperation>>
+    @std.Json(rename: "click", omit_empty: true) pub f_click: Option<Vec<ClickOperation>>
+    @std.Json(rename: "find", omit_empty: true) pub f_find: Option<Vec<FindOperation>>
+    @std.Json(rename: "screenshot", omit_empty: true) pub f_screenshot: Option<Vec<ScreenshotOperation>>
+    @std.Json(rename: "finance", omit_empty: true) pub f_finance: Option<Vec<FinanceOperation>>
+    @std.Json(rename: "weather", omit_empty: true) pub f_weather: Option<Vec<WeatherOperation>>
+    @std.Json(rename: "sports", omit_empty: true) pub f_sports: Option<Vec<SportsOperation>>
+    @std.Json(rename: "time", omit_empty: true) pub f_time: Option<Vec<TimeOperation>>
+    @std.Json(rename: "response_length", omit_empty: true) pub f_response_length: Option<SearchResponseLength>
+}
+
+@derive(std.Json)
+pub struct SearchQuery {
+    @std.Json(rename: "q") pub f_q: str
+    @std.Json(rename: "recency", omit_empty: true) pub f_recency: Option<u64>
+    @std.Json(rename: "domains", omit_empty: true) pub f_domains: Option<Vec<str>>
+}
+
+@derive(std.Json)
+pub struct OpenOperation {
+    @std.Json(rename: "ref_id") pub f_ref_id: str
+    @std.Json(rename: "lineno", omit_empty: true) pub f_lineno: Option<u64>
+}
+
+@derive(std.Json)
+pub struct ClickOperation {
+    @std.Json(rename: "ref_id") pub f_ref_id: str
+    @std.Json(rename: "id") pub f_id: u64
+}
+
+@derive(std.Json)
+pub struct FindOperation {
+    @std.Json(rename: "ref_id") pub f_ref_id: str
+    @std.Json(rename: "pattern") pub f_pattern: str
+}
+
+@derive(std.Json)
+pub struct ScreenshotOperation {
+    @std.Json(rename: "ref_id") pub f_ref_id: str
+    @std.Json(rename: "pageno") pub f_pageno: u64
+}
+
+@derive(std.Json)
+pub struct FinanceOperation {
+    @std.Json(rename: "ticker") pub f_ticker: str
+    @std.Json(rename: "type") pub f_type: FinanceAssetType
+    @std.Json(rename: "market", omit_empty: true) pub f_market: Option<str>
+}
+
+@derive(std.Json)
+pub enum FinanceAssetType {
+    @std.Json(rename: "equity") VEquity,
+    @std.Json(rename: "fund") VFund,
+    @std.Json(rename: "crypto") VCrypto,
+    @std.Json(rename: "index") VIndex,
+}
+
+@derive(std.Json)
+pub struct WeatherOperation {
+    @std.Json(rename: "location") pub f_location: str
+    @std.Json(rename: "start", omit_empty: true) pub f_start: Option<str>
+    @std.Json(rename: "duration", omit_empty: true) pub f_duration: Option<u64>
+}
+
+@derive(std.Json)
+pub struct SportsOperation {
+    @std.Json(rename: "tool", omit_empty: true) pub f_tool: Option<SportsToolName>
+    @std.Json(rename: "fn") pub f_fn: SportsFunction
+    @std.Json(rename: "league") pub f_league: SportsLeague
+    @std.Json(rename: "team", omit_empty: true) pub f_team: Option<str>
+    @std.Json(rename: "opponent", omit_empty: true) pub f_opponent: Option<str>
+    @std.Json(rename: "date_from", omit_empty: true) pub f_date_from: Option<str>
+    @std.Json(rename: "date_to", omit_empty: true) pub f_date_to: Option<str>
+    @std.Json(rename: "num_games", omit_empty: true) pub f_num_games: Option<u64>
+    @std.Json(rename: "locale", omit_empty: true) pub f_locale: Option<str>
+}
+
+@derive(std.Json)
+pub enum SportsToolName {
+    @std.Json(rename: "sports") VSports,
+}
+
+@derive(std.Json)
+pub enum SportsFunction {
+    @std.Json(rename: "schedule") VSchedule,
+    @std.Json(rename: "standings") VStandings,
+}
+
+@derive(std.Json)
+pub enum SportsLeague {
+    @std.Json(rename: "nba") VNba,
+    @std.Json(rename: "wnba") VWnba,
+    @std.Json(rename: "nfl") VNfl,
+    @std.Json(rename: "nhl") VNhl,
+    @std.Json(rename: "mlb") VMlb,
+    @std.Json(rename: "epl") VEpl,
+    @std.Json(rename: "ncaamb") VNcaamb,
+    @std.Json(rename: "ncaawb") VNcaawb,
+    @std.Json(rename: "ipl") VIpl,
+}
+
+@derive(std.Json)
+pub struct TimeOperation {
+    @std.Json(rename: "utc_offset") pub f_utc_offset: str
+}
+
+@derive(std.Json)
+pub enum SearchResponseLength {
+    @std.Json(rename: "short") VShort,
+    @std.Json(rename: "medium") VMedium,
+    @std.Json(rename: "long") VLong,
+}
+
+@derive(std.Json)
+pub enum ExternalWebAccessMode {
+    @std.Json(rename: "cached") VCached,
+    @std.Json(rename: "indexed") VIndexed,
+    @std.Json(rename: "live") VLive,
+}
+
+@derive(std.Json)
+pub struct ApproximateLocation {
+    @std.Json(rename: "type") pub f_type: LocationType
+    @std.Json(rename: "country", omit_empty: true) pub f_country: Option<str>
+    @std.Json(rename: "region", omit_empty: true) pub f_region: Option<str>
+    @std.Json(rename: "city", omit_empty: true) pub f_city: Option<str>
+    @std.Json(rename: "timezone", omit_empty: true) pub f_timezone: Option<str>
+}
+
+@derive(std.Json)
+pub enum LocationType {
+    @std.Json(rename: "approximate") VApproximate,
+}
+
+@derive(std.Json)
+pub enum SearchContextSize {
+    @std.Json(rename: "low") VLow,
+    @std.Json(rename: "medium") VMedium,
+    @std.Json(rename: "high") VHigh,
+}
+
+@derive(std.Json)
+pub struct SearchFilters {
+    @std.Json(rename: "allowed_domains", omit_empty: true) pub f_allowed_domains: Option<Vec<str>>
+    @std.Json(rename: "blocked_domains", omit_empty: true) pub f_blocked_domains: Option<Vec<str>>
+}
+
+@derive(std.Json)
+pub struct SearchImageSettings {
+    @std.Json(rename: "max_results", omit_empty: true) pub f_max_results: Option<u64>
+    @std.Json(rename: "caption", omit_empty: true) pub f_caption: Option<bool>
+}
+
+@derive(std.Json)
+pub enum AllowedCaller {
+    @std.Json(rename: "direct") VDirect,
+    @std.Json(rename: "shell") VShell,
+    @std.Json(rename: "code_interpreter") VCodeInterpreter,
+}

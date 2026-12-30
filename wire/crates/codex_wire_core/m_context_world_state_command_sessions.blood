@@ -1,0 +1,14 @@
+namespace codex_wire_core.m_context_world_state_command_sessions
+
+@derive(std.Json)
+pub enum CommandSessionStatus {
+    @std.Json(rename: "Running") VRunning,
+    @std.Json(rename: "Exited") VExited,
+}
+
+@derive(std.Json)
+pub struct CommandSession {
+    @std.Json(rename: "session_id") pub f_session_id: i32
+    @std.Json(rename: "status") pub f_status: CommandSessionStatus
+    @std.Json(rename: "in_use") pub f_in_use: bool
+}

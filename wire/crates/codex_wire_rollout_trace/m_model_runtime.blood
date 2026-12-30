@@ -1,0 +1,66 @@
+namespace codex_wire_rollout_trace.m_model_runtime
+
+@derive(std.Json)
+pub enum CodeCellRuntimeStatus {
+    @std.Json(rename: "starting") VStarting,
+    @std.Json(rename: "running") VRunning,
+    @std.Json(rename: "yielded") VYielded,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "terminated") VTerminated,
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ToolCallKind {
+    @std.Json(rename: "exec_command") VExecCommand,
+    @std.Json(rename: "write_stdin") VWriteStdin,
+    @std.Json(rename: "apply_patch") VApplyPatch,
+    @std.Json(rename: "mcp") VMcp { @std.Json(rename: "server") f_server: str, @std.Json(rename: "tool") f_tool: str },
+    @std.Json(rename: "web") VWeb,
+    @std.Json(rename: "image_generation") VImageGeneration,
+    @std.Json(rename: "spawn_agent") VSpawnAgent,
+    @std.Json(rename: "assign_agent_task") VAssignAgentTask,
+    @std.Json(rename: "send_message") VSendMessage,
+    @std.Json(rename: "wait_agent") VWaitAgent,
+    @std.Json(rename: "close_agent") VCloseAgent,
+    @std.Json(rename: "other") VOther { @std.Json(rename: "name") f_name: str },
+}
+
+@derive(std.Json)
+pub enum TerminalOperationKind {
+    @std.Json(rename: "exec_command") VExecCommand,
+    @std.Json(rename: "write_stdin") VWriteStdin,
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum TerminalRequest {
+    @std.Json(rename: "exec_command") VExecCommand { @std.Json(rename: "command") f_command: Vec<str>, @std.Json(rename: "display_command") f_display_command: str, @std.Json(rename: "cwd") f_cwd: str, @std.Json(rename: "yield_time_ms") f_yield_time_ms: Option<u64>, @std.Json(rename: "max_output_tokens") f_max_output_tokens: Option<u64> },
+    @std.Json(rename: "write_stdin") VWriteStdin { @std.Json(rename: "stdin") f_stdin: str, @std.Json(rename: "yield_time_ms") f_yield_time_ms: Option<u64>, @std.Json(rename: "max_output_tokens") f_max_output_tokens: Option<u64> },
+}
+
+@derive(std.Json)
+pub struct TerminalResult {
+    @std.Json(rename: "exit_code") pub f_exit_code: Option<i32>
+    @std.Json(rename: "stdout") pub f_stdout: str
+    @std.Json(rename: "stderr") pub f_stderr: str
+    @std.Json(rename: "formatted_output") pub f_formatted_output: Option<str>
+    @std.Json(rename: "original_token_count") pub f_original_token_count: Option<u64>
+    @std.Json(rename: "chunk_id") pub f_chunk_id: Option<str>
+}
+
+@derive(std.Json)
+pub enum TerminalObservationSource {
+    @std.Json(rename: "direct_tool_call") VDirectToolCall,
+    @std.Json(rename: "code_cell_output") VCodeCellOutput,
+}
+
+@derive(std.Json)
+pub enum InteractionEdgeKind {
+    @std.Json(rename: "spawn_agent") VSpawnAgent,
+    @std.Json(rename: "assign_agent_task") VAssignAgentTask,
+    @std.Json(rename: "send_message") VSendMessage,
+    @std.Json(rename: "agent_result") VAgentResult,
+    @std.Json(rename: "close_agent") VCloseAgent,
+}

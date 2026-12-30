@@ -1,0 +1,164 @@
+namespace codex_wire_features.m_feature_configs
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct ToolRegistryConfigToml {
+    @std.Json(rename: "error_on_tool_collisions", omit_empty: true) pub f_error_on_tool_collisions: Option<bool>
+    @std.Json(rename: "turn_metadata_includes_tool_info", omit_empty: true) pub f_turn_metadata_includes_tool_info: Option<bool>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct SendMessageToUserAsyncConfigToml {
+    @std.Json(rename: "root_agent", omit_empty: true) pub f_root_agent: Option<bool>
+    @std.Json(rename: "subagents", omit_empty: true) pub f_subagents: Option<bool>
+    @std.Json(rename: "direct_only", omit_empty: true) pub f_direct_only: Option<bool>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct CodeModeHostConfigToml {
+    @std.Json(rename: "enabled", omit_empty: true) pub f_enabled: Option<bool>
+    @std.Json(rename: "disable_in_process_fallback", omit_empty: true) pub f_disable_in_process_fallback: Option<bool>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct NonPrefixedMcpToolNamesConfigToml {
+    @std.Json(rename: "enabled", omit_empty: true) pub f_enabled: Option<bool>
+    @std.Json(rename: "server_names", omit_empty: true) pub f_server_names: Option<Vec<str>>
+}
+
+@derive(std.Json)
+pub enum GuardianV2TranscriptSource {
+    @std.Json(rename: "tool_calls") VToolCalls,
+    @std.Json(rename: "tool_outputs") VToolOutputs,
+    @std.Json(rename: "reasoning") VReasoning,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct GuardianV2TranscriptConfigToml {
+    @std.Json(rename: "sources", omit_empty: true) pub f_sources: Option<Vec<GuardianV2TranscriptSource>>
+    @std.Json(rename: "include_images", omit_empty: true) pub f_include_images: Option<bool>
+    @std.Json(rename: "max_message_entry_tokens", omit_empty: true) pub f_max_message_entry_tokens: Option<u64>
+    @std.Json(rename: "max_tool_entry_tokens", omit_empty: true) pub f_max_tool_entry_tokens: Option<u64>
+    @std.Json(rename: "max_message_transcript_tokens", omit_empty: true) pub f_max_message_transcript_tokens: Option<u64>
+    @std.Json(rename: "max_tool_transcript_tokens", omit_empty: true) pub f_max_tool_transcript_tokens: Option<u64>
+    @std.Json(rename: "max_recent_non_user_entries", omit_empty: true) pub f_max_recent_non_user_entries: Option<u64>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct GuardianV2ReviewScopeConfigToml {
+    @std.Json(rename: "computer_use_only", omit_empty: true) pub f_computer_use_only: Option<bool>
+    @std.Json(rename: "sandboxed_exec_commands", omit_empty: true) pub f_sandboxed_exec_commands: Option<bool>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct GuardianElasticSectionConfigToml {
+    @std.Json(rename: "nested_tool_names", omit_empty: true) pub f_nested_tool_names: Vec<str>
+    @std.Json(rename: "min_total_section_tokens") pub f_min_total_section_tokens: u64
+    @std.Json(rename: "max_section_entry_tokens") pub f_max_section_entry_tokens: u64
+    @std.Json(rename: "max_total_section_tokens", omit_empty: true) pub f_max_total_section_tokens: Option<u64>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct GuardianV3ShadowVariantSplit {
+    @std.Json(rename: "dedicated_turn") pub f_dedicated_turn: u8
+    @std.Json(rename: "persistent") pub f_persistent: u8
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct GuardianV3ReviewerConfigToml {
+    @std.Json(rename: "retrieval_instructions", omit_empty: true) pub f_retrieval_instructions: Option<str>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct ContextManagementConfigToml {
+    @std.Json(rename: "experimental_mode", omit_empty: true) pub f_experimental_mode: Option<bool>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct TokenBudgetConfigToml {
+    @std.Json(rename: "enabled", omit_empty: true) pub f_enabled: Option<bool>
+    @std.Json(rename: "use_history_notes_extension", omit_empty: true) pub f_use_history_notes_extension: Option<bool>
+    @std.Json(rename: "context_window_as_tool_output", omit_empty: true) pub f_context_window_as_tool_output: Option<bool>
+    @std.Json(rename: "reminder_threshold_tokens", omit_empty: true) pub f_reminder_threshold_tokens: Option<i64>
+    @std.Json(rename: "reminder_message_template", omit_empty: true) pub f_reminder_message_template: Option<str>
+    @std.Json(rename: "guidance_message", omit_empty: true) pub f_guidance_message: Option<str>
+    @std.Json(rename: "auto_compact_fallback_prompt", omit_empty: true) pub f_auto_compact_fallback_prompt: Option<str>
+    @std.Json(rename: "auto_compact_fallback_buffer_tokens", omit_empty: true) pub f_auto_compact_fallback_buffer_tokens: Option<i64>
+}
+
+@derive(std.Json)
+pub enum CurrentTimeSource {
+    @std.Json(rename: "system") VSystem,
+    @std.Json(rename: "external") VExternal,
+}
+
+@derive(std.Json)
+pub enum CurrentTimeReminderDeliveryMode {
+    @std.Json(rename: "any_inference") VAnyInference,
+    @std.Json(rename: "after_user_or_tool_output") VAfterUserOrToolOutput,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct CurrentTimeReminderConfigToml {
+    @std.Json(rename: "enabled", omit_empty: true) pub f_enabled: Option<bool>
+    @std.Json(rename: "reminder_interval_seconds", omit_empty: true) pub f_reminder_interval_seconds: Option<u64>
+    @std.Json(rename: "clock_source", omit_empty: true) pub f_clock_source: Option<CurrentTimeSource>
+    @std.Json(rename: "delivery_mode", omit_empty: true) pub f_delivery_mode: Option<CurrentTimeReminderDeliveryMode>
+    @std.Json(rename: "sleep_tool", omit_empty: true) pub f_sleep_tool: Option<bool>
+}
+
+@derive(std.Json)
+pub enum SleepToolMode {
+    @std.Json(rename: "model_driven") VModelDriven,
+    @std.Json(rename: "always_on") VAlwaysOn,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct SleepToolConfigToml {
+    @std.Json(rename: "enabled", omit_empty: true) pub f_enabled: Option<bool>
+    @std.Json(rename: "mode", omit_empty: true) pub f_mode: Option<SleepToolMode>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct RemovedAppsMcpPathOverrideConfigToml {
+    @std.Json(rename: "enabled", omit_empty: true) pub f_enabled: Option<bool>
+    @std.Json(rename: "path", omit_empty: true) pub f_path: Option<str>
+}
+
+@derive(std.Json)
+pub enum NetworkProxyModeToml {
+    @std.Json(rename: "limited") VLimited,
+    @std.Json(rename: "full") VFull,
+}
+
+@derive(std.Json)
+pub enum NetworkProxyDomainPermissionToml {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+pub enum NetworkProxyUnixSocketPermissionToml {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct AsyncCompactionConfigToml {
+    @std.Json(rename: "enabled", omit_empty: true) pub f_enabled: Option<bool>
+    @std.Json(rename: "model_async_compact_threshold_percent", omit_empty: true) pub f_model_async_compact_threshold_percent: Option<u8>
+}

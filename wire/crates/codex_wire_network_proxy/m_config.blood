@@ -1,0 +1,14 @@
+namespace codex_wire_network_proxy.m_config
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct NetworkMitmCaConfig {
+    @std.Json(rename: "certificate_file") pub f_certificate_file: str
+    @std.Json(rename: "private_key_file") pub f_private_key_file: str
+}
+
+@derive(std.Json)
+pub enum NetworkMode {
+    @std.Json(rename: "limited") VLimited,
+    @std.Json(rename: "full") VFull,
+}

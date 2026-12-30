@@ -1,0 +1,14 @@
+namespace codex_wire_features.m_runtime_auth
+
+@derive(std.Json)
+pub enum RuntimeAuthMode {
+    @std.Json(rename: "dual_header") VDualHeader,
+    @std.Json(rename: "assertion_only") VAssertionOnly,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct RuntimeAgentInstancesConfigToml {
+    @std.Json(rename: "enabled", omit_empty: true) pub f_enabled: Option<bool>
+    @std.Json(rename: "mode", omit_empty: true) pub f_mode: Option<RuntimeAuthMode>
+}

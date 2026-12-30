@@ -1,0 +1,134 @@
+namespace codex_wire_protocol.m_config_types
+
+@derive(std.Json)
+pub enum AutoCompactTokenLimitScope {
+    @std.Json(rename: "total") VTotal,
+    @std.Json(rename: "body_after_prefix") VBodyAfterPrefix,
+}
+
+@derive(std.Json)
+pub enum ReasoningSummary {
+    @std.Json(rename: "auto") VAuto,
+    @std.Json(rename: "concise") VConcise,
+    @std.Json(rename: "detailed") VDetailed,
+    @std.Json(rename: "none") VNone,
+}
+
+@derive(std.Json)
+pub enum Verbosity {
+    @std.Json(rename: "low") VLow,
+    @std.Json(rename: "medium") VMedium,
+    @std.Json(rename: "high") VHigh,
+}
+
+@derive(std.Json)
+pub enum SandboxMode {
+    @std.Json(rename: "read-only") VReadOnly,
+    @std.Json(rename: "workspace-write") VWorkspaceWrite,
+    @std.Json(rename: "danger-full-access") VDangerFullAccess,
+}
+
+@derive(std.Json)
+pub enum ShellEnvironmentPolicyInherit {
+    @std.Json(rename: "core") VCore,
+    @std.Json(rename: "all") VAll,
+    @std.Json(rename: "none") VNone,
+}
+
+@derive(std.Json)
+pub enum ShellEnvironmentPolicyFilter {
+    @std.Json(rename: "include") VInclude,
+    @std.Json(rename: "exclude") VExclude,
+}
+
+@derive(std.Json)
+pub enum WindowsSandboxLevel {
+    @std.Json(rename: "disabled") VDisabled,
+    @std.Json(rename: "restricted-token") VRestrictedToken,
+    @std.Json(rename: "elevated") VElevated,
+}
+
+@derive(std.Json)
+pub enum WindowsSandboxProxySettingsMode {
+    @std.Json(rename: "reconcile") VReconcile,
+    @std.Json(rename: "preserve") VPreserve,
+}
+
+@derive(std.Json)
+pub enum Personality {
+    @std.Json(rename: "none") VNone,
+    @std.Json(rename: "friendly") VFriendly,
+    @std.Json(rename: "pragmatic") VPragmatic,
+}
+
+@derive(std.Json)
+pub enum WebSearchMode {
+    @std.Json(rename: "disabled") VDisabled,
+    @std.Json(rename: "cached") VCached,
+    @std.Json(rename: "indexed") VIndexed,
+    @std.Json(rename: "live") VLive,
+}
+
+@derive(std.Json)
+pub enum ToolExposureSurface {
+    @std.Json(rename: "code_mode") VCodeMode,
+    @std.Json(rename: "deferred") VDeferred,
+    @std.Json(rename: "direct") VDirect,
+}
+
+@derive(std.Json)
+pub enum WebSearchContextSize {
+    @std.Json(rename: "low") VLow,
+    @std.Json(rename: "medium") VMedium,
+    @std.Json(rename: "high") VHigh,
+}
+
+@derive(std.Json)
+pub struct WebSearchLocation {
+    @std.Json(rename: "country") pub f_country: Option<str>
+    @std.Json(rename: "region") pub f_region: Option<str>
+    @std.Json(rename: "city") pub f_city: Option<str>
+    @std.Json(rename: "timezone") pub f_timezone: Option<str>
+}
+
+@derive(std.Json)
+pub struct WebSearchToolConfig {
+    @std.Json(rename: "context_size") pub f_context_size: Option<WebSearchContextSize>
+    @std.Json(rename: "allowed_domains") pub f_allowed_domains: Option<Vec<str>>
+    @std.Json(rename: "location") pub f_location: Option<WebSearchLocation>
+}
+
+@derive(std.Json)
+pub struct WebSearchFilters {
+    @std.Json(rename: "allowed_domains") pub f_allowed_domains: Option<Vec<str>>
+}
+
+@derive(std.Json)
+pub enum WebSearchUserLocationType {
+    @std.Json(rename: "approximate") VApproximate,
+}
+
+@derive(std.Json)
+pub enum ServiceTier {
+    @std.Json(rename: "fast") VFast,
+    @std.Json(rename: "flex") VFlex,
+}
+
+@derive(std.Json)
+pub enum ForcedLoginMethod {
+    @std.Json(rename: "chatgpt") VChatgpt,
+    @std.Json(rename: "api") VApi,
+}
+
+@derive(std.Json)
+pub enum TrustLevel {
+    @std.Json(rename: "trusted") VTrusted,
+    @std.Json(rename: "untrusted") VUntrusted,
+}
+
+@derive(std.Json)
+pub enum AltScreenMode {
+    @std.Json(rename: "auto") VAuto,
+    @std.Json(rename: "always") VAlways,
+    @std.Json(rename: "never") VNever,
+}

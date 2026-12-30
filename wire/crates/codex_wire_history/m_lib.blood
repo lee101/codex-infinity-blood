@@ -1,0 +1,9 @@
+namespace codex_wire_history.m_lib
+
+@derive(std.Json)
+pub struct RealtimeSessionInputMetadata {
+    @std.Json(rename: "event_id") pub f_event_id: str
+    @std.Json(rename: "realtime_session_id") pub f_realtime_session_id: str
+    @std.Json(rename: "observed_at_ms") pub f_observed_at_ms: i64
+    @std.Json(rename: "source_event_ids") pub f_source_event_ids: Vec<str>
+}

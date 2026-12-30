@@ -1,0 +1,12 @@
+namespace codex_wire_tools.m_json_schema_types
+
+@derive(std.Json)
+pub enum JsonSchemaPrimitiveType {
+    @std.Json(rename: "string") VString,
+    @std.Json(rename: "number") VNumber,
+    @std.Json(rename: "boolean") VBoolean,
+    @std.Json(rename: "integer") VInteger,
+    @std.Json(rename: "object") VObject,
+    @std.Json(rename: "array") VArray,
+    @std.Json(rename: "null") VNull,
+}

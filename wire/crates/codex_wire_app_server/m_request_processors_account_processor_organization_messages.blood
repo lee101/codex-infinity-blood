@@ -1,0 +1,6 @@
+namespace codex_wire_app_server.m_request_processors_account_processor_organization_messages
+
+@derive(std.Json)
+pub struct Dismissal {
+    @std.Json(rename: "message_id") pub f_message_id: str
+}

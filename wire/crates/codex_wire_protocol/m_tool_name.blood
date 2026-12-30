@@ -1,0 +1,7 @@
+namespace codex_wire_protocol.m_tool_name
+
+@derive(std.Json)
+pub struct ToolName {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "namespace") pub f_namespace: Option<str>
+}

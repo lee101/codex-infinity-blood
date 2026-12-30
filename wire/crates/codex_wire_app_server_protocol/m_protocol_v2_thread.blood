@@ -1,0 +1,517 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_thread
+
+@derive(std.Json)
+pub enum ThreadStartSource {
+    @std.Json(rename: "startup") VStartup,
+    @std.Json(rename: "clear") VClear,
+}
+
+@derive(std.Json)
+pub struct MockExperimentalMethodParams {
+    @std.Json(rename: "value") pub f_value: Option<str>
+}
+
+@derive(std.Json)
+pub struct MockExperimentalMethodResponse {
+    @std.Json(rename: "echoed") pub f_echoed: Option<str>
+}
+
+@derive(std.Json)
+pub struct ThreadSettingsUpdateResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadEnvironmentAttachResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadArchiveParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadArchiveResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadDeleteParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "savedSideChatIds") pub f_saved_side_chat_ids: Option<Vec<str>>
+}
+
+@derive(std.Json)
+pub struct ThreadDeleteResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadUnsubscribeParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadUnsubscribeResponse {
+    @std.Json(rename: "status") pub f_status: ThreadUnsubscribeStatus
+}
+
+@derive(std.Json)
+pub enum ThreadUnsubscribeStatus {
+    @std.Json(rename: "notLoaded") VNotLoaded,
+    @std.Json(rename: "notSubscribed") VNotSubscribed,
+    @std.Json(rename: "unsubscribed") VUnsubscribed,
+}
+
+@derive(std.Json)
+pub struct ThreadIncrementElicitationParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadIncrementElicitationResponse {
+    @std.Json(rename: "count") pub f_count: i64
+    @std.Json(rename: "paused") pub f_paused: bool
+}
+
+@derive(std.Json)
+pub struct ThreadDecrementElicitationParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadDecrementElicitationResponse {
+    @std.Json(rename: "count") pub f_count: i64
+    @std.Json(rename: "paused") pub f_paused: bool
+}
+
+@derive(std.Json)
+pub struct ThreadSetNameParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "name") pub f_name: str
+}
+
+@derive(std.Json)
+pub struct ThreadUnarchiveParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadSetNameResponse {
+}
+
+@derive(std.Json)
+pub enum ThreadGoalMutationOrigin {
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "automatic") VAutomatic,
+}
+
+@derive(std.Json)
+pub struct ThreadGoalGetParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadGoalClearParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "origin") pub f_origin: Option<ThreadGoalMutationOrigin>
+}
+
+@derive(std.Json)
+pub struct ThreadGoalClearResponse {
+    @std.Json(rename: "cleared") pub f_cleared: bool
+}
+
+@derive(std.Json)
+pub struct ThreadQueueListParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+}
+
+@derive(std.Json)
+pub struct ThreadQueueDeleteParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "queuedSubmissionId") pub f_queued_submission_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadQueueDeleteResponse {
+    @std.Json(rename: "deleted") pub f_deleted: bool
+}
+
+@derive(std.Json)
+pub struct ThreadQueueReorderParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "queuedSubmissionIds") pub f_queued_submission_ids: Vec<str>
+}
+
+@derive(std.Json)
+pub struct ThreadQueueReorderResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadQueueStartParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "queuedSubmissionId") pub f_queued_submission_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct ThreadSectionMoveResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadSectionChangedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "sectionId") pub f_section_id: Option<str>
+}
+
+@derive(std.Json)
+pub enum ThreadMemoryMode {
+    @std.Json(rename: "enabled") VEnabled,
+    @std.Json(rename: "disabled") VDisabled,
+}
+
+@derive(std.Json)
+pub struct ThreadMemoryModeSetParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "mode") pub f_mode: ThreadMemoryMode
+}
+
+@derive(std.Json)
+pub struct ThreadMemoryModeSetResponse {
+}
+
+@derive(std.Json)
+pub struct MemoryResetResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadCompactStartParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadCompactStartResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadShellCommandParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "command") pub f_command: str
+    @std.Json(rename: "timeoutMs") pub f_timeout_ms: Option<i64>
+}
+
+@derive(std.Json)
+pub struct ThreadShellCommandResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadApproveGuardianDeniedActionParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "event") pub f_event: std.json.Value
+}
+
+@derive(std.Json)
+pub struct ThreadApproveGuardianDeniedActionResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadBackgroundTerminalsCleanParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadBackgroundTerminalsCleanResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadBackgroundTerminalsListParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+}
+
+@derive(std.Json)
+pub struct ThreadBackgroundTerminalsTerminateParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "processId") pub f_process_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadBackgroundTerminalsTerminateResponse {
+    @std.Json(rename: "terminated") pub f_terminated: bool
+}
+
+@derive(std.Json)
+pub struct ThreadRevertParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "beforeTurnId") pub f_before_turn_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadSectionListParams {
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+}
+
+@derive(std.Json)
+pub struct ThreadSectionDeleteParams {
+    @std.Json(rename: "sectionId") pub f_section_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadSectionDeleteResponse {
+}
+
+@derive(std.Json)
+pub enum ThreadSourceKind {
+    @std.Json(rename: "cli") VCli,
+    @std.Json(rename: "vscode") VVsCode,
+    @std.Json(rename: "exec") VExec,
+    @std.Json(rename: "appServer") VAppServer,
+    @std.Json(rename: "subAgent") VSubAgent,
+    @std.Json(rename: "subAgentReview") VSubAgentReview,
+    @std.Json(rename: "subAgentCompact") VSubAgentCompact,
+    @std.Json(rename: "subAgentThreadSpawn") VSubAgentThreadSpawn,
+    @std.Json(rename: "subAgentOther") VSubAgentOther,
+    @std.Json(rename: "unknown") VUnknown,
+}
+
+@derive(std.Json)
+pub enum ThreadSortKey {
+    @std.Json(rename: "created_at") VCreatedAt,
+    @std.Json(rename: "updated_at") VUpdatedAt,
+    @std.Json(rename: "recency_at") VRecencyAt,
+    @std.Json(rename: "section_position") VSectionPosition,
+}
+
+@derive(std.Json)
+pub enum ThreadSearchSortKey {
+    @std.Json(rename: "created_at") VCreatedAt,
+    @std.Json(rename: "updated_at") VUpdatedAt,
+    @std.Json(rename: "recency_at") VRecencyAt,
+}
+
+@derive(std.Json)
+pub enum SortDirection {
+    @std.Json(rename: "asc") VAsc,
+    @std.Json(rename: "desc") VDesc,
+}
+
+@derive(std.Json)
+pub struct ThreadSearchCancelResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadSearchOccurrencesParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "searchTerm") pub f_search_term: str
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+}
+
+@derive(std.Json)
+pub struct ThreadSearchTextRange {
+    @std.Json(rename: "start") pub f_start: u32
+    @std.Json(rename: "end") pub f_end: u32
+}
+
+@derive(std.Json)
+pub struct ThreadSearchOccurrence {
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "itemId") pub f_item_id: str
+    @std.Json(rename: "snippet") pub f_snippet: str
+    @std.Json(rename: "snippetMatchRange") pub f_snippet_match_range: ThreadSearchTextRange
+    @std.Json(rename: "turnCursor") pub f_turn_cursor: str
+}
+
+@derive(std.Json)
+pub struct ThreadSearchOccurrencesResponse {
+    @std.Json(rename: "data") pub f_data: Vec<ThreadSearchOccurrence>
+    @std.Json(rename: "nextCursor") pub f_next_cursor: Option<str>
+}
+
+@derive(std.Json)
+pub struct ThreadLoadedListParams {
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+}
+
+@derive(std.Json)
+pub struct ThreadLoadedListResponse {
+    @std.Json(rename: "data") pub f_data: Vec<str>
+    @std.Json(rename: "nextCursor") pub f_next_cursor: Option<str>
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ThreadStatus {
+    @std.Json(rename: "notLoaded") VNotLoaded,
+    @std.Json(rename: "idle") VIdle,
+    @std.Json(rename: "systemError") VSystemError,
+    @std.Json(rename: "active") VActive { @std.Json(rename: "activeFlags") f_active_flags: Vec<ThreadActiveFlag> },
+}
+
+@derive(std.Json)
+pub enum ThreadActiveFlag {
+    @std.Json(rename: "waitingOnApproval") VWaitingOnApproval,
+    @std.Json(rename: "waitingOnUserInput") VWaitingOnUserInput,
+}
+
+@derive(std.Json)
+pub struct ThreadInjectItemsParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "items") pub f_items: Vec<std.json.Value>
+}
+
+@derive(std.Json)
+pub struct ThreadInjectItemsResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadPrepareApprovedPlanParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "markdown") pub f_markdown: str
+    @std.Json(rename: "attachmentPath") pub f_attachment_path: Option<str>
+}
+
+@derive(std.Json)
+pub struct ThreadPrepareApprovedPlanResponse {
+    @std.Json(rename: "prompt") pub f_prompt: str
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ThreadItemsListAnchor {
+    @std.Json(rename: "item") VItem { @std.Json(rename: "itemId") f_item_id: str },
+}
+
+@derive(std.Json)
+pub struct ThreadImageReadParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "itemId") pub f_item_id: str
+    @std.Json(rename: "index") pub f_index: u32
+    @std.Json(rename: "sourceKey", omit_empty: true) pub f_source_key: Option<str>
+}
+
+@derive(std.Json)
+pub struct ThreadTimelineListParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+}
+
+@derive(std.Json)
+pub struct ThreadTokenUsageUpdatedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "tokenUsage") pub f_token_usage: ThreadTokenUsage
+}
+
+@derive(std.Json)
+pub struct RawResponseCompletedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "responseId") pub f_response_id: str
+    @std.Json(rename: "usage") pub f_usage: Option<TokenUsageBreakdown>
+    @std.Json(rename: "usageMetadata") pub f_usage_metadata: Option<ResponseUsageMetadata>
+}
+
+@derive(std.Json)
+pub struct ResponseUsageMetadata {
+    @std.Json(rename: "amount") pub f_amount: Option<str>
+    @std.Json(rename: "metadata") pub f_metadata: Option<std.json.Value>
+}
+
+@derive(std.Json)
+pub struct ThreadTokenUsage {
+    @std.Json(rename: "total") pub f_total: TokenUsageBreakdown
+    @std.Json(rename: "last") pub f_last: TokenUsageBreakdown
+    @std.Json(rename: "modelContextWindow") pub f_model_context_window: Option<i64>
+}
+
+@derive(std.Json)
+pub struct TokenUsageBreakdown {
+    @std.Json(rename: "totalTokens") pub f_total_tokens: i64
+    @std.Json(rename: "inputTokens") pub f_input_tokens: i64
+    @std.Json(rename: "cachedInputTokens") pub f_cached_input_tokens: i64
+    @std.Json(rename: "cacheWriteInputTokens", default: true) pub f_cache_write_input_tokens: i64
+    @std.Json(rename: "outputTokens") pub f_output_tokens: i64
+    @std.Json(rename: "reasoningOutputTokens") pub f_reasoning_output_tokens: i64
+}
+
+@derive(std.Json)
+pub struct ThreadStatusChangedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "status") pub f_status: ThreadStatus
+}
+
+@derive(std.Json)
+pub struct ThreadReadState {
+    @std.Json(rename: "firstUnread") pub f_first_unread: Option<ThreadUnreadPosition>
+    @std.Json(rename: "revision") pub f_revision: str
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ThreadUnreadPosition {
+    @std.Json(rename: "threadStart") VThreadStart,
+    @std.Json(rename: "turn") VTurn { @std.Json(rename: "turnId") f_turn_id: str },
+}
+
+@derive(std.Json)
+pub struct ThreadReadStateUpdateResponse {
+    @std.Json(rename: "readState") pub f_read_state: ThreadReadState
+}
+
+@derive(std.Json)
+pub struct ThreadReadStateChangedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "readState") pub f_read_state: ThreadReadState
+}
+
+@derive(std.Json)
+pub struct ThreadArchivedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadDeletedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadUnarchivedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadClosedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadRevertedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadNameUpdatedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "threadName", omit_empty: true) pub f_thread_name: Option<str>
+}
+
+@derive(std.Json)
+pub struct ThreadGoalClearedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadQueueChangedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ContextCompactedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+}

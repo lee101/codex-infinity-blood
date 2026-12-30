@@ -1,0 +1,326 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_plugin
+
+@derive(std.Json)
+pub struct SkillsExtraRootsSetResponse {
+}
+
+@derive(std.Json)
+pub struct MarketplaceAddParams {
+    @std.Json(rename: "source") pub f_source: str
+    @std.Json(rename: "refName") pub f_ref_name: Option<str>
+    @std.Json(rename: "sparsePaths") pub f_sparse_paths: Option<Vec<str>>
+}
+
+@derive(std.Json)
+pub struct MarketplaceRemoveParams {
+    @std.Json(rename: "marketplaceName") pub f_marketplace_name: str
+}
+
+@derive(std.Json)
+pub struct MarketplaceUpgradeParams {
+    @std.Json(rename: "marketplaceName") pub f_marketplace_name: Option<str>
+}
+
+@derive(std.Json)
+pub struct MarketplaceUpgradeErrorInfo {
+    @std.Json(rename: "marketplaceName") pub f_marketplace_name: str
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub enum PluginListMarketplaceKind {
+    @std.Json(rename: "local") VLocal,
+    @std.Json(rename: "vertical") VVertical,
+    @std.Json(rename: "workspace-directory") VWorkspaceDirectory,
+    @std.Json(rename: "shared-with-me") VSharedWithMe,
+    @std.Json(rename: "created-by-me-remote") VCreatedByMeRemote,
+}
+
+@derive(std.Json)
+pub struct PluginReconcileParams {
+    @std.Json(rename: "reason") pub f_reason: Option<str>
+}
+
+@derive(std.Json)
+pub struct PluginReconcileResponse {
+    @std.Json(rename: "changedPlugins") pub f_changed_plugins: Vec<PluginReconcileChangedPlugin>
+    @std.Json(rename: "failedRemotePluginIds") pub f_failed_remote_plugin_ids: Vec<str>
+    @std.Json(rename: "failedMaterializationRemotePluginIds") pub f_failed_materialization_remote_plugin_ids: Vec<str>
+}
+
+@derive(std.Json)
+pub struct PluginReconcileChangedPlugin {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "hasMcps") pub f_has_mcps: bool
+    @std.Json(rename: "hasApps") pub f_has_apps: bool
+    @std.Json(rename: "hasHooks") pub f_has_hooks: bool
+    @std.Json(rename: "hasSkills") pub f_has_skills: bool
+}
+
+@derive(std.Json)
+pub struct PluginSkillReadParams {
+    @std.Json(rename: "remoteMarketplaceName") pub f_remote_marketplace_name: str
+    @std.Json(rename: "remotePluginId") pub f_remote_plugin_id: str
+    @std.Json(rename: "skillName") pub f_skill_name: str
+}
+
+@derive(std.Json)
+pub struct PluginSkillReadResponse {
+    @std.Json(rename: "contents") pub f_contents: Option<str>
+}
+
+@derive(std.Json)
+pub struct PluginShareSaveResponse {
+    @std.Json(rename: "remotePluginId") pub f_remote_plugin_id: str
+    @std.Json(rename: "shareUrl") pub f_share_url: str
+    @std.Json(rename: "canPublishToWorkspace") pub f_can_publish_to_workspace: Option<bool>
+}
+
+@derive(std.Json)
+pub struct PluginShareUpdateTargetsParams {
+    @std.Json(rename: "remotePluginId") pub f_remote_plugin_id: str
+    @std.Json(rename: "discoverability") pub f_discoverability: PluginShareUpdateDiscoverability
+    @std.Json(rename: "shareTargets") pub f_share_targets: Vec<PluginShareTarget>
+}
+
+@derive(std.Json)
+pub struct PluginShareUpdateTargetsResponse {
+    @std.Json(rename: "principals") pub f_principals: Vec<PluginSharePrincipal>
+    @std.Json(rename: "discoverability") pub f_discoverability: PluginShareDiscoverability
+}
+
+@derive(std.Json)
+pub struct PluginShareListParams {
+}
+
+@derive(std.Json)
+pub struct PluginShareCheckoutParams {
+    @std.Json(rename: "remotePluginId") pub f_remote_plugin_id: str
+}
+
+@derive(std.Json)
+pub struct PluginShareDeleteParams {
+    @std.Json(rename: "remotePluginId") pub f_remote_plugin_id: str
+}
+
+@derive(std.Json)
+pub struct PluginShareDeleteResponse {
+}
+
+@derive(std.Json)
+pub enum PluginShareDiscoverability {
+    @std.Json(rename: "LISTED") VListed,
+    @std.Json(rename: "UNLISTED") VUnlisted,
+    @std.Json(rename: "PRIVATE") VPrivate,
+}
+
+@derive(std.Json)
+pub enum PluginShareUpdateDiscoverability {
+    @std.Json(rename: "UNLISTED") VUnlisted,
+    @std.Json(rename: "PRIVATE") VPrivate,
+    @std.Json(rename: "LISTED") VListed,
+}
+
+@derive(std.Json)
+pub enum PluginSharePrincipalType {
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "group") VGroup,
+    @std.Json(rename: "workspace") VWorkspace,
+}
+
+@derive(std.Json)
+pub struct PluginShareTarget {
+    @std.Json(rename: "principalType") pub f_principal_type: PluginSharePrincipalType
+    @std.Json(rename: "principalId") pub f_principal_id: str
+    @std.Json(rename: "role") pub f_role: PluginShareTargetRole
+}
+
+@derive(std.Json)
+pub struct PluginSharePrincipal {
+    @std.Json(rename: "principalType") pub f_principal_type: PluginSharePrincipalType
+    @std.Json(rename: "principalId") pub f_principal_id: str
+    @std.Json(rename: "role") pub f_role: PluginSharePrincipalRole
+    @std.Json(rename: "name") pub f_name: str
+}
+
+@derive(std.Json)
+pub enum PluginShareTargetRole {
+    @std.Json(rename: "reader") VReader,
+    @std.Json(rename: "editor") VEditor,
+}
+
+@derive(std.Json)
+pub enum PluginSharePrincipalRole {
+    @std.Json(rename: "reader") VReader,
+    @std.Json(rename: "editor") VEditor,
+    @std.Json(rename: "owner") VOwner,
+}
+
+@derive(std.Json)
+pub enum SkillScope {
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "repo") VRepo,
+    @std.Json(rename: "system") VSystem,
+    @std.Json(rename: "admin") VAdmin,
+}
+
+@derive(std.Json)
+pub struct SkillDependencies {
+    @std.Json(rename: "tools") pub f_tools: Vec<SkillToolDependency>
+}
+
+@derive(std.Json)
+pub struct SkillToolDependency {
+    @std.Json(rename: "type") pub f_type: str
+    @std.Json(rename: "value") pub f_value: str
+    @std.Json(rename: "description", omit_empty: true) pub f_description: Option<str>
+    @std.Json(rename: "transport", omit_empty: true) pub f_transport: Option<str>
+    @std.Json(rename: "command", omit_empty: true) pub f_command: Option<str>
+    @std.Json(rename: "url", omit_empty: true) pub f_url: Option<str>
+}
+
+@derive(std.Json)
+@std.Json(tag: "handlerType")
+pub enum HookHandlerMetadata {
+    @std.Json(rename: "command") VCommand { @std.Json(rename: "command") f_command: str, @std.Json(rename: "async", default: true) f_async: bool },
+    @std.Json(rename: "mcpTool") VMcpTool { @std.Json(rename: "server") f_server: str, @std.Json(rename: "tool") f_tool: str },
+    @std.Json(rename: "prompt") VPrompt,
+    @std.Json(rename: "agent") VAgent,
+}
+
+@derive(std.Json)
+pub struct MarketplaceInterface {
+    @std.Json(rename: "displayName") pub f_display_name: Option<str>
+}
+
+@derive(std.Json)
+pub enum PluginInstallPolicy {
+    @std.Json(rename: "NOT_AVAILABLE") VNotAvailable,
+    @std.Json(rename: "AVAILABLE") VAvailable,
+    @std.Json(rename: "INSTALLED_BY_DEFAULT") VInstalledByDefault,
+}
+
+@derive(std.Json)
+pub enum PluginInstallPolicySource {
+    @std.Json(rename: "WORKSPACE_SETTING") VWorkspaceSetting,
+    @std.Json(rename: "IMPLICIT_CANONICAL_APP") VImplicitCanonicalApp,
+}
+
+@derive(std.Json)
+pub enum PluginAuthPolicy {
+    @std.Json(rename: "ON_INSTALL") VOnInstall,
+    @std.Json(rename: "ON_USE") VOnUse,
+}
+
+pub enum PluginDisabledReason {
+    VDisabledByAdmin,
+    VPlanNotEligible,
+    VRequiredAppUnavailable,
+    VUnknown,
+}
+@derive(std.Json)
+@std.Json(transparent)
+priv struct WireKey_PluginDisabledReason { value: str }
+impl std.Json for PluginDisabledReason {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let text = match x {
+            .VDisabledByAdmin => "disabled_by_admin",
+            .VPlanNotEligible => "plan_not_eligible",
+            .VRequiredAppUnavailable => "required_app_unavailable",
+            .VUnknown => "unknown",
+        }
+        text.to_json(mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        PluginDisabledReason.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let key = WireKey_PluginDisabledReason.from_json_at(bytes, mut at, depth)?
+        match key.value {
+            "disabled_by_admin" => .VDisabledByAdmin,
+            "plan_not_eligible" => .VPlanNotEligible,
+            "required_app_unavailable" => .VRequiredAppUnavailable,
+            _ => .VUnknown,
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "string", found: .Missing }
+    }
+}
+
+@derive(std.Json)
+pub struct PluginShareContext {
+    @std.Json(rename: "remotePluginId") pub f_remote_plugin_id: str
+    @std.Json(rename: "remoteVersion") pub f_remote_version: Option<str>
+    @std.Json(rename: "discoverability") pub f_discoverability: Option<PluginShareDiscoverability>
+    @std.Json(rename: "shareUrl") pub f_share_url: Option<str>
+    @std.Json(rename: "creatorAccountUserId") pub f_creator_account_user_id: Option<str>
+    @std.Json(rename: "creatorName") pub f_creator_name: Option<str>
+    @std.Json(rename: "sharePrincipals") pub f_share_principals: Option<Vec<PluginSharePrincipal>>
+    @std.Json(rename: "canPublishToWorkspace") pub f_can_publish_to_workspace: Option<bool>
+}
+
+@derive(std.Json)
+pub struct ScheduledTaskSummary {
+    @std.Json(rename: "key") pub f_key: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "prompt") pub f_prompt: str
+    @std.Json(rename: "schedule") pub f_schedule: ScheduledTaskSchedule
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ScheduledTaskSchedule {
+    @std.Json(rename: "hourly") VHourly { @std.Json(rename: "intervalHours") f_interval_hours: u32, @std.Json(rename: "days") f_days: Option<Vec<ScheduledTaskWeekday>> },
+    @std.Json(rename: "daily") VDaily { @std.Json(rename: "time") f_time: str },
+    @std.Json(rename: "weekdays") VWeekdays { @std.Json(rename: "time") f_time: str },
+    @std.Json(rename: "weekly") VWeekly { @std.Json(rename: "days") f_days: Vec<ScheduledTaskWeekday>, @std.Json(rename: "time") f_time: str },
+}
+
+@derive(std.Json)
+pub enum ScheduledTaskWeekday {
+    @std.Json(rename: "MO") VMo,
+    @std.Json(rename: "TU") VTu,
+    @std.Json(rename: "WE") VWe,
+    @std.Json(rename: "TH") VTh,
+    @std.Json(rename: "FR") VFr,
+    @std.Json(rename: "SA") VSa,
+    @std.Json(rename: "SU") VSu,
+}
+
+@derive(std.Json)
+pub enum AppTemplateUnavailableReason {
+    @std.Json(rename: "NOT_CONFIGURED_FOR_WORKSPACE") VNotConfiguredForWorkspace,
+    @std.Json(rename: "NO_ACTIVE_WORKSPACE") VNoActiveWorkspace,
+}
+
+@derive(std.Json)
+pub struct AppTemplateSummary {
+    @std.Json(rename: "templateId") pub f_template_id: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "description") pub f_description: Option<str>
+    @std.Json(rename: "category") pub f_category: Option<str>
+    @std.Json(rename: "canonicalConnectorId") pub f_canonical_connector_id: Option<str>
+    @std.Json(rename: "logoUrl") pub f_logo_url: Option<str>
+    @std.Json(rename: "logoUrlDark") pub f_logo_url_dark: Option<str>
+    @std.Json(rename: "materializedAppIds") pub f_materialized_app_ids: Vec<str>
+    @std.Json(rename: "reason") pub f_reason: Option<AppTemplateUnavailableReason>
+}
+
+@derive(std.Json)
+pub struct SkillsConfigWriteResponse {
+    @std.Json(rename: "effectiveEnabled") pub f_effective_enabled: bool
+}
+
+@derive(std.Json)
+pub struct PluginUninstallParams {
+    @std.Json(rename: "pluginId") pub f_plugin_id: str
+}
+
+@derive(std.Json)
+pub struct PluginUninstallResponse {
+}
+
+@derive(std.Json)
+pub struct SkillsChangedNotification {
+}

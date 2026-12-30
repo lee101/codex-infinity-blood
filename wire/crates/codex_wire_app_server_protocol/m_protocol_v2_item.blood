@@ -1,0 +1,272 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_item
+
+@derive(std.Json)
+pub enum FileChangeApprovalDecision {
+    @std.Json(rename: "accept") VAccept,
+    @std.Json(rename: "acceptForSession") VAcceptForSession,
+    @std.Json(rename: "decline") VDecline,
+    @std.Json(rename: "cancel") VCancel,
+}
+
+@derive(std.Json)
+pub struct MemoryCitation {
+    @std.Json(rename: "entries") pub f_entries: Vec<MemoryCitationEntry>
+    @std.Json(rename: "threadIds") pub f_thread_ids: Vec<str>
+}
+
+@derive(std.Json)
+pub struct MemoryCitationEntry {
+    @std.Json(rename: "path") pub f_path: str
+    @std.Json(rename: "lineStart") pub f_line_start: u32
+    @std.Json(rename: "lineEnd") pub f_line_end: u32
+    @std.Json(rename: "note") pub f_note: str
+}
+
+@derive(std.Json)
+pub struct AgentMessageDeltaExtension {
+}
+
+@derive(std.Json)
+pub struct McpToolCallAppContext {
+    @std.Json(rename: "connectorId") pub f_connector_id: str
+    @std.Json(rename: "linkId") pub f_link_id: Option<str>
+    @std.Json(rename: "resourceUri") pub f_resource_uri: Option<str>
+    @std.Json(rename: "appName") pub f_app_name: Option<str>
+    @std.Json(rename: "actionName") pub f_action_name: Option<str>
+}
+
+@derive(std.Json)
+pub struct HookPromptFragment {
+    @std.Json(rename: "text") pub f_text: str
+    @std.Json(rename: "hookRunId") pub f_hook_run_id: str
+}
+
+@derive(std.Json)
+pub enum GuardianApprovalReviewStatus {
+    @std.Json(rename: "inProgress") VInProgress,
+    @std.Json(rename: "approved") VApproved,
+    @std.Json(rename: "denied") VDenied,
+    @std.Json(rename: "timedOut") VTimedOut,
+    @std.Json(rename: "aborted") VAborted,
+}
+
+@derive(std.Json)
+pub enum AutoReviewDecisionSource {
+    @std.Json(rename: "agent") VAgent,
+}
+
+@derive(std.Json)
+pub enum GuardianRiskLevel {
+    @std.Json(rename: "low") VLow,
+    @std.Json(rename: "medium") VMedium,
+    @std.Json(rename: "high") VHigh,
+    @std.Json(rename: "critical") VCritical,
+}
+
+@derive(std.Json)
+pub enum GuardianUserAuthorization {
+    @std.Json(rename: "unknown") VUnknown,
+    @std.Json(rename: "low") VLow,
+    @std.Json(rename: "medium") VMedium,
+    @std.Json(rename: "high") VHigh,
+}
+
+@derive(std.Json)
+pub struct GuardianApprovalReview {
+    @std.Json(rename: "status") pub f_status: GuardianApprovalReviewStatus
+    @std.Json(rename: "riskLevel") pub f_risk_level: Option<GuardianRiskLevel>
+    @std.Json(rename: "userAuthorization") pub f_user_authorization: Option<GuardianUserAuthorization>
+    @std.Json(rename: "rationale") pub f_rationale: Option<str>
+}
+
+@derive(std.Json)
+pub enum GuardianCommandSource {
+    @std.Json(rename: "shell") VShell,
+    @std.Json(rename: "unifiedExec") VUnifiedExec,
+}
+
+@derive(std.Json)
+pub struct GuardianMcpToolCallReviewAction {
+    @std.Json(rename: "server") pub f_server: str
+    @std.Json(rename: "toolName") pub f_tool_name: str
+    @std.Json(rename: "connectorId") pub f_connector_id: Option<str>
+    @std.Json(rename: "connectorName") pub f_connector_name: Option<str>
+    @std.Json(rename: "toolTitle") pub f_tool_title: Option<str>
+}
+
+@derive(std.Json)
+pub enum CommandExecutionStatus {
+    @std.Json(rename: "inProgress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "declined") VDeclined,
+}
+
+@derive(std.Json)
+pub enum CollabAgentTool {
+    @std.Json(rename: "spawnAgent") VSpawnAgent,
+    @std.Json(rename: "sendInput") VSendInput,
+    @std.Json(rename: "resumeAgent") VResumeAgent,
+    @std.Json(rename: "wait") VWait,
+    @std.Json(rename: "closeAgent") VCloseAgent,
+    @std.Json(rename: "sendMessage") VSendMessage,
+    @std.Json(rename: "followupTask") VFollowupTask,
+    @std.Json(rename: "interruptAgent") VInterruptAgent,
+    @std.Json(rename: "listAgents") VListAgents,
+}
+
+@derive(std.Json)
+pub enum PatchApplyStatus {
+    @std.Json(rename: "inProgress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "declined") VDeclined,
+}
+
+@derive(std.Json)
+pub enum McpToolCallStatus {
+    @std.Json(rename: "inProgress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+}
+
+@derive(std.Json)
+pub enum DynamicToolCallStatus {
+    @std.Json(rename: "inProgress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+}
+
+@derive(std.Json)
+pub enum CollabAgentToolCallStatus {
+    @std.Json(rename: "inProgress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "interrupted") VInterrupted,
+}
+
+@derive(std.Json)
+pub enum SubAgentActivityKind {
+    @std.Json(rename: "started") VStarted,
+    @std.Json(rename: "interacted") VInteracted,
+    @std.Json(rename: "interrupted") VInterrupted,
+    @std.Json(rename: "completed") VCompleted,
+}
+
+@derive(std.Json)
+pub enum CollabAgentStatus {
+    @std.Json(rename: "pendingInit") VPendingInit,
+    @std.Json(rename: "running") VRunning,
+    @std.Json(rename: "interrupted") VInterrupted,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "errored") VErrored,
+    @std.Json(rename: "shutdown") VShutdown,
+    @std.Json(rename: "notFound") VNotFound,
+}
+
+@derive(std.Json)
+pub struct CollabAgentState {
+    @std.Json(rename: "status") pub f_status: CollabAgentStatus
+    @std.Json(rename: "message") pub f_message: Option<str>
+}
+
+@derive(std.Json)
+pub struct PlanDeltaNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "itemId") pub f_item_id: str
+    @std.Json(rename: "delta") pub f_delta: str
+}
+
+@derive(std.Json)
+pub struct ReasoningSummaryTextDeltaNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "itemId") pub f_item_id: str
+    @std.Json(rename: "delta") pub f_delta: str
+    @std.Json(rename: "summaryIndex") pub f_summary_index: i64
+}
+
+@derive(std.Json)
+pub struct ReasoningSummaryPartAddedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "itemId") pub f_item_id: str
+    @std.Json(rename: "summaryIndex") pub f_summary_index: i64
+}
+
+@derive(std.Json)
+pub struct ReasoningTextDeltaNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "itemId") pub f_item_id: str
+    @std.Json(rename: "delta") pub f_delta: str
+    @std.Json(rename: "contentIndex") pub f_content_index: i64
+}
+
+@derive(std.Json)
+pub struct TerminalInteractionNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "itemId") pub f_item_id: str
+    @std.Json(rename: "processId") pub f_process_id: str
+    @std.Json(rename: "stdin") pub f_stdin: str
+}
+
+@derive(std.Json)
+pub struct CommandExecutionOutputDeltaNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "itemId") pub f_item_id: str
+    @std.Json(rename: "delta") pub f_delta: str
+}
+
+@derive(std.Json)
+pub struct FileChangeOutputDeltaNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "itemId") pub f_item_id: str
+    @std.Json(rename: "delta") pub f_delta: str
+}
+
+@derive(std.Json)
+pub struct FileChangeRequestApprovalResponse {
+    @std.Json(rename: "decision") pub f_decision: FileChangeApprovalDecision
+}
+
+@derive(std.Json)
+pub enum DynamicToolResultFormat {
+    @std.Json(rename: "structuredContent") VStructuredContent,
+}
+
+@derive(std.Json)
+pub struct DynamicToolCallParams {
+    @std.Json(rename: "supportedResultFormat", omit_empty: true) pub f_supported_result_format: Option<DynamicToolResultFormat>
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "callId") pub f_call_id: str
+    @std.Json(rename: "namespace") pub f_namespace: Option<str>
+    @std.Json(rename: "tool") pub f_tool: str
+    @std.Json(rename: "arguments") pub f_arguments: std.json.Value
+}
+
+@derive(std.Json)
+pub struct ToolRequestUserInputOption {
+    @std.Json(rename: "label") pub f_label: str
+    @std.Json(rename: "description") pub f_description: str
+}
+
+@derive(std.Json)
+pub struct ToolRequestUserInputQuestion {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "header") pub f_header: str
+    @std.Json(rename: "question") pub f_question: str
+    @std.Json(rename: "isOther", default: true) pub f_is_other: bool
+    @std.Json(rename: "isSecret", default: true) pub f_is_secret: bool
+    @std.Json(rename: "options") pub f_options: Option<Vec<ToolRequestUserInputOption>>
+}
+
+@derive(std.Json)
+pub struct ToolRequestUserInputAnswer {
+    @std.Json(rename: "answers") pub f_answers: Vec<str>
+}

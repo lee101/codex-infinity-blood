@@ -1,0 +1,7 @@
+namespace codex_wire_config.m_skills_config
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct ScopedSkillsConfig {
+    @std.Json(rename: "required", omit_empty: true) pub f_required: Vec<str>
+}

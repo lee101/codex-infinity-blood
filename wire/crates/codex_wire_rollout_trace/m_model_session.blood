@@ -1,0 +1,18 @@
+namespace codex_wire_rollout_trace.m_model_session
+
+@derive(std.Json)
+pub enum RolloutStatus {
+    @std.Json(rename: "running") VRunning,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "aborted") VAborted,
+}
+
+@derive(std.Json)
+pub enum ExecutionStatus {
+    @std.Json(rename: "running") VRunning,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "cancelled") VCancelled,
+    @std.Json(rename: "aborted") VAborted,
+}

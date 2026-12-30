@@ -1,0 +1,8 @@
+namespace codex_wire_message_history.m_lib
+
+@derive(std.Json)
+pub struct HistoryEntry {
+    @std.Json(rename: "session_id") pub f_session_id: str
+    @std.Json(rename: "ts") pub f_ts: u64
+    @std.Json(rename: "text") pub f_text: str
+}

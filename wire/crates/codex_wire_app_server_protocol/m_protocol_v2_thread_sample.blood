@@ -1,0 +1,15 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_thread_sample
+
+@derive(std.Json)
+pub struct ThreadSampleResponse {
+    @std.Json(rename: "sourceTurnId") pub f_source_turn_id: str
+    @std.Json(rename: "responseId") pub f_response_id: str
+    @std.Json(rename: "text") pub f_text: Option<str>
+    @std.Json(rename: "inputTokens") pub f_input_tokens: Option<i64>
+    @std.Json(rename: "cachedInputTokens") pub f_cached_input_tokens: Option<i64>
+    @std.Json(rename: "outputTokens") pub f_output_tokens: Option<i64>
+}
+
+@derive(std.Json)
+pub struct ThreadSampleCancelResponse {
+}

@@ -1,0 +1,9 @@
+namespace codex_wire_codex_mcp.m_trusted_access
+
+@derive(std.Json)
+pub enum TrustedAccessLevel {
+    @std.Json(rename: "tac1") VTac1,
+    @std.Json(rename: "tac2") VTac2,
+    @std.Json(rename: "tac3") VTac3,
+    @std.Json(rename: "government") VGovernment,
+}

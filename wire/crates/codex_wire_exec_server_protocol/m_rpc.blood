@@ -1,0 +1,14 @@
+namespace codex_wire_exec_server_protocol.m_rpc
+
+@derive(std.Json)
+pub struct JSONRPCNotification {
+    @std.Json(rename: "method") pub f_method: str
+    @std.Json(rename: "params", omit_empty: true) pub f_params: Option<std.json.Value>
+}
+
+@derive(std.Json)
+pub struct JSONRPCErrorError {
+    @std.Json(rename: "code") pub f_code: i64
+    @std.Json(rename: "data", omit_empty: true) pub f_data: Option<std.json.Value>
+    @std.Json(rename: "message") pub f_message: str
+}

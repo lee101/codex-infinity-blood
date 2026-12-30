@@ -1,0 +1,14 @@
+namespace codex_wire_network_proxy.m_runtime
+
+@derive(std.Json)
+pub struct NetworkProxyAuditMetadata {
+    @std.Json(rename: "conversationId") pub f_conversation_id: Option<str>
+    @std.Json(rename: "appVersion") pub f_app_version: Option<str>
+    @std.Json(rename: "userAccountId") pub f_user_account_id: Option<str>
+    @std.Json(rename: "authMode") pub f_auth_mode: Option<str>
+    @std.Json(rename: "originator") pub f_originator: Option<str>
+    @std.Json(rename: "userEmail") pub f_user_email: Option<str>
+    @std.Json(rename: "terminalType") pub f_terminal_type: Option<str>
+    @std.Json(rename: "model") pub f_model: Option<str>
+    @std.Json(rename: "slug") pub f_slug: Option<str>
+}

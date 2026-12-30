@@ -1,0 +1,12 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_gcp
+
+@derive(std.Json)
+pub struct GcpSetupParams {
+    @std.Json(rename: "projectId") pub f_project_id: str
+    @std.Json(rename: "location") pub f_location: Option<str>
+    @std.Json(rename: "credentialFile") pub f_credential_file: Option<str>
+}
+
+@derive(std.Json)
+pub struct GcpSetupResponse {
+}

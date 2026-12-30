@@ -1,0 +1,7 @@
+namespace codex_wire_mcp_server.m_ra1_tool
+
+@derive(std.Json)
+pub struct Ra1ArtGeneratorParams {
+    @std.Json(rename: "prompt") pub f_prompt: str
+    @std.Json(rename: "size", omit_empty: true) pub f_size: Option<str>
+}
