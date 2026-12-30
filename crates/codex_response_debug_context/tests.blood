@@ -1,0 +1,46 @@
+namespace codex_response_debug_context
+
+priv fn header(name: str, value: str) -> codex_http_client.request_ids.Header {
+    codex_http_client.request_ids.Header { name: name.clone(), bytes: std.bytes.of_str(value), sensitive: false }
+}
+
+test "response debug context prefers readable IDs and extracts nested code" {
+    let headers = codex_http_client.request_ids.CodexHeaderMap.from_http([
+        codex_http_client.request_ids.Header { name: "x-request-id", bytes: [255], sensitive: false },
+        header("X-OAI-Request-ID", "req-auth"),
+        header("x-ms-request-id", "azure-id"),
+        header("cf-ray", "ray-auth"),
+        header("x-openai-authorization-error", "missing_authorization_header"),
+        header("x-error-json", "eyJlcnJvciI6eyJjb2RlIjoidG9rZW5fZXhwaXJlZCJ9fQ==")
+    ])
+    let api = ApiError.Transport(.Http { status: 401, headers: .Some(move headers) })
+    let context = extract_response_debug_context_from_api_error(api)
+    assert context.request_id == .Some("req-auth")
+    assert context.cf_ray == .Some("ray-auth")
+    assert context.auth_error == .Some("missing_authorization_header")
+    assert context.auth_error_code == .Some("token_expired")
+    assert telemetry_api_error_message(api) == "http 401"
+}
+
+test "response debug context tolerates corrupt optional metadata" {
+    for bad in ["!", "/w==", "ew==", "e30=", "eyJlcnJvciI6eyJjb2RlIjo3fX0=", "eyJlcnJvciI6eyJjb2RlIjoieCJ9fXg="] {
+        let h = codex_http_client.request_ids.CodexHeaderMap.from_http([
+            header("x-ms-request-id", "azure-id"), header("x-error-json", bad)
+        ])
+        let context = extract_response_debug_context_from_headers(h)
+        assert context.request_id == .Some("azure-id")
+        assert context.auth_error_code is .None
+    }
+    assert extract_response_debug_context(.Timeout) == ResponseDebugContext {}
+    assert extract_response_debug_context_from_api_error(.InvalidRequest) == ResponseDebugContext {}
+    assert extract_response_debug_context(.Http { status: 500, headers: .None }) == ResponseDebugContext {}
+}
+
+test "response debug context telemetry has distinct API and HTTP status classes" {
+    assert telemetry_api_error_message(.Api(429)) == "api error 429"
+    assert telemetry_api_error_message(.Transport(.ResponseTooLarge)) == "response body too large"
+    assert telemetry_api_error_message(.SpendLimitExceeded) == telemetry_api_error_message(.QuotaExceeded)
+    assert telemetry_api_error_message(.InvalidAudioInput) == "invalid request"
+    assert telemetry_api_error_message(.ContentFilter) == "Incomplete response returned, reason: content_filter"
+    assert telemetry_transport_error_message(.Network("offline")) == "offline"
+}

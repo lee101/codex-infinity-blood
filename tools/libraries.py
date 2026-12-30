@@ -60,6 +60,37 @@ EXPECTED = {
 }
 
 
+def portable_source(namespace, source):
+    """Keep target choices in Blood, not the OS of the last contributor."""
+    def replace(pattern, replacement):
+        nonlocal source
+        source, count = re.subn(pattern, lambda _: replacement, source)
+        if count != 1:
+            raise ValueError(f"Unexpected target selection in {namespace}: {pattern}")
+
+    if namespace == "codex_process_hardening":
+        replace(r"(?m)^    pre_main_hardening_(?:linux|macos|windows)\(\)$", """    match std.os.target() {
+        .Linux => pre_main_hardening_linux(),
+        .MacOs => pre_main_hardening_macos(),
+        .Windows => pre_main_hardening_windows(),
+        .Wasm => {},
+    }""")
+    elif namespace == "codex_install_context":
+        replace(r"from_exe\((?:true|false), std\.sys\.Process\.self_path", "from_exe(std.os.macos(), std.sys.Process.self_path")
+        replace(r"detect\((?:true|false), exe, manager\(\), home\)", "detect(std.os.macos(), exe, manager(), home)")
+    elif namespace == "codex_build_info":
+        replace(r'pub fn build_target\(\) -> str \{ "[^"]+" \}', """pub fn build_target() -> str {
+    let arm = std.os.host_cpu() is .Aarch64
+    match std.os.target() {
+        .Linux => if arm { "aarch64-unknown-linux-gnu" } else { "x86_64-unknown-linux-gnu" },
+        .MacOs => if arm { "aarch64-apple-darwin" } else { "x86_64-apple-darwin" },
+        .Windows => if arm { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" },
+        .Wasm => "wasm32-unknown-unknown",
+    }
+}""")
+    return source
+
+
 def libraries(root, compiler):
     graph = json.loads(subprocess.check_output([compiler, "libraries", root, *ROOTS]))
     if len(graph) != len(EXPECTED) or {u["package"] for u in graph} != EXPECTED:
@@ -102,6 +133,7 @@ def experimental_inventory(root, compiler):
 def stage_libraries(root, compiler, stage):
     queued = []
     for directory, source, manifest, _ in libraries(root, compiler):
+        source = portable_source(directory.name, source)
         dest = Path(stage) / directory
         dest.mkdir(parents=True)
         for name, data in [("lib.blood", source), ("package.blood", manifest)]:

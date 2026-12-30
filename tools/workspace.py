@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from libraries import experimental_inventory, libraries, http_library
+from libraries import experimental_inventory, libraries, http_library, portable_source
 
 root, compiler, blood = sys.argv[1:4]
 if sys.argv[4:] not in ([], ["--complete"], ["--standalone"]):
@@ -118,16 +118,20 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
         if path.read_text() != source:
             raise SystemExit(f"Stale HTTP component {path}")
     edges = {}
+    originals = {}
     for directory, source, manifest, deps in libraries(root, compiler):
         if (directory / "package.blood").read_text() != manifest or (
             directory / "lib.blood"
-        ).read_text() != source:
+        ).read_text() != portable_source(directory.name, source):
             raise SystemExit(f"Stale generated package {directory}")
+        originals[directory.name] = source
         edges[directory.name] = deps
     for ns, path in committed.items():
         if standalone and ns == "codex_utils_rustls_provider":
             path = Path("bindings/openssl_provider.blood")
-        library = path.read_text().strip()
+        # The aggregate translation is host-specific; compare the compiler's
+        # exact host output after verifying the portable checkout above.
+        library = (originals[ns] if ns in originals else path.read_text()).strip()
         qualified = f"codex_packages.p_{ns}"
         original = qualified if path.parts[0] == "bindings" else ns
         if not library.startswith(f"namespace {original}\n"):
@@ -138,7 +142,9 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
         if target + "\n\n" not in combined + "\n":
             raise SystemExit(f"Generated library differs from workspace: {path}")
     start = time.perf_counter()
-    subprocess.run([blood, "build", "--release", "-o", "probe"], cwd=stage, check=True)
+    # Release ELFs are stripped by default. Keep symbols for the ABI check below.
+    flags = ["--symbols"] if standalone else []
+    subprocess.run([blood, "build", "--release", *flags, "-o", "probe"], cwd=stage, check=True)
     build_seconds = time.perf_counter() - start
     if standalone:
         symbols = subprocess.check_output(["nm", stage / "probe"])

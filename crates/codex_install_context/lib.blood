@@ -120,7 +120,7 @@ pub fn from_exe(mac: bool, exe: str, managed: Option<InstallMethod>) -> InstallC
 
 // Capture once at startup and pass this snapshot to consumers.
 pub fn current() -> InstallContext needs { std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
-    from_exe(true, std.sys.Process.self_path() ?? "", manager())
+    from_exe(std.os.macos(), std.sys.Process.self_path() ?? "", manager())
 }
 
 priv fn candidate(dir: Option<str>, name: str) -> Option<str> needs { std.sys.Fs } {
@@ -210,5 +210,5 @@ pub fn InstallContext.package_manifest(c: InstallContext) -> Option<CodexPackage
 }
 
 pub fn inspect(exe: str, home: str) -> InstallContext needs { std.sys.Fs, std.sys.Env } {
-    detect(true, exe, manager(), home)
+    detect(std.os.macos(), exe, manager(), home)
 }

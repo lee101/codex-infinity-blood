@@ -1,14 +1,33 @@
+<img src="assets/icon.png" width="96" alt="Red Codex Infinity logo">
+
 # Codex Infinity Blood (cib)
 
 A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text and image requests, chat, selected-file coding and offline helpers in Blood. The full agent, shell execution, sandboxing, account login and autonomous coding still require Rust Codex Infinity.
 
-## Start the interactive interface
+## Build and verify
 
-On Nicole's machine, the interactive shell function `cib` runs the Blood
-launcher with the same installed Rust agent and profile as `cx`, including
-`--yolo3`, Astra 6.3 and medium reasoning. This applies to **all** arguments,
-including `exec`. Use `command cib` or `./cib` for the standalone commands
-documented below, without that shell profile.
+Install Blood and the libcurl development files (`libcurl4-openssl-dev` on Debian/Ubuntu).
+From the repository root:
+
+```sh
+blood pkg fetch
+make ci
+make release
+./cib provider default-model ollama
+./cib
+```
+
+The model lookup works offline. Use `./cib` to bypass any shell aliases or
+functions that launch the Rust agent instead.
+
+See [the package inventory](PORTS.md) for the pinned Rust source, translated
+libraries and outstanding dependencies. With the reference repositories
+checked out beside this one, run `make port-status` to refresh the audit.
+`make native-library-parity` compares selected provider defaults, response
+telemetry labels and plugin configurations against Rust. These checks do
+not certify the full agent or replace the workspace completion gate.
+
+## Start the interactive interface
 
 Run `cib` in a terminal for the native Blood TUI. No Rust executable is
 needed, even if `CIB_CODEX` is set. Use `cib agent [ARGS...]` explicitly
@@ -1340,9 +1359,9 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 49 of 182 packages pass, including the fuzzy matcher
+reference checkout, [53 of 182 packages](PORTS.md) pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 48 local libraries include codex-home, codex-execpolicy-rules (Unix target),
+library. The 52 local libraries include codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),
 codex-experimental-api-macros,
 codex-utils-cargo-bin (Unix target),

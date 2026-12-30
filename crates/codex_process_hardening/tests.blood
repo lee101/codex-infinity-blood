@@ -82,6 +82,18 @@ priv layer MockPlatform(state: std.sync.Mutex<State>): HardeningPlatform {
     }
 }
 
+priv fn run_host(state: std.sync.Mutex<State>) {
+    provide { MockPlatform(state) } { pre_main_hardening() }
+}
+
+test "hardening entry point follows the running platform" {
+    let state = new_state(false, false, false)
+    run_host(state)
+    let calls = std.sync.Mutex.into_inner(move state)
+    assert calls.prctl_calls == (if std.os.linux() { 1 } else { 0 })
+    assert calls.ptrace_calls == (if std.os.macos() { 1 } else { 0 })
+}
+
 test "env_keys_with_prefix handles non-utf8 entries" {
     let vars = Vec.new<EnvPair>()
     // R\xD6DBURK and LD_\xF0

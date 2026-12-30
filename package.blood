@@ -9,6 +9,9 @@ Package {
         macos: Link { frameworks: ["CoreFoundation", "CFNetwork", "SystemConfiguration", "Security"] }
     }
     deps: [
+        Dep { name: "codex_utils_oss", caps: [] }
+        Dep { name: "codex_connectors_extension", caps: [] }
+        Dep { name: "codex_response_debug_context", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "codex_memories_read", caps: [] }
         Dep { name: "codex_utils_sandbox_summary", caps: [] }
         Dep { name: "codex_utils_sleep_inhibitor", caps: [] }

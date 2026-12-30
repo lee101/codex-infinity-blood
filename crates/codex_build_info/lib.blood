@@ -51,7 +51,15 @@ impl std.Json for BuildInfo {
     }
 }
 
-pub fn build_target() -> str { "aarch64-apple-darwin" }
+pub fn build_target() -> str {
+    let arm = std.os.host_cpu() is .Aarch64
+    match std.os.target() {
+        .Linux => if arm { "aarch64-unknown-linux-gnu" } else { "x86_64-unknown-linux-gnu" },
+        .MacOs => if arm { "aarch64-apple-darwin" } else { "x86_64-apple-darwin" },
+        .Windows => if arm { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" },
+        .Wasm => "wasm32-unknown-unknown",
+    }
+}
 
 priv fn zero(version: str) -> bool {
     version == "0.0.0" || version.starts_with("0.0.0-") || version.starts_with("0.0.0+")

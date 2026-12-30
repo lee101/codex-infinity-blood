@@ -2,6 +2,7 @@ BLOOD ?= blood
 CODEX_RS ?= ../codex-infinity/codex-rs
 RUST2BLOOD ?= ../rust2blood/target/release/rust2blood
 R2B_BOOTSTRAP ?= ../rust2blood/bootstrap
+R2B_REPO ?= ../rust2blood
 
 .PHONY: all release dev generate check ci test unit integration consumers bench clean
 all: cib
@@ -49,6 +50,9 @@ generate:
 	python3 tools/fuzzy_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 check:
 	$(BLOOD) check
+.PHONY: native-library-parity
+native-library-parity:
+	python3 tools/native_library_parity.py "$(CODEX_RS)" "$(BLOOD)"
 ci: check test
 test: unit consumers integration
 
@@ -109,7 +113,10 @@ method-parity:
 target-modules:
 	python3 tools/target_modules.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" aarch64-apple-darwin x86_64-unknown-linux-gnu
 
-.PHONY: workspace-standalone
+.PHONY: workspace-standalone port-status
+port-status: workspace-standalone
+	python3 tools/port_status.py "$(CODEX_RS)" "$(R2B_REPO)"
+
 workspace-standalone:
 	python3 tools/workspace.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --standalone
 
