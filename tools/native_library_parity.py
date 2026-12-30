@@ -1,5 +1,6 @@
 """Compare three native Blood adapters with functions from a trusted codex-rs checkout."""
 
+import base64
 import json
 import os
 import re
@@ -9,6 +10,44 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+HEADERS = [
+    [],
+    [("x-ms-request-id", b"azure")],
+    [("X-OAI-Request-Id", b"second"), ("x-request-id", b"first"), ("cf-ray", b"ray")],
+    [
+        ("x-request-id", b"\xff"),
+        ("x-request-id", b"ignored"),
+        ("x-oai-request-id", b"fallback"),
+    ],
+    [
+        ("x-request-id", b""),
+        ("x-openai-request-id", b"third"),
+        ("x-ms-request-id", b"fourth"),
+    ],
+    [("cf-ray", b""), ("x-openai-authorization-error", b"")],
+    [("cf-ray", b"\xff"), ("x-openai-authorization-error", b"\xff")],
+    [("x-error-json", b"!?")],
+    [("x-error-json", b"eyJlcnJvciI6eyJjb2RlIjoieCJ9fQ")],
+    [("x-error-json", b"eyJlcnJvciI6eyJjb2RlIjoieCJ9fR==")],
+]
+for payload in (
+    b'{"error":{"code":"token_expired"}}',
+    b'{"error":{"code":""}}',
+    b'{"error":{"code":null}}',
+    b'{"error":{"code":7}}',
+    b'{"error":{"code":"old","code":"new"}}',
+    b'{"error":{"code":"old"},"error":{"code":"new"}}',
+    b'{"error":{"code":"ok"}}trailing',
+    b'{"error":{"code":"\xff"}}',
+    b'{"code":"ignored"}',
+):
+    HEADERS.append(
+        [
+            ("x-openai-authorization-error", b"invalid"),
+            ("x-error-json", base64.b64encode(payload)),
+        ]
+    )
+
 CONFIGS = [
     "{}",
     '{"apps":{}}',
@@ -62,6 +101,9 @@ def oracle(root, stage):
         decl, init, blood = "", "", ""
         if name == "Api":
             decl, init, blood = "{ status: Status }", "{status: Status(429)}", "(429)"
+        elif name == "RateLimitExceeded":
+            decl = "{message:String,retry_after:Option<()>}"
+            init = '{message:"private diagnostic".into(),retry_after:None}'
         elif name == "Stream":
             decl, init, blood = "(String)", '("stream".into())', '("stream")'
         elif shape.startswith("("):
@@ -83,7 +125,7 @@ def oracle(root, stage):
         )
     cases.append(
         (
-            "Transport(TransportError::Http{status:Status(403)})",
+            "Transport(TransportError::Http{status:http::StatusCode::FORBIDDEN,headers:None,body:None,url:None,retry_after:None})",
             "Transport(.Http {status:403,headers:.None})",
         )
     )
@@ -105,12 +147,29 @@ name="cib-port-oracle"
 version="0.0.0"
 edition="2024"
 [dependencies]
+base64="0.22"
+http="1"
+ref-cast="1"
+tracing="0.1"
 serde={version="1",features=["derive"]}
 serde_json="1"
 indexmap={version="2",features=["serde"]}
+[dev-dependencies]
+pretty_assertions="1"
 """)
+    # Seed the isolated crate with the same dependency versions as the reference.
+    (stage / "Cargo.lock").write_bytes((root / "Cargo.lock").read_bytes())
     src = stage / "src"
     src.mkdir()
+    (src / "header_map.rs").write_text(
+        (root / "http-client/src/header_map.rs").read_text()
+    )
+    (src / "context.rs").write_text(source)
+    for module in (
+        "http-client/src/header_map_tests.rs",
+        "connectors/src/plugin_config_tests.rs",
+    ):
+        (src / Path(module).name).write_bytes((root / module).read_bytes())
     (src / "plugin_config.rs").write_text(
         (root / "connectors/src/plugin_config.rs").read_text()
     )
@@ -118,18 +177,27 @@ indexmap={version="2",features=["serde"]}
         """
 #![allow(dead_code,private_interfaces)]
 extern crate self as codex_plugin;
+extern crate self as codex_http_client;
+extern crate self as codex_api;
+mod header_map;
+pub use header_map::CodexHeaderMap;
+mod context;
+use context::*;
 use std::io;
 use std::task::{Context, Poll, Waker};
 struct ModelProviderInfo { base_url: Option<String> }
 struct HttpClientFactory;
+#[derive(Debug,PartialEq)]
 pub struct AppConnectorId(String);
+#[derive(Debug,PartialEq)]
 pub struct AppDeclaration { name:String, connector_id:AppConnectorId, category:Option<String> }
 mod plugin_config;
 struct Status(u16);
 impl Status { fn as_u16(&self)->u16 { self.0 } }
-enum TransportError { Http{status:Status},RetryLimit,ResponseTooLarge{},Timeout,
+pub enum TransportError { Http{status:http::StatusCode,headers:Option<http::HeaderMap>,
+    body:Option<String>,url:Option<String>,retry_after:Option<()>},RetryLimit,ResponseTooLarge{},Timeout,
     Connection(String),Network(String),Build(String),Policy(String) }
-enum ApiError { """
+pub enum ApiError { """
         + ",".join(variants)
         + """ }
 impl std::fmt::Display for ApiError {
@@ -138,7 +206,6 @@ impl std::fmt::Display for ApiError {
         + """) }
 }
 """
-        + matches
         + "\n".join(definitions)
         + defaults
         + """
@@ -159,20 +226,39 @@ fn main(){
             println!("{}",serde_json::to_string(&error).unwrap());
         }
     }
-    for line in std::io::stdin().lines() {
+    let mut lines = std::io::stdin().lines();
+    for line in lines.by_ref().take(HEADER_COUNT) {
+        let pairs: Vec<(String, Vec<u8>)> = serde_json::from_str(&line.unwrap()).unwrap();
+        let mut headers = http::HeaderMap::new();
+        for (name, bytes) in pairs {
+            headers.append(http::HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                http::HeaderValue::from_bytes(&bytes).unwrap());
+        }
+        let err = ApiError::Transport(TransportError::Http{ status:http::StatusCode::UNAUTHORIZED,
+            headers:Some(headers),body:None,url:None,retry_after:None });
+        let ctx = extract_response_debug_context_from_api_error(&err);
+        println!("{}",serde_json::to_string(&(ctx.request_id,ctx.cf_ray,ctx.auth_error,ctx.auth_error_code)).unwrap());
+    }
+    for line in lines {
         let apps = plugin_config::parse_plugin_app_config(&line.unwrap()).ok().map(|v|
             v.into_iter().map(|a|(a.name,a.connector_id.0,a.category)).collect::<Vec<_>>());
         println!("{}",serde_json::to_string(&apps).unwrap());
     }
 }
-"""
+""".replace("HEADER_COUNT", str(len(HEADERS)))
+    )
+    subprocess.run(
+        ["cargo", "test", "--offline", "--quiet", "--target-dir", "target"],
+        cwd=stage,
+        check=True,
     )
     result = subprocess.run(
         ["cargo", "run", "--offline", "--quiet", "--target-dir", "target"],
         cwd=stage,
         check=True,
         text=True,
-        input="\n".join(CONFIGS) + "\n",
+        input="\n".join([json.dumps(case, default=list) for case in HEADERS] + CONFIGS)
+        + "\n",
         stdout=subprocess.PIPE,
     )
     values = iter(map(json.loads, result.stdout.splitlines()))
@@ -209,6 +295,23 @@ fn main(){
                         f"assert {label}.kind == .{kind} && {label}.message == {json.dumps(message)}",
                     ]
                 )
+    for i, pairs in enumerate(HEADERS):
+        headers = ", ".join(
+            f"parity.headers.Header {{ name: {json.dumps(name)}, bytes: {list(value)}, sensitive: false }}"
+            for name, value in pairs
+        )
+        checks.append(
+            f"let h{i} = parity.headers.CodexHeaderMap.from_http([{headers}])"
+        )
+        checks.append(
+            f"let ctx{i} = parity.ctx.extract_response_debug_context_from_api_error(.Transport(.Http {{ status: 401, headers: .Some(move h{i}) }}))"
+        )
+        for field, value in zip(
+            ("request_id", "cf_ray", "auth_error", "auth_error_code"),
+            next(values),
+            strict=True,
+        ):
+            checks.append(f"assert ctx{i}.{field} == {option(value)}")
     for i, config in enumerate(CONFIGS):
         expected = next(values)
         call = f"parity.apps.parse_plugin_app_config({json.dumps(config)})"
@@ -238,7 +341,7 @@ def main(root, blood):
         for file, ns in [
             ("codex_connectors_extension/lib", "apps"),
             ("codex_utils_oss/lib", "oss"),
-            ("codex_response_debug_context/context", "ctx"),
+            ("codex_response_debug_context/lib", "ctx"),
             ("codex_http_client/request_ids", "headers"),
         ]:
             text = (ROOT / "crates" / (file + ".blood")).read_text()
@@ -293,7 +396,7 @@ test "Rust native library parity" {
                     print(lines[int(line) - 1])
             result.check_returncode()
         print(
-            f"Compared model defaults, 12 offline readiness cases, telemetry labels and {len(CONFIGS)} plugin configs with Rust"
+            f"Compared model defaults, 12 offline readiness cases, telemetry labels, {len(HEADERS)} response headers and {len(CONFIGS)} plugin configs with Rust"
         )
 
 

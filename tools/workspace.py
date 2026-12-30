@@ -114,7 +114,8 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
         raise SystemExit(f"Previously translated packages failed: {sorted(missing)}")
     if Path("experimental_inventory.blood").read_text() != experimental_inventory(root, compiler):
         raise SystemExit("Stale experimental field inventory")
-    for path, source in http_library(root, compiler):
+    http_sources = dict(http_library(root, compiler))
+    for path, source in http_sources.items():
         if path.read_text() != source:
             raise SystemExit(f"Stale HTTP component {path}")
     edges = {}
@@ -122,7 +123,7 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
     for directory, source, manifest, deps in libraries(root, compiler):
         if (directory / "package.blood").read_text() != manifest or (
             directory / "lib.blood"
-        ).read_text() != portable_source(directory.name, source):
+        ).read_text() != portable_source(directory.name, source, http_sources):
             raise SystemExit(f"Stale generated package {directory}")
         originals[directory.name] = source
         edges[directory.name] = deps

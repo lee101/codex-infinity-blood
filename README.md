@@ -23,18 +23,23 @@ functions that launch the Rust agent instead.
 See [the package inventory](PORTS.md) for the pinned Rust source, translated
 libraries and outstanding dependencies. With the reference repositories
 checked out beside this one, run `make port-status` to refresh the audit.
-`make native-library-parity` compares provider defaults, 12 offline readiness
-cases, response telemetry labels and 19 plugin configurations against Rust.
-It executes the Rust setup function with fixture clients, not live model
-servers. These checks do
-not certify the full agent or replace the workspace completion gate.
+`make native-library-parity` runs the upstream header, response context and
+plugin parser tests in an isolated Rust crate. It compares 19 response
+header cases, telemetry labels, 19 plugin configurations, model defaults and
+12 offline readiness cases against Blood. It uses projected error types
+and fixture clients, not live model servers. These checks do not certify the
+full agent or replace the workspace completion gate.
 
-The connector and OSS libraries require the [service-aware translator](https://github.com/lee101/rust2blood/pull/1)
+The connector, response and OSS libraries require the [service-aware translator](https://github.com/lee101/rust2blood/pull/1)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
 model servers and prepares models. Applications must supply these layers;
 translating the orchestration code does not translate its network clients.
+
+The standalone response diagnostics library embeds its generated HTTP
+header types. The CLI shares the HTTP client's types instead. Generation
+checks the two implementations for an exact match before sharing them.
 
 ## Start the interactive interface
 
@@ -1368,9 +1373,10 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [55 of 182 packages](PORTS.md) pass, including the fuzzy matcher
+reference checkout, [56 of 182 packages](PORTS.md) pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 54 local libraries include codex-connectors-extension, codex-utils-oss,
+library. The 55 local libraries include codex-response-debug-context,
+codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),
 codex-experimental-api-macros,
