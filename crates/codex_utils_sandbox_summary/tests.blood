@@ -1,0 +1,59 @@
+namespace codex_utils_sandbox_summary
+
+priv fn uri(s: str) -> codex_utils_path_uri.PathUri fails { codex_utils_path_uri.PathUriParseError } {
+    codex_utils_path_uri.PathUri.parse(s)?
+}
+
+test "summarizes external sandbox and read-only with network access" {
+    let cwd = uri("file:///repo") catch { _ => { assert false; return } }
+    let roots = Vec.new<codex_utils_path_uri.PathUri>()
+    roots.push(uri("file:///repo") catch { _ => { assert false; return } })
+    assert summarize_permission_profile(.External(.Restricted), cwd, roots.view_of()) == "external-sandbox"
+    assert summarize_permission_profile(.Disabled, cwd, roots.view_of()) == "danger-full-access"
+
+    let ro = PermissionProfile.from_runtime_permissions(FileSystemSandboxPolicy.read_only(), .Enabled)
+    assert summarize_permission_profile(ro, cwd, roots.view_of()) == "read-only (network access enabled)"
+}
+
+test "workspace write summary includes extra roots and network access" {
+    let cwd = uri("file:///repo/workdir") catch { _ => { assert false; return } }
+    let roots = Vec.new<codex_utils_path_uri.PathUri>()
+    roots.push(uri("file:///repo/workdir") catch { _ => { assert false; return } })
+    roots.push(uri("file:///repo") catch { _ => { assert false; return } })
+    let empty = Vec.new<codex_utils_path_uri.PathUri>()
+    let profile = PermissionProfile.workspace_write_with_path_uris(empty.view_of(), .Enabled, true, true)
+    assert summarize_permission_profile(profile, cwd, roots.view_of())
+        == "workspace-write [workdir, /repo] (network access enabled)"
+    assert summarize_permission_profile_category(profile, cwd, roots.view_of())
+        == "workspace-write (network access enabled)"
+}
+
+test "workspace write includes /tmp and $TMPDIR and handles Windows URIs" {
+    let cwd = uri("file:///C:/workspace/repo") catch { _ => { assert false; return } }
+    let roots = Vec.new<codex_utils_path_uri.PathUri>()
+    roots.push(uri("file:///C:/workspace/repo") catch { _ => { assert false; return } })
+    roots.push(uri("file:///C:/workspace/shared%20files") catch { _ => { assert false; return } })
+    let empty = Vec.new<codex_utils_path_uri.PathUri>()
+    let profile = PermissionProfile.workspace_write_with_path_uris(empty.view_of(), .Restricted, false, false)
+    assert summarize_permission_profile(profile, cwd, roots.view_of())
+        == "workspace-write [workdir, /tmp, $$TMPDIR, C:\\workspace\\shared files]"
+    assert summarize_permission_profile_category(profile, cwd, roots.view_of())
+        == "workspace-write"
+}
+
+test "custom permissions for subpath-only or non-cwd writes" {
+    let cwd = uri("file:///workspace/repo") catch { _ => { assert false; return } }
+    let roots = Vec.new<codex_utils_path_uri.PathUri>()
+    roots.push(uri("file:///workspace/repo") catch { _ => { assert false; return } })
+    let entries = Vec.new<FileSystemSandboxEntry>()
+    entries.push(FileSystemSandboxEntry {
+        path: .Special(.ProjectRoots(.Some("src"))),
+        access: .Write,
+    })
+    let profile = PermissionProfile.from_runtime_permissions(
+        FileSystemSandboxPolicy.restricted(move entries),
+        .Restricted,
+    )
+    assert summarize_permission_profile(profile, cwd, roots.view_of()) == "custom permissions"
+    assert summarize_permission_profile_category(profile, cwd, roots.view_of()) == "custom permissions"
+}

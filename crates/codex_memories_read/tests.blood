@@ -1,0 +1,60 @@
+namespace codex_memories_read
+
+test "parse_memory_citation supports legacy thread_ids and deduplicates rollout_ids" {
+    let first = "0194f3a0-0000-7000-8000-000000000001"
+    let second = "0194f3a0-0000-7000-8000-000000000002"
+    let raw = Vec.new<str>()
+    raw.push("<memory_citation>\n<citation_entries>\nMEMORY.md:1-2|note=[x]\n</citation_entries>\n<thread_ids>\n$first\nnot-a-uuid\n$second\n</thread_ids>\n</memory_citation>")
+    let .Some(parsed) = parse_memory_citation(raw.view_of()) else { assert false; return }
+    assert parsed.entries.len() == 1
+    assert parsed.entries[0].path == "MEMORY.md"
+    assert parsed.entries[0].line_start == 1 && parsed.entries[0].line_end == 2
+    assert parsed.entries[0].note == "x"
+    let tids = thread_ids_from_memory_citation(parsed)
+    assert tids.len() == 2 && tids[0] == first && tids[1] == second
+}
+
+test "parse_memory_citation extracts multiple entries and deduplicates rollout_ids" {
+    let first = "0194f3a0-0000-7000-8000-000000000001"
+    let second = "0194f3a0-0000-7000-8000-000000000002"
+    let raw = Vec.new<str>()
+    raw.push("<citation_entries>\nMEMORY.md:1-2|note=[summary]\nrollout_summaries/foo.md:10-12|note=[details]\n</citation_entries>\n<rollout_ids>\n$first\n$second\n$first\n</rollout_ids>")
+    let .Some(parsed) = parse_memory_citation(raw.view_of()) else { assert false; return }
+    assert parsed.entries.len() == 2
+    assert parsed.entries[1].path == "rollout_summaries/foo.md"
+    assert parsed.entries[1].line_start == 10 && parsed.entries[1].line_end == 12
+    assert parsed.entries[1].note == "details"
+    assert parsed.rollout_ids.len() == 2
+}
+
+test "memories_usage_from_command classifies V1 and V2 reads across POSIX and PowerShell" {
+    let cmd1 = "cat '/tmp/.codex/memories/memory_summary.md' && cat '/tmp/.codex/memories/rollout_summaries/thread.md'"
+    let items1 = memories_usage_from_command(cmd1)
+    assert items1.len() == 2
+    assert items1[0] == MemoryUsageItem { kind: .MemorySummary, version: .V1 }
+    assert items1[1] == MemoryUsageItem { kind: .RolloutSummaries, version: .V1 }
+
+    let cmd2 = "Get-Content 'C:\\Users\\test\\.codex\\memories_v2/memory_summary.md' && Get-Content 'C:\\Users\\test\\.codex\\memories_v2/rollout_summaries/thread.md'"
+    let items2 = memories_usage_from_command(cmd2)
+    assert items2.len() == 2
+    assert items2[0] == MemoryUsageItem { kind: .MemorySummary, version: .V2 }
+    assert items2[1] == MemoryUsageItem { kind: .RolloutSummaries, version: .V2 }
+}
+
+test "memories_usage_from_command attributes mixed V1/V2 reads and rejects unknown commands" {
+    let cmd = "cat /tmp/.codex/memories/MEMORY.md && sed -n '1,20p' /tmp/.codex/memories_v2/rollout_summaries/thread.md && cat /tmp/.codex/memories/raw_memories.md && cat /tmp/.codex/memories_v2/skills/testing/SKILL.md"
+    let items = memories_usage_from_command(cmd)
+    assert items.len() == 4
+    assert items[0] == MemoryUsageItem { kind: .MemoryMd, version: .V1 }
+    assert items[1] == MemoryUsageItem { kind: .RolloutSummaries, version: .V2 }
+    assert items[2] == MemoryUsageItem { kind: .RawMemories, version: .V1 }
+    assert items[3] == MemoryUsageItem { kind: .Skills, version: .V2 }
+    assert items[0].kind.as_tag() == "memory_md"
+    assert items[3].kind.as_tag() == "skills"
+    assert MemoryVersion.V1.directory_name() == "memories"
+    assert MemoryVersion.V2.directory_name() == "memories_v2"
+    assert MEMORIES_USAGE_METRIC == "codex.memories.usage"
+
+    let bad = memories_usage_from_command("cat /tmp/.codex/memories/MEMORY.md && python3 evil.py")
+    assert bad.is_empty()
+}

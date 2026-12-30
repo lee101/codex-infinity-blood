@@ -9,6 +9,8 @@ Package {
         macos: Link { frameworks: ["CoreFoundation", "CFNetwork", "SystemConfiguration", "Security"] }
     }
     deps: [
+        Dep { name: "codex_memories_read", caps: [] }
+        Dep { name: "codex_utils_sandbox_summary", caps: [] }
         Dep { name: "codex_utils_sleep_inhibitor", caps: [] }
         Dep { name: "codex_process_hardening", caps: [] }
         Dep { name: "codex_home", caps: [] }
