@@ -1,5 +1,22 @@
 namespace codex_connectors_extension
 
+// Rust uses Unicode White_Space. Blood's str.trim() only trims ASCII.
+priv fn rust_trim_view(s: str, left: bool, right: bool) -> view str {
+    let start: u64 = 0
+    let end = s.len()
+    while left && start < end {
+        let ch = std.text.decode_char(s,start)
+        if !std.text.is_whitespace(ch.c) { break }
+        start += ch.len
+    }
+    while right && end > start {
+        let at = s.floor_char_boundary(end-1)
+        if !std.text.is_whitespace(std.text.decode_char(s,at).c) { break }
+        end = at
+    }
+    s[start..end]
+}
+
 @derive(std.Eq)
 pub struct AppDeclaration {
     pub name: str
@@ -36,7 +53,8 @@ pub fn parse_plugin_app_config(contents: str) -> Vec<AppDeclaration> fails { std
             let config = entry.value.decode<Config>()?
             let category: Option<str> = .None
             if config.category is .Some(value) {
-                if !value.trim().is_empty() { category = .Some(value.trim().clone()) }
+                let clean = rust_trim_view(value, true, true)
+                if !clean.is_empty() { category = .Some(clean.to_owned()) }
             }
             let app = AppDeclaration { name: name.clone(), connector_id: move config.id, category: move category }
             if positions.get_view(name) is .Some(index) {

@@ -19,6 +19,13 @@ test "plugin apps preserve order, duplicate IDs and blank IDs" {
     assert repeated.len() == 2 && repeated[0].connector_id == "z" && repeated[1].name == "a"
 }
 
+test "plugin categories trim Unicode whitespace but preserve names and IDs" {
+    let apps = parse_plugin_app_config(r#"{"apps":{" a ":{"id":" x ","category":"\u2003news\u00a0"},"b":{"id":"b","category":"\u3000"}}}"#)?
+    assert apps.len() == 2
+    assert apps[0].name == " a " && apps[0].connector_id == " x "
+    assert apps[0].category == .Some("news") && apps[1].category is .None
+}
+
 test "plugin apps distinguish absent, unreadable and malformed configurations" {
     provide { Fixture } {
         let .Ok(absent) = load("demo", .None) else { assert false; return }

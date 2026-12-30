@@ -23,9 +23,18 @@ functions that launch the Rust agent instead.
 See [the package inventory](PORTS.md) for the pinned Rust source, translated
 libraries and outstanding dependencies. With the reference repositories
 checked out beside this one, run `make port-status` to refresh the audit.
-`make native-library-parity` compares selected provider defaults, response
-telemetry labels and plugin configurations against Rust. These checks do
+`make native-library-parity` compares provider defaults, 12 offline readiness
+cases, response telemetry labels and 19 plugin configurations against Rust.
+It executes the Rust setup function with fixture clients, not live model
+servers. These checks do
 not certify the full agent or replace the workspace completion gate.
+
+The connector and OSS libraries require the [service-aware translator](https://github.com/lee101/rust2blood/pull/1)
+or a later version containing it. Build it with `cargo build --release --locked`
+in the rust2blood checkout. The generated libraries use Blood services:
+`PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
+model servers and prepares models. Applications must supply these layers;
+translating the orchestration code does not translate its network clients.
 
 ## Start the interactive interface
 
@@ -1359,9 +1368,10 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [53 of 182 packages](PORTS.md) pass, including the fuzzy matcher
+reference checkout, [55 of 182 packages](PORTS.md) pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 52 local libraries include codex-home, codex-execpolicy-rules (Unix target),
+library. The 54 local libraries include codex-connectors-extension, codex-utils-oss,
+codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),
 codex-experimental-api-macros,
 codex-utils-cargo-bin (Unix target),

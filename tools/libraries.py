@@ -6,6 +6,8 @@ import subprocess
 from pathlib import Path
 
 ROOTS = [
+    "codex-connectors-extension",
+    "codex-utils-oss",
     "codex-memories-read",
     "codex-utils-sandbox-summary",
     "codex-utils-sleep-inhibitor",
