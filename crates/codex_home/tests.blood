@@ -1,0 +1,29 @@
+namespace codex_home
+
+test "trimming respects Rust Unicode whitespace and keeps multibyte boundaries" {
+    let ws = "\u{9}\u{a}\u{b}\u{c}\u{d} \u{85}\u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}"
+    let middle = "猫\u{200b} \u{feff}🍏"
+    let padded = "${ws}${middle}$ws"
+    assert rust_trim_view(padded,true,true) == middle
+    assert rust_trim_view(padded,false,true) == "${ws}$middle"
+    assert rust_trim_view(padded,true,false) == "${middle}$ws"
+    assert rust_trim_view(ws,true,true).is_empty()
+    assert rust_trim_view("",true,true).is_empty()
+}
+
+test "refresh retains a good snapshot on errors but clears it on confirmed absence" {
+    let state = Snapshot { last: .None, active: [] }
+    let good = Instructions { text: "first", source: .None }
+    let loaded = refresh(mut state, .Some(good), [])
+    assert loaded.instructions is .Some(_)
+    let failed = refresh(mut state, .None, ["read error"])
+    assert failed.warnings.len() == 1
+    let repeated = refresh(mut state, .None, ["read error"])
+    assert repeated.warnings.is_empty()
+    assert repeated.instructions is .Some(_)
+    let cleared = refresh(mut state, .None, [])
+    assert cleared.instructions is .None
+    let again = refresh(mut state, .None, ["read error"])
+    assert again.instructions is .None
+    assert again.warnings.len() == 1
+}

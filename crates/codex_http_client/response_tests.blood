@@ -1,5 +1,31 @@
 namespace codex_http_client.response
 
+test "buffered direct replies retain typed headers and move binary frames exactly once" {
+    let headers = codex_http_client.request_ids.CodexHeaderMap.default()
+    headers.append(codex_http_client.request_ids.Header {
+        name: "x-request-id", bytes: std.bytes.of_str("buffered-id"), sensitive: false
+    })
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_bytes([0u8,255u8,42u8])
+    let r = from_direct(std.url.parse("https://example.com")?,206,buffered(move headers,move bytes))?
+    defer HttpResponse.close(move r)
+    assert r.codex_headers().request_id() == .Some("buffered-id")
+    assert r.status == 206 && r.content_length() == .Some(3)
+    let .Data(frame) = r.poll_frame() else { assert false; return }
+    assert std.bytes.Bytes.into_vec(move frame) == [0u8,255u8,42u8]
+    assert r.is_end_stream() && r.content_length() == .Some(0)
+    assert r.poll_frame() is .End
+}
+
+test "buffered empty responses end immediately and retain HTTP errors" {
+    let payload = buffered(codex_http_client.request_ids.CodexHeaderMap.default(),std.bytes.Bytes.new())
+    let r = from_direct(std.url.parse("https://example.com")?,404,move payload)?
+    defer HttpResponse.close(move r)
+    assert r.is_end_stream() && r.poll_frame() is .End
+    let check = try r.error_for_status_ref()
+    assert check is .Err(.Status(404))
+}
+
 priv struct Script { step: u64 }
 impl FrameSource for Script {
     fn poll(mut source: Self) -> Frame {

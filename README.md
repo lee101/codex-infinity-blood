@@ -4,10 +4,26 @@ A native Blood CLI and an incremental port of [Codex Infinity](https://github.co
 
 ## Start the interactive interface
 
+On Nicole's machine, the interactive shell function `cib` runs the Blood
+launcher with the same installed Rust agent and profile as `cx`, including
+`--yolo3`, Astra 6.3 and medium reasoning. This applies to **all** arguments,
+including `exec`. Use `command cib` or `./cib` for the standalone commands
+documented below, without that shell profile.
+
 Run `cib` in a terminal for the native Blood TUI. No Rust executable is
 needed, even if `CIB_CODEX` is set. Use `cib agent [ARGS...]` explicitly
 for the separately installed Rust agent. Redirected stdin
-or stdout keeps the no-argument help behavior.
+or stdout keeps the no-argument help behavior. On POSIX the launcher
+replaces its own process with the agent, so terminal signals and exit
+status go directly to the calling shell. Windows uses a child process.
+
+`make release` builds an optimised `cib` with thin link-time optimisation.
+Compare two builds on macOS with
+`python3 tools/startup_bench.py /path/to/old/cib ./cib`. This offline
+benchmark alternates warm launches and compares output. It measures
+version and stub-agent time to exit, plus time to the first interactive
+prompt for an empty session and a 2 MiB synthetic transcript. It does
+not time shell functions, account login or the Rust TUI.
 
 A quoted prompt such as `cib -m MODEL "Explain this"` runs once like
 `cib exec`. Use `cib -- "login"` to send a reserved command name as text.
@@ -22,6 +38,49 @@ offline; set `OPENAI_API_KEY` before launch to send messages. This
 interface does not run shell commands. On POSIX, use Left/Right to
 edit by grapheme, Up/Down to recall prompts and Ctrl-C to clear a
 draft. Paste inserts text without submitting. Type `/quit` to exit.
+
+## Development loop
+
+Run `blood pkg fetch` first. Use `make dev` and `.blood/cib-dev --help` to
+try changes without replacing the optimised `./cib`. To compare clean,
+unchanged and edited builds, run `python3 tools/bench.py --runs 3` with
+and without `--dev`. Each trial uses an isolated cache and checks that
+the edited help text reaches the executable.
+
+* `make unit` runs Blood tests without building the CLI. Use
+  `make unit TEST_ARGS='-k viewport'` to focus on one area.
+* `make -j2 ci` runs the type check, unit tests, consumer builds and CLI
+  integration tests. Integration uses `./cib`, building it if needed.
+  Use `make release` first to test an optimised build.
+
+Keep C adapters and their local headers under `native/`. Blood scans the
+directories containing FFI sources for test cache inputs. Placing a C
+file at the package root can pull unrelated Rust build outputs into
+that scan and disable verdict caching for the package.
+
+## Global user instructions
+
+`./cib home --instructions` previews the selected text without migrating
+the home directory. `./cib exec --global-instructions PROMPT` sends it as a
+separate user message before the prompt, including with `--file`. Native
+exec does not send these files by default. Native `chat` and `tui` also
+accept `--global-instructions`. They refresh the text before each request,
+including compaction and automatic follow-ups. The injected message is
+not added to session history. Opt in again when resuming. Repository
+instructions are not discovered by this option.
+
+The Blood provider checks `AGENTS.override.md` before `AGENTS.md`, skips
+blank files and directories, and decodes invalid UTF-8 with replacement.
+Shared handles retain the last successful snapshot on read errors and
+suppress recurring warnings until recovery. Confirmed absence clears the
+snapshot. Reads are synchronous; warning details use Blood I/O errors.
+
+To compare two builds offline, run
+`python3 tools/trim_bench.py /path/to/old/cib ./cib --samples 31`.
+This alternates the binaries, validates each output and reports median
+wall time including startup. It uses a disposable home and checks a patch
+without applying it. On macOS add `--chat-rss` to measure peak resident
+memory when resuming and saving an 8 MiB synthetic chat without a request.
 
 ## Inspect files and review tracked changes
 
@@ -1132,7 +1191,7 @@ The native server does not start Rust threads or report their gauges.
 The Blood library uses an explicit registry for process-wide Rust statics.
 Create each gauge once, share the registry between tasks and release linear
 guards with `defer`. The host supplies `ProcessProbe` through
-`process_probe.c`. The macOS implementation uses `proc_pid_rusage`.
+`native/process_probe.c`. The macOS implementation uses `proc_pid_rusage`.
 `make diagnostics-parity` compares 8,192 snapshots with the upstream
 Rust crate. Blood tests cover concurrent increments, separate gauges with
 the same name, sorting, nested guards and underflow.
@@ -1244,7 +1303,11 @@ completed Cargo package count.
 The `response` module keeps a route's network permit with its final response,
 including during waits for new frames. It preserves trailer headers separately
 from data. Revocation releases the source and yields one revocation error,
-then EOF. `python3 tools/http_consumer.py blood` tests the public API with
+then EOF. The loopback driver hands its receive buffer to
+`response.buffered` after consuming the wire headers. It needs neither a
+second body buffer nor a custom frame source. Use `response.from_direct`
+only for unmanaged replies; routed replies keep their original permit.
+`python3 tools/http_consumer.py blood` tests the public API with
 a loopback redirect and a 429 response, checking the final request ID,
 bounded JSON body, removal of cross-origin authorization, Windows-1252
 diagnostic text and retry advice. The byte reader skips trailers,
@@ -1277,9 +1340,9 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 48 of 182 packages pass, including the fuzzy matcher
+reference checkout, 49 of 182 packages pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 47 local libraries include codex-execpolicy-rules (Unix target),
+library. The 48 local libraries include codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),
 codex-experimental-api-macros,
 codex-utils-cargo-bin (Unix target),
@@ -1692,7 +1755,7 @@ entries, local names, Unicode whitespace and port restrictions.
 `make winhttp-proxy` stages the CLI with a simulated WinHTTP API, checks
 the order of calls and runs two requests over a loopback TLS tunnel
 for each of four discovery scenarios. To cross-compile the adapter,
-run `zig cc -target x86_64-windows-gnu -Wall -Wextra -Werror -c winhttp_proxy.c -o /tmp/winhttp.obj`
+run `zig cc -target x86_64-windows-gnu -Wall -Wextra -Werror -c native/winhttp_proxy.c -o /tmp/winhttp.obj`
 or substitute `aarch64-windows-gnu` as the target.
 
 `make system-proxy` tests the Core Foundation adapter on macOS with

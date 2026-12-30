@@ -27,10 +27,24 @@ with tempfile.TemporaryDirectory() as tmp:
         return result.stdout.removesuffix("\n")
 
     assert run() == str(current)
+    assert run("--instructions") == ""
     assert run("--legacy") == str(legacy)
     assert run("--migrate") == str(current)
     assert not current.exists()
+    default = legacy / "AGENTS.md"
+    override = legacy / "AGENTS.override.md"
     legacy.mkdir()
+    default.write_bytes(b"  global\xff\n")
+    for value, expected in [("  \t", "global\ufffd"), ("\u3000local\u0085", "local")]:
+        override.write_text(value)
+        assert run("--instructions", CODEX_HOME=str(legacy)) == expected
+    override.unlink()
+    override.mkdir()
+    assert run("--instructions", CODEX_HOME=str(legacy)) == "global\ufffd"
+    override.rmdir()
+    override.symlink_to(override.name)
+    assert run("--instructions", CODEX_HOME=str(legacy)) == "global\ufffd"
+    override.unlink()
     (legacy / "config.toml").write_text("mode = 42\n")
     for name in ["auth.json", ".credentials.json", "ignore"]:
         (legacy / name).write_text("synthetic-data")

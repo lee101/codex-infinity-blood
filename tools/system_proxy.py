@@ -48,24 +48,19 @@ with tempfile.TemporaryDirectory() as tmp:
             cmd.extend(["-framework", framework])
     subprocess.run(cmd, check=True)
     subprocess.run([stage / "check"], timeout=10, check=True)
-    for src in [
-        *Path(".").glob("*.blood"),
-        Path("package.lock"),
-        Path("patch_fs.c"),
-        Path("process_probe.c"),
-        Path("winhttp_proxy.c"),
-    ]:
+    for src in [*Path(".").glob("?*.blood"), Path("package.lock")]:
         shutil.copyfile(src, stage / src.name)
     shutil.copytree("crates", stage / "crates")
+    shutil.copytree("native", stage / "native")
     (stage / "tests").mkdir()
     shutil.copyfile("tests/system_proxy.c", stage / "tests/system_proxy.c")
-    shutil.copyfile("system_proxy.c", stage / "system_proxy.c")
     shutil.copyfile("tests/proxy_fixture.c", stage / "proxy_fixture.c")
     manifest = stage / "package.blood"
     manifest.write_text(
-        manifest.read_text().replace('"system_proxy.c"', '"proxy_fixture.c"')
+        manifest.read_text().replace('"native/system_proxy.c"', '"proxy_fixture.c"')
     )
-    driver = Path("http_driver.c").read_text()
+    driver_path = stage / "native/http_driver.c"
+    driver = driver_path.read_text()
     assert driver.count("    SET(URL,dest);") == 1
     if sys.platform == "darwin":
         hook = "CFDataRef cib_http_trust_open(uint32_t domain) {"
@@ -80,7 +75,7 @@ with tempfile.TemporaryDirectory() as tmp:
         return CFDataCreate(NULL,bytes,sizeof bytes);
     }
 """)
-    (stage / "http_driver.c").write_text(
+    driver_path.write_text(
         driver.replace(
             "    SET(URL,dest);",
             """    extern curl_socket_t local_only(void *, curlsocktype, struct curl_sockaddr *);
@@ -91,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     windows = sys.argv[2:] == ["--winhttp"]
     if windows:
-        adapter = stage / "winhttp_proxy.c"
+        adapter = stage / "native/winhttp_proxy.c"
         adapter.write_text(
             adapter.read_text()
             .replace("#ifdef _WIN32", "#if 1")

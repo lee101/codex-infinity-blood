@@ -172,17 +172,23 @@ priv fn rust_first_scalar(s: str) -> Option<u32> {
     .Some(std.text.scalar_at(s, 0))
 }
 
-priv fn rust_trim_space(s: str, both: bool) -> str {
+priv fn rust_trim_space(s: str, both: bool) -> str { rust_trim_view(s,both,true).clone() }
+
+// Rust uses Unicode White_Space. Blood's str.trim() only trims ASCII.
+priv fn rust_trim_view(s: str, left: bool, right: bool) -> view str {
     let start: u64 = 0
-    let end: u64 = 0
-    let offset: u64 = 0
-    for c in s.chars() {
-        let space = (c >= 9 && c <= 13) || c == 32 || c == 133 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288
-        if !space && both && end == 0 { start = offset }
-        offset += rust_utf8_width(c)
-        if !space { end = offset }
+    let end = s.len()
+    while left && start < end {
+        let ch = std.text.decode_char(s,start)
+        if !std.text.is_whitespace(ch.c) { break }
+        start += ch.len
     }
-    s[start..end].clone()
+    while right && end > start {
+        let at = s.floor_char_boundary(end-1)
+        if !std.text.is_whitespace(std.text.decode_char(s,at).c) { break }
+        end = at
+    }
+    s[start..end]
 }
 
 priv fn rust_utf8_width(c: u32) -> u64 {

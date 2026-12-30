@@ -4,11 +4,12 @@ Package {
     entry: "codex_infinity_blood.main"
     ffi: Ffi {
         symbols: ["cib_http_*", "cib_patch_*", "cib_process_snapshot"]
-        common: Link { c_sources: ["http_driver.c", "system_proxy.c", "winhttp_proxy.c", "patch_fs.c", "process_probe.c"], libs: ["curl"] }
+        common: Link { c_sources: ["native/http_driver.c", "native/system_proxy.c", "native/winhttp_proxy.c", "native/patch_fs.c", "native/process_probe.c"], libs: ["curl"] }
         windows: Link { libs: ["winhttp"] }
         macos: Link { frameworks: ["CoreFoundation", "CFNetwork", "SystemConfiguration", "Security"] }
     }
     deps: [
+        Dep { name: "codex_home", caps: [] }
         Dep { name: "codex_uds", caps: [] }
         Dep { name: "codex_utils_plugins", caps: [] }
         Dep { name: "codex_context_fragments", caps: [] }

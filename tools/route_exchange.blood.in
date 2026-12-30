@@ -1,24 +1,9 @@
 namespace consumer
 
-priv struct Buffered { data: Option<std.bytes.Bytes> }
 @derive(std.Json)
 priv struct ReplyBody { result: str }
-impl codex_http_client.response.FrameSource for Buffered {
-    fn poll(mut source: Self) -> codex_http_client.response.Frame {
-        let .Some(data) = source.data.take() else { return .End }
-        .Data(move data)
-    }
-    fn wait_ready(source: Self) {}
-    fn is_end_stream(source: Self) -> bool { source.data is .None }
-    fn size_hint(source: Self) -> codex_http_client.response.SizeHint {
-        let n = if source.data is .Some(data) { data.len() } else { 0 }
-        codex_http_client.response.SizeHint { lower: n, upper: .Some(n) }
-    }
-    fn release(move source: Self) {}
-}
-
 // Driver for the fixed HTTP/1.0 loopback responses in http_consumer.py.
-priv fn fetch(port: u16, request: codex_http_client.redirect.Request) -> codex_http_client.route_pool.Reply<codex_http_client.response.Payload<Buffered>> needs { std.sys.Net } fails { std.sys.IoError } {
+priv fn fetch(port: u16, request: codex_http_client.redirect.Request) -> codex_http_client.route_pool.Reply<codex_http_client.response.Payload<codex_http_client.response.Buffered>> needs { std.sys.Net } fails { std.sys.IoError } {
     let socket = std.sys.Net.connect(std.sys.SocketAddr.localhost(port),.None)?
     defer std.sys.Net.close_quiet(move socket)
     let data = "GET ${request.url.path} HTTP/1.0\r\nHost: ${request.url.host}:$port\r\n"
@@ -49,9 +34,8 @@ priv fn fetch(port: u16, request: codex_http_client.redirect.Request) -> codex_h
         headers.append(codex_http_client.request_ids.Header { name: pair.before.clone(),
             bytes: std.bytes.of_str(pair.after.trim()), sensitive: false })
     }
-    let data = std.bytes.Bytes.new()
-    data.push_bytes(bytes.view_range(end+4,bytes.len()))
-    let value = codex_http_client.response.Payload { headers: move headers, source: Buffered { data: .Some(move data) } }
+    bytes.consume(end+4)
+    let value = codex_http_client.response.buffered(move headers,move bytes)
     codex_http_client.route_pool.Reply { status, location: move location, value: move value }
 }
 
@@ -84,7 +68,7 @@ fn exchange(start: str) -> bool needs { std.sys.Net, std.tasks.Tasks, std.sys.Cl
     defer codex_http_client.network_policy.NetworkPolicy.close(move network)
     let pool = codex_http_client.route_pool.Pool.from_options<u64>(factory.pool_policy(parts.options),parts.options)
     defer codex_http_client.route_pool.Pool.close(move pool)
-    let result = try codex_http_client.transport.send<Buffered>(parts.client,move request,deadline,
+    let result = try codex_http_client.transport.send<codex_http_client.response.Buffered>(parts.client,move request,deadline,
         { move built, logging, end =>
             if !retry || logging || end != deadline {
                 return .Err(codex_http_client.http_errors.RequestFailure { url: .None, reason: "direct", connect: false, timeout: false })

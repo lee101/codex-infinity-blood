@@ -16,6 +16,11 @@ fn new_utf8() -> codex_utils_stream_parser.Utf8StreamParser<RawText> {
 }
 
 fn decode_chunk(mut d: codex_utils_stream_parser.Utf8StreamParser<RawText>, bytes: [u8]) -> Result<str, codex_utils_stream_parser.Utf8StreamParserError> {
+    // Whole reads need neither the pending buffer nor RawText's second copy.
+    // Delegate split scalars and errors so offsets and rollback stay identical.
+    if d.pending_utf8.is_empty() {
+        if (try std.text.from_utf8_slice(bytes)) is .Ok(text) { return .Ok(move text) }
+    }
     match d.push_bytes<u64, RawText>(bytes) {
         .Ok(chunk) => .Ok(move chunk.visible_text),
         .Err(err) => .Err(move err),

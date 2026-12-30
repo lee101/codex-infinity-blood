@@ -33,14 +33,10 @@ def trial(blood, flags):
     with tempfile.TemporaryDirectory(prefix="cib-bench-") as base:
         work = Path(base) / "src"
         work.mkdir()
-        shutil.copyfile(ROOT / "http_driver.c", work / "http_driver.c")
-        shutil.copyfile(ROOT / "system_proxy.c", work / "system_proxy.c")
-        shutil.copyfile(ROOT / "winhttp_proxy.c", work / "winhttp_proxy.c")
-        shutil.copyfile(ROOT / "patch_fs.c", work / "patch_fs.c")
-        shutil.copyfile(ROOT / "process_probe.c", work / "process_probe.c")
+        shutil.copytree(ROOT / "native", work / "native")
         shutil.copytree(ROOT / "crates", work / "crates")
         shutil.copyfile(ROOT / "package.lock", work / "package.lock")
-        for src in ROOT.glob("*.blood"):
+        for src in ROOT.glob("?*.blood"):
             shutil.copyfile(src, work / src.name)
         cache = Path(base) / "cache"
         env = dict(os.environ, BLOOD_CACHE_DIR=str(cache), BLOOD_DAEMON="0")
@@ -69,9 +65,11 @@ def trial(blood, flags):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, default=5)
-    parser.add_argument("--apple-release", action="store_true")
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument("--apple-release", action="store_true")
+    profile.add_argument("--dev", action="store_true")
     args = parser.parse_args()
-    flags = []
+    flags = ["--dev"] if args.dev else []
     if args.apple_release:
         if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
             parser.error("--apple-release requires an Apple Silicon Mac")

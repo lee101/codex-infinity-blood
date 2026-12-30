@@ -3,9 +3,16 @@ CODEX_RS ?= ../codex-infinity/codex-rs
 RUST2BLOOD ?= ../rust2blood/target/release/rust2blood
 R2B_BOOTSTRAP ?= ../rust2blood/bootstrap
 
-.PHONY: all generate check test bench clean
+.PHONY: all release dev generate check ci test unit integration consumers bench clean
 all: cib
-cib: package.lock http_driver.c system_proxy.c winhttp_proxy.c patch_fs.c process_probe.c $(wildcard *.blood crates/*/*.blood)
+dev:
+	@mkdir -p .blood
+	$(BLOOD) build --dev -o .blood/cib-dev
+
+release:
+	$(BLOOD) build --release --opt 3 --lto thin -o cib
+
+cib: package.lock $(wildcard native/*.c native/*.h *.blood crates/*/*.blood)
 	$(BLOOD) build -o cib
 
 .PHONY: generate-core check-core
@@ -42,12 +49,19 @@ generate:
 	python3 tools/fuzzy_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 check:
 	$(BLOOD) check
-test: cib
-	python3 tools/http_consumer.py "$(BLOOD)"
-	python3 tools/uds_consumer.py "$(BLOOD)"
-	python3 tools/cargo_bin_consumer.py "$(BLOOD)"
-	python3 tools/headers_consumer.py "$(BLOOD)"
-	$(BLOOD) test
+ci: check test
+test: unit consumers integration
+
+unit:
+	$(BLOOD) test $(TEST_ARGS)
+
+CONSUMERS := http_consumer uds_consumer cargo_bin_consumer headers_consumer
+.PHONY: $(CONSUMERS)
+consumers: $(CONSUMERS)
+$(CONSUMERS):
+	python3 tools/$@.py "$(BLOOD)"
+
+integration: cib
 	python3 tests/cli.py
 	python3 tests/catalog.py
 	python3 tests/mcp.py
@@ -65,7 +79,7 @@ test: cib
 	python3 tests/server.py
 	python3 tests/unix_server.py
 clean:
-	rm -f cib
+	rm -f cib .blood/cib-dev
 
 bench:
 	@BLOOD="$(BLOOD)" python3 tools/bench.py

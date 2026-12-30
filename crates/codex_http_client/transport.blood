@@ -192,9 +192,7 @@ pub fn send<S: std.Storable + codex_http_client.response.FrameSource>(
     let sent = codex_http_client.request_draft.RequestBuilder.send<Result<codex_http_client.route_pool.Authorized<codex_http_client.response.Payload<S>>,codex_http_client.http_errors.TransportError>>(
         move builder,
         { move built, logging =>
-            let policy = codex_http_client.network_policy.NetworkPolicy.unmanaged()
-            defer codex_http_client.network_policy.NetworkPolicy.close(move policy)
-            let permit = policy.acquire(built.request.url) catch { reason => { return .Err(.Policy(reason)) } }
+            let permit = codex_http_client.response.direct_permit(built.request.url) catch { reason => { return .Err(.Policy(reason)) } }
             let result = direct(move built,logging,deadline)
             match move result {
                 .Ok(reply) => .Ok(codex_http_client.route_pool.Authorized { reply: move reply, permit: move permit }),

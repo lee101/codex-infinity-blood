@@ -83,21 +83,23 @@ fn consume_sse(mut child: codex_infinity_blood.response_limit.PolicyBody, endpoi
             }
             if b != 13 && b != 10 { continue }
             after_cr = b == 13
-            line.push(text[start..i])
+            let piece = text[start..i]
             start = i + 1
-            let field = move line
-            line = ""
-            if field.starts_with("data:") {
-                if !data.is_empty() { data.push("\n") }
-                let offset: u64 = if field.starts_with("data: ") { 6 } else { 5 }
-                data.push(field[offset..field.len()])
+            if !line.is_empty() {
+                line.push(piece)
+                append_field(mut data, line)
+                line = ""
                 continue
             }
-            if !field.is_empty() || data.is_empty() { continue }
+            if !piece.is_empty() {
+                append_field(mut data, piece)
+                continue
+            }
+            if data.is_empty() { continue }
             let event = std.json.Cursor.new(data)
             child.check()?
             let decoded = codex_infinity_blood.event.decode(event) catch { _ => { std.sys.Stdio.eprintln("cib: invalid event"); return .Invalid } }
-            let kind = decoded.f_kind.clone()
+            let kind = move decoded.f_kind
             if kind == "response.output_text.delta" || kind == "response.refusal.delta" {
                 let .Some(delta) = decoded.f_delta else { return .Invalid }
                 if !delta.is_empty() {
@@ -122,6 +124,13 @@ fn consume_sse(mut child: codex_infinity_blood.response_limit.PolicyBody, endpoi
         }
         if !complete { line.push(text[start..text.len()]) }
     }
+}
+
+priv fn append_field(mut data: str, field: str) {
+    if !field.starts_with("data:") { return }
+    if !data.is_empty() { data.push("\n") }
+    let offset: u64 = if field.starts_with("data: ") { 6 } else { 5 }
+    data.push(field[offset..field.len()])
 }
 
 priv fn stream_usage(event: std.json.Cursor) -> str fails { std.json.Bad } {

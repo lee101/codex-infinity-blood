@@ -22,7 +22,7 @@ static OSStatus fixture_trust(SecTrustSettingsDomain domain, CFDataRef *out) {
 #define SecTrustSettingsCreateExternalRepresentation fixture_trust
 #endif
 #define curl_multi_cleanup counted_cleanup
-#include "../http_driver.c"
+#include "../native/http_driver.c"
 
 int main(void) {
     const char *url = "https://example.invalid/";

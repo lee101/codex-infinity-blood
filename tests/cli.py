@@ -2,6 +2,7 @@
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -314,6 +315,22 @@ class Cli(unittest.TestCase):
                 capture_output=True, timeout=5, check=False,
             )
             self.assertEqual(result.returncode, 2)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX process replacement")
+    def test_agent_inherits_pid_environment_and_signals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            backend = Path(tmp) / "fake-agent"
+            backend.write_text('#!/bin/sh\nprintf "%s:%s\\n" "$$" "$MARKER"\nkill -TERM "$$"\n')
+            backend.chmod(0o700)
+            for command in ("resume", "exec"):
+                with subprocess.Popen(
+                    [binary, "agent", command],
+                    env={"PATH": tmp, "MARKER": "a b 🍏", "CIB_CODEX": backend.name},
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                ) as child:
+                    stdout, stderr = child.communicate(timeout=5)
+                self.assertEqual(stdout, f"{child.pid}:a b 🍏\n", stderr)
+                self.assertEqual(child.returncode, -signal.SIGTERM)
 
     def test_agent(self):
         with tempfile.TemporaryDirectory() as d:

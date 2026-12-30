@@ -7,11 +7,36 @@ struct Turn {
     content: str
 }
 
-priv fn body(model: str, mode: ChatMode, history: Vec<Turn>, stream: bool, auto: bool, extra: Option<Turn>) -> std.bytes.Bytes {
-    request_body(model,mode,history,stream,auto,extra,ImageUrls { values: [], order: [] })
+priv fn edit_body(model: str, history: Vec<Turn>) -> std.bytes.Bytes {
+    request_body(model,.Plain,history,false,false,.None,ImageUrls { values: [], order: [] },.None)
 }
 
-priv fn request_body(model: str, mode: ChatMode, history: Vec<Turn>, stream: bool, auto: bool, extra: Option<Turn>, urls: ImageUrls) -> std.bytes.Bytes {
+struct ChatContext {
+    display: codex_infinity_blood.transcript_mode.TranscriptMode
+    limit: u64
+    provider: Option<codex_home.CodexHomeUserInstructionsProvider>
+}
+
+priv fn ChatContext.close(move chat: ChatContext) {
+    if move chat.provider is .Some(p) { codex_home.CodexHomeUserInstructionsProvider.close(move p) }
+}
+
+priv fn instruction_turn(text: str) -> Turn {
+    Turn { role: "user", content: "# AGENTS.md instructions\n\n<INSTRUCTIONS>\n$text\n</INSTRUCTIONS>" }
+}
+
+// Keep filesystem instructions out of transcripts and refresh for each request.
+pub fn ChatContext.payload(chat: ChatContext, model: str, mode: ChatMode, history: Vec<Turn>, auto: bool, extra: Option<Turn>) -> std.bytes.Bytes needs { std.sys.Fs, std.sys.Stdio } {
+    let prefix: Option<Turn> = .None
+    if chat.provider is .Some(p) {
+        let loaded = p.load_user_instructions()
+        for warning in loaded.warnings { std.sys.Stdio.eprintln(warning) }
+        if loaded.instructions is .Some(item) { prefix = .Some(instruction_turn(item.text)) }
+    }
+    request_body(model,mode,history,false,auto,extra,ImageUrls { values: [], order: [] },prefix)
+}
+
+priv fn request_body(model: str, mode: ChatMode, history: Vec<Turn>, stream: bool, auto: bool, extra: Option<Turn>, urls: ImageUrls, prefix: Option<Turn>) -> std.bytes.Bytes {
     let w = std.json.Writer.new()
     w.begin_object()
     w.field_str("model", model)
@@ -19,6 +44,7 @@ priv fn request_body(model: str, mode: ChatMode, history: Vec<Turn>, stream: boo
     w.key("input")
     w.begin_array()
     if !(mode is .Plain) { w.value(developer_turn(mode)) }
+    if prefix is .Some(turn) { w.value(turn) }
     for i in 0..history.len() {
         if !urls.order.is_empty() && i+1 == history.len() {
             image_turn(mut w,urls,history[i].content)
@@ -269,10 +295,10 @@ priv fn exchange(move payload: std.bytes.Bytes, ca: str, endpoint: AuthorizedEnd
     let result = codex_infinity_blood.response_limit.bounded_response_tail(mut child, .None, response_limit_bytes(), move prefix) catch {
         err => { codex_infinity_blood.response_limit.PolicyBody.abort(move child); fail err }
     }
-    let .Some(bytes) = result else { codex_infinity_blood.response_limit.PolicyBody.abort(move child); return .Buffered(.None) }
+    let .Some(bytes) = move result else { codex_infinity_blood.response_limit.PolicyBody.abort(move child); return .Buffered(.None) }
     let output = codex_infinity_blood.response_limit.PolicyBody.close(move child)?
     if output.status is .Code(63) { return .Buffered(.None) }
-    output.stdout = bytes.to_str() ?? ""
+    output.stdout = std.bytes.Bytes.into_str(move bytes) ?? ""
     .Buffered(.Some(move output))
 }
 
@@ -304,7 +330,7 @@ priv fn run_prompt(move payload: std.bytes.Bytes, raw: bool) -> str needs { code
     let result = send_request(move payload) catch {
         err => { report_request_failure(err); return "" }
     }
-    let .Some(response) = result else {
+    let .Some(response) = move result else {
         report_response_limit()
         return ""
     }
@@ -318,13 +344,14 @@ priv fn run_prompt(move payload: std.bytes.Bytes, raw: bool) -> str needs { code
         std.sys.Stdio.eprintln("cib: incomplete response or missing output text")
         return ""
     }
-    if raw { return response.stdout.clone() }
+    if raw { return move response.stdout }
     visible_answer(text)
 }
 
 pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Random, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let model = std.os.env("OPENAI_MODEL") ?? "gpt-6.3-astra"
     let append_stdin = false
+    let use_global = false
     let usage = false
     let files = Vec.new<str>()
     let images = Vec.new<str>()
@@ -336,7 +363,7 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Random, codex_infinity_blo
     while i < a.len() {
         if a[i] == "--" { i += 1; break }
         if a[i] == "--help" || a[i] == "-h" {
-            std.sys.Stdio.write_out("cib exec [--stdin-context] [-m MODEL] [--stream | --raw-response | --json] [-o FILE] [--usage] [--plan] [-i PATH | --file PATH] PROMPT|-\nSet OPENAI_API_KEY. Repeat -i/--image for PNG or JPEG (16 MiB total). Repeat --file for up to 16 snapshots (1 MiB combined, eight requests). Use cib agent exec for shell tools.\n")?
+            std.sys.Stdio.write_out("cib exec [--stdin-context] [--global-instructions] [-m MODEL] [--stream | --raw-response | --json] [-o FILE] [--usage] [--plan] [-i PATH | --file PATH] PROMPT|-\nSet OPENAI_API_KEY. --global-instructions sends global AGENTS.md instructions to the model. Repeat -i/--image for PNG or JPEG (16 MiB total). Repeat --file for up to 16 snapshots (1 MiB combined, eight requests). Use cib agent exec for shell tools.\n")?
             return 0
         }
         if a[i] == "--json" || a[i] == "--experimental-json" {
@@ -370,6 +397,7 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Random, codex_infinity_blo
             continue
         }
         if a[i] == "--stdin-context" { append_stdin = true; i += 1; continue }
+        if a[i] == "--global-instructions" { use_global = true; i += 1; continue }
         if a[i] == "--usage" { usage = true; i += 1; continue }
         if a[i] == "--plan" { planning = true; i += 1; continue }
         if a[i] == "--stream" { stream = true; i += 1; continue }
@@ -417,10 +445,20 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Random, codex_infinity_blo
         std.sys.Stdio.eprintln("cib: native exec requires a nonblank OPENAI_API_KEY without invalid header characters")
         return 1
     }
+    let turns = Vec.new<Turn>()
+    if use_global {
+        let instructions = global_instructions() catch {
+            err => { std.sys.Stdio.eprintln("cib: cannot resolve configuration directory: $err"); return 1 }
+        }
+        if instructions is .Some(text) {
+            turns.push(instruction_turn(text))
+        }
+    }
+    turns.push(Turn { role: "user", content: move prompt })
     if !files.is_empty() {
         if !images.is_empty() { std.sys.Stdio.eprintln("cib: --image cannot be combined with --file"); return 2 }
         if stream || raw_response || planning { std.sys.Stdio.eprintln("cib: --file cannot use --stream, --raw-response or --plan"); return 2 }
-        return run_file_agent(files, prompt, model, usage, move output)?
+        return run_file_agent(files, turns, model, usage, move output)?
     }
     let urls = image_urls(images) catch {
         std.sys.IoError { .. } => { std.sys.Stdio.eprintln("cib: expected regular image files totaling at most 16 MiB"); return 2 },
@@ -429,7 +467,7 @@ pub fn native_exec(a: Vec<str>) -> u8 needs { std.sys.Random, codex_infinity_blo
         ImageInputError.Store => { std.sys.Stdio.eprintln("cib: inline image storage failed"); return 1 },
         _ => { std.sys.Stdio.eprintln("cib: expected valid PNG or JPEG images"); return 2 },
     }
-    let payload = request_body(model, if planning { ChatMode.Planning } else { ChatMode.Plain }, [Turn { role: "user", content: move prompt }], stream, false, .None, urls)
+    let payload = request_body(model, if planning { ChatMode.Planning } else { ChatMode.Plain }, turns, stream, false, .None, urls, .None)
     if stream {
         if raw_response { std.sys.Stdio.eprintln("cib: choose --stream or --raw-response"); return 2 }
         let outcome = request(move payload,.Some(StreamOptions { usage: usage, planning: planning })) catch { err => { report_request_failure(err); return 1 } }
@@ -472,7 +510,7 @@ priv fn developer_turn(mode: ChatMode) -> Turn {
 @derive(Copy) priv enum ChatAction { Next, Exit, Failed }
 
 // Failed requests never enter history.
-priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_infinity_blood.session_header.SessionHeader, display: codex_infinity_blood.transcript_mode.TranscriptMode, line: str, limit: u64, path: str) -> ChatAction needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_infinity_blood.session_header.SessionHeader, chat: ChatContext, line: str, path: str) -> ChatAction needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let prompt = line.trim()
     if prompt == "/quit" || prompt == "/exit" { return .Exit }
     if prompt == "/model" || prompt.starts_with("/model ") {
@@ -499,7 +537,7 @@ priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_
         if history.is_empty() { return .Next }
         let instruction = codex_infinity_blood.prompts.without_update_plan_instructions(codex_infinity_blood.compact.summarization_prompt())
         let extra = Turn { role: "user", content: move instruction }
-        let summary = run_prompt(body(model, .Plain, history, false, false, .Some(move extra)), false)
+        let summary = run_prompt(chat.payload(model, .Plain, history, false, .Some(move extra)), false)
         if !summary.trim().is_empty() {
             let prefix = codex_infinity_blood.compact.summary_prefix()
             let initial = history[0].clone()
@@ -513,16 +551,16 @@ priv fn chat_line(mut history: Vec<Turn>, mut mode: ChatMode, mut header: codex_
     if prompt == "/clear" { history.clear(); return .Next }
     if prompt.is_empty() { return .Next }
     history.push(Turn { role: "user", content: prompt.clone() })
-    let auto = limit > 0 && !(mode is .Planning)
-    let answer = run_prompt(body(model, mode, history, false, auto, .None), false)
+    let auto = chat.limit > 0 && !(mode is .Planning)
+    let answer = run_prompt(chat.payload(model, mode, history, auto, .None), false)
     if answer.is_empty() {
         let _ = history.pop() ?? Turn { role: "", content: "" }
         if auto { return .Failed }
     } else {
         if mode is .Planning { answer = present_plan(answer) }
-        if !display.is_owned() { std.sys.Stdio.write_out("$answer\n")? }
+        if !chat.display.is_owned() { std.sys.Stdio.write_out("$answer\n")? }
         history.push(Turn { role: "assistant", content: move answer })
-        if auto && !run_ideas(mut history, model, mode, display, limit, path)? { return .Failed }
+        if auto && !run_ideas(mut history, model, mode, chat, path)? { return .Failed }
     }
     .Next
 }
@@ -541,6 +579,7 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { PatchFs, codex_infinity_blood.t
     let resume = args[0] == "resume"
     let screen = args[0] == "tui" || resume
     let ideas = false
+    let use_global = false
     let limit: u64 = 0
     let i: u64 = 1
     if resume {
@@ -554,8 +593,9 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { PatchFs, codex_infinity_blood.t
     while i < args.len() {
         if args[i] == "--auto-next-idea" && !ideas { ideas = true; i += 1; continue }
         if args[i] == "--alt-screen" { screen = true; i += 1; continue }
+        if args[i] == "--global-instructions" { use_global = true; i += 1; continue }
         if args[i] == "--help" || args[i] == "-h" {
-            std.sys.Stdio.eprintln("Usage: cib chat [-m MODEL] [--session DIR] [--alt-screen] [--auto-next-idea [--auto-next-limit N]]\nIdea mode runs up to 7 extra text requests per prompt (1-24 configurable). Disabled in /plan.\nSave or resume a plaintext transcript in a private directory. /model [NAME] shows or changes the model, /plan and /default switch modes, /compact summarizes, /clear resets, /quit exits.")
+            std.sys.Stdio.eprintln("Usage: cib chat [--global-instructions] [-m MODEL] [--session DIR] [--alt-screen] [--auto-next-idea [--auto-next-limit N]]\n--global-instructions sends global AGENTS.md instructions with each request.\nIdea mode runs up to 7 extra text requests per prompt (1-24 configurable). Disabled in /plan.\nSave or resume a plaintext transcript in a private directory. /model [NAME] shows or changes the model, /plan and /default switch modes, /compact summarizes, /clear resets, /quit exits.")
             return 0
         }
         if i + 1 >= args.len() || args[i+1].is_empty() { std.sys.Stdio.eprintln("cib: missing chat option value"); return 2 }
@@ -583,7 +623,15 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { PatchFs, codex_infinity_blood.t
         && (std.os.env("TERM") ?? "dumb") != "dumb"
         && !(codex_terminal_detection.terminal_info().name is .Dumb)
     let display = codex_infinity_blood.transcript_mode.TranscriptMode.resolve(screen, allowed)
-    if dir.is_empty() { return chat_loop(model, "", [], display, limit)? }
+    let provider: Option<codex_home.CodexHomeUserInstructionsProvider> = if use_global {
+        let home = codex_utils_home_dir.preview_codex_home() catch {
+            err => { std.sys.Stdio.eprintln("cib: cannot resolve configuration directory: $err"); return 1 }
+        }
+        .Some(codex_home.CodexHomeUserInstructionsProvider.new(home))
+    } else { .None }
+    let chat = ChatContext { display: display, limit: limit, provider: move provider }
+    defer ChatContext.close(move chat)
+    if dir.is_empty() { return chat_loop(model, "", [], chat)? }
     if !std.sys.Fs.exists(dir)? {
         if resume { std.sys.Stdio.eprintln("cib: session directory not found"); return 2 }
         std.sys.Fs.create_dir_mode(dir, 448)?
@@ -597,17 +645,17 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { PatchFs, codex_infinity_blood.t
         std.sys.Stdio.eprintln("cib: session is already open")
         return 1
     }
-    let code = resume_chat(model, explicit, resume, "$dir/cib-history.json", display, limit) catch {
+    let code = resume_chat(model, explicit, resume, "$dir/cib-history.json", chat) catch {
         err => { std.sys.Fs.Lock.release(move lock); fail err }
     }
     std.sys.Fs.Lock.release(move lock)
     code
 }
 
-priv fn resume_chat(model: str, explicit: bool, resume: bool, path: str, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn resume_chat(model: str, explicit: bool, resume: bool, path: str, chat: ChatContext) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if !std.sys.Fs.exists(path)? {
         if resume { std.sys.Stdio.eprintln("cib: no Blood history in session directory"); return 2 }
-        return chat_loop(model, path, [], display, limit)?
+        return chat_loop(model, path, [], chat)?
     }
     let data = codex_utils_path.read_bounded_nofollow(path, 33554432)?
     let saved = std.json.decode_bytes<Transcript>(data.view_of()) catch {
@@ -622,13 +670,15 @@ priv fn resume_chat(model: str, explicit: bool, resume: bool, path: str, display
         if saved.turns[n].role != role { std.sys.Stdio.eprintln("cib: unexpected saved role"); return 2 }
     }
     let chosen = if explicit { model.clone() } else { saved.model.clone() }
-    chat_loop(chosen, path, saved.turns, display, limit)?
+    chat_loop(chosen, path, move saved.turns, chat)?
 }
 
-priv fn save_history(model: str, path: str, history: Vec<Turn>) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn save_history(model: str, path: str, mut history: Vec<Turn>) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     if path.is_empty() { return true }
-    let snapshot = Transcript { version: 1, model: model.clone(), turns: history.clone() }
-    let .Some(data) = codex_utils_string.to_json_string_bounded<Transcript>(snapshot, 33554432) else {
+    let snapshot = Transcript { version: 1, model: model.clone(), turns: std.mem.replace(mut history, []) }
+    let encoded = codex_utils_string.to_json_string_bounded<Transcript>(snapshot, 33554432)
+    history = move snapshot.turns
+    let .Some(data) = move encoded else {
         std.sys.Stdio.eprintln("cib: session too large to save, original left intact")
         return false
     }
@@ -636,10 +686,10 @@ priv fn save_history(model: str, path: str, history: Vec<Turn>) -> bool needs { 
     true
 }
 
-priv fn chat_loop(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
-    if !display.is_owned() { return chat_input(model, path, saved, display, limit)? }
+priv fn chat_loop(model: str, path: str, move saved: Vec<Turn>, chat: ChatContext) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    if !chat.display.is_owned() { return chat_input(model, path, move saved, chat)? }
     std.sys.Stdio.write_out("\u{1b}[?1049h")?
-    let code = chat_input(model, path, saved, display, limit) catch {
+    let code = chat_input(model, path, move saved, chat) catch {
         err => { std.sys.Stdio.write_out("\u{1b}[?1049l")?; fail err }
     }
     std.sys.Stdio.write_out("\u{1b}[?1049l")?
@@ -674,20 +724,20 @@ priv fn draw_chat(model: str, history: Vec<Turn>, mode: ChatMode) -> u64 needs {
     width
 }
 
-priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn chat_input(model: str, path: str, move saved: Vec<Turn>, chat: ChatContext) -> u8 needs { PatchFs, codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Tty, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let header = codex_infinity_blood.session_header.SessionHeader.new(model)
-    let history = saved.clone()
+    let history = move saved
     let mode = ChatMode.Plain
     let tty = std.sys.Stdio.is_tty(0)
-    let editor = display.is_owned() && !(std.os.target() is .Windows) && !(std.os.target() is .Wasm)
+    let editor = chat.display.is_owned() && !(std.os.target() is .Windows) && !(std.os.target() is .Wasm)
     let chunk = std.bytes.Bytes.new()
     let offset: u64 = 0
-    if tty && !display.is_owned() {
+    if tty && !chat.display.is_owned() {
         let safe = sanitize_terminal_text(model)
         std.sys.Stdio.write_out("cib · $safe · /plan, /default, /compact, /clear or /quit\n")?
     }
     loop {
-        let width = if display.is_owned() { draw_chat(header.model, history, mode)? } else { 0 }
+        let width = if chat.display.is_owned() { draw_chat(header.model, history, mode)? } else { 0 }
         let text = ""
         if editor {
             let .Some(input) = compose(history,width)? else { return 0 }
@@ -719,17 +769,17 @@ priv fn chat_input(model: str, path: str, saved: Vec<Turn>, display: codex_infin
             }
             text = line.to_str() ?? ""
         }
-        match chat_line(mut history, mut mode, mut header, display, text, limit, path)? {
+        match chat_line(mut history, mut mode, mut header, chat, text, path)? {
             .Next => {},
             .Exit => { return 0 },
             .Failed => { return 1 },
         }
-        if !save_history(header.model, path, history)? { return 1 }
+        if !save_history(header.model, path, mut history)? { return 1 }
     }
 }
 
 fn selected_response(model: str, history: Vec<Turn>) -> str needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
-    let raw = run_prompt(body(model, .Plain, history, false, false, .None), true)
+    let raw = run_prompt(edit_body(model, history), true)
     response_text(raw) ?? ""
 }
 
@@ -752,7 +802,7 @@ pub fn native_edit(args: Vec<str>) -> u8 needs { codex_infinity_blood.transport.
     history.push(Turn { role: "user", content: "Instruction:\n${args[1]}\nSource:\n$source" })
     let prior = ""
     for attempt in 0..2 {
-        let raw = run_prompt(body(model, .Plain, history, false, false, .None), true)
+        let raw = run_prompt(edit_body(model, history), true)
         if raw.is_empty() { return 1 }
         let patch = response_text(raw) ?? ""
         if patch == prior {

@@ -38,7 +38,8 @@ priv fn phase_message(phase: u64, round: u64, seed: u64) -> str {
     "Text only. Review: ${codex_infinity_blood.ideas.verification_lens(round)} Fix gaps as before. Verified with work left: end [priorities-verified]. Stop=[auto-next-stop]"
 }
 
-priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: codex_infinity_blood.transcript_mode.TranscriptMode, limit: u64, path: str) -> bool needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, chat: ChatContext, path: str) -> bool needs { codex_infinity_blood.transport.Driver, codex_http_client.factory.Resolver, codex_http_client.proxy.PlatformSettings, std.tasks.Tasks, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let limit = chat.limit
     let phase: u64 = 0
     let seed = codex_infinity_blood.ideas.idea_seed(history[history.len()-1].content)
     let rounds = Vec.filled<u64>(3, seed)
@@ -66,15 +67,15 @@ priv fn run_ideas(mut history: Vec<Turn>, model: str, mode: ChatMode, display: c
             instruction = phase_message(phase, rounds[phase-1], seed)
             rounds[phase-1] += 1
         }
-        if !save_history(model, path, history)? { return false }
+        if !save_history(model, path, mut history)? { return false }
         std.sys.Stdio.eprintln("cib: auto-next idea ${i+1}/$limit")
         history.push(Turn { role: "user", content: move instruction })
-        let answer = run_prompt(body(model, mode, history, false, false, .None), false)
+        let answer = run_prompt(chat.payload(model, mode, history, false, .None), false)
         if answer.trim().is_empty() {
             let _ = history.pop() ?? Turn { role: "", content: "" }
             return false
         }
-        if !display.is_owned() { std.sys.Stdio.write_out("$answer\n")? }
+        if !chat.display.is_owned() { std.sys.Stdio.write_out("$answer\n")? }
         history.push(Turn { role: "assistant", content: move answer })
     }
     true

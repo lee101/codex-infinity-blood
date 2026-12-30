@@ -31,6 +31,39 @@ data=json.load(sys.stdin)
 assert '--include' in argv and '--suppress-connect-headers' in argv
 os.write(1,b'HTTP/2 200\r\n\r\n')
 assert data['store'] is False
+if data['model']=='refresh-global':
+ from pathlib import Path
+ path=Path(__file__).with_name('AGENTS.md')
+ turns=data['input']
+ latest=turns[-1]['content']
+ expected={'one':'original','two':'original','three':'original','four':'updated','five':None,'resume':None}[latest]
+ prefixes=[t for t in turns if t['content'].startswith('# AGENTS.md instructions')]
+ if expected:
+  prefix={'role':'user','content':'# AGENTS.md instructions\n\n<INSTRUCTIONS>\n'+expected+'\n</INSTRUCTIONS>'}
+  assert prefixes==[prefix] and turns[0]==prefix
+ else:
+  assert not prefixes
+ if latest=='one':
+  path.unlink()
+  path.symlink_to(path.name)
+ elif latest=='three':
+  path.unlink()
+  path.write_text('updated')
+ elif latest=='four':
+  path.unlink()
+ print(json.dumps({'output':[{'type':'message','content':[{'type':'output_text','text':'ok'}]}]}))
+ sys.exit()
+if data['model'] in ('global-on', 'global-off'):
+ turns = [{'role':'user', 'content':'hello'}]
+ if data['model']=='global-on':
+  turns.insert(0, {'role':'user', 'content':'# AGENTS.md instructions\n\n<INSTRUCTIONS>\nlocal guidance\n</INSTRUCTIONS>'})
+ if 'tools' in data:
+  assert data['input'][0]['role']=='developer'
+  assert data['input'][1:]==turns
+ else:
+  assert data['input']==turns
+ print(json.dumps({'status':'completed','output':[{'type':'message','content':[{'type':'output_text','text':'ok'}]}]}))
+ sys.exit()
 for key,header in [('OPENAI_ORGANIZATION','openai-organization'),('OPENAI_PROJECT','openai-project')]:
  value=os.environ.get(key,'')
  enabled=bool(value.strip()) and all(c=='\t' or (ord(c)>=32 and ord(c)!=127) for c in value)
@@ -626,6 +659,40 @@ data=json.load(sys.stdin)
             self.assertEqual([x["role"] for x in turns], ["user", "assistant"] * 2)
             self.assertEqual(turns[-1]["content"], "ranked A B")
             self.assertEqual(turns[0]["content"], "work")
+
+    def test_global_instructions_opt_in(self):
+        root = Path(self.env["PATH"].split(os.pathsep)[0])
+        self.env["CODEX_HOME"] = str(root)
+        (root / "AGENTS.md").write_text("ignored")
+        (root / "AGENTS.override.md").write_text(" local guidance\n")
+        sample = root / "sample"
+        sample.write_text("test\n")
+        for mode, flags in [("global-off", []), ("global-on", ["--global-instructions"])]:
+            for files in [[], ["--file", str(sample)]]:
+                r = self.call("-m", mode, *flags, *files, "hello")
+                self.assertEqual((r.returncode, r.stdout), (0, "ok\n"), r.stderr)
+
+    def test_chat_refreshes_global_instructions_without_saving_them(self):
+        root = Path(self.env["PATH"].split(os.pathsep)[0])
+        self.env["CODEX_HOME"] = str(root)
+        instructions = root / "AGENTS.md"
+        instructions.write_text("original")
+        command = [BINARY, "chat", "--session", root / "session", "-m", "refresh-global"]
+        result = subprocess.run(
+            [*command, "--global-instructions"], env=self.env, text=True,
+            input="one\ntwo\nthree\nfour\nfive\n", capture_output=True, timeout=10, check=True,
+        )
+        self.assertEqual(result.stdout, "ok\n" * 5, result.stderr)
+        self.assertEqual(result.stderr.count("Failed to read global AGENTS.md"), 1)
+        instructions.write_text("not opted in on resume")
+        resumed = subprocess.run(
+            command, env=self.env, text=True, input="resume", capture_output=True,
+            timeout=10, check=True,
+        )
+        self.assertEqual(resumed.stdout, "ok\n", resumed.stderr)
+        data = json.loads((root / "session" / "cib-history.json").read_text())
+        self.assertEqual([t["content"] for t in data["turns"][::2]],
+                         ["one", "two", "three", "four", "five", "resume"])
 
     def test_exec_alias(self):
         result = subprocess.run(

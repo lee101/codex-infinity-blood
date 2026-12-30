@@ -29,6 +29,28 @@ priv fn ChatRows.append(mut v: ChatRows, text: view str) {
 }
 
 priv fn ChatRows.wrap(mut v: ChatRows, text: str) {
+    // Sanitized ASCII with expanded tabs uses one cell per byte. Walk
+    // backwards by logical line, then slice only the visible wrapped rows.
+    if std.text.is_ascii(text) {
+        let end = text.len()
+        loop {
+            let start = end
+            while start > 0 && text.byte(start-1) != 10 { start -= 1 }
+            let at = if start == end { start } else { start + (end-start-1) / v.width * v.width }
+            let right = end
+            loop {
+                v.rows.push(text[at..right].clone())
+                if v.rows.len() == v.height { break }
+                if at == start { break }
+                right = at
+                at -= v.width
+            }
+            if start == 0 || v.rows.len() == v.height { break }
+            end = start-1
+        }
+        v.rows.reverse()
+        return
+    }
     let start: u64 = 0
     let at: u64 = 0
     let used: u64 = 0
@@ -55,18 +77,36 @@ priv fn ChatRows.wrap(mut v: ChatRows, text: str) {
 
 fn chat_viewport(history: Vec<Turn>, width: u64, height: u64) -> str {
     if height == 0 || width < 2 { return "" }
-    let v = ChatRows { width, height }
-    for i in std.u64.saturating_sub(history.len(), height)..history.len() {
+    let remaining = height
+    let frames = Vec.new<str>()
+    let i = history.len()
+    while i > 0 && remaining > 0 {
+        i -= 1
+        let v = ChatRows { width, height: remaining }
         let role = history[i].role.clone()
-        let text = sanitize_terminal_text(history[i].content).replace("\t", "    ")
+        let text = sanitize_terminal_text(history[i].content)
+        if text.contains("\t") { text = text.replace("\t", "    ") }
         v.wrap("$role  $text")
+        let frame = ""
+        for j in 0..v.rows.len() {
+            frame.push(v.rows[(v.next + j) % v.rows.len()])
+            frame.push("\n")
+        }
+        frames.push(move frame)
+        remaining -= v.rows.len()
     }
-    let out = ""
-    for i in 0..v.rows.len() {
-        out.push(v.rows[(v.next + i) % v.rows.len()])
-        out.push("\n")
-    }
-    out
+    frames.reverse()
+    std.text.join(frames, "")
+}
+
+test "viewport keeps exact width rows, blank lines and mixed turns" {
+    let turns: Vec<Turn> = [
+        Turn { role: "user", content: "old\n猫" },
+        Turn { role: "assistant", content: "x\n12345678\n\n" },
+    ]
+    assert chat_viewport(turns,4,3) == "5678\n\n\n"
+    assert chat_viewport(turns,4,8) == "猫\nassi\nstan\nt  x\n1234\n5678\n\n\n"
+    assert chat_viewport([Turn { role: "user", content: "\t!" }],5,2) == "     \n!\n"
 }
 
 test "chat viewport preserves graphemes and clips overflowing turns" {

@@ -6,8 +6,22 @@ priv fn config_home(mode: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.S
     codex_utils_home_dir.preview_codex_home()?.display()
 }
 
+fn global_instructions() -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let loaded = codex_home.read_user_instructions(codex_utils_home_dir.preview_codex_home()?)
+    for warning in loaded.warnings { std.sys.Stdio.eprintln(warning) }
+    if move loaded.instructions is .Some(item) { return .Some(move item.text) }
+    .None
+}
+
 fn home_command(a: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let usage = "Usage: cib home [--legacy|--migrate]\nBy default only print the path. --migrate copies config.toml and links legacy auth files on first use."
+    let usage = "Usage: cib home [--legacy|--migrate|--instructions]\nBy default only print the path. --migrate copies config.toml and links legacy auth files on first use. --instructions prints global instructions without migration."
+    if a.len() == 2 && a[1] == "--instructions" {
+        let instructions = global_instructions() catch {
+            err => { std.sys.Stdio.eprintln("cib: cannot resolve configuration directory: $err"); return 1 }
+        }
+        if instructions is .Some(text) { std.sys.Stdio.write_out(text)? }
+        return 0
+    }
     if a.len() == 2 && a[1] == "--help" { std.sys.Stdio.write_out("$usage\n")?; return 0 }
     if a.len() > 2 || (a.len() == 2 && a[1] != "--legacy" && a[1] != "--migrate") {
         std.sys.Stdio.eprintln(usage)

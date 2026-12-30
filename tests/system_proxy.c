@@ -1,6 +1,6 @@
 // Isolated CFNetwork fixtures. No use of the computer's configured proxies.
 #include <assert.h>
-#include "../system_proxy.c"
+#include "../native/system_proxy.c"
 
 #ifdef __APPLE__
 static ProxyList *fixture(CFStringRef kind, CFStringRef host, int32_t port, CFStringRef script) {

@@ -11,6 +11,11 @@ pub fn sanitize_terminal_text(text: str) -> str {
 }
 
 fn filter_delta(text: str, mut state: Escape, mut short_osc: bool, last: bool) -> str {
+    // C1 controls are encoded as C2 80..9F in UTF-8. Fall back to the
+    // state machine on any C2 lead byte, DEL, disallowed C0 or partial escape.
+    if state is .Text && std.text.find_byte_from(text, 0, |b| b == 194 || b == 127 || (b < 32 && b != 9 && b != 10)) is .None {
+        return text.clone()
+    }
     let out = ""
     for c in text.chars() {
         if state is .Esc {
@@ -50,6 +55,14 @@ fn filter_delta(text: str, mut state: Escape, mut short_osc: bool, last: bool) -
     if last && !short_osc && (state is .Osc || state is .Eight) { out.push("]") }
     if last && state is .Eight { out.push("8") }
     out
+}
+
+test "fast terminal output still filters C0, DEL and UTF-8 C1 and resumes CSI" {
+    let state = Escape.Text
+    let short = false
+    assert filter_delta("é猫🍏\t\n", mut state, mut short, false) == "é猫🍏\t\n"
+    assert filter_delta("\u{7}\u{7f}\u{85}\u{9b}31", mut state, mut short, false).is_empty()
+    assert filter_delta("mred\u{a0}", mut state, mut short, true) == "red\u{a0}"
 }
 
 test "transcript ownership requires both preferences" {
