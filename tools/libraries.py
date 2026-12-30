@@ -6,6 +6,8 @@ import subprocess
 from pathlib import Path
 
 ROOTS = [
+    "codex-utils-sleep-inhibitor",
+    "codex-process-hardening",
     "codex-home",
     "codex-execpolicy-rules",
     "codex-http-headers-helper",

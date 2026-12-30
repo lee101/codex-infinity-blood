@@ -1,0 +1,122 @@
+namespace codex_utils_sleep_inhibitor
+
+priv struct MockState {
+    next_id: u64,
+    acquire_calls: u64,
+    release_calls: u64,
+    last_reason: str,
+    fail_acquire: bool,
+    alive: bool,
+}
+
+priv fn new_state(fail_acquire: bool) -> std.sync.Mutex<MockState> {
+    std.sync.Mutex.new(MockState {
+        next_id: 1,
+        acquire_calls: 0,
+        release_calls: 0,
+        last_reason: "",
+        fail_acquire,
+        alive: true,
+    })
+}
+
+priv layer MockSleep(st: std.sync.Mutex<MockState>): SleepPlatform {
+    fn acquire(reason: str) -> Option<u64> {
+        st.with { mut s =>
+            s.acquire_calls += 1
+            s.last_reason = reason.clone()
+            if s.fail_acquire { return .None }
+            let id = s.next_id
+            s.next_id += 1
+            .Some(id)
+        }
+    }
+    fn release(_token: u64) {
+        st.with { mut s => s.release_calls += 1 }
+    }
+    fn is_alive(_token: u64) -> bool {
+        st.with { s => s.alive }
+    }
+}
+
+priv fn run_toggles(st: std.sync.Mutex<MockState>, enabled: bool) {
+    provide { MockSleep(st) } {
+        let inh = SleepInhibitor.new(enabled)
+        inh.set_turn_running(true)
+        assert inh.is_turn_running()
+        assert inh.is_active() == enabled
+        inh.set_turn_running(false)
+        assert !inh.is_turn_running()
+        assert !inh.is_active()
+        inh.close()
+    }
+}
+
+priv fn run_idempotent(st: std.sync.Mutex<MockState>) {
+    provide { MockSleep(st) } {
+        let inh = SleepInhibitor.new(true)
+        inh.set_turn_running(true)
+        inh.set_turn_running(true)
+        inh.set_turn_running(true)
+        assert inh.is_active()
+        inh.set_turn_running(false)
+        assert !inh.is_active()
+        inh.close()
+    }
+}
+
+priv fn run_multiple_cycles(st: std.sync.Mutex<MockState>) {
+    provide { MockSleep(st) } {
+        let inh = SleepInhibitor.new(true)
+        inh.set_turn_running(true)
+        inh.set_turn_running(false)
+        inh.set_turn_running(true)
+        inh.set_turn_running(false)
+        inh.close()
+    }
+}
+
+priv fn run_restart_after_backend_exit(st: std.sync.Mutex<MockState>) {
+    provide { MockSleep(st) } {
+        let inh = SleepInhibitor.new(true)
+        inh.set_turn_running(true)
+        st.with { mut s => s.alive = false }
+        inh.set_turn_running(true)
+        assert inh.is_active()
+        inh.close()
+    }
+}
+
+test "sleep inhibitor toggles and passes expected assertion reason" {
+    let st = new_state(false)
+    run_toggles(st, true)
+    let s = std.sync.Mutex.into_inner(move st)
+    assert s.acquire_calls == 1 && s.release_calls == 1
+    assert s.last_reason == ASSERTION_REASON
+}
+
+test "sleep inhibitor disabled never acquires" {
+    let st = new_state(false)
+    run_toggles(st, false)
+    let s = std.sync.Mutex.into_inner(move st)
+    assert s.acquire_calls == 0 && s.release_calls == 0
+}
+
+test "sleep inhibitor multiple true calls are idempotent" {
+    let st = new_state(false)
+    run_idempotent(st)
+    let s = std.sync.Mutex.into_inner(move st)
+    assert s.acquire_calls == 1 && s.release_calls == 1
+}
+
+test "sleep inhibitor toggles multiple times and restarts exited backend" {
+    let st1 = new_state(false)
+    run_multiple_cycles(st1)
+    let s1 = std.sync.Mutex.into_inner(move st1)
+    assert s1.acquire_calls == 2 && s1.release_calls == 2
+
+    let st2 = new_state(false)
+    run_restart_after_backend_exit(st2)
+    let s2 = std.sync.Mutex.into_inner(move st2)
+    assert s2.acquire_calls == 2 && s2.release_calls == 1
+}

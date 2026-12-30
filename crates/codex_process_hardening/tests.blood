@@ -1,0 +1,167 @@
+namespace codex_process_hardening
+
+priv fn bytes_from(xs: [u8]) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    b.push_bytes(xs)
+    move b
+}
+
+priv fn bytes_eq(a: std.bytes.Bytes, b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    let i: u64 = 0
+    while i < b.len() {
+        if a.byte(i) != b[i] { return false }
+        i += 1
+    }
+    true
+}
+
+priv struct State {
+    prctl_calls: u64,
+    ptrace_calls: u64,
+    rlimit_calls: u64,
+    fail_prctl: bool,
+    fail_ptrace: bool,
+    fail_rlimit: bool,
+    removed: Vec<std.bytes.Bytes>,
+    errors: Vec<str>,
+    exit_codes: Vec<i32>,
+}
+
+priv fn new_state(fail_prctl: bool, fail_ptrace: bool, fail_rlimit: bool) -> std.sync.Mutex<State> {
+    std.sync.Mutex.new(State {
+        prctl_calls: 0,
+        ptrace_calls: 0,
+        rlimit_calls: 0,
+        fail_prctl,
+        fail_ptrace,
+        fail_rlimit,
+        removed: Vec.new<std.bytes.Bytes>(),
+        errors: Vec.new<str>(),
+        exit_codes: Vec.new<i32>(),
+    })
+}
+
+priv layer MockPlatform(state: std.sync.Mutex<State>): HardeningPlatform {
+    fn prctl_set_dumpable_zero() fails { std.sys.IoError } {
+        let should_fail = state.with { mut s =>
+            s.prctl_calls += 1
+            s.fail_prctl
+        }
+        if should_fail { fail std.sys.io(.Denied, "eperm") }
+    }
+    fn ptrace_deny_attach() fails { std.sys.IoError } {
+        let should_fail = state.with { mut s =>
+            s.ptrace_calls += 1
+            s.fail_ptrace
+        }
+        if should_fail { fail std.sys.io(.Denied, "eperm") }
+    }
+    fn set_rlimit_core_zero() fails { std.sys.IoError } {
+        let should_fail = state.with { mut s =>
+            s.rlimit_calls += 1
+            s.fail_rlimit
+        }
+        if should_fail { fail std.sys.io(.Invalid, "einval") }
+    }
+    fn env_entries() -> Vec<EnvPair> {
+        let out = Vec.new<EnvPair>()
+        out.push(EnvPair { key: bytes_from([80u8, 65u8, 84u8, 72u8]), value: bytes_from([47u8]) })
+        out.push(EnvPair { key: bytes_from([76u8, 68u8, 95u8, 80u8]), value: bytes_from([49u8]) })
+        out.push(EnvPair { key: bytes_from([68u8, 89u8, 76u8, 68u8, 95u8, 70u8]), value: bytes_from([50u8]) })
+        move out
+    }
+    fn remove_env_var(key: [u8]) {
+        state.with { mut s => s.removed.push(bytes_from(key)) }
+    }
+    fn write_error(msg: str) {
+        state.with { mut s => s.errors.push(msg.clone()) }
+    }
+    fn exit_process(code: i32) {
+        state.with { mut s => s.exit_codes.push(code) }
+    }
+}
+
+test "env_keys_with_prefix handles non-utf8 entries" {
+    let vars = Vec.new<EnvPair>()
+    // R\xD6DBURK and LD_\xF0
+    vars.push(EnvPair {
+        key: bytes_from([82u8, 214u8, 68u8, 66u8, 85u8, 82u8, 75u8]),
+        value: bytes_from([240u8, 159u8, 146u8, 169u8]),
+    })
+    vars.push(EnvPair {
+        key: bytes_from([76u8, 68u8, 95u8, 240u8]),
+        value: bytes_from([240u8, 159u8, 146u8, 169u8]),
+    })
+    let keys = env_keys_with_prefix(vars.view_of(), [76u8, 68u8, 95u8])
+    assert keys.len() == 1
+    assert bytes_eq(keys[0], [76u8, 68u8, 95u8, 240u8])
+}
+
+test "env_keys_with_prefix filters only matching keys" {
+    let vars = Vec.new<EnvPair>()
+    vars.push(EnvPair { key: bytes_from([80u8, 65u8, 84u8, 72u8]), value: bytes_from([47u8]) })
+    vars.push(EnvPair { key: bytes_from([76u8, 68u8, 95u8, 84u8]), value: bytes_from([49u8]) })
+    vars.push(EnvPair { key: bytes_from([68u8, 89u8, 76u8, 68u8, 95u8, 70u8]), value: bytes_from([50u8]) })
+    let keys = env_keys_with_prefix(vars.view_of(), [76u8, 68u8, 95u8])
+    assert keys.len() == 1
+    assert bytes_eq(keys[0], [76u8, 68u8, 95u8, 84u8])
+}
+
+priv fn run_macos(st: std.sync.Mutex<State>) {
+    provide { MockPlatform(st) } { pre_main_hardening_macos() }
+}
+
+priv fn run_linux(st: std.sync.Mutex<State>, with_disable: bool) {
+    provide { MockPlatform(st) } {
+        pre_main_hardening_linux()
+        if with_disable {
+            disable_process_dumping() catch { _ => { assert false } }
+        }
+    }
+}
+
+priv fn run_bsd(st: std.sync.Mutex<State>) {
+    provide { MockPlatform(st) } { pre_main_hardening_bsd() }
+}
+
+test "macos hardening denies attach, zeroes core limit and strips DYLD_ vars" {
+    let st = new_state(false, false, false)
+    run_macos(st)
+    let s = std.sync.Mutex.into_inner(move st)
+    assert s.ptrace_calls == 1 && s.rlimit_calls == 1 && s.prctl_calls == 0
+    assert s.exit_codes.is_empty() && s.errors.is_empty()
+    assert s.removed.len() == 1
+    assert bytes_eq(s.removed[0], [68u8, 89u8, 76u8, 68u8, 95u8, 70u8])
+}
+
+test "macos ptrace failure exits with code 6" {
+    let st = new_state(false, true, false)
+    run_macos(st)
+    let s = std.sync.Mutex.into_inner(move st)
+    assert s.ptrace_calls == 1 && s.rlimit_calls == 0
+    assert s.exit_codes.len() == 1 && s.exit_codes[0] == PTRACE_DENY_ATTACH_FAILED_EXIT_CODE
+    assert s.errors.len() == 1 && s.errors[0].contains("ptrace(PT_DENY_ATTACH)")
+}
+
+test "linux hardening sets non-dumpable, zeroes core limit and strips LD_ vars" {
+    let st = new_state(false, false, false)
+    run_linux(st, true)
+    let s = std.sync.Mutex.into_inner(move st)
+    assert s.prctl_calls == 2 && s.rlimit_calls == 1
+    assert s.exit_codes.is_empty()
+    assert s.removed.len() == 1
+    assert bytes_eq(s.removed[0], [76u8, 68u8, 95u8, 80u8])
+}
+
+test "linux prctl and bsd rlimit failures exit with codes 5 and 7" {
+    let st1 = new_state(true, false, false)
+    run_linux(st1, false)
+    let s1 = std.sync.Mutex.into_inner(move st1)
+    assert s1.exit_codes.len() == 1 && s1.exit_codes[0] == PRCTL_FAILED_EXIT_CODE
+    let st2 = new_state(false, false, true)
+    run_bsd(st2)
+    let s2 = std.sync.Mutex.into_inner(move st2)
+    assert s2.exit_codes.len() == 1 && s2.exit_codes[0] == SET_RLIMIT_CORE_FAILED_EXIT_CODE
+    pre_main_hardening_windows()
+}
