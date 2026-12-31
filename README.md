@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, model defaults and
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 5ac9348](https://github.com/lee101/rust2blood/commit/5ac934861232ce03d00e59953c22b65690e79454)
+To regenerate the libraries, use [rust2blood 08a4e29](https://github.com/lee101/rust2blood/commit/08a4e29dd15dc5943e86fbe57fbd4b1f59cb4b99)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -1017,7 +1017,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 5ac934861232ce03d00e59953c22b65690e79454
+git -C ../rust2blood checkout --detach 08a4e29dd15dc5943e86fbe57fbd4b1f59cb4b99
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1445,14 +1445,29 @@ deadline. Revocation and excessive body size take precedence over status.
 Drivers still own socket I/O and must honor the replay veto, request timeout
 and opening deadline through header receipt.
 
+### Prompt images
+
+`crates/codex_utils_image` handles PNG, JPEG, GIF and WebP prompt inputs,
+dimension probes, patch budgets, legacy passthrough and sanitizing re-encodes.
+Cached calls take a caller-owned `ImageCache` (32 entries, 64 MiB budget)
+instead of Rust's global cache. The CLI's stricter upload policy is unchanged.
+
+`make image-parity` compares the pinned Rust crate with a Blood consumer.
+It checks dimensions, MIME, rejection classes, cache replay and exact source
+reuse. For re-encodes it compares decoded RGBA with a mean absolute error
+limit of 4 per channel value on a 0-255 scale. The codecs, raster limits,
+resampling and PNG channel layouts can differ. ICC conversion handles RGB
+matrix profiles, not arbitrary lookup tables. This is not byte-for-byte
+or full runtime parity.
+
 ### Production package coverage
 
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [57 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
-with a generated character table and the rustls provider with an external
-library. The 56 local libraries include codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+reference checkout, [58 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+with a generated character table and the TLS provider with the OpenSSL adapter.
+The 57 local libraries include codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),

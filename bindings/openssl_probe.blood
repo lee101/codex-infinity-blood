@@ -8,6 +8,14 @@ pub fn main() -> u8 {
     if codex_packages.p_codex_utils_string.serialized_json_bytes<str>("🚀") != 6 { return 7 }
     let path = std.json.decode<codex_packages.p_codex_utils_absolute_path.AbsolutePathBuf>(r#""/tmp/work/../probe""#) catch { _ => { return 8 } }
     if path.display() != "/tmp/probe" { return 9 }
+    let png = image.png_encode(image.Image { w:2,h:1,pixels:[1,2,3,255,4,5,6,255] }) catch { _ => { return 17 } }
+    let cache = codex_packages.p_codex_utils_image.ImageCache.new()
+    defer codex_packages.p_codex_utils_image.ImageCache.close(move cache)
+    let url = codex_packages.p_codex_utils_image.data_url_from_bytes("image/png",png.view_of())
+    let decoded = codex_packages.p_codex_utils_image.load_data_url_for_prompt(mut cache,url,.Original,.Legacy) catch { _ => { return 18 } }
+    if decoded.bytes != png || decoded.width != 2 || cache.cost() != png.len() { return 19 }
+    let sanitized = codex_packages.p_codex_utils_image.load_data_url_for_prompt(mut cache,url,.Original,.Sanitizer) catch { _ => { return 20 } }
+    if sanitized.sanitized_color is .None || sanitized.height != 1 { return 21 }
     provide { std.sys.MemFs, std.sys.Env.Empty } {
         let args = codex_packages.p_codex_websocket_auth.WebsocketAuthArgs {
             ws_auth: .Some(.CapabilityToken),

@@ -5,7 +5,17 @@ import re
 import subprocess
 from pathlib import Path
 
+
+def stage_image_lock(stage):
+    # Isolate the pinned codec; the CLI's HTTP dependencies need unrelated grants.
+    lock = Path("package.lock").read_text()
+    start = lock.rindex("LockedDep {", 0, lock.index('name: "image"'))
+    entry = lock[start : lock.index("}", start) + 1]
+    (stage / "package.lock").write_text("Lock { deps: [\n" + entry + "\n] }\n")
+
+
 ROOTS = [
+    "codex-utils-image",
     "codex-websocket-auth",
     "codex-response-debug-context",
     "codex-connectors-extension",
@@ -127,6 +137,8 @@ def libraries(root, compiler):
             manifest += "    deps: [\n"
             for dep in deps:
                 manifest += f'        Dep {{ name: "{dep}", caps: [] }}\n'
+            if ns == "codex_utils_image":
+                manifest += '        Dep { name: "image", source: .Blood }\n'
             manifest += "    ]\n"
         if ns in ("codex_utils_critical_path", "codex_diagnostics", "codex_turn_milestones"):
             manifest += "    test_caps: [.Scheduler]\n"

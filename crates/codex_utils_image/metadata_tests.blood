@@ -1,0 +1,55 @@
+namespace codex_utils_image
+
+test "legacy RGB and EXIF survive JPEG PNG WebP re-encoding; CMYK drops" {
+    let src = image.Image { w:2,h:1,pixels:[255,0,0,255,0,255,0,128] }
+    let exif: Vec<u8> = [73,73,42,0,8,0,0,0,1,0,18,1,3,0,1,0,0,0,6,0,0,0,0,0,0,0]
+    let rgb: Vec<u8> = b"0123456789abcdefRGB "
+    let formats: Vec<image.Format> = [.Png,.Jpeg,.Webp]
+    for f in formats {
+        let bare = if f == .Png { image.png_encode(src)? } else if f == .Jpeg { image.jpeg_encode(src,85)? } else { image.webp_encode(src)? }
+        let source = write_image_metadata(bare.clone(),f,exif,rgb)
+        let encoded = preserve_metadata(source,bare.clone(),f)
+        assert orientation(encoded,f) == 6
+        assert image_metadata(encoded,f,false) == .Some(exif.clone())
+        assert rgb_profile(encoded,f) == .Some(rgb.clone())
+        let pixels = image.decode(encoded,image.Caps {})?
+        assert pixels.w == 2 && pixels.h == 1
+        let cmyk = write_image_metadata(bare.clone(),f,exif,b"0123456789abcdefCMYK")
+        let stripped = preserve_metadata(cmyk,move bare,f)
+        assert orientation(stripped,f) == 6
+        assert image_metadata(stripped,f,true) is .None
+        for len in 0..encoded.len() {
+            let tag = orientation(encoded[..len],f)
+            assert tag == 1 || tag == 6
+        }
+    }
+}
+
+test "fragmented JPEG ICC and big-endian orientation" {
+    let exif: Vec<u8> = [77,77,0,42,0,0,0,8,0,1,1,18,0,3,0,0,0,1,0,8,0,0,0,0,0,0]
+    let rgb = std.bytes.Bytes.new()
+    rgb.push_bytes(b"0123456789abcdefRGB ")
+    rgb.resize(131039,42)
+    let out = write_image_metadata([255,216,255,218,0,2],.Jpeg,exif,rgb)
+    assert orientation(out,.Jpeg) == 8
+    let .Some(got) = rgb_profile(out,.Jpeg) else { assert false; return }
+    assert got.view_of().eq(rgb)
+}
+
+test "all eight pixel orientations" {
+    let src = image.Image { w:3,h:2,pixels:[1,0,0,1,2,0,0,2,3,0,0,3,4,0,0,4,5,0,0,5,6,0,0,6] }
+    let expected: Vec<Vec<u8>> = [[1,2,3,4,5,6],[3,2,1,6,5,4],[6,5,4,3,2,1],[4,5,6,1,2,3],
+        [1,4,2,5,3,6],[4,1,5,2,6,3],[6,3,5,2,4,1],[3,6,2,5,1,4]]
+    for i in 0..8 {
+        let out = orient(src.clone(),(i+1).to_u8())
+        assert out.w == (if i < 4 { 3u32 } else { 2u32 })
+        for j in 0..6 { assert out.pixels[j*4] == expected[i][j] && out.pixels[j*4+3] == expected[i][j] }
+    }
+}
+
+test "linear RGB matrix profile maps midtones to sRGB without changing alpha" {
+    let profile = std.enc.base64_decode_vec_with("AAABNAAAAAAEAAAAbW50clJHQiBYWVogAAAAAAAAAAAAAAAAYWNzcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPbWAAEAAAAA0y0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHd3RwdAAAANgAAAAUclhZWgAAAOwAAAAUZ1hZWgAAAQAAAAAUYlhZWgAAARQAAAAUclRSQwAAASgAAAAMZ1RSQwAAASgAAAAMYlRSQwAAASgAAAAMWFlaIAAAAAAAAPbWAAEAAAAA0y1YWVogAAAAAAAAb6MAADj2AAADkVhZWiAAAAAAAABilAAAt4UAABjcWFlaIAAAAAAAACShAAAPhQAAttRjdXJ2AAAAAAAAAAA=",.Standard,.Strict)?
+    let pixel = image.Image { w:1,h:1,pixels:[128u8,64,255,73] }
+    convert_profile(mut pixel,profile.view_of())
+    assert pixel.pixels == [188u8,137,255,73]
+}

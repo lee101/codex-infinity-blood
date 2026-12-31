@@ -33,6 +33,7 @@ Package {
         Dep { name: "codex_async_utils", caps: [] }
         Dep { name: "codex_utils_cached_str", caps: [] }
         Dep { name: "codex_utils_cache", caps: [] }
+        Dep { name: "codex_utils_image", caps: [] }
         Dep { name: "image", source: .Blood }
         Dep { name: "codex_attachment_store", caps: [] }
         Dep { name: "codex_environment_id", caps: [] }

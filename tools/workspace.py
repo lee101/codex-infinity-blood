@@ -10,7 +10,13 @@ import tempfile
 import time
 from pathlib import Path
 
-from libraries import experimental_inventory, libraries, http_library, portable_source
+from libraries import (
+    experimental_inventory,
+    http_library,
+    libraries,
+    portable_source,
+    stage_image_lock,
+)
 
 root, compiler, blood = sys.argv[1:4]
 if sys.argv[4:] not in ([], ["--complete"], ["--standalone"]):
@@ -49,6 +55,16 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
         shutil.copyfile(archive, stage / "lib" / archive.name)
         shutil.copyfile("bindings/package.blood", stage / "package.blood")
         shutil.copyfile("bindings/provider_probe.blood", stage / "main.blood")
+    # The aggregate package needs the same pinned codec as the CLI.
+    manifest = stage / "package.blood"
+    manifest.write_text(
+        manifest.read_text().replace(
+            "    ffi: Ffi {",
+            '    deps: [Dep { name: "image", source: .Blood }]\n    ffi: Ffi {',
+            1,
+        )
+    )
+    stage_image_lock(stage)
     prefix = "standalone-" if standalone else ""
     code = stage / (prefix + "libraries.blood")
     report = stage / (prefix + "packages.tsv")

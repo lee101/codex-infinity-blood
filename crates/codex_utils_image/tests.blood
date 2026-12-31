@@ -1,0 +1,48 @@
+namespace codex_utils_image
+
+test "detail budgets shrink on patch boundaries without enlarging a fitting image" {
+    assert output_dimensions(2048,2048,PromptImageMode.high_detail()) == (1600u32,1600u32)
+    assert output_dimensions(6401,100,PromptImageMode.original_detail()) == (6000u32,94u32)
+    assert output_dimensions(1024,4096,.ResizeToFit) == (512u32,2048u32)
+    assert output_dimensions(4096,2048,.Original) == (4096u32,2048u32)
+    assert output_dimensions(97,65,PromptImageMode.high_detail()) == (97u32,65u32)
+}
+
+test "URL parsing is case insensitive but payload validation belongs to the decoder" {
+    assert parse_base64_image_data_url("DaTa:ImAge/png;v=1;BASE64,***") == .Some("***")
+    assert parse_base64_image_data_url("data:text/plain;base64,WA==") is .None
+    assert parse_base64_image_data_url("data:image/png;notbase64,WA==") is .None
+    assert (try load_data_url_for_prompt_uncached("data:image/png;base64,***",.Original,.Legacy)) is .Err(.InvalidDataUrl { .. })
+    assert encoded_dimensions("!") is .None
+    assert (try check_size("input",MAX_SANITIZED_IMAGE_BYTES+1,MAX_SANITIZED_IMAGE_BYTES)) is .Err(.ImageTooLarge { .. })
+}
+
+test "a header alone cannot authorize source reuse or populate the cache" {
+    let cache = ImageCache.new()
+    defer ImageCache.close(move cache)
+    let bytes = image.png_encode(image.Image { w:1,h:1,pixels:[1,2,3,255] })?
+    let truncated = bytes[0..41].to_vec()
+    assert image_dimensions(truncated) == .Some([1u32,1u32])
+    assert (try load_for_prompt_bytes(mut cache,"test.png",move truncated,.Original)) is .Err(_)
+    assert cache.cost() == 0
+}
+
+test "same digest separates decoder and resize mode and evicts by recency" {
+    let cache = ImageCache.new()
+    defer ImageCache.close(move cache)
+    let png = image.png_encode(image.Image { w:2,h:1,pixels:[255,0,0,255,0,255,0,255] })?
+    let url = data_url_from_bytes("image/png",png)
+    let original = load_for_prompt_bytes(mut cache,"test.png",png.clone(),.Original)?
+    assert original.bytes == png && original.sanitized_color is .None
+    let _ = load_data_url_for_prompt(mut cache,url,.Original,.Legacy)?
+    assert cache.cost() == png.len()
+    let sanitized = load_data_url_for_prompt(mut cache,url,.Original,.Sanitizer)?
+    assert sanitized.sanitized_color == .Some(.Rgba8)
+    let small = load_data_url_for_prompt(mut cache,url,.ResizeWithLimits(PromptImageResizeLimits { max_dimension:1,max_patches:1 }),.Legacy)?
+    assert small.width == 1 && small.source_width == 2
+    for i in 2..34u32 {
+        let mode = PromptImageMode.ResizeWithLimits(PromptImageResizeLimits { max_dimension:i,max_patches:1 })
+        let _ = load_data_url_for_prompt(mut cache,url,mode,.Legacy)?
+    }
+    assert cache.cost() == png.len()*32
+}
