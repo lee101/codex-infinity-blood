@@ -55,6 +55,13 @@ mod client {
 mod builder {
 BUILDER
     pub fn compare() {
+        // Rust validates these before a HeaderMap can reach RequestBuilder::headers.
+        for byte in 0..=127u8 {
+            println!("{}", http::HeaderName::from_bytes(&[byte]).is_ok());
+        }
+        for byte in 0..=255u8 {
+            println!("{}", http::HeaderValue::from_bytes(&[byte]).is_ok());
+        }
         let client = TransportClient { inner:reqwest::Client::builder().no_proxy().build().unwrap() };
         for url in URLS {
             use http_body_util::BodyExt;
@@ -123,6 +130,21 @@ fn field(name: str, value: str) -> codex_http_client.redirect.Header {
     codex_http_client.redirect.Header { name:name.clone(), value:std.bytes.of_str(value), sensitive:false }
 }
 pub fn main() needs { std.sys.Stdio } fails { std.Malformed, std.sys.IoError } {
+    let client = codex_http_client.request_draft.HttpClient.from_parts(.Routed { protected:true },true,[])
+    let target = std.url.parse("https://example.com")?
+    for i in 0..384u64 {
+        let h = field("x-test","a")
+        if i < 128 {
+            h.name = ""
+            std.text.push_scalar(mut h.name,i.to_u32())
+        } else { h.value = [(i-128).to_u8()] }
+        let b = codex_http_client.request_draft.RequestBuilder.headers(client.get(target.clone()),[move h])
+        let result = codex_http_client.request_draft.RequestBuilder.send(move b,
+            { move built, logging => false },
+            { move draft, move defaults, logging => true })
+        assert result is .Ok(true) || result is .Err(.InvalidHeader)
+        std.sys.Stdio.write_out(if result is .Ok(true) { "true\n" } else { "false\n" })?
+    }
     for url in URLS {
         let b = codex_http_client.request_draft.HttpClient.new().post(std.url.parse(url)?)
         b.draft.body(std.bytes.of_str("replace"))
@@ -233,7 +255,7 @@ serde_urlencoded="0.7"
     expected = subprocess.check_output(
         ["cargo", "run", "--offline", "--quiet"], cwd=stage
     ).splitlines()
-    assert len(expected) == len(urls) * 13
+    assert len(expected) == 384 + len(urls) * 13
     for i, (a, b) in enumerate(zip(actual, expected, strict=True)):
         assert json.loads(a) == json.loads(b), (i, a, b)
-    print(f"{len(urls)*12} buffered drafts and {len(urls)} streaming uploads matched Rust and reqwest")
+    print(f"384 routed header cases, {len(urls)*12} buffered drafts and {len(urls)} streaming uploads matched Rust and reqwest")

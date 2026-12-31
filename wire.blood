@@ -1,9 +1,9 @@
 namespace codex_infinity_blood.call
 
-pub struct FunctionCallFields { pub f_name: str, pub f_arguments: str, pub f_call_id: str }
+pub struct FunctionCallFields { pub f_name: str, pub f_namespace: Option<str>, pub f_arguments: str, pub f_call_id: str }
 
 pub fn decode(obj: std.json.Cursor) -> FunctionCallFields fails { std.json.Bad } {
-    FunctionCallFields { f_name: obj.field("name")?.as_str()?, f_arguments: obj.field("arguments")?.as_str()?, f_call_id: obj.field("call_id")?.as_str()? }
+    FunctionCallFields { f_name: obj.field("name")?.as_str()?, f_namespace: obj.opt_str("namespace")?, f_arguments: obj.field("arguments")?.as_str()?, f_call_id: obj.field("call_id")?.as_str()? }
 }
 
 namespace codex_infinity_blood.event

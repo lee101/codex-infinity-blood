@@ -58,6 +58,7 @@ with tempfile.TemporaryDirectory(dir=".") as stage:
                 "codex_infinity_blood.call",
                 "ResponseItem::FunctionCall",
                 "name",
+                "namespace",
                 "arguments",
                 "call_id",
             ],

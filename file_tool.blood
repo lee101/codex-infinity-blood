@@ -85,8 +85,16 @@ priv fn file_step(raw: str, lines: Vec<str>, mut history: Vec<str>, mut progress
         if kind != "function_call" && kind != "reasoning" && kind != "message" { return .Invalid }
         history.push(std.bytes.to_str(item.raw()?) ?? "")
         if kind != "function_call" { continue }
+        // Never dispatch a call whose identity can change when replayed by another JSON reader.
+        let fields = std.json.Cursor.new(item.raw()?)
+        let seen = Set.new<str>()
+        loop {
+            let .Some(field) = fields.next_field()? else { break }
+            if !seen.insert(field.key_str()?) { return .Invalid }
+        }
         let call = codex_infinity_blood.call.decode(item)?
-        if call.f_name != "read_file" || call.f_call_id.is_empty() || !result.is_empty() { return .Invalid }
+        let tool = codex_protocol.ToolName { name:move call.f_name, ns:move call.f_namespace }
+        if !tool.is_default_namespace() || tool.name != "read_file" || call.f_call_id.is_empty() || !result.is_empty() { return .Invalid }
         let identity = codex_tool_call_id.ToolCallId.from_str(call.f_call_id)
         for id in ids { if id == identity { return .Invalid } }
         let args = std.json.Cursor.new(call.f_arguments)

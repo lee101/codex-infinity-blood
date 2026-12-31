@@ -56,6 +56,17 @@ test "stream upload cancellation and builder errors release without polling" {
     assert sent is .Err(.UnsafeRedirect)
 }
 
+test "invalid routed defaults release a streaming upload without dispatch or polling" {
+    let bad = codex_http_client.redirect.Header { name:"x-test",value:[10],sensitive:false }
+    let client = HttpClient.from_parts(.Routed { protected:true },true,[move bad])
+    let b = client.post(std.url.parse("https://example.org/upload")?)
+    let stream = RequestBuilder.body_stream(move b,UploadScript { step:0,expected:0 })
+    let sent = StreamingRequest.send(move stream,
+        { move req, move u, log => Upload.close(move u); true },
+        { move req, move u, move defaults, log => Upload.close(move u); true })
+    assert sent is .Err(.InvalidHeader)
+}
+
 test "stream upload is not replayed on redirects or TLS fallback" {
     let client = HttpClient.from_parts(.Routed { protected:true },true,[])
     let b = client.post(std.url.parse("https://example.org/a")?)

@@ -139,3 +139,27 @@ test "defer route selection until send and never dispatch a rejected request" {
         { move draft, move defaults, logging => true })
     assert invalid is .Err(.UnsafeRedirect)
 }
+
+test "bulk headers and defaults fail before direct or routed dispatch" {
+    let url = std.url.parse("https://example.com")?
+    let backends: Vec<Backend> = [.Direct,.Routed { protected:true }]
+    for backend in backends {
+        let client = HttpClient.from_parts(backend,true,[])
+        for bad in [fixture("bad name","a"),fixture("x-test","a\nb"),fixture("x-test","\x7f")] {
+            let request = RequestBuilder.headers(client.get(url.clone()),[fixture("X-Test","ok"),bad.clone()])
+            let sent = RequestBuilder.send(move request,
+                { move built, logging => true },
+                { move draft, move defaults, logging => true })
+            assert sent is .Err(.InvalidHeader)
+            let draft = Draft.new("GET",url.clone(),true)
+            draft.headers([bad.clone()])
+            draft.version("invalid")
+            assert Draft.build(move draft) is .Err(.InvalidHeader)
+            let defaults = HttpClient.from_parts(backend,true,[bad.clone()])
+            let rejected = RequestBuilder.send(defaults.get(url.clone()),
+                { move built, logging => true },
+                { move draft, move headers, logging => true })
+            assert rejected is .Err(.InvalidHeader)
+        }
+    }
+}

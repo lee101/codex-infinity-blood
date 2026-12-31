@@ -160,7 +160,7 @@ if 'tools' in data:
    assert 'private-first-line' not in str(history)
   elif n==2:
    assert 'already returned' in history[-1]['output']
- if n and model=='file-success':
+ if n and (model=='file-success' or model.startswith('file-ns-')):
   output=[{'type':'message','content':[{'type':'output_text','text':'line two verified'}]}]
  else:
   args={'offset':2,'limit':1 if n==0 or model!='file-bad-range' else 0}
@@ -169,6 +169,11 @@ if 'tools' in data:
   name='shell' if model=='file-other' else 'read_file'
   output=[{'type':'reasoning','encrypted_content':'opaque','summary':[]},{'type':'function_call','name':name,'arguments':json.dumps(args),'call_id':f'id{n}'}]
  reply={'status':'completed','output':output}
+ if not n and model.startswith('file-ns-'):
+  if model=='file-ns-duplicate':
+   print(json.dumps(reply).replace('"name": "read_file"',r'"name":"read_file","namespace":"functions","name\u0073pace":"other"'))
+   sys.exit()
+  output[-1]['namespace']={'null':None,'empty':'','default':'functions','foreign':'other','malformed':42}[model[8:]]
  if model=='file-success':
   reply['usage']={'input_tokens':20+n,'output_tokens':3,'total_tokens':23+n}
  print(json.dumps(reply))
@@ -909,6 +914,19 @@ data=json.load(sys.stdin)
                 self.call("--file", path, "--file", path, "read").returncode, 2
             )
             self.assertEqual(path.read_text(), "private-first-line\n猫\nlast\n")
+
+    def test_file_tool_namespaces(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "input.txt"
+            path.write_text("private-first-line\n猫\nlast\n")
+            for case in ("null", "empty", "default", "foreign", "malformed", "duplicate"):
+                with self.subTest(case=case):
+                    r = self.call("--file", path, "-m", f"file-ns-{case}", "check line two")
+                    if case in ("null", "empty", "default"):
+                        self.assertEqual((r.returncode, r.stdout), (0, "line two verified\n"), r.stderr)
+                    else:
+                        self.assertEqual((r.returncode, r.stdout), (1, ""))
+                        self.assertIn("invalid file tool response", r.stderr)
 
     def test_plan_exec(self):
         for flags in [(), ("--stream",), ("--usage",), ("--stream", "--usage")]:
