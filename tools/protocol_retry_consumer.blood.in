@@ -1,0 +1,59 @@
+namespace consumer
+
+@derive(std.Json)
+priv struct Case {
+    kind:str, status:u64, body:str, header:Option<str>, advice:Option<u64>, attempt:u64
+}
+
+priv fn policy(c:Case) -> codex_client.ProtocolRetry needs { std.sys.Clock } {
+    let advice:Option<codex_http_client.retry_after.RetryAfter> = .None
+    if c.advice is .Some(s) {
+        advice = codex_http_client.retry_after.from_delay(codex_http_client.retry_after.TimeParts { seconds:s, nanos:0 })
+    }
+    if c.kind == "http" {
+        let h = codex_http_client.request_ids.CodexHeaderMap.default()
+        if c.header is .Some(v) {
+            h.append(codex_http_client.request_ids.Header { name:"X-Error-Json", bytes:std.bytes.of_str(v), sensitive:true })
+        }
+        return codex_client.ProtocolRetry.from_transport(.Http {
+            status:c.status, url:.None, headers:.Some(move h), body:.Some(c.body.clone()), retry_after:move advice
+        })
+    }
+    let retry = match c.kind {
+        "timeout" => codex_client.ProtocolRetry.from_transport(.Timeout),
+        "limit" => codex_client.ProtocolRetry.from_transport(.RetryLimit),
+        "unexpected" => codex_client.ProtocolRetry.new(.UnexpectedStatus { status:c.status, body:c.body.clone(), identity_error_code:.None }),
+        "websocket" => codex_client.ProtocolRetry.new(.WebsocketMessageTooLarge),
+        "capacity" => codex_client.ProtocolRetry.new(.PolicyCapacityUnavailable),
+        "filter" => codex_client.ProtocolRetry.new(.ContentFilter),
+        "overload" => codex_client.ProtocolRetry.new(.ServerOverloaded),
+        "quota" => codex_client.ProtocolRetry.new(.QuotaExceeded),
+        "tool" => codex_client.ProtocolRetry.new(.ToolCollision),
+        _ => { assert false; codex_client.ProtocolRetry.new(.Fatal) }
+    }
+    if advice is .Some(a) { return codex_client.ProtocolRetry.with_retry_after(move retry,a) }
+    move retry
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random }
+    fails { std.sys.IoError, std.Malformed, std.os.Errno, std.json.Bad } {
+    let input = std.sys.Stdio.read_all_bytes(1048576)?.to_str()?
+    let cases = std.json.decode<Vec<Case>>(input)?
+    for c in cases {
+        let retry = policy(c)
+        let result = "terminal"
+        if retry.retry_delay(c.attempt)? is .Some(d) {
+            if d.seconds == 0 && d.nanos == 0 { result = "zero" }
+            else if d.seconds > 30 && d.seconds < 61 { result = "server" }
+            else {
+                let base:u64 = if c.attempt == 1 { 200 } else { 800 }
+                let ms = d.seconds*1000 + d.nanos/1000000
+                assert ms >= base*9/10 && ms < base*11/10
+                result = "backoff"
+            }
+        }
+        let fallback = retry.requires_http_fallback()
+        let advised = retry.server_retry_delay() is .Some(_)
+        std.sys.Stdio.write_out("[\"$result\",$fallback,$advised]\n")?
+    }
+}

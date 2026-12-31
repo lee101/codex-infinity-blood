@@ -1,0 +1,99 @@
+namespace codex_client
+
+priv fn field(obj:std.json.Value, key:str) -> Option<str> {
+    let value = obj.get(key) catch { _ => { return .None } }
+    value.as_str()
+}
+
+priv fn valid_usage(error:std.json.Value) -> bool {
+    let plan = error.get("plan_type") ?? std.json.Value.Null
+    let reset = error.get("resets_at") ?? std.json.Value.Null
+    (plan.is_null() || plan.is_str()) && (reset.is_null() || reset.as_i64() is .Some(_))
+}
+
+// Project map_api_error's HTTP branches onto retry behavior only. In particular
+// a generic 429 means RetryLimit, not RateLimitExceeded (503 slow_down).
+priv fn http_policy(status:u64, body:str, identity:Option<str>) -> codex_protocol.ProtocolRetryPolicy {
+    if status == 400 { return .Never }
+    if status != 401 && status != 403 && status != 404 && status != 429 && status != 503 { return .Backoff }
+    let root = std.json.Value.parse(body) ?? std.json.Value.Null
+    let error = root.get("error") ?? std.json.Value.Null
+    let code = field(error,"code")
+    if status == 429 {
+        let kind = field(error,"type")
+        if code == .Some("api_key_spend_limit_exceeded") || code == .Some("project_spend_limit_exceeded") ||
+            code == .Some("organization_spend_limit_exceeded") || code == .Some("flex_unavailable") { return .Never }
+        if kind == .Some("usage_limit_reached") {
+            if code == .Some("spend_limit_reached") || valid_usage(error) { return .Never }
+        } else if kind == .Some("usage_not_included") || kind == .Some("insufficient_quota") ||
+            code == .Some("insufficient_quota") || code == .Some("credit_balance_exhausted") ||
+            code == .Some("organization_usage_limit_exceeded") { return .Never }
+        return .ServerDirected
+    }
+    if status == 503 && code == .Some("policy_capacity_unavailable") { return .ServerDirected }
+    if (status == 403 || status == 404) && code == .Some("model_not_found") { return .Never }
+    if status == 403 {
+        if code == .Some("inference_hook_denied") || code == .Some("misalignment_policy_violation") { return .Never }
+        let detail = root.get("detail") ?? std.json.Value.Null
+        let selected = field(detail,"code") ?? (code.clone() ?? (identity.clone() ?? ""))
+        if selected == "invalid_workspace_selected" || selected == "codex_workspace_access_denied" ||
+            selected == "daybreak_red_strong_session_required" || selected == "access_program_not_enabled" { return .Never }
+    }
+    if codex_protocol.runtime_denial_from_codes(status,code,identity) { return .Never }
+    .Backoff
+}
+
+pub fn ProtocolRetry.from_transport(e:codex_http_client.http_errors.TransportError) -> ProtocolRetry {
+    let policy:codex_protocol.ProtocolRetryPolicy = match e {
+        .Http { status,body,headers,.. } => {
+            let identity:Option<str> = .None
+            if (status == 401 || status == 403) && headers is .Some(h) {
+                identity = codex_response_debug_context.extract_response_debug_context_from_headers(h).auth_error_code
+            }
+            if body is .Some(text) { http_policy(status,text,identity) }
+            else { http_policy(status,"",identity) }
+        },
+        .RetryLimit => .ServerDirected,
+        .Policy(_) => .Never,
+        .ResponseTooLarge { .. } => .Never,
+        .Timeout => .Backoff,
+        .Connection(_) => .Backoff,
+        .Network(_) => .Backoff,
+        .Build(_) => .Backoff
+    }
+    ProtocolRetry { policy, advice:e.retry_after() }
+}
+
+// Retain the original monotonic deadline, not a duration that restarts on each call.
+pub struct ProtocolRetry {
+    priv policy:codex_protocol.ProtocolRetryPolicy
+    priv advice:Option<codex_http_client.retry_after.RetryAfter> = .None
+}
+
+pub fn ProtocolRetry.new(details:codex_protocol.RetryDetails) -> ProtocolRetry {
+    ProtocolRetry { policy:details.retry_policy() }
+}
+pub fn ProtocolRetry.with_retry_after(move r:ProtocolRetry, advice:codex_http_client.retry_after.RetryAfter) -> ProtocolRetry {
+    r.advice = .Some(advice.clone())
+    move r
+}
+pub fn ProtocolRetry.retry_after(r:ProtocolRetry) -> Option<codex_http_client.retry_after.RetryAfter> {
+    r.advice.clone()
+}
+pub fn ProtocolRetry.requires_http_fallback(r:ProtocolRetry) -> bool {
+    r.policy is .FallBackToHttp
+}
+pub fn ProtocolRetry.server_retry_delay_at(r:ProtocolRetry, now_ns:u64) -> Option<codex_http_client.retry_after.TimeParts> {
+    if r.advice is .Some(a) { return .Some(codex_http_client.retry_after.remaining_at(a,now_ns)) }
+    .None
+}
+pub fn ProtocolRetry.server_retry_delay(r:ProtocolRetry) -> Option<codex_http_client.retry_after.TimeParts> needs { std.sys.Clock } {
+    r.server_retry_delay_at(std.sys.Clock.now())
+}
+pub fn ProtocolRetry.retry_delay(r:ProtocolRetry, attempt:u64) -> Option<codex_http_client.retry_after.TimeParts>
+    needs { std.sys.Clock, std.sys.Random } fails { std.os.Errno } {
+    if r.policy is .Never { return .None }
+    if r.advice is .Some(_) || r.policy is .ServerDirected { return r.server_retry_delay() }
+    let ms = codex_async_utils.backoff(attempt)?
+    .Some(codex_http_client.retry_after.TimeParts { seconds:ms/1000, nanos:(ms%1000)*1000000 })
+}

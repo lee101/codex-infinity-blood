@@ -14,6 +14,8 @@ These packages expose selected behavior in Blood. They are still listed as pendi
 - [`codex-http-client`](crates/codex_http_client/)
 - [`codex-protocol`](crates/codex_protocol/)
 
+Run [`make protocol-retry-parity`](tools/protocol_retry_parity.py) separately to compare HTTP error classification, retry advice and WebSocket fallback with Rust. These decisions do not implement request replay or a complete client.
+
 ## Most frequent unresolved workspace dependencies
 
 Counts show how many package reports name each dependency, not how many will pass once it is ported.

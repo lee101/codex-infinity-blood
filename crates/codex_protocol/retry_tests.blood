@@ -1,0 +1,10 @@
+namespace codex_protocol
+
+test "runtime denial requires an authentication status and a terminal code" {
+    let body = r#"{"error":{"code":"runtime_instance_paused"}}"#
+    assert is_runtime_auth_denial(401,body,.Some("token_expired"))
+    assert is_runtime_auth_denial(403,"invalid",.Some("runtime_assertion_invalid"))
+    assert !is_runtime_auth_denial(503,body,.Some("runtime_instance_revoked"))
+    assert !is_runtime_auth_denial(403,r#"{"detail":{"code":"runtime_instance_paused"}}"#,.None)
+    assert !is_runtime_auth_denial(401,"{}",.Some("runtime_verification_unavailable"))
+}

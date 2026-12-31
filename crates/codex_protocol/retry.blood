@@ -1,0 +1,69 @@
+namespace codex_protocol
+
+// Only the inputs to CodexErr::retry_policy, not the diagnostic payloads.
+// UnexpectedStatus is already classified by the caller, not a raw HTTP status.
+pub enum RetryDetails {
+    UnexpectedStatus { status:u64, body:str, identity_error_code:Option<str> },
+    TurnAborted, SessionBudgetExceeded, Interrupted, EnvVar, Fatal,
+    UsageAccountingFailed, UsageNotIncluded, QuotaExceeded, APISpendLimitExceeded,
+    GatewaySpendLimitExceeded, InvalidImageRequest, InvalidRequest, InvalidAudioInput,
+    ResponseIncomplete, ModelNotFound, InvalidPrompt, InferenceHookDenied,
+    ContentPolicyViolation, ToolCollision, RefreshTokenFailed, GatewayLoginRequired,
+    UnsupportedOperation, Sandbox, LinuxSandboxExecutableNotProvided,
+    ContextWindowExceeded, ThreadNotFound, AgentLimitReached, Spawn,
+    SessionConfiguredNotFirstEvent, UsageLimitReached, FlexUnavailable, CyberPolicy,
+    BioPolicy, WorkspaceAccessDenied, AccessProgramNotEnabled, StrongSessionRequired,
+    MisalignmentPolicyViolation, ServerOverloaded, PolicyCapacityUnavailable,
+    RetryLimit, WebsocketMessageTooLarge, Stream, ContentFilter, RateLimitExceeded,
+    Timeout, RequestTimeout, ResponseStreamFailed, ConnectionFailed,
+    InternalServerError, InternalAgentDied, Io, Json, TokioJoin
+}
+
+priv fn terminal_code(code:Option<str>) -> bool {
+    let .Some(s) = code else { return false }
+    s == "runtime_assertion_invalid" || s == "runtime_instance_paused" ||
+        s == "runtime_instance_revoked" || s == "invalid_agent_instance_assertion"
+}
+
+priv fn error_code(body:str) -> Option<str> {
+    let obj = std.json.Value.parse(body) catch { _ => { return .None } }
+    let error = obj.get("error") catch { _ => { return .None } }
+    let code = error.get("code") catch { _ => { return .None } }
+    code.as_str()
+}
+
+pub fn is_runtime_auth_denial(status:u64, body:str, identity_error_code:Option<str>) -> bool {
+    if status != 401 && status != 403 { return false }
+    terminal_code(identity_error_code) || terminal_code(error_code(body))
+}
+
+pub fn runtime_denial_from_codes(status:u64, body_code:Option<str>, identity:Option<str>) -> bool {
+    (status == 401 || status == 403) && (terminal_code(identity) || terminal_code(body_code))
+}
+
+@derive(Copy)
+pub enum ProtocolRetryPolicy { Never, ServerDirected, Backoff, FallBackToHttp }
+
+pub fn RetryDetails.retry_policy(d:RetryDetails) -> ProtocolRetryPolicy {
+    match d {
+        .UnexpectedStatus { status, body, identity_error_code } =>
+            if is_runtime_auth_denial(status,body,identity_error_code) { .Never } else { .Backoff },
+        .PolicyCapacityUnavailable => .ServerDirected,
+        .RetryLimit => .ServerDirected,
+        .WebsocketMessageTooLarge => .FallBackToHttp,
+        .ServerOverloaded => .Backoff,
+        .Stream => .Backoff,
+        .ContentFilter => .Backoff,
+        .RateLimitExceeded => .Backoff,
+        .Timeout => .Backoff,
+        .RequestTimeout => .Backoff,
+        .ResponseStreamFailed => .Backoff,
+        .ConnectionFailed => .Backoff,
+        .InternalServerError => .Backoff,
+        .InternalAgentDied => .Backoff,
+        .Io => .Backoff,
+        .Json => .Backoff,
+        .TokioJoin => .Backoff,
+        _ => .Never
+    }
+}

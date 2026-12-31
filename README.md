@@ -102,6 +102,21 @@ CRLF across reads and multiple data lines without buffering the full stream.
 The CLI still enforces its response budget, network policy and cancellation
 checks. Streaming a response does not automatically retry a user request.
 
+Use [`ProtocolRetry.from_transport`](crates/codex_client/protocol_retry.blood)
+**after** the transport retry loop, or `ProtocolRetry.new` for an already
+classified [protocol error](crates/codex_protocol/retry.blood). For example,
+a bare HTTP 429 maps to `RetryLimit`, which needs server advice, while
+`UnexpectedStatus(429)` permits local backoff. Runtime authentication
+denials remain terminal even with advice. An expired deadline means zero
+delay, not fresh backoff. The caller owns retry budgets, switching transports
+and waiting for the original deadline on WebSocket fallback.
+
+`make protocol-retry-parity` builds the upstream `codex-api` and
+`codex-protocol` offline. It compares terminal, zero, server-directed and
+jittered backoff decisions, advice presence and fallback flags. It checks
+jitter ranges, not identical random samples. This does not translate the
+entire API error payload or run a live session.
+
 `make client-parity` compiles the upstream Rust provider, retry, SSE and
 telemetry modules against an offline HTTP fixture. It checks seven endpoint
 cases, 432 retry decisions and ten event streams against a separate Blood

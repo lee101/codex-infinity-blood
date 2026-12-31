@@ -347,6 +347,10 @@ git-discovery-parity:
 response-id-parity:
 	python3 tools/response_id_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
+.PHONY: protocol-retry-parity
+protocol-retry-parity:
+	python3 tools/protocol_retry_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 .PHONY: protocol-identity-parity
 protocol-identity-parity:
 	python3 tools/protocol_identity_parity.py "$(CODEX_RS)" "$(BLOOD)"

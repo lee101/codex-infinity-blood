@@ -1,0 +1,31 @@
+namespace codex_client
+
+test "transport 429, protocol RetryLimit and UnexpectedStatus are different decisions" {
+    let raw:codex_http_client.http_errors.TransportError = .Http {
+        status:429,url:.None,headers:.None,body:.None,retry_after:.None
+    }
+    let r = RetryOn { retry_429:true, retry_5xx:true, retry_transport:true }
+    assert r.should_retry(raw,0,2)
+    provide { std.sys.Host } {
+        assert ProtocolRetry.from_transport(raw).retry_delay(1)? is .None
+        assert ProtocolRetry.new(.UnexpectedStatus { status:429, body:"", identity_error_code:.None }).retry_delay(1)? is .Some(_)
+        assert ProtocolRetry.from_transport(.Build("bad request")).retry_delay(1)? is .Some(_)
+        assert ProtocolRetry.from_transport(.Policy(.Revoked)).retry_delay(1)? is .None
+        assert ProtocolRetry.from_transport(.ResponseTooLarge { max_bytes:1 }).retry_delay(1)? is .None
+    }
+}
+
+test "fallback carries the absolute HTTP deadline even after expiry" {
+    let .Some(advice) = codex_http_client.retry_after.from_delay_at(
+        codex_http_client.retry_after.TimeParts { seconds:2,nanos:250000000 },1500000000
+    ) else { assert false; return }
+    let r = ProtocolRetry.with_retry_after(ProtocolRetry.new(.WebsocketMessageTooLarge),advice)
+    assert r.requires_http_fallback()
+    let .Some(left) = r.server_retry_delay_at(3000000000) else { assert false; return }
+    assert left.seconds == 0 && left.nanos == 750000000
+    let .Some(expired) = r.server_retry_delay_at(4000000000) else { assert false; return }
+    assert expired.seconds == 0 && expired.nanos == 0
+    let .Some(original) = r.retry_after() else { assert false; return }
+    assert codex_http_client.retry_after.deadline(original).seconds == 3
+    assert codex_http_client.retry_after.deadline(original).nanos == 750000000
+}

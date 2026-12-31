@@ -84,22 +84,23 @@ def literal(value):
 
 def stage_consumer(stage, *, executable=False):
     package = stage / "consumer"
-    shutil.copytree(
-        "crates/codex_client",
-        package / "crates/codex_client",
-        ignore=shutil.ignore_patterns("tests.blood"),
-    )
-    shutil.copytree(
-        "crates/codex_http_client",
-        package / "crates/codex_http_client",
-        ignore=shutil.ignore_patterns("*_tests.blood"),
-    )
+    for name in (
+        "codex_client",
+        "codex_http_client",
+        "codex_protocol",
+        "codex_async_utils",
+        "codex_utils_model_facing_id",
+        "codex_response_debug_context",
+    ):
+        src = Path("crates", name)
+        shutil.copytree(src, package / src, ignore=shutil.ignore_patterns("*tests.blood"))
     for filename in ("workspace.blood", "package.lock"):
         shutil.copyfile(filename, package / filename)
+    direct = ("codex_client", "codex_http_client", "codex_protocol")
     dependencies = [
         line
         for line in Path("package.blood").read_text().splitlines()
-        if 'name: "codex_client"' in line or 'name: "codex_http_client"' in line
+        if any(f'name: "{dep}"' in line for dep in direct)
     ]
     entry = 'entry: "consumer.main",' if executable else ""
     (package / "package.blood").write_text(
