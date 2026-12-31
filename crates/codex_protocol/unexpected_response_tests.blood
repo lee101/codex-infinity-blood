@@ -1,0 +1,23 @@
+namespace codex_protocol
+
+test "provider message survives a display override and trims Unicode whitespace" {
+    let e = UnexpectedResponseError {
+        status:503, body:r#"{"error":{"message":"\u2003 wait\n"}}"#,
+        user_message:.Some("try again"), cf_ray:.Some(""), request_id:.Some("123")
+    }
+    assert e.extract_error_message() == .Some("wait")
+    assert std.text.show(e) == "try again, cf-ray: , request id: 123"
+}
+
+test "invalid structured body and UTF-8 byte cutoff use the raw fallback" {
+    let malformed = UnexpectedResponseError {
+        status:401, body:r#"{"error":{"message":"ok"},"other":"\udfff"}"#
+    }
+    assert malformed.extract_error_message() is .None
+    let prefix = ""
+    for i in 0..333 { prefix.push("猫") }
+    let e = UnexpectedResponseError { status:599, body:"  $prefix😀  " }
+    assert std.text.show(e) == "unexpected status 599 <unknown status code>: $prefix..."
+    let empty = UnexpectedResponseError { status:404, body:"  \n" }
+    assert std.text.show(empty) == "unexpected status 404 Not Found: Unknown error"
+}

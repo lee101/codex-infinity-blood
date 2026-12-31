@@ -43,6 +43,7 @@ Package {
         Dep { name: "codex_lmstudio", caps: [] }
         Dep { name: "codex_ollama", caps: [] }
         Dep { name: "codex_keyring_store", caps: [] }
+        Dep { name: "codex_message_history", caps: [] }
         Dep { name: "codex_user_input", caps: [] }
         Dep { name: "codex_utils_image", caps: [] }
         Dep { name: "image", source: .Blood }

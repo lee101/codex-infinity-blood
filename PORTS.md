@@ -1,8 +1,8 @@
 # Cargo workspace port status
 
-**69 of 182** packages passed the standalone translation and link audit. **113** still need work. A passing translation does not prove runtime equivalence.
+**70 of 182** packages passed the standalone translation and link audit. **112** still need work. A passing translation does not prove runtime equivalence.
 
-Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood e198284216](https://github.com/lee101/rust2blood/tree/e198284216560f3d005695f6a9cd8bdfe3fd82f6)
+Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 8e32396298](https://github.com/lee101/rust2blood/tree/8e32396298a7eb3d39df860d75b03348e38694fb)
 
 Rebuild this snapshot with `make port-status`. The audit uses the OpenSSL adapter. It checks Cargo membership, portable sources, linking and a TLS runtime probe.
 
@@ -14,7 +14,7 @@ These packages expose selected behavior in Blood. They are still listed as pendi
 - [`codex-http-client`](crates/codex_http_client/)
 - [`codex-protocol`](crates/codex_protocol/)
 
-Run [`make protocol-retry-parity`](tools/protocol_retry_parity.py) separately to compare HTTP error classification, retry advice and WebSocket fallback with Rust. These decisions do not implement request replay or a complete client.
+Run [`make protocol-retry-parity`](tools/protocol_retry_parity.py) separately to compare HTTP error classification, retry advice and WebSocket fallback with Rust. Use [`make protocol-error-parity`](tools/protocol_error_parity.py) for provider message extraction and display. Neither implements request replay or a complete client.
 
 ## Most frequent unresolved workspace dependencies
 
@@ -23,7 +23,7 @@ Counts show how many package reports name each dependency, not how many will pas
 - `codex-protocol`: 71
 - `codex-http-client`: 46
 - `codex-login`: 33
-- `codex-config`: 32
+- `codex-config`: 31
 - `codex-features`: 30
 - `codex-otel`: 27
 - `codex-model-provider`: 24
@@ -57,6 +57,7 @@ Counts show how many package reports name each dependency, not how many will pas
 - [`codex-lmstudio`](crates/codex_lmstudio/)
 - [`codex-memories-read`](crates/codex_memories_read/)
 - [`codex-mermaid`](crates/codex_mermaid/)
+- [`codex-message-history`](crates/codex_message_history/)
 - [`codex-multi-env-copy-file`](crates/codex_multi_env_copy_file/)
 - [`codex-network-policy-types`](crates/codex_network_policy_types/)
 - [`codex-ollama`](crates/codex_ollama/)
@@ -177,7 +178,6 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-memories-write` | codex-backend-client, codex-config, codex-core, codex-features, codex-git-utils, codex-login, codex-model-provider, codex-otel, codex-protocol, codex-rollout, codex-rollout-trace, codex-secrets, codex-state |
 | `codex-message-board` | codex-protocol, codex-state, codex-tools |
 | `codex-message-board-mcp` | codex-app-server-protocol, codex-app-server-remote-client, codex-message-board, codex-protocol, codex-state, codex-tools |
-| `codex-message-history` | codex-config |
 | `codex-model-provider` | codex-agent-identity, codex-api, codex-aws-auth, codex-features, codex-feedback, codex-http-client, codex-login, codex-model-provider-info, codex-models-manager, codex-otel, codex-protocol, codex-runtime-agent-instance, codex-secrets |
 | `codex-model-provider-info` | codex-client, codex-http-client, codex-protocol |
 | `codex-models-manager` | codex-http-client, codex-login, codex-otel, codex-prompts, codex-protocol |
@@ -208,7 +208,7 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-thread-manager-sample` | codex-core-api |
 | `codex-thread-store` | codex-app-server-protocol, codex-git-utils, codex-otel, codex-protocol, codex-rollout, codex-state |
 | `codex-tools` | codex-code-mode, codex-features, codex-file-system, codex-protocol |
-| `codex-tui` | codex-api, codex-app-server-client, codex-app-server-daemon, codex-app-server-protocol, codex-arg0, codex-backend-client, codex-cloud-config, codex-config, codex-connectors, codex-core-plugins, codex-exec-server, codex-features, codex-feedback, codex-file-search, codex-git-utils, codex-history, codex-http-client, codex-login, codex-message-history, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-otel, codex-prompts, codex-protocol, codex-realtime-webrtc, codex-rollout, codex-sandboxing, codex-shell-command, codex-skills, codex-state, codex-statsig, codex-thread-store, codex-utils-cli, codex-websocket-client, codex-windows-sandbox, codex-worktree |
+| `codex-tui` | codex-api, codex-app-server-client, codex-app-server-daemon, codex-app-server-protocol, codex-arg0, codex-backend-client, codex-cloud-config, codex-config, codex-connectors, codex-core-plugins, codex-exec-server, codex-features, codex-feedback, codex-file-search, codex-git-utils, codex-history, codex-http-client, codex-login, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-otel, codex-prompts, codex-protocol, codex-realtime-webrtc, codex-rollout, codex-sandboxing, codex-shell-command, codex-skills, codex-state, codex-statsig, codex-thread-store, codex-utils-cli, codex-websocket-client, codex-windows-sandbox, codex-worktree |
 | `codex-utils-audio` | codex-protocol |
 | `codex-utils-cli` | codex-protocol, codex-shell-command |
 | `codex-utils-pty` | External dependencies |

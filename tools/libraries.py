@@ -15,6 +15,7 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-message-history",
     "codex-keyring-store",
     "codex-plugin",
     "codex-lmstudio",

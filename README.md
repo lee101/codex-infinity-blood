@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood e198284](https://github.com/lee101/rust2blood/commit/e198284216560f3d005695f6a9cd8bdfe3fd82f6)
+To regenerate the libraries, use [rust2blood 8e32396](https://github.com/lee101/rust2blood/commit/8e32396298a7eb3d39df860d75b03348e38694fb)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -121,6 +121,11 @@ valid code in the other.
 jittered backoff decisions, advice presence and fallback flags. It checks
 jitter ranges, not identical random samples. This does not translate the
 entire API error payload or run a live session.
+
+`make protocol-error-parity` compares [unexpected HTTP response errors](crates/codex_protocol/unexpected_response.blood)
+with the original Rust methods and tests. The extractor returns the provider
+message independently of a display override. The 1,000-byte UTF-8 cutoff
+applies to unstructured fallback text, not the structured message.
 
 `make client-parity` compiles the upstream Rust provider, retry, SSE and
 telemetry modules against an offline HTTP fixture. It checks seven endpoint
@@ -1072,7 +1077,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach e198284216560f3d005695f6a9cd8bdfe3fd82f6
+git -C ../rust2blood checkout --detach 8e32396298a7eb3d39df860d75b03348e38694fb
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1547,6 +1552,22 @@ children. This differs from Rust's detached threads and Tokio notifications.
 filesystem lookups including repository changes and checks the Blood
 worker limit and cancellation using blocked child processes.
 
+### Message history on 64-bit GNU/Linux
+
+[`codex_message_history`](crates/codex_message_history/) appends JSON lines
+to `history.jsonl` with owner-only permissions and advisory locking on the
+file itself. A nonzero byte limit trims old rows toward 80% of the cap while
+keeping the newest row. Reads check file identity and preserve malformed
+rows as empty entries at their original offsets. Batches return the newest
+rows first, up to 128 rows or 64 KiB, with an oversized newest row returned
+alone. Only unchanged, uncapped histories reuse byte offsets.
+
+`make message-history-parity` compiles the upstream Rust history modules
+and the original history config declarations in isolation. It checks on-disk
+results, lock contention, metadata, individual reads and pagination in
+temporary directories. The Blood calls are synchronous; callers must arrange
+blocking work off the UI thread. This does not port the TUI or all of config.
+
 ### Keyring store on GNU/Linux
 
 [`codex_keyring_store`](crates/codex_keyring_store/) separates the
@@ -1707,9 +1728,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [69 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [70 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 68 local libraries include codex-keyring-store (GNU/Linux), codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+The 69 local libraries include codex-message-history (64-bit GNU/Linux), codex-keyring-store (GNU/Linux), codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),

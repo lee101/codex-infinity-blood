@@ -74,7 +74,8 @@ def render(rows, rust, compiler):
         (
             "Run [`make protocol-retry-parity`](tools/protocol_retry_parity.py) separately to compare "
             "HTTP error classification, retry advice and WebSocket fallback with Rust. "
-            "These decisions do not implement request replay or a complete client."
+            "Use [`make protocol-error-parity`](tools/protocol_error_parity.py) for provider "
+            "message extraction and display. Neither implements request replay or a complete client."
         ),
         "",
         "## Most frequent unresolved workspace dependencies",

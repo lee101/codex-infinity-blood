@@ -339,6 +339,14 @@ trace-bridge-parity:
 plugin-load-parity:
 	python3 tools/plugin_load_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
+.PHONY: protocol-error-parity
+protocol-error-parity:
+	python3 tools/protocol_error_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+.PHONY: message-history-parity
+message-history-parity:
+	python3 tools/message_history_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 .PHONY: keyring-parity
 keyring-parity:
 	python3 tools/keyring_parity.py "$(CODEX_RS)" "$(BLOOD)"

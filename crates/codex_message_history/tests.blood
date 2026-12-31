@@ -1,0 +1,19 @@
+namespace codex_message_history
+
+test "serde preserves ignored fields but rejects broken known strings" {
+    let raw = r#"{"session_id":"s","ts":2,"text":"猫","extra":"\ud800"}"#
+    let expected = HistoryEntry { session_id:"s",ts:2,text:"猫" }
+    assert parse_row(raw) == .Some(expected.clone())
+    assert parse_row(r#"["s",2,"\u732b"]"#) == .Some(expected.clone())
+    assert parse_row(r#"["s",2,"x",1]"#) is .None
+    assert parse_row(r#"{"session_id":"s","ts":2,"text":"\ud800"}"#) is .None
+    assert parse_row(r#"{"session_id":"s","ts":2,"text":"a","text":"b"}"#) is .None
+    assert parse_row(r#"{"session_id":"s","ts":-1,"text":"x"}"#) is .None
+}
+
+test "history config and cursor retain zero-valued options" {
+    let cfg = HistoryConfig.new("tmp",History { max_bytes:.Some(0) })
+    assert cfg.persistence == .SaveAll && cfg.max_bytes == .Some(0)
+    assert HistoryBatchCursor.new(0).end_offset() == 0
+    assert HistoryBatch.default().next_older_cursor is .None
+}

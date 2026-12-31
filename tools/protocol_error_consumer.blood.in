@@ -1,0 +1,11 @@
+namespace consumer
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let input = std.sys.Stdio.read_all_bytes(1048576)?.to_str()?
+    let rows = std.json.decode<Vec<codex_protocol.UnexpectedResponseError>>(input)?
+    for row in rows {
+        let message = std.json.encode(row.extract_error_message())
+        let display = std.json.encode(std.text.show(row))
+        std.sys.Stdio.write_out("[$message,$display]\n")?
+    }
+}

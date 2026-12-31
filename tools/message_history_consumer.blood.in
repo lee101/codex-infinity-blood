@@ -1,0 +1,45 @@
+namespace consumer
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let args = std.os.args()
+    provide { std.os.Libc } {
+        let limit:Option<u64> = if args[1] == "-" || args[1] == "disabled" { .None }
+            else { .Some(std.num.parse_u64(args[1]) ?? 0) }
+        let config = codex_message_history.HistoryConfig {
+            codex_home:args[0].clone(),
+            persistence:if args[1] == "disabled" { .None } else { .SaveAll },
+            max_bytes:limit
+        }
+        if args[2] == "append" {
+            codex_message_history.append_entry(args[4],args[3],config)?
+            return
+        }
+        let meta = codex_message_history.history_metadata(config)
+        if args[2] == "metadata" {
+            std.sys.Stdio.write_out("[${meta.log_id},${meta.count}]\n")?
+            return
+        }
+        let id:u64 = match args[3] { "zero" => 0, "wrong" => meta.log_id+1, _ => meta.log_id }
+        let offset = std.num.parse_u64(args[4]) ?? 0
+        if args[2] == "lookup" {
+            let entry = codex_message_history.lookup(id,offset,config)
+            std.sys.Stdio.write_out("${std.json.encode(entry)}\n")?
+            return
+        }
+        assert args[2] == "batch"
+        let cursor = codex_message_history.HistoryBatchCursor.new(offset)
+        loop {
+            let batch = codex_message_history.lookup_batch(id,cursor,config)?
+            for row in batch.entries {
+                std.sys.Stdio.write_out("[${row.offset},${std.json.encode(row.entry)}]\n")?
+            }
+            let .Some(next) = batch.next_older_cursor else {
+                std.sys.Stdio.write_out("null\n")?
+                break
+            }
+            assert next.end_offset() < cursor.end_offset()
+            std.sys.Stdio.write_out("${next.end_offset()}\n")?
+            cursor = next.clone()
+        }
+    }
+}
