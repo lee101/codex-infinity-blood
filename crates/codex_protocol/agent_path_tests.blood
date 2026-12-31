@@ -1,0 +1,22 @@
+namespace codex_protocol
+
+test "agent references are relative unless explicitly absolute" {
+    let root = AgentPath.root()
+    let worker = root.join("worker_1")?
+    let path = worker.resolve("sub/0")?
+    assert path.name() == "0" && path.as_str() == "/root/worker_1/sub/0"
+    assert path.resolve("/root")?.is_root()
+    assert worker.resolve("/morpheus")? == AgentPath.morpheus()
+    assert (try worker.join("sub/0")) is .Err(_)
+    assert (try AgentPath.morpheus().resolve("worker")) is .Err(_)
+    assert AgentPath.morpheus().resolve("/root")? == root
+}
+
+test "agent paths validate decoded JSON instead of normalizing it" {
+    let p = std.json.decode<AgentPath>(r#""\/root\/worker""#)?
+    assert std.json.encode(p) == r#""/root/worker""#
+    assert AgentPath.root() < p
+    for bad in ["/root/", "/root//worker", "/root/root", "/root/..", "/root/A", "/morpheus/x"] {
+        assert (try std.json.decode<AgentPath>(std.json.encode(bad))) is .Err(_)
+    }
+}

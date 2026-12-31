@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood e5ef225](https://github.com/lee101/rust2blood/commit/e5ef225a28b505ca490c9049da0509a25f354a0f)
+To regenerate the libraries, use [rust2blood 8f85740](https://github.com/lee101/rust2blood/commit/8f857409eaab22842b48c13c9627d757ecc64988)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -61,7 +61,14 @@ yet provide a live multi-environment executor.
 budget sums, request country normalization and tool name ordering and display.
 Check `is_omitted()` before emitting a country field: omitted and explicitly
 unknown countries both encode as JSON null when serialized on their own.
-These helpers complement the generated wire codecs, not the full protocol.
+The same library validates `AgentPath` during construction and JSON decoding.
+Use `join` for one agent name and `resolve` for a relative or absolute reference.
+`/morpheus` is a valid destination but cannot have children.
+`ThreadId.from_string` reads hyphenated, simple, braced and UUID URN forms;
+new IDs use UUIDv7. Use `ThreadId.as_uuid()` with the graph store and
+`ThreadId.from_u128(hi,lo)` for a split 128-bit value.
+`make protocol-identity-parity` checks both consumers against the upstream
+Rust modules. These helpers do not implement the full protocol.
 
 The generated [`codex_websocket_auth`](crates/codex_websocket_auth/) library
 resolves credential paths using `codex_utils_absolute_path`, loads credentials
@@ -1035,7 +1042,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach e5ef225a28b505ca490c9049da0509a25f354a0f
+git -C ../rust2blood checkout --detach 8f857409eaab22842b48c13c9627d757ecc64988
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -2007,11 +2014,14 @@ that drop rather than replay the body. The generated streaming builder
 hands the driver a one-shot upload. The live CLI still uses buffered
 request bodies and refuses redirects.
 
-The Codex backend compression path is exercised offline. Run
+Use `transport.Request.into_prepared(move request)` before signing to keep
+the exact bytes and headers used on retries. `request.prepare_body_for_send()`
+previews a non-private body without changing the request. Neither method
+performs network I/O; sending still requires direct and routed drivers. Run
 `make request-body-parity` with zstd and cached Cargo dependencies to
-compare 48 combinations of body kind, privacy, compression and existing
-headers with Codex request.rs. It checks retry bytes within each implementation
-and decompresses frames before comparing across encoders.
+compare 48 combinations of body kind, privacy, compression and headers
+with tracing both off and on. It checks retry bytes within each implementation,
+compares trace behavior and decompresses frames before comparing across encoders.
 
 Run `python3 tools/request_bench.py /path/to/ad18f81/cib ./cib` to compare
 Apple release builds on synthetic input. A local curl substitute captured

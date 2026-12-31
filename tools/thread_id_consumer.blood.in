@@ -1,0 +1,25 @@
+namespace thread_id_probe
+
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random } fails { std.sys.IoError, std.Malformed, std.os.Errno } {
+    for id in [codex_protocol.ThreadId.new()?, codex_protocol.ThreadId.default()?] {
+        let uuid = id.as_uuid()
+        assert ((uuid.hi >> 12) & 15) == 7 && (uuid.lo >> 62) == 2
+    }
+    let input = std.sys.Stdio.read_all_bytes(1048576)?.to_str()?
+    for line in input.split("\n") {
+        let result = try std.json.decode<codex_protocol.ThreadId>(line)
+        if (try std.json.decode<str>(line)) is .Ok(raw) {
+            let direct = codex_protocol.ThreadId.from_string(raw)
+            if direct is .Ok(parsed) {
+                let .Ok(decoded) = result else { assert false; return }
+                assert parsed == decoded
+            } else { assert result is .Err(_) }
+        }
+        if result is .Ok(id) {
+            let json = std.json.encode(id)
+            std.sys.Stdio.write_out("$json\n")?
+        } else {
+            std.sys.Stdio.write_out("invalid\n")?
+        }
+    }
+}

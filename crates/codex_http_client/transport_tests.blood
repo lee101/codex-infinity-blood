@@ -33,6 +33,21 @@ priv fn direct_failure() -> codex_http_client.http_errors.RequestFailure {
         url: .Some("https://example.com/private"), reason: "failed", connect: true, timeout: false
     }
 }
+test "request preparation preserves the signing preview and freezes compressed retries" {
+    let request = codex_http_client.transport.Request.new("POST","https://example.com/send")
+    request.body = codex_http_client.request_body.encode(true)
+    request.compression = .Zstd
+    let .Ok(preview) = request.prepare_body_for_send() else { assert false; return }
+    assert request.headers.is_empty() && request.compression == .Zstd
+    let .Ok(saved) = codex_http_client.transport.Request.into_prepared(move request,true) else { assert false; return }
+    assert saved.body.trace_bytes() == std.bytes.of_str("true")
+    assert saved.compression == .None && saved.headers.len() == 2
+    let .Ok(retry) = codex_http_client.transport.Request.into_prepared(move saved) else { assert false; return }
+    assert retry.body.as_bytes().eq(preview.body.as_bytes())
+    assert retry.body.as_bytes().eq(retry.body.trace_bytes())
+    assert retry.headers.len() == 2 && retry.headers[0].name == "content-encoding"
+}
+
 test "direct send prepares private compressed bytes once without replaying them" {
     let client = codex_http_client.request_draft.HttpClient.new_without_request_logging()
     let req = codex_http_client.transport.Request.new("POST","https://example.com/send")
@@ -41,7 +56,10 @@ test "direct send prepares private compressed bytes once without replaying them"
     req.compression = .Zstd
     req.timeout_ns = .Some(77)
     req.response_body_limit_bytes = .Some(2)
-    let result = codex_http_client.transport.send<Pieces>(client,move req,.Some(123),
+    let .Ok(saved) = codex_http_client.transport.Request.into_prepared(move req) else { assert false; return }
+    assert saved.prepare_body_for_send() is .Err("private JSON requires Request::into_prepared")
+    assert saved.body.trace_bytes() == std.bytes.of_str("true")
+    let result = codex_http_client.transport.send<Pieces>(client,move saved,.Some(123),
         { move built, logging, end =>
             if logging || end != .Some(123) || built.request.method != "POST" || built.request.timeout_ns != .Some(77) {
                 return .Err(direct_failure())

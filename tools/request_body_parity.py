@@ -6,6 +6,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from client_parity import stage_consumer
+
 root, compiler, blood = sys.argv[1:]
 root = Path(root).resolve()
 source = root / "http-client/src/request.rs"
@@ -28,8 +30,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 fn main() {
-    for i in 0..48 {
-        let mut r = Request::new(http::Method::POST, String::new());
+    for index in 0..96 {
+        let _subscriber = (index >= 48).then(|| tracing::subscriber::set_default(tracing_subscriber::registry()));
+        let i = index % 48;
+        let mut r = Request::new(http::Method::POST, "https://example.invalid/".into());
+        r.timeout = Some(std::time::Duration::from_nanos(77));
+        r.response_body_limit_bytes = Some(9);
         let mut b = EncodedJsonBody::encode("hello 猫").unwrap();
         if i%6 >= 4 { b = b.with_private_json(r#""secret""#.into()); }
         if i%6 == 3 || i%6 == 5 { b.omit_from_logs(); }
@@ -41,64 +47,98 @@ fn main() {
         if i/6%2 == 1 { r.compression = RequestCompression::Zstd; }
         if i/12%2 == 1 { r.headers.insert("content-type","custom".parse().unwrap()); }
         if i/24 == 1 { r.headers.insert("content-encoding","other".parse().unwrap()); }
-        let borrowed = r.prepare_body_for_send().err().unwrap_or_default();
+        let preview = r.prepare_body_for_send();
+        let borrowed = preview.as_ref().err().cloned().unwrap_or_default();
         let p = match r.into_prepared() {
             Ok(p) => p,
             Err(e) => { println!("{borrowed}|{e}"); continue; }
         };
+        assert_eq!(p.method, http::Method::POST);
+        assert_eq!(p.url, "https://example.invalid/");
+        assert_eq!(p.timeout, Some(std::time::Duration::from_nanos(77)));
+        assert_eq!(p.response_body_limit_bytes, Some(9));
+        assert_eq!(p.compression, RequestCompression::None);
+        assert_eq!(preview, p.prepare_body_for_send());
         let get = |k: &str| p.headers.get(k).map(|v|v.to_str().unwrap()).unwrap_or("");
         let wire = p.prepare_wire_body().unwrap().body;
         let trace = match &p.body {
             Some(RequestBody::EncodedJson(b)) => b.trace_bytes(),
             _ => wire.as_deref().unwrap_or_default(),
         };
-        println!("{borrowed}|{}|{}|{}|{}|{}|{}", get("content-type"), get("content-encoding"),
+        let retry = p.clone().into_prepared().unwrap();
+        assert_eq!(wire,retry.prepare_wire_body().unwrap().body);
+        let trace_changed = match &retry.body {
+            Some(RequestBody::EncodedJson(b)) => b.trace_bytes() != trace,
+            _ => false,
+        };
+        println!("{borrowed}|{}|{}|{}|{}|{}|{}|{trace_changed}", get("content-type"), get("content-encoding"),
             wire.is_some(),p.has_private_body(),hex(wire.as_deref().unwrap_or_default()),hex(trace));
-        assert_eq!(wire,p.into_prepared().unwrap().prepare_wire_body().unwrap().body);
     }
 }
 """
 probe = r"""
-namespace probe
-fn get(headers: Vec<probe.body.Header>, name: str) -> str {
-    let .Some(i) = probe.body.header(headers, name) else { return "" }
+namespace consumer
+fn get(headers: Vec<codex_http_client.request_body.Header>, name: str) -> str {
+    let .Some(i) = codex_http_client.request_body.header(headers, name) else { return "" }
     std.text.from_utf8_slice(headers[i].value) ?? "invalid"
 }
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
     for i in 0..8 {
-        if probe.body.should_compress(i%2==1, i/2%2==1, i>=4) != (i==7) {
+        if codex_http_client.request_body.should_compress(i%2==1, i/2%2==1, i>=4) != (i==7) {
             fail std.sys.io(.Invalid, "compression gate")
         }
     }
-    let .Ok(traced) = probe.body.into_prepared(probe.body.encode("hello"), [], .Zstd, true) else {
+    let .Ok(traced) = codex_http_client.request_body.into_prepared(codex_http_client.request_body.encode("hello"), [], .Zstd, true) else {
         fail std.sys.io(.Invalid, "trace preparation")
     }
     if std.enc.hex_str(traced.body.trace_bytes()) != "2268656c6c6f22" {
         fail std.sys.io(.Invalid, "trace did not retain uncompressed JSON")
     }
-    for i in 0..48 {
-        let b = probe.body.encode("hello 猫")
-        if i%6 >= 4 { b = probe.body.with_private_json(move b, "\"secret\"") }
+    for index in 0..96 {
+        let i = index % 48
+        let b = codex_http_client.request_body.encode("hello 猫")
+        if i%6 >= 4 { b = codex_http_client.request_body.with_private_json(move b, "\"secret\"") }
         if i%6 == 3 || i%6 == 5 { b.omit_from_logs() }
-        if i%6 == 0 { b = probe.body.absent() }
-        if i%6 == 1 { b = probe.body.raw([0,255,1]) }
-        let headers = Vec.new<probe.body.Header>()
-        if i/12%2 == 1 { headers.push(probe.body.Header { name: "Content-Type", value: std.bytes.of_str("custom") }) }
-        if i/24 == 1 { headers.push(probe.body.Header { name: "Content-Encoding", value: std.bytes.of_str("other") }) }
-        let c = probe.body.responses_request_compression(i/6%2==1, true, true)
+        if i%6 == 0 { b = codex_http_client.request_body.absent() }
+        if i%6 == 1 { b = codex_http_client.request_body.raw([0,255,1]) }
+        let headers = Vec.new<codex_http_client.request_body.Header>()
+        if i/12%2 == 1 { headers.push(codex_http_client.request_body.Header { name: "Content-Type", value: std.bytes.of_str("custom") }) }
+        if i/24 == 1 { headers.push(codex_http_client.request_body.Header { name: "Content-Encoding", value: std.bytes.of_str("other") }) }
+        let c = codex_http_client.request_body.responses_request_compression(i/6%2==1, true, true)
+        let req = codex_http_client.transport.Request.new("POST","https://example.invalid/")
+        req.timeout_ns = .Some(77)
+        req.response_body_limit_bytes = .Some(9)
+        req.body = move b
+        req.headers = move headers
+        req.compression = c
+        let preview = req.prepare_body_for_send()
         let borrowed = ""
-        if probe.body.prepare_body_for_send(b, headers, c) is .Err(err) { borrowed = err.clone() }
-        let result = probe.body.into_prepared(move b, move headers, c, false)
+        if preview is .Err(err) { borrowed = err.clone() }
+        let result = codex_http_client.transport.Request.into_prepared(move req,index >= 48)
         if result is .Err(err) { std.sys.Stdio.write_out("$borrowed|$err\n")?; continue }
         let .Ok(p) = move result else { fail std.sys.io(.Invalid, "prepare") }
+        assert p.method == "POST" && p.url == "https://example.invalid/"
+        assert p.timeout_ns == .Some(77) && p.response_body_limit_bytes == .Some(9)
+        assert p.compression == .None
+        if preview is .Ok(value) {
+            let .Ok(replay) = p.prepare_body_for_send() else { fail std.sys.io(.Invalid, "preview") }
+            assert replay.body.as_bytes().eq(value.body.as_bytes())
+            assert replay.headers.len() == value.headers.len()
+            for j in 0..value.headers.len() {
+                assert replay.headers[j].name == value.headers[j].name
+                assert replay.headers[j].value == value.headers[j].value
+            }
+        } else { assert p.prepare_body_for_send() is .Err(_) }
         let typ = get(p.headers, "content-type")
         let enc = get(p.headers, "content-encoding")
         let wire = std.enc.hex_str(p.body.as_bytes())
         let trace = std.enc.hex_str(p.body.trace_bytes())
-        std.sys.Stdio.write_out("$borrowed|$typ|$enc|${p.body.present()}|${p.body.has_private_body()}|$wire|$trace\n")?
-        let probe.body.Prepared { body, headers: saved } = move p
-        let .Ok(again) = probe.body.into_prepared(move body, move saved, .None, false) else { fail std.sys.io(.Invalid, "retry") }
+        let present = p.body.present()
+        let private = p.body.has_private_body()
+        let .Ok(again) = codex_http_client.transport.Request.into_prepared(move p) else { fail std.sys.io(.Invalid, "retry") }
         if std.enc.hex_str(again.body.as_bytes()) != wire { fail std.sys.io(.Invalid, "changed retry") }
+        let changed = std.enc.hex_str(again.body.trace_bytes()) != trace
+        std.sys.Stdio.write_out("$borrowed|$typ|$enc|$present|$private|$wire|$trace|$changed\n")?
     }
 }
 """
@@ -106,7 +146,8 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
 
 def normalize(line):
     fields = line.split("|")
-    if len(fields) == 7 and fields[2] == "zstd":
+    if len(fields) == 8 and fields[2] == "zstd":
+        fields.append(fields[5] == fields[6])
         for j in (5, 6):
             if j == 5 or fields[j] == line.split("|")[5]:
                 fields[j] = subprocess.check_output(
@@ -117,14 +158,13 @@ def normalize(line):
 
 with tempfile.TemporaryDirectory() as tmp:
     stage = Path(tmp)
-    (stage / "package.blood").write_text(
-        'Package { name: "probe", entry: "probe.main" }\n'
-    )
-    (stage / "main.blood").write_text(probe)
-    (stage / "body.blood").write_bytes(generated)
-    subprocess.run([blood, "build", "-o", "probe"], cwd=stage, check=True)
-    actual = subprocess.check_output([stage / "probe"], text=True).splitlines()
-    packages = tomllib.loads((root / "Cargo.lock").read_text())["package"]
+    consumer = stage_consumer(stage, executable=True)
+    (consumer / "main.blood").write_text(probe)
+    subprocess.run([blood, "build", "-o", "probe"], cwd=consumer, check=True)
+    actual = subprocess.check_output([consumer / "probe"], text=True).splitlines()
+    lock = (root / "Cargo.lock").read_text()
+    (stage / "Cargo.lock").write_text(lock)
+    packages = tomllib.loads(lock)["package"]
     manifest = (
         '[package]\nname="oracle"\nversion="0.0.0"\nedition="2024"\n[dependencies]\n'
     )
@@ -134,6 +174,7 @@ with tempfile.TemporaryDirectory() as tmp:
             versions, key=lambda v: tuple(map(int, v.split("+")[0].split(".")))
         )
         manifest += f'{name}="={version}"\n'
+    manifest += 'tracing-subscriber={version="0.3",default-features=false,features=["registry"]}\n'
     (stage / "Cargo.toml").write_text(manifest)
     (stage / "src").mkdir()
     (stage / "src/request.rs").write_bytes(source.read_bytes())
@@ -141,7 +182,7 @@ with tempfile.TemporaryDirectory() as tmp:
     expected = subprocess.check_output(
         ["cargo", "run", "--quiet", "--offline"], cwd=stage, text=True
     ).splitlines()
-    assert len(expected) == len(actual) == 48
+    assert len(expected) == len(actual) == 96
     for i, (a, b) in enumerate(zip(actual, expected, strict=True)):
         assert normalize(a) == normalize(b), (i, a, b)
-    print("48 request cases matched Rust, 8 compression decisions passed")
+    print("96 request cases matched Rust, 8 compression decisions passed")

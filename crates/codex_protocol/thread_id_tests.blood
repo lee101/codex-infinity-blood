@@ -1,0 +1,26 @@
+namespace codex_protocol
+
+test "thread IDs normalize all four UUID forms and retain version bits" {
+    let id = ThreadId.from_u128(0x01937c2b3d1678e1, 0xa46da1a0c83e4139)
+    let canonical = "01937c2b-3d16-78e1-a46d-a1a0c83e4139"
+    assert std.text.show(id) == canonical
+    assert std.json.encode(id) == std.json.encode(canonical)
+    for raw in [canonical.clone(), "01937C2B3D1678E1A46DA1A0C83E4139", "{$canonical}", "urn:uuid:$canonical"] {
+        let .Ok(parsed) = ThreadId.from_string(raw) else { assert false; return }
+        assert parsed == id && parsed.as_uuid() == std.Uuid.parse(canonical)?
+        assert std.Hash.hash(parsed) == std.Hash.hash(id)
+        assert std.json.decode<ThreadId>(std.json.encode(raw))? == id
+    }
+    assert std.json.decode<ThreadId>(r#""00000000-0000-0000-0000-000000000000""#)? == ThreadId.from_u128(0,0)
+}
+
+test "thread IDs reject malformed wrappers, non-ASCII bytes and JSON type coercion" {
+    let id = "01937c2b-3d16-78e1-a46d-a1a0c83e4139"
+    for bad in ["", " $id", "URN:UUID:$id", "{$id]", "01937c2b3d1678e1a46da1a0c83e41é", "{01937c2b3d1678e1a46da1a0c83e4139}"] {
+        assert ThreadId.from_string(bad) is .Err(_)
+        assert (try std.json.decode<ThreadId>(std.json.encode(bad))) is .Err(_)
+    }
+    for json in ["0", "null", "{}", "true", "[]"] {
+        assert (try std.json.decode<ThreadId>(json)) is .Err(_)
+    }
+}

@@ -1,0 +1,26 @@
+namespace agent_path_probe
+
+priv fn describe(p:codex_protocol.AgentPath) -> Vec<str> {
+    let root = p.is_root()
+    [p.as_str().to_owned(),p.name().to_owned(),"$root",std.json.encode(p)]
+}
+
+priv fn run(row:Vec<str>) -> Vec<str> fails { codex_protocol.AgentPathError } {
+    let base = codex_protocol.AgentPath.from_string(row[1])?
+    let arg = row[2]
+    if row[0] == "parse" { return describe(codex_protocol.AgentPath.from_string(arg)?) }
+    if row[0] == "join" { return describe(base.join(arg)?) }
+    if row[0] == "resolve" { return describe(base.resolve(arg)?) }
+    assert row[0] == "json"
+    let path = std.json.decode<codex_protocol.AgentPath>(arg) catch { _ => { return ["invalid"] } }
+    describe(path)
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let cases = std.json.decode<Vec<Vec<str>>>(std.sys.Stdio.read_all_bytes(16777216)?.to_str()?)?
+    for row in cases {
+        let result = run(row) catch { e => { let errors:Vec<str> = ["$e"]; move errors } }
+        let line = std.json.encode(result)
+        std.sys.Stdio.write_out("$line\n")?
+    }
+}
