@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, model defaults and
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-The connector, response and OSS libraries require the [service-aware translator](https://github.com/lee101/rust2blood/pull/1)
+To regenerate the libraries, use [rust2blood 59bef51](https://github.com/lee101/rust2blood/commit/59bef51f4d3d30ea7de61217e707949d31fd1fef)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -40,6 +40,22 @@ translating the orchestration code does not translate its network clients.
 The standalone response diagnostics library embeds its generated HTTP
 header types. The CLI shares the HTTP client's types instead. Generation
 checks the two implementations for an exact match before sharing them.
+
+## Native protocol and WebSocket helpers
+
+[`codex_protocol`](crates/codex_protocol/) implements compensated rollout
+budget sums, request country normalization and tool name ordering and display.
+Check `is_omitted()` before emitting a country field: omitted and explicitly
+unknown countries both encode as JSON null when serialized on their own.
+These helpers complement the generated wire codecs, not the full protocol.
+
+[`codex_websocket_auth`](crates/codex_websocket_auth/) validates settings,
+loads credentials from absolute Unix paths and checks capability tokens or
+HS256 bearer tokens. The caller supplies the parsed Authorization header,
+socket loopback classification and filesystem/clock capabilities. This library
+does not open a listener or enable authentication in the CLI. It rejects
+duplicate JWT object keys and requires canonical unpadded base64url.
+Neither library counts as a complete Cargo translation.
 
 ## Client and streaming
 
@@ -985,7 +1001,9 @@ the Rust source directory. Full regeneration also uses this compiler
 for the core fragment, but still needs the Rust translator for libraries,
 including the four string helpers in `port.tsv`.
 
-Use Python 3.10+, a 64-bit Rust 1.99+ toolchain and Blood 0.0.24. The
+Use Python 3.11+, a 64-bit Rust toolchain and Blood 0.0.24. For exact
+regeneration use Rust nightly-2026-11-08: Rust's Unicode debug escape
+tables affect the cached string and execution policy sources. The
 [compiler](https://github.com/lee101/rust2blood) and
 [Codex Infinity](https://github.com/lee101/codex-infinity) are separate repositories.
 From a fresh checkout of this project, fetch the matching revisions into
@@ -994,9 +1012,10 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach ff8465a8289a7edf058a79498f5e21d3a7cc1610
+git -C ../rust2blood checkout --detach 59bef51f4d3d30ea7de61217e707949d31fd1fef
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
-git -C ../codex-infinity checkout --detach 9364c1d1bd49461a88243773e2a4627d1e1cb424
+git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
+export RUSTUP_TOOLCHAIN=nightly-2026-11-08
 cargo build --locked --release --manifest-path ../rust2blood/Cargo.toml
 make generate
 make idea-parity check test
@@ -1881,7 +1900,10 @@ default headers once. Routed dispatch leaves the draft for the host pool. The tr
 adapter requires the original authorized destination and POST method. It
 only accepts content type and encoding from the draft. The two optional account selectors and API key are supplied separately.
 
-Run `make request-draft-parity` for 96 buffered and 8 streaming comparisons
+The public `RequestBuilder` methods consume and return the builder. They
+preserve the first build error across subsequent header, body, query,
+timeout, version and redirect updates. Run `make request-draft-parity`
+for 96 buffered and 8 streaming comparisons
 with the Rust builder and reqwest. The offline probe checks URL credentials,
 repeated headers, query pairs, body replacement, invalid inputs, binary
 chunk boundaries and whether a stream is replayable. Blood tests cover

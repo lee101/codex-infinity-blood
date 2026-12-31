@@ -1,0 +1,37 @@
+namespace codex_protocol
+
+test "rollout accounting recovers small receipts and never mutates a rejected balance" {
+    let base = BudgetUnitsSum.default().checked_add(9007199254740992.0) ?? BudgetUnitsSum.default()
+    let small = base.checked_add(1.0) ?? BudgetUnitsSum.default()
+    assert small.total() == 9007199254740992.0
+    let next = small.checked_add(1.0) ?? BudgetUnitsSum.default()
+    assert next.total() == 9007199254740994.0
+    assert next.checked_add(-1.0) is .None
+    let large = BudgetUnitsSum.default().checked_add(1.0e308) ?? BudgetUnitsSum.default()
+    assert large.checked_add(1.0e308) is .None
+    assert large.total() == 1.0e308
+}
+
+test "request country distinguishes missing provenance from explicit unknown" {
+    let missing = RequestCountry.default()
+    assert missing.is_omitted() && missing.json() == "null"
+    let unknown = RequestCountry.from_iso_code(" xX ") ?? missing
+    assert !unknown.is_omitted() && unknown.json() == "null"
+    assert (RequestCountry.from_iso_code("　nZ\t") ?? missing).json() == r#""NZ""#
+    assert (RequestCountry.from_iso_code("t1") ?? missing).json() == r#""T1""#
+    for bad in ["","A","1x","T2","A B","é","ß","USA"] {
+        assert RequestCountry.from_iso_code(bad) is .None
+    }
+}
+
+test "tool identity preserves the namespace split even when display matches" {
+    let plain = ToolName.plain("read")
+    let named = ToolName.namespaced("functions","read")
+    assert plain != named && plain.with_default_namespace() == named
+    assert ToolName.namespaced("","read").with_default_namespace() == named
+    assert std.text.show(plain) == "read" && std.text.show(named) == "read"
+    let mcp = ToolName.namespaced("mcp__","read")
+    assert std.text.show(mcp) == "mcp__read"
+    assert ToolName.plain("mcp__") < mcp && mcp < ToolName.namespaced("mcp__","write")
+    assert std.json.encode(plain) == r#"{"name":"read","namespace":null}"#
+}

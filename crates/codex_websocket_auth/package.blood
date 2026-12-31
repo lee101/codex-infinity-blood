@@ -1,0 +1,6 @@
+Package {
+    name: "codex_websocket_auth"
+    version: "0.1.0"
+    deps: []
+    caps: []
+}

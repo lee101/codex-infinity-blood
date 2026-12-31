@@ -1,0 +1,90 @@
+namespace codex_websocket_auth
+
+test "disabled policy warns only on non-loopback addresses" {
+    provide { std.sys.MemFs } {
+        let args = WebsocketAuthArgs {}
+        let p = policy_from_settings(args.try_into_settings()?)?
+        assert !is_unauthenticated_non_loopback_listener(true,p)
+        assert is_unauthenticated_non_loopback_listener(false,p)
+        authorize_upgrade_at(.None,p,0)?
+    }
+}
+
+test "CLI mode and credential sources are exclusive" {
+    let a = WebsocketAuthArgs { ws_token_file:.Some("relative") }
+    assert (try a.try_into_settings()) is .Err(.MissingMode)
+    a.ws_auth = .Some(.CapabilityToken)
+    assert (try a.try_into_settings()) is .Err(.RelativePath)
+    a.ws_token_sha256 = .Some("no")
+    assert (try a.try_into_settings()) is .Err(.MultipleSources)
+    a.ws_token_file = .None
+    assert (try a.try_into_settings()) is .Err(.InvalidDigest)
+    a.ws_token_sha256 = .None
+    assert (try a.try_into_settings()) is .Err(.MissingSource)
+    a.ws_issuer = .Some(" ")
+    assert (try a.try_into_settings()) is .Err(.WrongMode)
+    a.ws_auth = .Some(.SignedBearerToken)
+    assert (try a.try_into_settings()) is .Err(.MissingSecret)
+}
+
+test "capability files trim Unicode whitespace before hashing" {
+    provide { std.sys.MemFs } {
+        let args = WebsocketAuthArgs { ws_auth:.Some(.CapabilityToken), ws_token_file:.Some("/fixture") }
+        let s = args.try_into_settings()?
+        assert (try policy_from_settings(s)) is .Err(.ReadSecret)
+        std.sys.write_text("/fixture","　\n")?
+        assert (try policy_from_settings(s)) is .Err(.EmptySecret)
+        std.sys.write_text("/fixture","　abc　\n")?
+        let p = policy_from_settings(s)?
+        authorize_upgrade_at(.Some("Bearer abc"),p,0)?
+    }
+}
+
+test "capability token checks scheme and digest" {
+    provide { std.sys.MemFs } {
+        let a = WebsocketAuthArgs { ws_auth:.Some(.CapabilityToken),
+            ws_token_sha256:.Some(" BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD ") }
+        let p = policy_from_settings(a.try_into_settings()?)?
+        assert !is_unauthenticated_non_loopback_listener(false,p)
+        authorize_upgrade_at(.Some("BeArEr  abc "),p,0)?
+        assert (try authorize_upgrade_at(.None,p,0)) is .Err(_)
+        for raw in ["Basic abc","Bearer ","Bearer abd","Bearer abc\n","Bearer\tabc"] {
+            assert (try authorize_upgrade_at(.Some(raw.clone()),p,0)) is .Err(_)
+        }
+    }
+}
+
+priv fn signed_header(alg: str, body: str, key: str) -> Option<str> {
+    let h = std.enc.base64_str(alg,.UrlNoPad)
+    let b = std.enc.base64_str(body,.UrlNoPad)
+    let tag = std.enc.base64_str(std.crypto.hmac_sha256(key,"$h.$b"),.UrlNoPad)
+    .Some("Bearer $h.$b.$tag")
+}
+
+test "HS256 requires exp, verifies signature and enforces optional claims with inclusive skew" {
+    provide { std.sys.MemFs } {
+        let a = WebsocketAuthArgs { ws_auth:.Some(.SignedBearerToken), ws_shared_secret_file:.Some("/fixture"),
+            ws_issuer:.Some(" source "), ws_audience:.Some(" target ") }
+        let s = a.try_into_settings()?
+        assert s.max_clock_skew_seconds == 30
+        std.sys.write_text("/fixture","short")?
+        assert (try policy_from_settings(s)) is .Err(.ShortSecret)
+        let key = std.enc.hex_32(std.crypto.sha256("public unit test fixture"))
+        std.sys.write_text("/fixture"," $key\n")?
+        let p = policy_from_settings(s)?
+        let alg = r#"{"alg":"HS256"}"#
+        let claims = r#"{"exp":100,"nbf":80,"iss":"source","aud":["other","target"]}"#
+        let token = signed_header(alg,claims,key)
+        authorize_upgrade_at(token,p,130)?
+        authorize_upgrade_at(token,p,50)?
+        assert (try authorize_upgrade_at(token,p,131)) is .Err(_)
+        assert (try authorize_upgrade_at(token,p,49)) is .Err(_)
+        assert (try authorize_upgrade_at(signed_header(alg,claims,"wrong"),p,90)) is .Err(_)
+        assert (try authorize_upgrade_at(signed_header(r#"{"alg":"none"}"#,claims,key),p,90)) is .Err(_)
+        authorize_upgrade_at(signed_header(alg,r#"{"exp":100,"iss":"source","aud":"target"}"#,key),p,90)?
+        for raw in [r#"{"iss":"source","aud":"target"}"#,r#"{"exp":100,"iss":"other","aud":"target"}"#,
+            r#"{"exp":100,"iss":"source","aud":"other"}"#,r#"{"exp":1,"exp":100,"iss":"source","aud":"target"}"#] {
+            assert (try authorize_upgrade_at(signed_header(alg,raw,key),p,90)) is .Err(_)
+        }
+    }
+}

@@ -89,13 +89,38 @@ test "client compares header names without exposing values and preserves per-nam
     assert sent is .Ok(true)
 }
 
+test "builder replays header updates and preserves explicit content type when JSON replaces bytes" {
+    let url = std.url.parse("https://example.com/start?a=1#fragment")?
+    let req = HttpClient.new().post(move url)
+    let first = RequestBuilder.header(move req,"x-test",[65])
+    let replaced = RequestBuilder.headers(move first,[fixture("X-Test","B"),fixture("Content-Type","application/custom")])
+    let auth = RequestBuilder.bearer_auth(move replaced,"synthetic")
+    let bytes = RequestBuilder.body(move auth,[0])
+    let json = RequestBuilder.json(move bytes,true)
+    let versioned = RequestBuilder.version(move json,"HTTP/2.0")
+    let timed = RequestBuilder.timeout(move versioned,42)
+    let final = RequestBuilder.query(move timed,[Param { key:"a",value:"b + c" }])
+    let sent = RequestBuilder.send(move final,
+        { move built, logging =>
+            let r = built.request
+            r.url.text == "https://example.com/start?a=1&a=b+%2B+c#fragment"
+                && r.timeout_ns == .Some(42) && r.version == "HTTP/2.0"
+                && r.body == .Some(std.bytes.of_str("true"))
+                && r.headers.len() == 3 && r.headers[0].value == [66u8]
+                && r.headers[1].value == std.bytes.of_str("application/custom")
+                && r.headers[2].name == "authorization" && r.headers[2].sensitive
+        },
+        { move draft, move defaults, logging => false })
+    assert sent is .Ok(true)
+}
+
 test "defer route selection until send and never dispatch a rejected request" {
     let client = HttpClient.from_parts(.Routed { protected:true },true,[fixture("x-a","1")])
     let url = std.url.parse("https://example.com")?
     let req = client.delete(url.clone())
     assert req.protects_sensitive_headers()
-    req.draft.same_origin_redirects_only()
-    let sent = RequestBuilder.send(move req,
+    let restricted = RequestBuilder.same_origin_redirects_only(move req)
+    let sent = RequestBuilder.send(move restricted,
         { move built, logging => false },
         { move draft, move defaults, logging => logging && draft.same_origin && draft.request.method == "DELETE" && defaults.len() == 1 })
     assert sent is .Ok(true)
@@ -107,8 +132,9 @@ test "defer route selection until send and never dispatch a rejected request" {
     assert rejected is .Err(.InvalidHeader)
     let direct = HttpClient.new().post(url.clone())
     assert !direct.protects_sensitive_headers()
-    direct.draft.same_origin_redirects_only()
-    let invalid = RequestBuilder.send(move direct,
+    let unsafe = RequestBuilder.same_origin_redirects_only(move direct)
+    let later = RequestBuilder.version(move unsafe,"invalid")
+    let invalid = RequestBuilder.send(move later,
         { move built, logging => true },
         { move draft, move defaults, logging => true })
     assert invalid is .Err(.UnsafeRedirect)

@@ -149,27 +149,27 @@ pub fn main() needs { std.sys.Stdio } fails { std.Malformed, std.sys.IoError } {
         std.sys.Stdio.write_out("$row\n")?
         for i in 0..12 {
             let builder = codex_http_client.request_draft.HttpClient.new().post(std.url.parse(url)?)
-            if i == 1 { builder.draft.header("Authorization",std.bytes.of_str("Bearer appended"),false) }
+            if i == 1 { builder = codex_http_client.request_draft.RequestBuilder.header(move builder,"Authorization",std.bytes.of_str("Bearer appended"),false) }
             if i == 2 || i == 3 {
-                builder.draft.header("Authorization",std.bytes.of_str("first"),false)
+                builder = codex_http_client.request_draft.RequestBuilder.header(move builder,"Authorization",std.bytes.of_str("first"),false)
                 let h: Vec<codex_http_client.redirect.Header> = [field("authorization","Bearer replacement"),field("Content-Type","application/custom+json")]
                 if i == 3 { h.push(field("Authorization","second")) }
-                builder.draft.headers(move h)
-                builder.draft.header("authorization",std.bytes.of_str("last"),false)
+                builder = codex_http_client.request_draft.RequestBuilder.headers(move builder,move h)
+                builder = codex_http_client.request_draft.RequestBuilder.header(move builder,"authorization",std.bytes.of_str("last"),false)
             }
-            if i == 4 { builder.draft.header("content-type",std.bytes.of_str("custom"),false); builder.draft.headers([]) }
-            if i == 5 { builder.draft.json(true) }
-            if i == 6 { builder.draft.bearer_auth("token") }
+            if i == 4 { builder = codex_http_client.request_draft.RequestBuilder.header(move builder,"content-type",std.bytes.of_str("custom"),false); builder = codex_http_client.request_draft.RequestBuilder.headers(move builder,[]) }
+            if i == 5 { builder = codex_http_client.request_draft.RequestBuilder.json(move builder,true) }
+            if i == 6 { builder = codex_http_client.request_draft.RequestBuilder.bearer_auth(move builder,"token") }
             if i == 7 {
-                builder.draft.query([codex_http_client.request_draft.Param {key:"a b",value:"猫+~"},codex_http_client.request_draft.Param {key:"a b",value:"&=%"}])
+                builder = codex_http_client.request_draft.RequestBuilder.query(move builder,[codex_http_client.request_draft.Param {key:"a b",value:"猫+~"},codex_http_client.request_draft.Param {key:"a b",value:"&=%"}])
             }
-            if i == 8 { builder.draft.query([]) }
-            if i == 9 { builder.draft.header("bad name",std.bytes.of_str("a"),false); builder.draft.json(true) }
-            if i == 10 { builder.draft.bearer_auth("bad\nvalue") }
-            if i == 11 { builder.draft.same_origin_redirects_only() }
-            builder.draft.json(Payload {query:"test"})
-            builder.draft.timeout(7000000000)
-            builder.draft.version("HTTP/2.0")
+            if i == 8 { builder = codex_http_client.request_draft.RequestBuilder.query(move builder,[]) }
+            if i == 9 { builder = codex_http_client.request_draft.RequestBuilder.header(move builder,"bad name",std.bytes.of_str("a"),false); builder = codex_http_client.request_draft.RequestBuilder.json(move builder,true) }
+            if i == 10 { builder = codex_http_client.request_draft.RequestBuilder.bearer_auth(move builder,"bad\nvalue") }
+            if i == 11 { builder = codex_http_client.request_draft.RequestBuilder.same_origin_redirects_only(move builder) }
+            builder = codex_http_client.request_draft.RequestBuilder.json(move builder,Payload {query:"test"})
+            builder = codex_http_client.request_draft.RequestBuilder.timeout(move builder,7000000000)
+            builder = codex_http_client.request_draft.RequestBuilder.version(move builder,"HTTP/2.0")
             let .Ok(.Some(built)) = codex_http_client.request_draft.RequestBuilder.send(move builder,
                 { move request, logging => Option<codex_http_client.request_draft.Built>.Some(move request) },
                 { move draft, move defaults, logging => .None }) else { std.sys.Stdio.write_out("null\n")?; continue }
@@ -204,6 +204,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.Malformed, std.sys.IoError } {
 
 with tempfile.TemporaryDirectory() as tmp:
     stage = Path(tmp)
+    shutil.copyfile(root / "Cargo.lock", stage / "Cargo.lock")
     (stage / "src").mkdir()
     shutil.copyfile(source / "request_draft.rs", stage / "src/request_draft.rs")
     (stage / "src/main.rs").write_text(rust)

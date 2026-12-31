@@ -2,7 +2,7 @@
 
 **56 of 182** packages passed the standalone translation and link audit. **126** still need work. A passing translation does not prove runtime equivalence.
 
-Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 37a8e78e09](https://github.com/lee101/rust2blood/tree/37a8e78e093e1af50f4b6825bf159a4c13a46cd0)
+Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 59bef51f4d](https://github.com/lee101/rust2blood/tree/59bef51f4d3d30ea7de61217e707949d31fd1fef)
 
 Rebuild this snapshot with `make port-status`. The audit uses the OpenSSL adapter. It checks Cargo membership, portable sources, linking and a TLS runtime probe.
 
@@ -12,6 +12,8 @@ These packages expose selected behavior in Blood. They are still listed as pendi
 
 - [`codex-client`](crates/codex_client/)
 - [`codex-http-client`](crates/codex_http_client/)
+- [`codex-protocol`](crates/codex_protocol/)
+- [`codex-websocket-auth`](crates/codex_websocket_auth/)
 
 ## Most frequent unresolved workspace dependencies
 
@@ -180,7 +182,7 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-plugin-host` | codex-utils-pty |
 | `codex-plugin-materialization` | codex-api, codex-app-server-protocol, codex-config, codex-features, codex-http-client, codex-login, codex-model-provider, codex-plugin, codex-plugin-archive-verification, codex-runtime-agent-instance |
 | `codex-prompts` | codex-git-utils, codex-guardian-context, codex-protocol |
-| `codex-protocol` | codex-http-client, codex-utils-image |
+| [`codex-protocol`](crates/codex_protocol/) | codex-http-client, codex-utils-image |
 | `codex-queue-extension` | codex-core, codex-extension-api, codex-protocol, codex-thread-store, codex-user-input |
 | `codex-realtime-webrtc` | codex-utils-pty |
 | `codex-responses-api-proxy` | codex-http-client |
@@ -211,7 +213,7 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-v8-poc` | External dependencies |
 | `codex-voice-host` | codex-realtime-webrtc |
 | `codex-web-search-extension` | codex-api, codex-core, codex-extension-api, codex-http-client, codex-login, codex-model-provider, codex-model-provider-info, codex-protocol, codex-tools |
-| `codex-websocket-auth` | External dependencies |
+| [`codex-websocket-auth`](crates/codex_websocket_auth/) | External dependencies |
 | `codex-websocket-client` | codex-http-client |
 | `codex-windows-sandbox` | unsupported custom build script |
 | `codex-windows-sandbox-service` | codex-cloud-config, codex-config, codex-core, codex-windows-sandbox |
