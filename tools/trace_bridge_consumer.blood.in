@@ -1,0 +1,17 @@
+namespace bridge_probe
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Threads, std.sys.Clock, std.sys.Net } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let bridge = codex_otel_trace_websocket.TraceWebSocket.start(args[0])?
+    defer codex_otel_trace_websocket.TraceWebSocket.close(move bridge)
+    provide { std.tasks.PoolTasks } {
+        scope {
+            let waiter = fork { bridge.wait_for_failure() catch { _ => {} } }
+            std.tasks.Task.cancel(move waiter)
+        }
+    }
+    let url = bridge.exporter_endpoint()
+    let addr = bridge.listen_addr().text()
+    std.sys.Stdio.write_out("$url\n$addr\n")?
+    let input = std.bytes.Bytes.new()
+    let _ = std.sys.Stdio.read_in(mut input)?
+}

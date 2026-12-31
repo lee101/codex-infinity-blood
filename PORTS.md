@@ -1,8 +1,8 @@
 # Cargo workspace port status
 
-**63 of 182** packages passed the standalone translation and link audit. **119** still need work. A passing translation does not prove runtime equivalence.
+**64 of 182** packages passed the standalone translation and link audit. **118** still need work. A passing translation does not prove runtime equivalence.
 
-Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 462dba2e88](https://github.com/lee101/rust2blood/tree/462dba2e88981ed5d626958b532a876c70a6e3c2)
+Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood c2e62f0df5](https://github.com/lee101/rust2blood/tree/c2e62f0df5d2fe9a5a7598efc0b6d9c076256c1b)
 
 Rebuild this snapshot with `make port-status`. The audit uses the OpenSSL adapter. It checks Cargo membership, portable sources, linking and a TLS runtime probe.
 
@@ -55,6 +55,7 @@ Counts show how many package reports name each dependency, not how many will pas
 - [`codex-mermaid`](crates/codex_mermaid/)
 - [`codex-multi-env-copy-file`](crates/codex_multi_env_copy_file/)
 - [`codex-network-policy-types`](crates/codex_network_policy_types/)
+- [`codex-otel-trace-websocket`](crates/codex_otel_trace_websocket/)
 - [`codex-process-hardening`](crates/codex_process_hardening/)
 - [`codex-protocol-test-support`](crates/codex_protocol_test_support/)
 - [`codex-response-debug-context`](crates/codex_response_debug_context/)
@@ -127,7 +128,7 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-cloud-client` | codex-http-client, codex-websocket-client |
 | `codex-cloud-config` | codex-backend-client, codex-config, codex-exec-server, codex-http-client, codex-keyring-store, codex-login, codex-otel, codex-protocol, codex-rmcp-client |
 | `codex-code-mode` | codex-code-mode-protocol, codex-http-client, codex-otel, codex-protocol |
-| `codex-code-mode-host` | codex-code-mode-protocol, codex-code-mode-runtime, codex-otel, codex-otel-trace-websocket, codex-protocol |
+| `codex-code-mode-host` | codex-code-mode-protocol, codex-code-mode-runtime, codex-otel, codex-protocol |
 | `codex-code-mode-protocol` | unsupported custom build script |
 | `codex-code-mode-runtime` | codex-code-mode-protocol, codex-plugin-host, codex-protocol, codex-utils-audio |
 | `codex-config` | codex-features, codex-file-system, codex-git-utils, codex-http-client, codex-model-provider-info, codex-network-proxy, codex-protocol |
@@ -179,7 +180,6 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-network-proxy` | External dependencies |
 | `codex-ollama` | codex-http-client |
 | `codex-otel` | codex-api, codex-http-client, codex-model-provider-info, codex-protocol |
-| `codex-otel-trace-websocket` | External dependencies |
 | `codex-plugin` | codex-config, codex-protocol |
 | `codex-plugin-archive-verification` | codex-http-client, codex-otel |
 | `codex-plugin-host` | codex-utils-pty |

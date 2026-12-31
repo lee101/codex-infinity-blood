@@ -331,6 +331,10 @@ headers-helper-parity:
 experimental-parity:
 	python3 tools/experimental_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
+.PHONY: trace-bridge-parity
+trace-bridge-parity:
+	python3 tools/trace_bridge_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 .PHONY: git-discovery-parity
 git-discovery-parity:
 	python3 tools/git_discovery_parity.py "$(CODEX_RS)" "$(BLOOD)"

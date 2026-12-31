@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 462dba2](https://github.com/lee101/rust2blood/commit/462dba2e88981ed5d626958b532a876c70a6e3c2)
+To regenerate the libraries, use [rust2blood c2e62f0](https://github.com/lee101/rust2blood/commit/c2e62f0df5d2fe9a5a7598efc0b6d9c076256c1b)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -1042,7 +1042,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 462dba2e88981ed5d626958b532a876c70a6e3c2
+git -C ../rust2blood checkout --detach c2e62f0df5d2fe9a5a7598efc0b6d9c076256c1b
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1475,6 +1475,28 @@ HTTP status, body-read and route-aware request errors now expose
 failure does not inherit a response code. This does not supply the
 missing HTTP transport.
 
+### Linux OTEL trace bridge
+
+[`codex_otel_trace_websocket`](crates/codex_otel_trace_websocket/) forwards
+OTLP/HTTP batches as binary WebSocket messages. Start with
+`TraceWebSocket.start("ws://127.0.0.1:0")` using `std.sys.Net`, `std.sys.Clock`
+and `std.sys.Threads`. Use `exporter_endpoint()` for the HTTP exporter and
+`listen_addr()` for the WebSocket subscriber. The bridge rejects WebSocket
+requests with an Origin header. It is not an authenticated endpoint.
+
+Unlike Rust, this port accepts only IPv4 loopback. One nonblocking worker
+serves both listeners. Delivery is best effort: new subscribers receive
+no history, and lagging subscribers can miss batches beyond the 1,024-slot
+buffer. The HTTP body limit is 2 MiB; inbound WebSocket frames and messages
+are limited to 4 MiB. The host can supervise `wait_for_failure()` in a task.
+Flush the exporter before `TraceWebSocket.close(move bridge)`; close stops
+the worker without draining pending batches.
+
+`make trace-bridge-parity` requires Python websockets 15+ and cached Cargo
+dependencies. It compares live Rust and Blood listeners, including binary
+fanout, chunked uploads, rejected upgrades, port conflicts and rebinding.
+This does not port the code-mode host or the general-purpose HTTP client.
+
 ### Linux Git-root discovery
 
 [`codex_utils_git_discovery`](crates/codex_utils_git_discovery/) locates
@@ -1566,9 +1588,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [63 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [64 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 62 local libraries include codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+The 63 local libraries include codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),

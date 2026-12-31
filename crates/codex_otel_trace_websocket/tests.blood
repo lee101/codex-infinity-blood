@@ -1,0 +1,97 @@
+namespace codex_otel_trace_websocket
+
+test "lag drops only overwritten batches and reclaims delivered data" {
+    let bus = broadcast()
+    for i in 0..1027 {
+        let text = "$i"
+        publish(mut bus,text)
+    }
+    assert bus.first == 3 && bus.next == 1027 && bus.batches.len() == 1024
+    assert bus.batches[3].view_of().eq(b"\x82\x013")
+    assert bus.batches[2].view_of().eq(b"\x82\x041026")
+    discard_before(mut bus,1026)
+    assert bus.batches[3].is_empty() && !bus.batches[2].is_empty()
+}
+
+test "upgrade computes the RFC handshake and refuses browser origins" {
+    let nonce = std.enc.base64_str("the sample nonce",.Standard)
+    let get = "GET /?viewer HTTP/1.1\r\nHost: localhost\r\nConnection: Keep-Alive, uPgRaDe\r\nUPGRADE: WebSocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: $nonce"
+    assert parse_head(get,true).action is .Upgrade("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+    assert parse_head("$get\r\noRiGiN:\t",true).action is .Reject(403)
+    assert parse_head("$get\r\nContent-Length: 1",true).action is .Reject(400)
+    assert parse_head("GET / HTTP/1.1",true).action is .Reject(400)
+    assert parse_head("POST / HTTP/1.1",true).action is .Reject(405)
+    assert parse_head("GET /other HTTP/1.1",true).action is .Reject(404)
+}
+
+test "OTLP head selects one body framing, enforces size and controls continue" {
+    let post = "POST /v1/traces?resource=1 HTTP/1.1\r\nHost: localhost\r\nExpect: 100-Continue"
+    let h = parse_head("$post\r\nContent-Length:\t2097152 ",false)
+    assert h.action is .Export(2097152) && !h.close && h.expect_continue
+    let c = parse_head("$post\r\nTransfer-Encoding: Chunked\r\nConnection: close",false)
+    assert c.action is .Chunked && c.close && c.expect_continue
+    assert !parse_head(post,false).expect_continue
+    assert parse_head("$post\r\nContent-Length: 2097153",false).action is .Reject(413)
+    assert parse_head("POST /v1/traces HTTP/1.0",false).close
+    assert parse_head("GET /v1/traces HTTP/1.1",false).action is .Reject(405)
+    assert parse_head("POST / HTTP/1.1",false).action is .Reject(404)
+    for field in ["Content-Length: -1","Content-Length: +2","Content-Length: 3\r\nContent-Length: 4",
+        "Content-Length: 3\r\nTransfer-Encoding: chunked","Transfer-Encoding: chunked\r\nContent-Length: 0",
+        "Transfer-Encoding: gzip","Content-Length : 3","X-Key: value\nOther: data"] {
+        assert parse_head("$post\r\n$field",false).action is .Reject(400)
+    }
+}
+
+test "masked partial ping with text split into fragments" {
+    let f = frames()
+    let input = std.bytes.Bytes.new()
+    let output = std.bytes.Bytes.new()
+    input.push_bytes(b"\x01\x81\x00\x00\x00\x00\xc3\x89\x82\x01\x02\x03")
+    assert receive_frames(mut f,mut input,mut output)
+    assert input.len() == 5 && output.len() == 0
+    input.push_bytes(b"\x04\x69\x6b\x80\x81\x00\x00\x00\x00\xa9")
+    assert receive_frames(mut f,mut input,mut output)
+    assert output.view_of().eq(b"\x8a\x02hi")
+    assert f.opcode == 0 && input.is_empty()
+    input.push_bytes(b"\x88\x82\x01\x00\x00\x00\x02\xe8")
+    assert !receive_frames(mut f,mut input,mut output)
+    assert output.view_of().eq(b"\x8a\x02hi\x88\x02\x03\xe8")
+}
+
+test "invalid framing" {
+    for s in ["8100","8280","838000000000","808000000000","098000000000","88fe","82fe0001","82ff0000000000400001","818100000000ff","88810000000000","88820000000003ed","88830000000003e8ff","018000000000828000000000"] {
+        let input = std.bytes.Bytes.new()
+        let f = frames()
+        let output = std.bytes.Bytes.new()
+        input.push_hex_decoded(s)?
+        if s == "8280" {
+           assert receive_frames(mut f,mut input,mut output)
+           assert input.len() == 2
+        } else {
+           assert !receive_frames(mut f,mut input,mut output)
+           assert output.len() == 4 && output.byte(0) == 136
+        }
+    }
+}
+
+test "size encoding" {
+    for n in [0u64,1u64,125u64,126u64,65535u64,65536u64,4194304u64] {
+        let b = std.bytes.Bytes.zeroed(n)
+        let wire = binary_frame(b.view_of())
+        let header:u64 = if n < 126 { 2 } else if n <= 65535 { 4 } else { 10 }
+        assert wire.byte(0) == 0x82 && wire.len() == header+n
+        let input = std.bytes.Bytes.new()
+        input.push_byte(2)
+        input.push_byte(wire.byte(1) | 128)
+        input.push_bytes(wire.view_range(2,header))
+        input.push_u32_be(0)
+        input.push_bytes(b.view_of())
+        let f = frames()
+        let output = std.bytes.Bytes.new()
+        assert receive_frames(mut f,mut input,mut output)
+        assert f.size == n && input.is_empty()
+        input.push_bytes(b"\x80\x81\x00\x00\x00\x00\x00")
+        let result = receive_frames(mut f,mut input,mut output)
+        assert result == (n < 4194304)
+    }
+}
