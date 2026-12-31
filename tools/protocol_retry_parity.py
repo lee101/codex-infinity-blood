@@ -51,6 +51,23 @@ serde_json="1"
 
 
 def cases():
+    # Parse the whole Value before classifying codes, including unused fields.
+    for mode, status, code in (
+        ("unexpected", 401, "runtime_instance_paused"),
+        ("http", 401, "runtime_instance_paused"),
+        ("http", 403, "inference_hook_denied"),
+        ("http", 404, "model_not_found"),
+        ("http", 429, "flex_unavailable"),
+        ("http", 503, "policy_capacity_unavailable"),
+    ):
+        for suffix in ("\ud800", "\udfff", "\ud800x\udfff", "😀", r"\ud800"):
+            body = json.dumps({"error": {"code": code}, "extra": suffix})
+            yield mode, status, body, None
+    header = base64.b64encode(b'{"error":{"code":"runtime_instance_revoked"}}')
+    yield "http", 401, r'{"extra":"\ud800"}', header.decode()
+    for suffix in ("\ud800", "\udfff", "😀", r"\ud800"):
+        payload = json.dumps({"error": {"code": "runtime_instance_revoked"}, "extra": suffix})
+        yield "http", 401, "{}", base64.b64encode(payload.encode()).decode()
     for kind in (
         "websocket",
         "capacity",

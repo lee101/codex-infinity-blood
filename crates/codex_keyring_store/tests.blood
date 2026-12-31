@@ -1,0 +1,111 @@
+namespace codex_keyring_store
+
+// Only synthetic account names and item handles. No native storage is opened.
+priv layer Fixture(scenario:str,closed:std.sync.Mutex<u64>):KeyringApi {
+    fn open(service:str,account:str) -> Result<Entry,KeyringError> {
+        assert service == "fixture" && account == "test"
+        if scenario == "open" { return .Err(.NoEntry) }
+        let target:Option<str> = if scenario == "native" { .None } else { .Some("default") }
+        .Ok(Entry { id:42, secret_service_target:move target })
+    }
+    fn close(id:u64) { assert id == 42; closed.with { mut n => n += 1 } }
+    fn get_password(id:u64) -> Result<str,KeyringError> {
+        assert scenario == "native" || scenario == "display"
+        .Ok("direct")
+    }
+    fn set_password(id:u64,value:str) -> Result<(),KeyringError> {
+        assert id == 42 && value == "sample"
+        .Err(.NoEntry)
+    }
+    fn delete_credential(id:u64) -> Result<(),KeyringError> { .Err(.NoEntry) }
+    fn connect_dh(id:u64) -> Result<(),NativeError> {
+        assert id == 42 && scenario != "display" && scenario != "native"
+        if scenario == "offline" { return .Err(NativeError { message:"offline", causes:[.Unavailable] }) }
+        .Ok(())
+    }
+    fn search(id:u64,scope:Search) -> Result<Matches,KeyringError> {
+        match scope {
+            .AllCollections { service,username,target } => {
+                assert service == "fixture" && username == "test" && target == "default"
+                if scenario == "locked" { return .Ok(Matches { locked:[3] }) }
+                if scenario == "multiple" { return .Ok(Matches { unlocked:[2], locked:[3] }) }
+                .Ok(Matches {})
+            },
+            .DefaultCollection { service,username } => {
+                assert service == "fixture" && username == "test"
+                assert scenario == "legacy" || scenario == "missing"
+                if scenario == "legacy" { return .Ok(Matches { unlocked:[9] }) }
+                .Ok(Matches {})
+            }
+        }
+    }
+    fn credential_from_item(id:u64,item:u64) -> Result<(),KeyringError> {
+        assert scenario == "multiple" && (item == 2 || item == 3)
+        .Ok(())
+    }
+    fn ensure_unlocked(id:u64,item:u64) -> Result<(),KeyringError> {
+        if item == 3 { return .Err(.NoStorageAccess(NativeError { message:"denied", causes:[.Locked] })) }
+        assert item == 9
+        .Ok(())
+    }
+    fn item_password(id:u64,item:u64) -> Result<str,KeyringError> {
+        assert scenario == "legacy" && item == 9
+        .Ok("legacy")
+    }
+}
+
+priv fn exercise(scenario:str,closed:std.sync.Mutex<u64>) {
+    provide { Fixture(scenario,closed) } {
+        let result = load_entry("fixture","test",scenario == "display")
+        match scenario {
+            "native" => { assert result is .Ok(.Some("direct")) },
+            "display" => { assert result is .Ok(.Some("direct")) },
+            "legacy" => { assert result is .Ok(.Some("legacy")) },
+            "missing" => { assert result is .Ok(.None) },
+            _ => {
+                let .Err(e) = result else { assert false; return }
+                if scenario == "locked" { assert e.io_kind() == "WouldBlock" }
+                if scenario == "offline" { assert e.io_kind() == "NotConnected" }
+                if scenario == "open" { assert e.source() is .Some(.NoEntry) }
+                if scenario == "multiple" {
+                    assert e.message() == "Entry is matched by 2 credentials" && e.source() is .None
+                }
+            }
+        }
+    }
+}
+
+test "headless access checks locked and legacy items and closes every opened entry" {
+    for scenario in ["native","display","legacy","missing","locked","offline","multiple","open"] {
+        let closed = std.sync.Mutex.new<u64>(0)
+        exercise(scenario,closed)
+        let expected:u64 = if scenario == "open" { 0 } else { 1 }
+        assert std.sync.Mutex.into_inner(move closed) == expected
+    }
+}
+
+priv fn native_calls(closed:std.sync.Mutex<u64>) needs { std.sys.Env } {
+    provide { Fixture("native",closed) } {
+        let store = DefaultKeyringStore {}
+        assert store.load("fixture","test") is .Ok(.Some("direct"))
+        assert store.save("fixture","test","sample") is .Err(_)
+        assert store.delete("fixture","test") is .Ok(false)
+    }
+}
+
+test "NoEntry on save is an error; on delete it is false" {
+    let closed = std.sync.Mutex.new<u64>(0)
+    provide { std.sys.Host } { native_calls(closed) }
+    assert std.sync.Mutex.into_inner(move closed) == 3
+}
+
+test "deleted mock handles stay detached from recreated accounts" {
+    let s = MockKeyringStore.default()
+    let c = s.credential("test")
+    assert c.set_password(s,"old") is .Ok(_)
+    assert s.delete("svc","test") is .Ok(true)
+    assert s.save("other","test","new") is .Ok(_)
+    assert c.get_password(s) is .Err(.NoEntry)
+    assert s.saved_value("test") == .Some("new")
+    MockKeyringStore.close(move s)
+}

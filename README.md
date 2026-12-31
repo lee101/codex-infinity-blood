@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 922747c](https://github.com/lee101/rust2blood/commit/922747cefba56bf2ecdae96713e56a7bdbf07001)
+To regenerate the libraries, use [rust2blood e198284](https://github.com/lee101/rust2blood/commit/e198284216560f3d005695f6a9cd8bdfe3fd82f6)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -110,6 +110,11 @@ a bare HTTP 429 maps to `RetryLimit`, which needs server advice, while
 denials remain terminal even with advice. An expired deadline means zero
 delay, not fresh backoff. The caller owns retry budgets, switching transports
 and waiting for the original deadline on WebSocket fallback.
+
+Retry classification rejects JSON with unpaired UTF-16 surrogate escapes
+before considering an error code, including in base64 `x-error-json`.
+The body and header are independent: rejection of one does not discard a
+valid code in the other.
 
 `make protocol-retry-parity` builds the upstream `codex-api` and
 `codex-protocol` offline. It compares terminal, zero, server-directed and
@@ -1067,7 +1072,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 922747cefba56bf2ecdae96713e56a7bdbf07001
+git -C ../rust2blood checkout --detach e198284216560f3d005695f6a9cd8bdfe3fd82f6
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1542,6 +1547,23 @@ children. This differs from Rust's detached threads and Tokio notifications.
 filesystem lookups including repository changes and checks the Blood
 worker limit and cancellation using blocked child processes.
 
+### Keyring store on GNU/Linux
+
+[`codex_keyring_store`](crates/codex_keyring_store/) separates the
+`KeyringStore` policy from OS access. Supply a `KeyringApi` layer and
+`NativeStore` to use the default implementation. The host owns native
+entry and Secret Service handles until `close`, including any search
+results. A direct Secret Service entry with target `default` uses a
+non-prompting read when both display variables are absent or empty.
+The host's `ensure_unlocked` must only check state, never request an unlock.
+Other backends, including persistent keyutils, use normal entry reads.
+Native errors carry typed causes; ambiguous matches retain only a count.
+
+`make keyring-parity` compares the upstream Rust store and Blood consumer
+using synthetic entries, typed failures and the public account-keyed mock.
+The mock is not a fallback. These tests do not exercise a live desktop
+keyring, kernel storage, D-Bus or credential persistence.
+
 ### Plugin load outcomes on Linux
 
 [`codex_plugin`](crates/codex_plugin/) combines loaded plugins, resolves
@@ -1685,9 +1707,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [68 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [69 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 67 local libraries include codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+The 68 local libraries include codex-keyring-store (GNU/Linux), codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),

@@ -28,6 +28,7 @@ priv fn error_code(headers: codex_http_client.request_ids.CodexHeaderMap) -> Opt
     let .Some(encoded) = headers.encoded_error_json() else { return .None }
     let bytes = std.enc.base64_decode_vec_with(encoded, .Standard, .Strict) catch { _ => { return .None } }
     let text = std.text.from_utf8_slice(bytes) catch { _ => { return .None } }
+    if !paired_surrogates(text) { return .None }
     let parsed = std.json.Value.parse(text) catch { _ => { return .None } }
     let error = parsed.get("error") catch { _ => { return .None } }
     let code = error.get("code") catch { _ => { return .None } }
@@ -99,4 +100,31 @@ pub fn telemetry_api_error_message(error: ApiError) -> str {
         .PolicyCapacityUnavailable => "policy-restricted capacity unavailable",
         .FlexUnavailable => "flex capacity unavailable",
     }
+}
+
+// Blood JSON replaces lone UTF-16 surrogates with U+FFFD. Serde rejects
+// the entire document. Skip escaped backslashes so literal "\\u" survives.
+priv fn paired_surrogates(s:str) -> bool {
+    let i:u64 = 0
+    let pending = false
+    while i < s.len() {
+        if s.byte(i) != 92 {
+            if pending { return false }
+            i += 1
+            continue
+        }
+        if i+6 > s.len() || s.byte(i+1) != 117 {
+            if pending { return false }
+            i += 2
+            continue
+        }
+        let d = s.byte(i+2)
+        let n = s.byte(i+3)
+        let high = (d == 68 || d == 100) && ((n >= 56 && n <= 57) || (n >= 65 && n <= 66) || (n >= 97 && n <= 98))
+        let low = (d == 68 || d == 100) && ((n >= 67 && n <= 70) || (n >= 99 && n <= 102))
+        if pending != low { return false }
+        pending = high
+        i += 6
+    }
+    !pending
 }

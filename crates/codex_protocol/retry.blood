@@ -25,8 +25,40 @@ priv fn terminal_code(code:Option<str>) -> bool {
         s == "runtime_instance_revoked" || s == "invalid_agent_instance_assertion"
 }
 
+// Serde rejects the whole provider document for a lone UTF-16 surrogate,
+// even in an unrelated field. Blood JSON would silently substitute U+FFFD.
+pub fn parse_retry_body(body:str) -> std.json.Value {
+    if body.contains("\\u") {
+        let i:u64 = 0
+        let pending = false
+        while i < body.len() {
+            if body.byte(i) != 92 {
+                if pending { return .Null }
+                i += 1
+                continue
+            }
+            if i+1 >= body.len() || body.byte(i+1) != 117 {
+                if pending { return .Null }
+                i += 2
+                continue
+            }
+            if i+6 > body.len() { return .Null }
+            let unit:u16 = 0
+            for j in i+2..i+6 {
+                let .Some(n) = std.enc.hex_nibble(body.byte(j)) else { return .Null }
+                unit = unit*16+n.to_u16()
+            }
+            if pending != std.utf16.is_low_surrogate(unit) { return .Null }
+            pending = std.utf16.is_high_surrogate(unit)
+            i += 6
+        }
+        if pending { return .Null }
+    }
+    std.json.Value.parse(body) ?? std.json.Value.Null
+}
+
 priv fn error_code(body:str) -> Option<str> {
-    let obj = std.json.Value.parse(body) catch { _ => { return .None } }
+    let obj = parse_retry_body(body)
     let error = obj.get("error") catch { _ => { return .None } }
     let code = error.get("code") catch { _ => { return .None } }
     code.as_str()

@@ -15,6 +15,7 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-keyring-store",
     "codex-plugin",
     "codex-lmstudio",
     "codex-ollama",
@@ -154,6 +155,8 @@ def libraries(root, compiler):
             manifest += "    test_caps: [.Scheduler]\n"
         if ns == "codex_lmstudio":
             manifest += "    test_caps: [.Env, .Fs, .Process, .Stdio]\n"
+        if ns == "codex_keyring_store":
+            manifest += "    test_caps: [.Env]\n"
         if ns == "codex_response_debug_context":
             if deps:
                 raise ValueError("Unexpected response context dependencies")

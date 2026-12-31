@@ -1,0 +1,110 @@
+namespace consumer
+
+priv fn error(name:str) -> codex_keyring_store.KeyringError {
+    match name {
+        "missing" => .NoEntry,
+        "bytes" => .BadEncoding([255,254]),
+        "empty" => .Ambiguous(0),
+        "multiple" => .Ambiguous(2),
+        "length" => .TooLong("test",32),
+        "invalid" => .Invalid("test","reason"),
+        "locked" => .PlatformFailure(codex_keyring_store.NativeError {
+            message:"SS Error: object locked", causes:[.Locked] }),
+        "unavailable" => .NoStorageAccess(codex_keyring_store.NativeError {
+            message:"no secret service provider or dbus session found", causes:[.Unavailable] }),
+        "other" => .NoStorageAccess(codex_keyring_store.NativeError {
+            message:"locked timeout access denied", causes:[.Io("Other")] }),
+        "timeout" => .PlatformFailure(codex_keyring_store.NativeError {
+            message:"test", causes:[.Io("TimedOut")] }),
+        "shared" => .PlatformFailure(codex_keyring_store.NativeError {
+            message:"test", causes:[.SharedIo("PermissionDenied")] }),
+        _ => { assert false; .NoEntry }
+    }
+}
+
+priv fn details(e:codex_keyring_store.CredentialStoreError) -> str {
+    let message = e.message()
+    let source = e.source() is .Some(_)
+    let reason = e.failure_reason() ?? ""
+    let kind = e.io_kind()
+    "$message|$source|$reason|$kind"
+}
+
+// Mirror the Rust test builder's one-operation entries. Direct entries
+// must never attempt a second lookup through Secret Service.
+priv layer Fixture(name:str):codex_keyring_store.KeyringApi {
+    fn open(service:str,account:str) -> Result<codex_keyring_store.Entry,codex_keyring_store.KeyringError> {
+        assert name == account
+        if service == "open-error" { return .Err(error(name)) }
+        .Ok(codex_keyring_store.Entry { id:1 })
+    }
+    fn close(id:u64) { assert id == 1 }
+    fn get_password(id:u64) -> Result<str,codex_keyring_store.KeyringError> {
+        if name == "present" { return .Ok("sample") }
+        if name == "absent" { return .Err(.NoEntry) }
+        .Err(error(name))
+    }
+    fn set_password(id:u64,value:str) -> Result<(),codex_keyring_store.KeyringError> {
+        assert value == "sample"
+        if name == "present" || name == "absent" { return .Ok(()) }
+        .Err(error(name))
+    }
+    fn delete_credential(id:u64) -> Result<(),codex_keyring_store.KeyringError> {
+        if name == "present" { return .Ok(()) }
+        if name == "absent" { return .Err(.NoEntry) }
+        .Err(error(name))
+    }
+    fn connect_dh(id:u64) -> Result<(),codex_keyring_store.NativeError> { assert false; .Ok(()) }
+    fn search(id:u64,scope:codex_keyring_store.Search) -> Result<codex_keyring_store.Matches,codex_keyring_store.KeyringError> {
+        assert false
+        .Err(.NoEntry)
+    }
+    fn credential_from_item(id:u64,item:u64) -> Result<(),codex_keyring_store.KeyringError> { assert false; .Err(.NoEntry) }
+    fn ensure_unlocked(id:u64,item:u64) -> Result<(),codex_keyring_store.KeyringError> { assert false; .Err(.NoEntry) }
+    fn item_password(id:u64,item:u64) -> Result<str,codex_keyring_store.KeyringError> { assert false; .Err(.NoEntry) }
+}
+
+priv fn run(store:codex_keyring_store.MockKeyringStore,row:Vec<str>) -> str needs { codex_keyring_store.KeyringStore } {
+    match row[0] {
+        "default-load" => match codex_keyring_store.KeyringStore.load(row[1],row[2]) {
+            .Ok(value) => std.json.encode(value), .Err(e) => details(e)
+        },
+        "default-save" => match codex_keyring_store.KeyringStore.save(row[1],row[2],row[3]) {
+            .Ok(_) => "ok", .Err(e) => details(e)
+        },
+        "default-delete" => match codex_keyring_store.KeyringStore.delete(row[1],row[2]) {
+            .Ok(value) => std.text.show(value), .Err(e) => details(e)
+        },
+        "error" => details(codex_keyring_store.CredentialStoreError.new(error(row[3]))),
+        "inject" => { store.set_error(row[2],error(row[3])); "ok" },
+        "contains" => std.text.show(store.contains(row[2])),
+        "saved" => std.json.encode(store.saved_value(row[2])),
+        "load" => match store.load(row[1],row[2]) {
+            .Ok(value) => std.json.encode(value),
+            .Err(e) => details(e),
+        },
+        "save" => match store.save(row[1],row[2],row[3]) {
+            .Ok(_) => "ok",
+            .Err(e) => details(e),
+        },
+        "delete" => match store.delete(row[1],row[2]) {
+            .Ok(value) => std.text.show(value),
+            .Err(e) => details(e),
+        },
+        _ => { assert false; "" }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let input = std.sys.Stdio.read_all_bytes(1048576)?.to_str()?
+    let rows = std.json.decode<Vec<Vec<str>>>(input)?
+    let store = codex_keyring_store.MockKeyringStore.default()
+    let results = Vec.new<str>()
+    for row in rows {
+        provide { std.sys.Host, Fixture(row[2]), codex_keyring_store.NativeStore } {
+            results.push(run(store,row))
+        }
+    }
+    codex_keyring_store.MockKeyringStore.close(move store)
+    std.sys.Stdio.write_out(std.json.encode(results))?
+}

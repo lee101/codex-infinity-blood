@@ -1,5 +1,13 @@
 namespace codex_protocol
 
+test "malformed surrogate anywhere invalidates body but not independent identity" {
+    let bad = r#"{"error":{"code":"runtime_instance_paused"},"message":"\uD800"}"#
+    assert !is_runtime_auth_denial(401,bad,.None)
+    assert is_runtime_auth_denial(401,bad,.Some("runtime_instance_revoked"))
+    assert is_runtime_auth_denial(403,r#"{"error":{"code":"runtime_instance_paused"},"message":"\ud83D\uDE00"}"#,.None)
+    assert is_runtime_auth_denial(403,r#"{"error":{"code":"runtime_instance_paused"},"message":"\\ud800"}"#,.None)
+}
+
 test "runtime denial requires an authentication status and a terminal code" {
     let body = r#"{"error":{"code":"runtime_instance_paused"}}"#
     assert is_runtime_auth_denial(401,body,.Some("token_expired"))
