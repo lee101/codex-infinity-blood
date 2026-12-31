@@ -1,0 +1,51 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_thread_data
+
+@derive(std.Json)
+pub enum ThreadHistoryMode {
+    @std.Json(rename: "legacy") VLegacy,
+    @std.Json(rename: "paginated") VPaginated,
+}
+
+@derive(std.Json)
+pub struct ThreadExtra {
+}
+
+@derive(std.Json)
+pub struct GitInfo {
+    @std.Json(rename: "sha") pub f_sha: Option<str>
+    @std.Json(rename: "branch") pub f_branch: Option<str>
+    @std.Json(rename: "originUrl") pub f_origin_url: Option<str>
+}
+
+@derive(std.Json)
+pub struct ThreadSection {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "appearance") pub f_appearance: Option<ThreadSectionAppearance>
+}
+
+@derive(std.Json)
+pub struct ThreadSectionAppearance {
+    @std.Json(rename: "icon") pub f_icon: Option<str>
+    @std.Json(rename: "color") pub f_color: Option<str>
+}
+
+@derive(std.Json)
+pub enum TurnItemsView {
+    @std.Json(rename: "notLoaded") VNotLoaded,
+    @std.Json(rename: "summary") VSummary,
+    @std.Json(rename: "full") VFull,
+}
+
+@derive(std.Json)
+pub struct MisalignmentErrorDetails {
+    @std.Json(rename: "errorType") pub f_error_type: Option<str>
+    @std.Json(rename: "detailedExplanation") pub f_detailed_explanation: Option<str>
+    @std.Json(rename: "steer") pub f_steer: Option<MisalignmentSteer>
+    @std.Json(rename: "reviewTarget") pub f_review_target: Option<str>
+}
+
+@derive(std.Json)
+pub struct MisalignmentSteer {
+    @std.Json(rename: "message") pub f_message: str
+}

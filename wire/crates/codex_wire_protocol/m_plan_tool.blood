@@ -1,0 +1,22 @@
+namespace codex_wire_protocol.m_plan_tool
+
+@derive(std.Json)
+pub enum StepStatus {
+    @std.Json(rename: "pending") VPending,
+    @std.Json(rename: "in_progress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct PlanItemArg {
+    @std.Json(rename: "step") pub f_step: str
+    @std.Json(rename: "status") pub f_status: StepStatus
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct UpdatePlanArgs {
+    @std.Json(rename: "explanation") pub f_explanation: Option<str>
+    @std.Json(rename: "plan") pub f_plan: Vec<PlanItemArg>
+}

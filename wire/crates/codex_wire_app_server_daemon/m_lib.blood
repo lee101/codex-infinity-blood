@@ -1,0 +1,8 @@
+namespace codex_wire_app_server_daemon.m_lib
+
+@derive(std.Json)
+pub enum UpdateStatus {
+    @std.Json(rename: "updated") VUpdated,
+    @std.Json(rename: "noUpdate") VNoUpdate,
+    @std.Json(rename: "unsupported") VUnsupported,
+}

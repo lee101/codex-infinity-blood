@@ -1,0 +1,59 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_model_provider
+
+@derive(std.Json)
+pub struct ModelProviderListParams {
+}
+
+@derive(std.Json)
+pub struct ModelProviderListResponse {
+    @std.Json(rename: "data") pub f_data: Vec<ModelProviderSummary>
+    @std.Json(rename: "defaultProviderId") pub f_default_provider_id: str
+    @std.Json(rename: "canChangeDefault") pub f_can_change_default: bool
+}
+
+@derive(std.Json)
+pub struct ModelProviderSummary {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "canEdit") pub f_can_edit: bool
+    @std.Json(rename: "baseUrl") pub f_base_url: Option<str>
+    @std.Json(rename: "settings") pub f_settings: ProviderSettings
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ProviderSettings {
+    @std.Json(rename: "openai") VOpenAi,
+    @std.Json(rename: "customGateway") VCustomGateway { @std.Json(rename: "auth") f_auth: GatewayAuth },
+    @std.Json(rename: "bedrock") VBedrock { @std.Json(rename: "profile") f_profile: Option<str>, @std.Json(rename: "region") f_region: Option<str> },
+    @std.Json(rename: "gcp") VGcp { @std.Json(rename: "projectId") f_project_id: Option<str>, @std.Json(rename: "location") f_location: Option<str>, @std.Json(rename: "credentialFile") f_credential_file: Option<str> },
+}
+
+@derive(std.Json)
+@std.Json(tag: "mode")
+pub enum GatewayAuth {
+    @std.Json(rename: "none") VNone,
+    @std.Json(rename: "environmentVariable") VEnvironmentVariable { @std.Json(rename: "envKey") f_env_key: str },
+    @std.Json(rename: "externallyConfigured") VExternallyConfigured { @std.Json(rename: "envKey") f_env_key: Option<str> },
+}
+
+@derive(std.Json)
+pub enum BedrockProviderId {
+    @std.Json(rename: "amazon-bedrock") VAmazonBedrock,
+    @std.Json(rename: "amazon-bedrock-runtime") VAmazonBedrockRuntime,
+}
+
+@derive(std.Json)
+pub enum GcpProviderId {
+    @std.Json(rename: "gcp") VGcp,
+}
+
+@derive(std.Json)
+pub struct ModelProviderConfigWriteResponse {
+    @std.Json(rename: "provider") pub f_provider: ModelProviderSummary
+}
+
+@derive(std.Json)
+pub struct ModelProviderDefaultSetParams {
+    @std.Json(rename: "providerId") pub f_provider_id: str
+}

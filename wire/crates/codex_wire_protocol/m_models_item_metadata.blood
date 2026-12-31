@@ -1,0 +1,5 @@
+namespace codex_wire_protocol.m_models_item_metadata
+
+@derive(std.Json, std.Eq, std.Ord, std.Hash)
+@std.Json(transparent)
+pub struct ContentItemKind { pub value: str }

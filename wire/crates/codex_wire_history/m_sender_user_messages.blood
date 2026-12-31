@@ -1,0 +1,8 @@
+namespace codex_wire_history.m_sender_user_messages
+
+@derive(std.Json)
+pub struct SenderUserMessages {
+    @std.Json(rename: "receiver_turn_id") pub f_receiver_turn_id: str
+    @std.Json(rename: "receiver_message_id") pub f_receiver_message_id: str
+    @std.Json(rename: "text") pub f_text: str
+}

@@ -1,0 +1,7 @@
+namespace codex_wire_model_provider_info.m_capabilities
+
+@derive(std.Json)
+pub enum RemoteCompactionSupport {
+    @std.Json(rename: "unsupported") VUnsupported,
+    @std.Json(rename: "v2") VV2,
+}

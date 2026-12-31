@@ -1,0 +1,19 @@
+namespace codex_wire_message_board.m_api
+
+@derive(std.Json)
+pub enum SortDirection {
+    @std.Json(rename: "NewestFirst") VNewestFirst,
+    @std.Json(rename: "OldestFirst") VOldestFirst,
+}
+
+@derive(std.Json)
+pub enum SubscriptionChange {
+    @std.Json(rename: "Subscribe") VSubscribe,
+    @std.Json(rename: "Unsubscribe") VUnsubscribe,
+}
+
+@derive(std.Json)
+pub enum ThreadSort {
+    @std.Json(rename: "created") VCreated,
+    @std.Json(rename: "activity") VActivity,
+}

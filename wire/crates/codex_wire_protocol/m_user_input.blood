@@ -1,0 +1,13 @@
+namespace codex_wire_protocol.m_user_input
+
+@derive(std.Json)
+pub struct TextElement {
+    @std.Json(rename: "byte_range") pub f_byte_range: ByteRange
+    @std.Json(rename: "placeholder") pub f_placeholder: Option<str>
+}
+
+@derive(std.Json)
+pub struct ByteRange {
+    @std.Json(rename: "start") pub f_start: u64
+    @std.Json(rename: "end") pub f_end: u64
+}

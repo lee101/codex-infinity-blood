@@ -1,0 +1,5 @@
+namespace codex_wire_utils_redacted_string.m_lib
+
+@derive(std.Json, std.Eq, std.Ord, std.Hash)
+@std.Json(transparent)
+pub struct RedactedString { pub value: str }

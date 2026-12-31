@@ -1,0 +1,8 @@
+namespace codex_wire_login.m_auth_bedrock_access_keys
+
+@derive(std.Json)
+pub struct BedrockAccessKeysAuth {
+    @std.Json(rename: "access_key_id") pub f_access_key_id: str
+    @std.Json(rename: "secret_access_key") pub f_secret_access_key: str
+    @std.Json(rename: "session_token", omit_empty: true) pub f_session_token: Option<str>
+}

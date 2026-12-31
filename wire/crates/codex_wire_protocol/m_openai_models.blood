@@ -1,0 +1,64 @@
+namespace codex_wire_protocol.m_openai_models
+
+@derive(std.Json)
+pub enum InputModality {
+    @std.Json(rename: "text") VText,
+    @std.Json(rename: "image") VImage,
+    @std.Json(rename: "audio") VAudio,
+}
+
+@derive(std.Json)
+pub struct ModelAvailabilityNux {
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct ModelServiceTier {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "description") pub f_description: str
+}
+
+@derive(std.Json)
+pub enum ModelVisibility {
+    @std.Json(rename: "list") VList,
+    @std.Json(rename: "hide") VHide,
+    @std.Json(rename: "none") VNone,
+}
+
+@derive(std.Json)
+pub enum ApplyPatchToolType {
+    @std.Json(rename: "freeform") VFreeform,
+}
+
+@derive(std.Json)
+pub enum WebSearchToolType {
+    @std.Json(rename: "text") VText,
+    @std.Json(rename: "text_and_image") VTextAndImage,
+}
+
+@derive(std.Json)
+pub enum TruncationMode {
+    @std.Json(rename: "bytes") VBytes,
+    @std.Json(rename: "tokens") VTokens,
+}
+
+@derive(std.Json)
+pub enum ToolMode {
+    @std.Json(rename: "direct") VDirect,
+    @std.Json(rename: "code_mode") VCodeMode,
+    @std.Json(rename: "code_mode_only") VCodeModeOnly,
+}
+
+@derive(std.Json)
+pub struct TruncationPolicyConfig {
+    @std.Json(rename: "mode") pub f_mode: TruncationMode
+    @std.Json(rename: "limit") pub f_limit: i64
+}
+
+@derive(std.Json)
+pub enum SkillCatalogLayout {
+    @std.Json(rename: "legacy") VLegacy,
+    @std.Json(rename: "descriptions") VDescriptions,
+    @std.Json(rename: "descriptions_and_names") VDescriptionsAndNames,
+}

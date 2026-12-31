@@ -1,0 +1,26 @@
+namespace codex_wire_plugin_host.m_protocol
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct PluginScriptError {
+    @std.Json(rename: "message") pub f_message: str
+    @std.Json(rename: "line") pub f_line: Option<u64>
+    @std.Json(rename: "column") pub f_column: Option<u64>
+    @std.Json(rename: "truncated") pub f_truncated: bool
+}
+
+@derive(std.Json)
+pub enum ReturnMode {
+    @std.Json(rename: "sync") VSync,
+    @std.Json(rename: "maybeAsync") VMaybeAsync,
+}
+
+@derive(std.Json)
+pub enum ErrorCode {
+    @std.Json(rename: "invalid_program") VInvalidProgram,
+    @std.Json(rename: "invalid_result") VInvalidResult,
+    @std.Json(rename: "execution_failed") VExecutionFailed,
+    @std.Json(rename: "execution_timed_out") VExecutionTimedOut,
+    @std.Json(rename: "quota_exceeded") VQuotaExceeded,
+    @std.Json(rename: "instance_closed") VInstanceClosed,
+}

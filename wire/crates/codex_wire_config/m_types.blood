@@ -1,0 +1,179 @@
+namespace codex_wire_config.m_types
+
+@derive(std.Json)
+pub enum AgentsOverviewGrouping {
+    @std.Json(rename: "project") VProject,
+    @std.Json(rename: "status") VStatus,
+    @std.Json(rename: "model") VModel,
+}
+
+@derive(std.Json)
+pub enum SessionPickerViewMode {
+    @std.Json(rename: "comfortable") VComfortable,
+    @std.Json(rename: "dense") VDense,
+}
+
+@derive(std.Json)
+pub enum ResumeCwdMode {
+    @std.Json(rename: "current") VCurrent,
+    @std.Json(rename: "session") VSession,
+}
+
+@derive(std.Json)
+pub enum AuthCredentialsStoreMode {
+    @std.Json(rename: "file") VFile,
+    @std.Json(rename: "keyring") VKeyring,
+    @std.Json(rename: "auto") VAuto,
+    @std.Json(rename: "ephemeral") VEphemeral,
+}
+
+@derive(std.Json)
+pub enum OAuthCredentialsStoreMode {
+    @std.Json(rename: "auto") VAuto,
+    @std.Json(rename: "file") VFile,
+    @std.Json(rename: "keyring") VKeyring,
+    @std.Json(rename: "disabled") VDisabled,
+}
+
+@derive(std.Json)
+pub enum AuthKeyringBackendKind {
+    @std.Json(rename: "direct") VDirect,
+    @std.Json(rename: "secrets") VSecrets,
+}
+
+@derive(std.Json)
+pub enum WindowsSandboxModeToml {
+    @std.Json(rename: "elevated") VElevated,
+    @std.Json(rename: "unelevated") VUnelevated,
+    @std.Json(rename: "mxc") VMxc,
+}
+
+@derive(std.Json)
+pub struct WindowsToml {
+    @std.Json(rename: "sandbox") pub f_sandbox: Option<WindowsSandboxModeToml>
+    @std.Json(rename: "allow_mxc") pub f_allow_mxc: Option<bool>
+}
+
+@derive(std.Json)
+pub enum UriBasedFileOpener {
+    @std.Json(rename: "vscode") VVsCode,
+    @std.Json(rename: "vscode-insiders") VVsCodeInsiders,
+    @std.Json(rename: "windsurf") VWindsurf,
+    @std.Json(rename: "cursor") VCursor,
+    @std.Json(rename: "none") VNone,
+}
+
+@derive(std.Json)
+pub enum HistoryPersistence {
+    @std.Json(rename: "save-all") VSaveAll,
+    @std.Json(rename: "none") VNone,
+}
+
+@derive(std.Json)
+pub struct AnalyticsConfigToml {
+    @std.Json(rename: "enabled") pub f_enabled: Option<bool>
+}
+
+@derive(std.Json)
+pub struct FeedbackConfigToml {
+    @std.Json(rename: "enabled") pub f_enabled: Option<bool>
+}
+
+@derive(std.Json)
+pub enum ToolSuggestDiscoverableType {
+    @std.Json(rename: "connector") VConnector,
+    @std.Json(rename: "plugin") VPlugin,
+}
+
+@derive(std.Json)
+pub struct ToolSuggestDiscoverable {
+    @std.Json(rename: "type") pub f_kind: ToolSuggestDiscoverableType
+    @std.Json(rename: "id") pub f_id: str
+}
+
+@derive(std.Json)
+pub struct ToolSuggestDisabledTool {
+    @std.Json(rename: "type") pub f_kind: ToolSuggestDiscoverableType
+    @std.Json(rename: "id") pub f_id: str
+}
+
+@derive(std.Json)
+pub struct ToolSuggestConfig {
+    @std.Json(rename: "discoverables", default: true) pub f_discoverables: Vec<ToolSuggestDiscoverable>
+    @std.Json(rename: "disabled_tools", default: true) pub f_disabled_tools: Vec<ToolSuggestDisabledTool>
+}
+
+@derive(std.Json)
+pub enum OtelHttpProtocol {
+    @std.Json(rename: "binary") VBinary,
+    @std.Json(rename: "json") VJson,
+}
+
+@derive(std.Json)
+pub enum NotificationMethod {
+    @std.Json(rename: "auto") VAuto,
+    @std.Json(rename: "osc9") VOsc9,
+    @std.Json(rename: "osc777") VOsc777,
+    @std.Json(rename: "bel") VBel,
+}
+
+@derive(std.Json)
+pub enum NotificationCondition {
+    @std.Json(rename: "unfocused") VUnfocused,
+    @std.Json(rename: "always") VAlways,
+}
+
+@derive(std.Json)
+pub enum TuiPetAnchor {
+    @std.Json(rename: "composer") VComposer,
+    @std.Json(rename: "screen-bottom") VScreenBottom,
+}
+
+@derive(std.Json)
+pub enum RightClickPaste {
+    @std.Json(rename: "auto") VAuto,
+    @std.Json(rename: "on") VOn,
+    @std.Json(rename: "off") VOff,
+}
+
+@derive(std.Json)
+pub enum CopyOnSelect {
+    @std.Json(rename: "auto") VAuto,
+    @std.Json(rename: "always") VAlways,
+    @std.Json(rename: "never") VNever,
+}
+
+@derive(std.Json)
+pub struct QuickDial {
+    @std.Json(rename: "input") pub f_input: str
+    @std.Json(rename: "label") pub f_label: Option<str>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct StatusLineProviderId {
+    @std.Json(rename: "server") pub f_server: str
+    @std.Json(rename: "tool") pub f_tool: str
+}
+
+@derive(std.Json)
+pub enum BuiltinStatusLine {
+    @std.Json(rename: "default") VDefault,
+}
+
+@derive(std.Json)
+pub struct MarketplaceConfig {
+    @std.Json(rename: "auto_update", default: true) pub f_auto_update: bool
+    @std.Json(rename: "last_updated") pub f_last_updated: Option<str>
+    @std.Json(rename: "last_revision") pub f_last_revision: Option<str>
+    @std.Json(rename: "source_type") pub f_source_type: Option<MarketplaceSourceType>
+    @std.Json(rename: "source") pub f_source: Option<str>
+    @std.Json(rename: "ref") pub f_ref_name: Option<str>
+    @std.Json(rename: "sparse_paths") pub f_sparse_paths: Option<Vec<str>>
+}
+
+@derive(std.Json)
+pub enum MarketplaceSourceType {
+    @std.Json(rename: "git") VGit,
+    @std.Json(rename: "local") VLocal,
+}

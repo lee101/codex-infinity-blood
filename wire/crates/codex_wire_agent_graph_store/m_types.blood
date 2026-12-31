@@ -1,0 +1,7 @@
+namespace codex_wire_agent_graph_store.m_types
+
+@derive(std.Json)
+pub enum ThreadSpawnEdgeStatus {
+    @std.Json(rename: "open") VOpen,
+    @std.Json(rename: "closed") VClosed,
+}

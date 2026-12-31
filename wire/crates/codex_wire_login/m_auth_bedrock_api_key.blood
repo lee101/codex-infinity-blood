@@ -1,0 +1,7 @@
+namespace codex_wire_login.m_auth_bedrock_api_key
+
+@derive(std.Json)
+pub struct BedrockApiKeyAuth {
+    @std.Json(rename: "api_key") pub f_api_key: str
+    @std.Json(rename: "region") pub f_region: str
+}

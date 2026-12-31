@@ -1,0 +1,7 @@
+namespace codex_wire_protocol.m_hooks
+
+@derive(std.Json)
+pub enum HookFailurePolicy {
+    @std.Json(rename: "continue") VContinue,
+    @std.Json(rename: "block") VBlock,
+}

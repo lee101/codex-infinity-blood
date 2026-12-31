@@ -1,0 +1,7 @@
+namespace codex_wire_history.m_heartbeat
+
+@derive(std.Json)
+pub enum UserInputOrigin {
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "heartbeat") VHeartbeat,
+}

@@ -1,0 +1,50 @@
+namespace codex_wire_device_key.m_lib
+
+@derive(std.Json)
+pub enum DeviceKeyAlgorithm {
+    @std.Json(rename: "ecdsa_p256_sha256") VEcdsaP256Sha256,
+}
+
+@derive(std.Json)
+pub enum DeviceKeyProtectionClass {
+    @std.Json(rename: "hardware_secure_enclave") VHardwareSecureEnclave,
+    @std.Json(rename: "hardware_tpm") VHardwareTpm,
+    @std.Json(rename: "os_protected_nonextractable") VOsProtectedNonextractable,
+}
+
+@derive(std.Json)
+pub enum RemoteControlClientConnectionAudience {
+    @std.Json(rename: "remote_control_client_websocket") VRemoteControlClientWebsocket,
+}
+
+@derive(std.Json)
+pub struct RemoteControlClientConnectionSignPayload {
+    @std.Json(rename: "nonce") pub f_nonce: str
+    @std.Json(rename: "audience") pub f_audience: RemoteControlClientConnectionAudience
+    @std.Json(rename: "sessionId") pub f_session_id: str
+    @std.Json(rename: "targetOrigin") pub f_target_origin: str
+    @std.Json(rename: "targetPath") pub f_target_path: str
+    @std.Json(rename: "accountUserId") pub f_account_user_id: str
+    @std.Json(rename: "clientId") pub f_client_id: str
+    @std.Json(rename: "tokenSha256Base64url") pub f_token_sha256_base64url: str
+    @std.Json(rename: "tokenExpiresAt") pub f_token_expires_at: i64
+    @std.Json(rename: "scopes") pub f_scopes: Vec<str>
+}
+
+@derive(std.Json)
+pub enum RemoteControlClientEnrollmentAudience {
+    @std.Json(rename: "remote_control_client_enrollment") VRemoteControlClientEnrollment,
+}
+
+@derive(std.Json)
+pub struct RemoteControlClientEnrollmentSignPayload {
+    @std.Json(rename: "nonce") pub f_nonce: str
+    @std.Json(rename: "audience") pub f_audience: RemoteControlClientEnrollmentAudience
+    @std.Json(rename: "challengeId") pub f_challenge_id: str
+    @std.Json(rename: "targetOrigin") pub f_target_origin: str
+    @std.Json(rename: "targetPath") pub f_target_path: str
+    @std.Json(rename: "accountUserId") pub f_account_user_id: str
+    @std.Json(rename: "clientId") pub f_client_id: str
+    @std.Json(rename: "deviceIdentitySha256Base64url") pub f_device_identity_sha256_base64url: str
+    @std.Json(rename: "challengeExpiresAt") pub f_challenge_expires_at: i64
+}

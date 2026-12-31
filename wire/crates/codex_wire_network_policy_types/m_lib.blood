@@ -1,0 +1,36 @@
+namespace codex_wire_network_policy_types.m_lib
+
+@derive(std.Json)
+pub enum NetworkDomainPermission {
+    @std.Json(rename: "none") VNone,
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+pub enum NetworkUnixSocketPermission {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+pub enum NetworkPolicyDecision {
+    @std.Json(rename: "deny") VDeny,
+    @std.Json(rename: "ask") VAsk,
+}
+
+@derive(std.Json)
+pub enum NetworkDecisionSource {
+    @std.Json(rename: "baseline_policy") VBaselinePolicy,
+    @std.Json(rename: "mode_guard") VModeGuard,
+    @std.Json(rename: "proxy_state") VProxyState,
+    @std.Json(rename: "decider") VDecider,
+}
+
+@derive(std.Json)
+pub enum CredentialAuthMethod {
+    @std.Json(rename: "bearer") VBearer,
+    @std.Json(rename: "token") VToken,
+    @std.Json(rename: "basic") VBasic,
+    @std.Json(rename: "header") VHeader,
+}

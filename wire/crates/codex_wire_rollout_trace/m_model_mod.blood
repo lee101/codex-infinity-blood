@@ -1,0 +1,12 @@
+namespace codex_wire_rollout_trace.m_model_mod
+
+@derive(std.Json, std.Eq, std.Ord, std.Hash)
+@std.Json(transparent)
+pub struct ConversationItemId { pub value: str }
+
+@derive(std.Json)
+pub enum RecordingStatus {
+    @std.Json(rename: "unclosed") VUnclosed,
+    @std.Json(rename: "closed_with_partial_payloads") VClosedWithPartialPayloads,
+    @std.Json(rename: "complete") VComplete,
+}

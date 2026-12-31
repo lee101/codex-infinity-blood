@@ -1,0 +1,7 @@
+namespace codex_wire_core.m_tools_handlers_multi_agents_v2_wait
+
+@derive(std.Json)
+pub struct WaitAgentResult {
+    @std.Json(rename: "message") pub f_message: str
+    @std.Json(rename: "timed_out") pub f_timed_out: bool
+}

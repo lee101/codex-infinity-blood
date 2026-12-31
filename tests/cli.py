@@ -229,6 +229,13 @@ class Cli(unittest.TestCase):
             )
             self.assertNotIn("secret", result.stdout + result.stderr)
 
+    def test_oss_model_defaults(self):
+        for provider, expected in (("lmstudio", "openai/gpt-oss-20b"), ("ollama", "gpt-oss:20b")):
+            result = cli("provider", "default-model", provider)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, expected + "\n")
+        self.assertEqual(cli("provider", "default-model", "other").returncode, 1)
+
     def test_provider(self):
         self.assertEqual(
             cli("provider", "host", "chatgpt.com.evil").stdout, "chatgpt_host=false\n"

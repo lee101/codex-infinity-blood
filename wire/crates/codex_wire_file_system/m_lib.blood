@@ -1,0 +1,25 @@
+namespace codex_wire_file_system.m_lib
+
+@derive(std.Json)
+pub struct FileMetadata {
+    @std.Json(rename: "isDirectory") pub f_is_directory: bool
+    @std.Json(rename: "isFile") pub f_is_file: bool
+    @std.Json(rename: "isSymlink") pub f_is_symlink: bool
+    @std.Json(rename: "size") pub f_size: u64
+    @std.Json(rename: "createdAtMs") pub f_created_at_ms: i64
+    @std.Json(rename: "modifiedAtMs") pub f_modified_at_ms: i64
+}
+
+@derive(std.Json)
+pub enum WalkEntryKind {
+    @std.Json(rename: "directory") VDirectory,
+    @std.Json(rename: "file") VFile,
+}
+
+@derive(std.Json)
+pub enum WindowsSandboxSelection {
+    @std.Json(rename: "disabled") VDisabled,
+    @std.Json(rename: "restricted-token") VRestrictedToken,
+    @std.Json(rename: "elevated") VElevated,
+    @std.Json(rename: "mxc") VMxc,
+}

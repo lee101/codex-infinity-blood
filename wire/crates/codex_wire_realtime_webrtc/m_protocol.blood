@@ -1,0 +1,36 @@
+namespace codex_wire_realtime_webrtc.m_protocol
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct AudioControls {
+    @std.Json(rename: "microphoneMuted") pub f_microphone_muted: bool
+    @std.Json(rename: "speakerSuppressed") pub f_speaker_suppressed: bool
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct AudioState {
+    @std.Json(rename: "microphonePeak") pub f_microphone_peak: u16
+    @std.Json(rename: "speakerPeak") pub f_speaker_peak: u16
+}
+
+@derive(std.Json)
+pub enum AudioDeviceKind {
+    @std.Json(rename: "input") VInput,
+    @std.Json(rename: "output") VOutput,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct AudioDevice {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "channels") pub f_channels: u16
+    @std.Json(rename: "isDefault") pub f_is_default: bool
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct CallBootstrap {
+    @std.Json(rename: "thread_id") pub f_thread_id: str
+    @std.Json(rename: "model") pub f_model: str
+}

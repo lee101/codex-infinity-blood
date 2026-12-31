@@ -1,0 +1,43 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_bedrock
+
+@derive(std.Json)
+pub struct BedrockDiscoverParams {
+}
+
+@derive(std.Json)
+pub struct BedrockDiscoverResponse {
+    @std.Json(rename: "profiles") pub f_profiles: Vec<BedrockAwsProfile>
+    @std.Json(rename: "environmentCredentials") pub f_environment_credentials: Vec<BedrockEnvironmentCredential>
+}
+
+@derive(std.Json)
+pub struct BedrockAwsProfile {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "region") pub f_region: Option<str>
+}
+
+@derive(std.Json)
+pub struct BedrockEnvironmentCredential {
+    @std.Json(rename: "type") pub f_credential_type: AwsCredentialType
+    @std.Json(rename: "region") pub f_region: Option<str>
+}
+
+@derive(std.Json)
+pub enum AwsCredentialType {
+    @std.Json(rename: "accessKeys") VAccessKeys,
+    @std.Json(rename: "bedrockApiKey") VBedrockApiKey,
+}
+
+@derive(std.Json)
+pub struct BedrockSetupResponse {
+}
+
+@derive(std.Json)
+pub struct BedrockCheckGovCloudRequirementsParams {
+}
+
+@derive(std.Json)
+pub struct BedrockCheckGovCloudRequirementsResponse {
+    @std.Json(rename: "isGovCloud") pub f_is_gov_cloud: bool
+    @std.Json(rename: "shouldWarn") pub f_should_warn: bool
+}

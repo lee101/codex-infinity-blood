@@ -1,0 +1,40 @@
+namespace codex_connectors_extension
+
+priv layer Fixture: PluginFiles {
+    fn read_file_text(path: str) -> Result<str, str> {
+        if path == "bad" { return .Ok("{") }
+        if path == "apps" { return .Ok(r#"{"apps":{"calendar":{"id":"c"}}}"#) }
+        .Err("missing")
+    }
+}
+
+test "plugin apps preserve order, duplicate IDs and blank IDs" {
+    let apps = parse_plugin_app_config(r#"{"apps":{"calendar":{"id":"a","category":"  calendar "},"drive":{"id":"a","category":"  "},"blank":{"id":"  "}}}"#)?
+    assert apps.len() == 3
+    assert apps[0].name == "calendar" && apps[0].category == .Some("calendar")
+    assert apps[1].name == "drive" && apps[1].connector_id == "a" && apps[1].category is .None
+    assert apps[2].connector_id == "  "
+    assert parse_plugin_app_config("{}")?.is_empty()
+    let repeated = parse_plugin_app_config(r#"{"apps":{"b":{"id":"x"},"a":{"id":"y"},"b":{"id":"z"}}}"#)?
+    assert repeated.len() == 2 && repeated[0].connector_id == "z" && repeated[1].name == "a"
+}
+
+test "plugin categories trim Unicode whitespace but preserve names and IDs" {
+    let apps = parse_plugin_app_config(r#"{"apps":{" a ":{"id":" x ","category":"\u2003news\u00a0"},"b":{"id":"b","category":"\u3000"}}}"#)?
+    assert apps.len() == 2
+    assert apps[0].name == " a " && apps[0].connector_id == " x "
+    assert apps[0].category == .Some("news") && apps[1].category is .None
+}
+
+test "plugin apps distinguish absent, unreadable and malformed configurations" {
+    provide { Fixture } {
+        let .Ok(absent) = load("demo", .None) else { assert false; return }
+        assert absent.is_empty()
+        let .Ok(apps) = load("demo", .Some("apps")) else { assert false; return }
+        assert apps.len() == 1 && apps[0].connector_id == "c"
+        let .Err(read) = load("demo", .Some("gone")) else { assert false; return }
+        assert read is .ReadConfig { .. }
+        let .Err(parse) = load("demo", .Some("bad")) else { assert false; return }
+        assert parse is .ParseConfig { .. }
+    }
+}

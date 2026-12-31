@@ -1,0 +1,7 @@
+namespace codex_wire_ext_items.m_sleep
+
+@derive(std.Json)
+pub struct SleepItem {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "durationMs") pub f_duration_ms: u64
+}

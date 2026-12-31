@@ -1,0 +1,11 @@
+namespace codex_wire_protocol.m_dynamic_tools
+
+@derive(std.Json)
+pub struct DynamicToolCallRequest {
+    @std.Json(rename: "callId") pub f_call_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "startedAtMs", default: true) pub f_started_at_ms: i64
+    @std.Json(rename: "namespace") pub f_namespace: Option<str>
+    @std.Json(rename: "tool") pub f_tool: str
+    @std.Json(rename: "arguments") pub f_arguments: std.json.Value
+}

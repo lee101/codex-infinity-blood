@@ -1,0 +1,53 @@
+namespace codex_wire_windows_sandbox_rs.m_elevated_ipc_framed
+
+@derive(std.Json)
+pub struct SpawnReady {
+    @std.Json(rename: "process_id") pub f_process_id: u32
+}
+
+@derive(std.Json)
+pub struct OutputPayload {
+    @std.Json(rename: "data_b64") pub f_data_b64: str
+    @std.Json(rename: "stream") pub f_stream: OutputStream
+}
+
+@derive(std.Json)
+pub enum OutputStream {
+    @std.Json(rename: "stdout") VStdout,
+    @std.Json(rename: "stderr") VStderr,
+}
+
+@derive(std.Json)
+pub struct StdinPayload {
+    @std.Json(rename: "data_b64") pub f_data_b64: str
+}
+
+@derive(std.Json)
+pub struct ResizePayload {
+    @std.Json(rename: "rows") pub f_rows: u16
+    @std.Json(rename: "cols") pub f_cols: u16
+}
+
+@derive(std.Json)
+pub struct ExitPayload {
+    @std.Json(rename: "exit_code") pub f_exit_code: i32
+    @std.Json(rename: "timed_out") pub f_timed_out: bool
+}
+
+@derive(std.Json)
+pub struct ErrorPayload {
+    @std.Json(rename: "message") pub f_message: str
+    @std.Json(rename: "stage") pub f_stage: ErrorStage
+    @std.Json(rename: "windows_error_code") pub f_windows_error_code: Option<u32>
+}
+
+@derive(std.Json)
+pub enum ErrorStage {
+    @std.Json(rename: "read_spawn_request") VReadSpawnRequest,
+    @std.Json(rename: "spawn_child") VSpawnChild,
+    @std.Json(rename: "write_spawn_ready") VWriteSpawnReady,
+}
+
+@derive(std.Json)
+pub struct EmptyPayload {
+}

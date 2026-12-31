@@ -1,0 +1,16 @@
+namespace codex_wire_tools.m_responses_api
+
+@derive(std.Json)
+pub struct FreeformTool {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "description") pub f_description: str
+    @std.Json(rename: "defer_loading", omit_empty: true) pub f_defer_loading: Option<bool>
+    @std.Json(rename: "format") pub f_format: FreeformToolFormat
+}
+
+@derive(std.Json)
+pub struct FreeformToolFormat {
+    @std.Json(rename: "type") pub f_type: str
+    @std.Json(rename: "syntax") pub f_syntax: str
+    @std.Json(rename: "definition") pub f_definition: str
+}

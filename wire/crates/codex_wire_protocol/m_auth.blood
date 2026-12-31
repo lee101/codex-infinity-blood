@@ -1,0 +1,13 @@
+namespace codex_wire_protocol.m_auth
+
+@derive(std.Json)
+pub enum AuthMode {
+    @std.Json(rename: "apikey") VApiKey,
+    @std.Json(rename: "chatgpt") VChatgpt,
+    @std.Json(rename: "chatgptAuthTokens") VChatgptAuthTokens,
+    @std.Json(rename: "headers") VHeaders,
+    @std.Json(rename: "agentIdentity") VAgentIdentity,
+    @std.Json(rename: "personalAccessToken") VPersonalAccessToken,
+    @std.Json(rename: "bedrockApiKey") VBedrockApiKey,
+    @std.Json(rename: "bedrockAccessKeys") VBedrockAccessKeys,
+}

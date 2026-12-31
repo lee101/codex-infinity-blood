@@ -1,0 +1,6 @@
+namespace codex_wire_tools.m_apply_patch_tool
+
+@derive(std.Json)
+pub struct ApplyPatchToolArgs {
+    @std.Json(rename: "input") pub f_input: str
+}

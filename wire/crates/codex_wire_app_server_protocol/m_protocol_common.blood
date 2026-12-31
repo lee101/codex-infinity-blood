@@ -1,0 +1,82 @@
+namespace codex_wire_app_server_protocol.m_protocol_common
+
+@derive(std.Json)
+pub enum AuthMode {
+    @std.Json(rename: "apikey") VApiKey,
+    @std.Json(rename: "chatgpt") VChatgpt,
+    @std.Json(rename: "chatgptAuthTokens") VChatgptAuthTokens,
+    @std.Json(rename: "headers") VHeaders,
+    @std.Json(rename: "agentIdentity") VAgentIdentity,
+    @std.Json(rename: "personalAccessToken") VPersonalAccessToken,
+    @std.Json(rename: "bedrockApiKey") VBedrockApiKey,
+    @std.Json(rename: "bedrockAccessKeys") VBedrockAccessKeys,
+}
+
+@derive(std.Json)
+pub struct FuzzyFileSearchParams {
+    @std.Json(rename: "query") pub f_query: str
+    @std.Json(rename: "roots") pub f_roots: Vec<str>
+    @std.Json(rename: "cancellationToken") pub f_cancellation_token: Option<str>
+}
+
+@derive(std.Json)
+pub struct FuzzyFileSearchResult {
+    @std.Json(rename: "root") pub f_root: str
+    @std.Json(rename: "path") pub f_path: str
+    @std.Json(rename: "match_type") pub f_match_type: FuzzyFileSearchMatchType
+    @std.Json(rename: "file_name") pub f_file_name: str
+    @std.Json(rename: "score") pub f_score: u32
+    @std.Json(rename: "indices") pub f_indices: Option<Vec<u32>>
+}
+
+@derive(std.Json)
+pub enum FuzzyFileSearchMatchType {
+    @std.Json(rename: "file") VFile,
+    @std.Json(rename: "directory") VDirectory,
+}
+
+@derive(std.Json)
+pub struct FuzzyFileSearchResponse {
+    @std.Json(rename: "files") pub f_files: Vec<FuzzyFileSearchResult>
+}
+
+@derive(std.Json)
+pub struct FuzzyFileSearchSessionStartParams {
+    @std.Json(rename: "sessionId") pub f_session_id: str
+    @std.Json(rename: "roots") pub f_roots: Vec<str>
+}
+
+@derive(std.Json)
+pub struct FuzzyFileSearchSessionStartResponse {
+}
+
+@derive(std.Json)
+pub struct FuzzyFileSearchSessionUpdateParams {
+    @std.Json(rename: "sessionId") pub f_session_id: str
+    @std.Json(rename: "query") pub f_query: str
+}
+
+@derive(std.Json)
+pub struct FuzzyFileSearchSessionUpdateResponse {
+}
+
+@derive(std.Json)
+pub struct FuzzyFileSearchSessionStopParams {
+    @std.Json(rename: "sessionId") pub f_session_id: str
+}
+
+@derive(std.Json)
+pub struct FuzzyFileSearchSessionStopResponse {
+}
+
+@derive(std.Json)
+pub struct FuzzyFileSearchSessionUpdatedNotification {
+    @std.Json(rename: "sessionId") pub f_session_id: str
+    @std.Json(rename: "query") pub f_query: str
+    @std.Json(rename: "files") pub f_files: Vec<FuzzyFileSearchResult>
+}
+
+@derive(std.Json)
+pub struct FuzzyFileSearchSessionCompletedNotification {
+    @std.Json(rename: "sessionId") pub f_session_id: str
+}

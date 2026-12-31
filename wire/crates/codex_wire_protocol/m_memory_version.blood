@@ -1,0 +1,7 @@
+namespace codex_wire_protocol.m_memory_version
+
+@derive(std.Json)
+pub enum MemoryVersion {
+    @std.Json(rename: "v1") VV1,
+    @std.Json(rename: "v2") VV2,
+}

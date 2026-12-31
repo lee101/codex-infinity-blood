@@ -1,0 +1,156 @@
+namespace codex_wire_codex_backend_openapi_models.m_models_rate_limit_status_payload
+
+@derive(std.Json)
+pub struct RateLimitReachedType {
+    @std.Json(rename: "type") pub f_kind: RateLimitReachedKind
+}
+
+pub enum RateLimitReachedKind {
+    VRateLimitReached,
+    VWorkspaceOwnerCreditsDepleted,
+    VWorkspaceMemberCreditsDepleted,
+    VWorkspaceOwnerUsageLimitReached,
+    VWorkspaceMemberUsageLimitReached,
+    VUnknown,
+}
+@derive(std.Json)
+@std.Json(transparent)
+priv struct WireKey_RateLimitReachedKind { value: str }
+impl std.Json for RateLimitReachedKind {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let text = match x {
+            .VRateLimitReached => "rate_limit_reached",
+            .VWorkspaceOwnerCreditsDepleted => "workspace_owner_credits_depleted",
+            .VWorkspaceMemberCreditsDepleted => "workspace_member_credits_depleted",
+            .VWorkspaceOwnerUsageLimitReached => "workspace_owner_usage_limit_reached",
+            .VWorkspaceMemberUsageLimitReached => "workspace_member_usage_limit_reached",
+            .VUnknown => "unknown",
+        }
+        text.to_json(mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        RateLimitReachedKind.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let key = WireKey_RateLimitReachedKind.from_json_at(bytes, mut at, depth)?
+        match key.value {
+            "rate_limit_reached" => .VRateLimitReached,
+            "workspace_owner_credits_depleted" => .VWorkspaceOwnerCreditsDepleted,
+            "workspace_member_credits_depleted" => .VWorkspaceMemberCreditsDepleted,
+            "workspace_owner_usage_limit_reached" => .VWorkspaceOwnerUsageLimitReached,
+            "workspace_member_usage_limit_reached" => .VWorkspaceMemberUsageLimitReached,
+            _ => .VUnknown,
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "string", found: .Missing }
+    }
+}
+
+pub enum PlanType {
+    VGuest,
+    VFree,
+    VGo,
+    VPlus,
+    VPro,
+    VProLite,
+    VProMax,
+    VFreeWorkspace,
+    VTeam,
+    VSelfServeBusinessProLite,
+    VSelfServeBusinessUsageBased,
+    VBusiness,
+    VEnt26,
+    VHcConsumption,
+    VLaw,
+    VFinServ,
+    VEnterpriseCbpAutomation,
+    VEnterpriseCbpUsageBased,
+    VEducation,
+    VQuorum,
+    VK12,
+    VEnterprise,
+    VEdu,
+    VEduPlus,
+    VEduPro,
+    VSci,
+    VSciPlus,
+    VUnknown,
+}
+@derive(std.Json)
+@std.Json(transparent)
+priv struct WireKey_PlanType { value: str }
+impl std.Json for PlanType {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let text = match x {
+            .VGuest => "guest",
+            .VFree => "free",
+            .VGo => "go",
+            .VPlus => "plus",
+            .VPro => "pro",
+            .VProLite => "prolite",
+            .VProMax => "promax",
+            .VFreeWorkspace => "free_workspace",
+            .VTeam => "team",
+            .VSelfServeBusinessProLite => "self_serve_business_prolite",
+            .VSelfServeBusinessUsageBased => "self_serve_business_usage_based",
+            .VBusiness => "business",
+            .VEnt26 => "ent26",
+            .VHcConsumption => "hc_consumption",
+            .VLaw => "law",
+            .VFinServ => "finserv",
+            .VEnterpriseCbpAutomation => "enterprise_cbp_automation",
+            .VEnterpriseCbpUsageBased => "enterprise_cbp_usage_based",
+            .VEducation => "education",
+            .VQuorum => "quorum",
+            .VK12 => "k12",
+            .VEnterprise => "enterprise",
+            .VEdu => "edu",
+            .VEduPlus => "edu_plus",
+            .VEduPro => "edu_pro",
+            .VSci => "sci",
+            .VSciPlus => "sci_plus",
+            .VUnknown => "unknown",
+        }
+        text.to_json(mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        PlanType.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let key = WireKey_PlanType.from_json_at(bytes, mut at, depth)?
+        match key.value {
+            "guest" => .VGuest,
+            "free" => .VFree,
+            "go" => .VGo,
+            "plus" => .VPlus,
+            "pro" => .VPro,
+            "prolite" => .VProLite,
+            "promax" => .VProMax,
+            "free_workspace" => .VFreeWorkspace,
+            "team" => .VTeam,
+            "self_serve_business_prolite" => .VSelfServeBusinessProLite,
+            "self_serve_business_usage_based" => .VSelfServeBusinessUsageBased,
+            "business" => .VBusiness,
+            "ent26" => .VEnt26,
+            "hc_consumption" => .VHcConsumption,
+            "law" => .VLaw,
+            "finserv" => .VFinServ,
+            "enterprise_cbp_automation" => .VEnterpriseCbpAutomation,
+            "enterprise_cbp_usage_based" => .VEnterpriseCbpUsageBased,
+            "education" => .VEducation,
+            "quorum" => .VQuorum,
+            "k12" => .VK12,
+            "enterprise" => .VEnterprise,
+            "edu" => .VEdu,
+            "edu_plus" => .VEduPlus,
+            "edu_pro" => .VEduPro,
+            "sci" => .VSci,
+            "sci_plus" => .VSciPlus,
+            _ => .VUnknown,
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "string", found: .Missing }
+    }
+}

@@ -1,0 +1,60 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_apps
+
+@derive(std.Json)
+pub struct InstalledApp {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "runtimeName") pub f_runtime_name: Option<str>
+    @std.Json(rename: "enabled") pub f_enabled: bool
+    @std.Json(rename: "callable") pub f_callable: bool
+}
+
+@derive(std.Json)
+pub struct AppsInstalledResponse {
+    @std.Json(rename: "apps") pub f_apps: Vec<InstalledApp>
+}
+
+@derive(std.Json)
+pub struct AppBranding {
+    @std.Json(rename: "category") pub f_category: Option<str>
+    @std.Json(rename: "developer") pub f_developer: Option<str>
+    @std.Json(rename: "website") pub f_website: Option<str>
+    @std.Json(rename: "privacyPolicy") pub f_privacy_policy: Option<str>
+    @std.Json(rename: "termsOfService") pub f_terms_of_service: Option<str>
+    @std.Json(rename: "isDiscoverableApp") pub f_is_discoverable_app: bool
+}
+
+@derive(std.Json)
+pub struct AppReview {
+    @std.Json(rename: "status") pub f_status: str
+}
+
+@derive(std.Json)
+pub struct AppScreenshot {
+    @std.Json(rename: "url") pub f_url: Option<str>
+    @std.Json(rename: "fileId", alias: "file_id") pub f_file_id: Option<str>
+    @std.Json(rename: "userPrompt", alias: "user_prompt") pub f_user_prompt: str
+}
+
+@derive(std.Json)
+pub struct AppMetadata {
+    @std.Json(rename: "review") pub f_review: Option<AppReview>
+    @std.Json(rename: "categories") pub f_categories: Option<Vec<str>>
+    @std.Json(rename: "subCategories") pub f_sub_categories: Option<Vec<str>>
+    @std.Json(rename: "seoDescription") pub f_seo_description: Option<str>
+    @std.Json(rename: "screenshots") pub f_screenshots: Option<Vec<AppScreenshot>>
+    @std.Json(rename: "developer") pub f_developer: Option<str>
+    @std.Json(rename: "version") pub f_version: Option<str>
+    @std.Json(rename: "versionId") pub f_version_id: Option<str>
+    @std.Json(rename: "versionNotes") pub f_version_notes: Option<str>
+    @std.Json(rename: "firstPartyRequiresInstall") pub f_first_party_requires_install: Option<bool>
+    @std.Json(rename: "showInComposerWhenUnlinked") pub f_show_in_composer_when_unlinked: Option<bool>
+}
+
+@derive(std.Json)
+pub struct AppSummary {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "description") pub f_description: Option<str>
+    @std.Json(rename: "installUrl") pub f_install_url: Option<str>
+    @std.Json(rename: "category") pub f_category: Option<str>
+}

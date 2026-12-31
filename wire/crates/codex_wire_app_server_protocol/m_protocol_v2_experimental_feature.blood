@@ -1,0 +1,21 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_experimental_feature
+
+@derive(std.Json)
+pub enum ExperimentalFeatureStage {
+    @std.Json(rename: "beta") VBeta,
+    @std.Json(rename: "underDevelopment") VUnderDevelopment,
+    @std.Json(rename: "stable") VStable,
+    @std.Json(rename: "deprecated") VDeprecated,
+    @std.Json(rename: "removed") VRemoved,
+}
+
+@derive(std.Json)
+pub struct ExperimentalFeature {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "stage") pub f_stage: ExperimentalFeatureStage
+    @std.Json(rename: "displayName") pub f_display_name: Option<str>
+    @std.Json(rename: "description") pub f_description: Option<str>
+    @std.Json(rename: "announcement") pub f_announcement: Option<str>
+    @std.Json(rename: "enabled") pub f_enabled: bool
+    @std.Json(rename: "defaultEnabled") pub f_default_enabled: bool
+}

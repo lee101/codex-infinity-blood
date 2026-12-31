@@ -1,0 +1,190 @@
+namespace codex_wire_exec_server_protocol.m_protocol
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct PluginReconcileParams {
+}
+
+@derive(std.Json)
+pub struct PluginReconcileResponse {
+    @std.Json(rename: "changed") pub f_changed: bool
+    @std.Json(rename: "failedRemotePluginIds") pub f_failed_remote_plugin_ids: Vec<str>
+}
+
+@derive(std.Json)
+pub struct InitializeParams {
+    @std.Json(rename: "clientName") pub f_client_name: str
+    @std.Json(rename: "resumeSessionId") pub f_resume_session_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct EnvironmentStatus {
+    @std.Json(rename: "status") pub f_status: EnvironmentStatusKind
+}
+
+@derive(std.Json)
+pub enum EnvironmentStatusKind {
+    @std.Json(rename: "ready") VReady,
+}
+
+@derive(std.Json)
+pub struct ShellInfo {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "path") pub f_path: str
+}
+
+@derive(std.Json)
+pub struct ShellSnapshotRequest {
+    @std.Json(rename: "scopeId") pub f_scope_id: str
+    @std.Json(rename: "shell") pub f_shell: ShellInfo
+}
+
+@derive(std.Json)
+@std.Json(tag: "kind")
+pub enum ProcessStartErrorData {
+    @std.Json(rename: "spawnNotFound") VSpawnNotFound,
+    @std.Json(rename: "spawnPermissionDenied") VSpawnPermissionDenied,
+    @std.Json(rename: "spawnFailed") VSpawnFailed,
+    @std.Json(rename: "sandboxUnavailable") VSandboxUnavailable,
+    @std.Json(rename: "sandboxPreparation") VSandboxPreparation,
+}
+
+@derive(std.Json)
+pub enum ProcessSandboxType {
+    @std.Json(rename: "none") VNone,
+    @std.Json(rename: "macosSeatbelt") VMacosSeatbelt,
+    @std.Json(rename: "linuxSeccomp") VLinuxSeccomp,
+    @std.Json(rename: "windowsRestrictedToken") VWindowsRestrictedToken,
+    @std.Json(rename: "windowsMxc") VWindowsMxc,
+}
+
+@derive(std.Json)
+pub enum WriteStatus {
+    @std.Json(rename: "accepted") VAccepted,
+    @std.Json(rename: "unknownProcess") VUnknownProcess,
+    @std.Json(rename: "stdinClosed") VStdinClosed,
+    @std.Json(rename: "starting") VStarting,
+}
+
+@derive(std.Json)
+pub struct WriteResponse {
+    @std.Json(rename: "status") pub f_status: WriteStatus
+}
+
+@derive(std.Json)
+pub enum ProcessSignal {
+    @std.Json(rename: "interrupt") VInterrupt,
+}
+
+@derive(std.Json)
+pub struct SignalResponse {
+}
+
+@derive(std.Json)
+pub struct TerminateResponse {
+    @std.Json(rename: "running") pub f_running: bool
+}
+
+@derive(std.Json)
+pub struct FsReadFileResponse {
+    @std.Json(rename: "dataBase64") pub f_data_base64: str
+}
+
+@derive(std.Json)
+pub enum FsOpenMode {
+    @std.Json(rename: "read") VRead,
+    @std.Json(rename: "replace") VReplace,
+}
+
+@derive(std.Json)
+pub struct FsOpenResponse {
+    @std.Json(rename: "handleId") pub f_handle_id: str
+}
+
+@derive(std.Json)
+pub struct FsReadBlockParams {
+    @std.Json(rename: "handleId") pub f_handle_id: str
+    @std.Json(rename: "offset") pub f_offset: u64
+    @std.Json(rename: "len") pub f_len: u64
+}
+
+@derive(std.Json)
+pub struct FsWriteBlockResponse {
+}
+
+@derive(std.Json)
+pub struct FsCloseParams {
+    @std.Json(rename: "handleId") pub f_handle_id: str
+}
+
+@derive(std.Json)
+pub struct FsCloseResponse {
+}
+
+@derive(std.Json)
+pub struct FsWriteFileResponse {
+}
+
+@derive(std.Json)
+pub struct FsCreateDirectoryResponse {
+}
+
+@derive(std.Json)
+pub struct FsWatchMissingResponse {
+    @std.Json(rename: "watching") pub f_watching: bool
+}
+
+@derive(std.Json)
+pub struct FsMissingChangedNotification {
+    @std.Json(rename: "watchId") pub f_watch_id: u64
+}
+
+@derive(std.Json)
+pub struct FsGetMetadataResponse {
+    @std.Json(rename: "isDirectory") pub f_is_directory: bool
+    @std.Json(rename: "isFile") pub f_is_file: bool
+    @std.Json(rename: "isSymlink") pub f_is_symlink: bool
+    @std.Json(rename: "size") pub f_size: u64
+    @std.Json(rename: "createdAtMs") pub f_created_at_ms: i64
+    @std.Json(rename: "modifiedAtMs") pub f_modified_at_ms: i64
+}
+
+@derive(std.Json)
+pub struct FsReadDirectoryEntry {
+    @std.Json(rename: "fileName") pub f_file_name: str
+    @std.Json(rename: "isDirectory") pub f_is_directory: bool
+    @std.Json(rename: "isFile") pub f_is_file: bool
+}
+
+@derive(std.Json)
+pub struct FsReadDirectoryResponse {
+    @std.Json(rename: "entries") pub f_entries: Vec<FsReadDirectoryEntry>
+}
+
+@derive(std.Json)
+pub struct FsRemoveResponse {
+}
+
+@derive(std.Json)
+pub struct FsCopyResponse {
+}
+
+@derive(std.Json)
+pub struct HttpHeader {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "value") pub f_value: str
+    @std.Json(rename: "valueEnvVar", omit_empty: true) pub f_value_env_var: Option<str>
+}
+
+@derive(std.Json)
+pub enum HttpRedirectPolicy {
+    @std.Json(rename: "follow") VFollow,
+    @std.Json(rename: "stop") VStop,
+}
+
+@derive(std.Json)
+pub enum ExecOutputStream {
+    @std.Json(rename: "stdout") VStdout,
+    @std.Json(rename: "stderr") VStderr,
+    @std.Json(rename: "pty") VPty,
+}

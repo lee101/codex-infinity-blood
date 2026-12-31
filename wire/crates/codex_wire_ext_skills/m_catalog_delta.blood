@@ -1,0 +1,20 @@
+namespace codex_wire_ext_skills.m_catalog_delta
+
+@derive(std.Json)
+pub enum GrantStatus {
+    @std.Json(rename: "active") VActive,
+    @std.Json(rename: "withdrawn") VWithdrawn,
+}
+
+@derive(std.Json)
+pub struct SkillEntrySnapshot {
+    @std.Json(rename: "fingerprint") pub f_fingerprint: str
+    @std.Json(rename: "shown") pub f_shown: bool
+    @std.Json(rename: "grant", omit_empty: true) pub f_grant: Option<GrantStatus>
+}
+
+@derive(std.Json)
+pub struct CatalogUsage {
+    @std.Json(rename: "tokens") pub f_tokens: u64
+    @std.Json(rename: "characters") pub f_characters: u64
+}

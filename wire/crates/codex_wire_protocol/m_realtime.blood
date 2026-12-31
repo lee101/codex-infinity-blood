@@ -1,0 +1,56 @@
+namespace codex_wire_protocol.m_realtime
+
+@derive(std.Json)
+pub struct RealtimeFrameChannels {
+    @std.Json(rename: "voice_transcript") pub f_voice_transcript: RealtimeVoiceTranscript
+}
+
+@derive(std.Json)
+pub struct RealtimeVoiceTranscript {
+    @std.Json(rename: "role") pub f_role: RealtimeTranscriptRole
+    @std.Json(rename: "text") pub f_text: str
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum RealtimeItemContent {
+    @std.Json(rename: "realtime_session_started") VRealtimeSessionStarted,
+    @std.Json(rename: "frame") VFrame { @std.Json(rename: "channels") f_channels: RealtimeFrameChannels },
+    @std.Json(rename: "transcript_segment") VTranscriptSegment { @std.Json(rename: "role") f_role: RealtimeTranscriptRole, @std.Json(rename: "text") f_text: str },
+    @std.Json(rename: "bem_item_promoted") VBemItemPromoted { @std.Json(rename: "turn_id") f_turn_id: str, @std.Json(rename: "item_id") f_item_id: str, @std.Json(rename: "presentation") f_presentation: BemItemPresentation },
+    @std.Json(rename: "realtime_session_closed") VRealtimeSessionClosed { @std.Json(rename: "outcome") f_outcome: RealtimeSessionOutcome, @std.Json(rename: "final_frame_sequence", omit_empty: true) f_final_frame_sequence: Option<u64> },
+    @std.Json(rename: "turn_input_accepted") VTurnInputAccepted { @std.Json(rename: "handoff_id") f_handoff_id: str, @std.Json(rename: "turn_id") f_turn_id: str, @std.Json(rename: "mode") f_mode: RealtimeHandoffMode, @std.Json(rename: "source_event_ids") f_source_event_ids: Vec<str>, @std.Json(rename: "input_item_id") f_input_item_id: str, @std.Json(rename: "input") f_input: str },
+    @std.Json(rename: "session_input_saved") VSessionInputSaved { @std.Json(rename: "reason") f_reason: SessionInputReason, @std.Json(rename: "source_event_ids") f_source_event_ids: Vec<str>, @std.Json(rename: "input_item_id") f_input_item_id: str, @std.Json(rename: "input") f_input: str },
+}
+
+@derive(std.Json)
+pub enum SessionInputReason {
+    @std.Json(rename: "chunk") VChunk,
+    @std.Json(rename: "session_end") VSessionEnd,
+}
+
+@derive(std.Json)
+pub enum RealtimeHandoffMode {
+    @std.Json(rename: "start") VStart,
+    @std.Json(rename: "steer") VSteer,
+}
+
+@derive(std.Json)
+pub enum RealtimeSessionOutcome {
+    @std.Json(rename: "ended") VEnded,
+    @std.Json(rename: "failed") VFailed,
+}
+
+@derive(std.Json)
+pub enum RealtimeTranscriptRole {
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "assistant") VAssistant,
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum BemItemPresentation {
+    @std.Json(rename: "whole_item") VWholeItem,
+    @std.Json(rename: "inline_markdown") VInlineMarkdown,
+    @std.Json(rename: "inline_visualization") VInlineVisualization { @std.Json(rename: "index") f_index: u32 },
+}

@@ -1,0 +1,14 @@
+namespace codex_wire_history.m_retained_context
+
+@derive(std.Json)
+pub struct VerifiedQuestionAnswer {
+    @std.Json(rename: "question") pub f_question: str
+    @std.Json(rename: "answer") pub f_answer: str
+}
+
+@derive(std.Json)
+pub struct VerifiedAnswer {
+    @std.Json(rename: "turn_id") pub f_turn_id: str
+    @std.Json(rename: "call_id") pub f_call_id: str
+    @std.Json(rename: "questions") pub f_questions: Vec<VerifiedQuestionAnswer>
+}

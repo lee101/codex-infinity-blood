@@ -1,0 +1,5 @@
+namespace codex_wire_core.m_context_world_state_mod
+
+@derive(std.Json, std.Eq, std.Ord, std.Hash)
+@std.Json(transparent)
+pub struct WorldStateHash { pub value: str }

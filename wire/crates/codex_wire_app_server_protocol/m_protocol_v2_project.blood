@@ -1,0 +1,50 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_project
+
+@derive(std.Json)
+pub enum ProjectSortKey {
+    @std.Json(rename: "position") VPosition,
+    @std.Json(rename: "recencyAt") VRecencyAt,
+}
+
+@derive(std.Json)
+pub struct ProjectReadParams {
+    @std.Json(rename: "projectId") pub f_project_id: str
+}
+
+@derive(std.Json)
+pub struct ProjectMoveParams {
+    @std.Json(rename: "projectId") pub f_project_id: str
+    @std.Json(rename: "beforeProjectId") pub f_before_project_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct ProjectMoveResponse {
+}
+
+@derive(std.Json)
+pub struct ProjectDeleteParams {
+    @std.Json(rename: "projectId") pub f_project_id: str
+}
+
+@derive(std.Json)
+pub struct ProjectDeleteResponse {
+}
+
+@derive(std.Json)
+pub enum ProjectChangeType {
+    @std.Json(rename: "created") VCreated,
+    @std.Json(rename: "updated") VUpdated,
+    @std.Json(rename: "deleted") VDeleted,
+}
+
+@derive(std.Json)
+pub struct ProjectChangedNotification {
+    @std.Json(rename: "projectId") pub f_project_id: str
+    @std.Json(rename: "changeType") pub f_change_type: ProjectChangeType
+}
+
+@derive(std.Json)
+pub struct ThreadProjectUpdatedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "projectId") pub f_project_id: Option<str>
+}

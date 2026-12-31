@@ -1,0 +1,11 @@
+namespace codex_wire_network_proxy.m_transaction
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct HttpTransaction {
+    @std.Json(rename: "method") pub f_method: str
+    @std.Json(rename: "target_sha256") pub f_target_sha256: str
+    @std.Json(rename: "headers_sha256") pub f_headers_sha256: str
+    @std.Json(rename: "body_sha256") pub f_body_sha256: str
+    @std.Json(rename: "body_bytes") pub f_body_bytes: u64
+}

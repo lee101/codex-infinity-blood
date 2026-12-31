@@ -1,0 +1,65 @@
+namespace codex_wire_codex_backend_openapi_models.m_models_analytics
+
+@derive(std.Json)
+pub struct ActiveUsersSummary {
+    @std.Json(rename: "total_users") pub f_total_users: i64
+    @std.Json(rename: "clients") pub f_clients: Vec<ClientActiveUsersCount>
+    @std.Json(rename: "models") pub f_models: Option<Vec<ModelActivitySummary>>
+}
+
+@derive(std.Json)
+pub struct ClientActiveUsersCount {
+    @std.Json(rename: "client_id") pub f_client_id: str
+    @std.Json(rename: "users") pub f_users: i64
+}
+
+@derive(std.Json)
+pub struct DailySkillUsageMetricsResponse {
+    @std.Json(rename: "data") pub f_data: Vec<DailySkillUsageOverview>
+    @std.Json(rename: "data_freshness_ts") pub f_data_freshness_ts: Option<str>
+    @std.Json(rename: "group_by") pub f_group_by: Option<str>
+}
+
+@derive(std.Json)
+pub struct DailySkillUsageOverview {
+    @std.Json(rename: "date") pub f_date: str
+    @std.Json(rename: "skill_usage_overviews") pub f_skill_usage_overviews: Vec<SkillUsageOverview>
+}
+
+@derive(std.Json)
+pub struct ModelActivitySummary {
+    @std.Json(rename: "model") pub f_model: str
+    @std.Json(rename: "users") pub f_users: i64
+    @std.Json(rename: "threads") pub f_threads: i64
+    @std.Json(rename: "turns") pub f_turns: i64
+}
+
+@derive(std.Json)
+pub struct PluginUsageBucket {
+    @std.Json(rename: "date") pub f_date: str
+    @std.Json(rename: "plugin_usage_overviews") pub f_plugin_usage_overviews: Vec<PluginUsageOverview>
+}
+
+@derive(std.Json)
+pub struct PluginUsageMetricsResponse {
+    @std.Json(rename: "data") pub f_data: Vec<PluginUsageBucket>
+    @std.Json(rename: "data_freshness_ts") pub f_data_freshness_ts: Option<str>
+    @std.Json(rename: "group_by") pub f_group_by: Option<str>
+}
+
+@derive(std.Json)
+pub struct PluginUsageOverview {
+    @std.Json(rename: "plugin_id") pub f_plugin_id: Option<str>
+    @std.Json(rename: "plugin_name") pub f_plugin_name: str
+    @std.Json(rename: "display_name") pub f_display_name: str
+    @std.Json(rename: "marketplace") pub f_marketplace: Option<str>
+    @std.Json(rename: "invocation_counts") pub f_invocation_counts: i64
+}
+
+@derive(std.Json)
+pub struct SkillUsageOverview {
+    @std.Json(rename: "skill_name") pub f_skill_name: str
+    @std.Json(rename: "display_name") pub f_display_name: str
+    @std.Json(rename: "skill_ids") pub f_skill_ids: Vec<str>
+    @std.Json(rename: "invocation_counts") pub f_invocation_counts: i64
+}

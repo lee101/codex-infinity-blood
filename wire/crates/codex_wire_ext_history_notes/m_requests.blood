@@ -1,0 +1,42 @@
+namespace codex_wire_ext_history_notes.m_requests
+
+@derive(std.Json)
+pub enum HistoryRole {
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "assistant") VAssistant,
+    @std.Json(rename: "tool") VTool,
+    @std.Json(rename: "system") VSystem,
+    @std.Json(rename: "developer") VDeveloper,
+}
+
+@derive(std.Json)
+pub enum FileOrderBy {
+    @std.Json(rename: "name") VName,
+    @std.Json(rename: "created_at") VCreatedAt,
+    @std.Json(rename: "updated_at") VUpdatedAt,
+}
+
+@derive(std.Json)
+pub enum FileOrder {
+    @std.Json(rename: "ascending") VAscending,
+    @std.Json(rename: "descending") VDescending,
+}
+
+@derive(std.Json)
+pub struct NotesReadFile {
+    @std.Json(rename: "path") pub f_path: str
+    @std.Json(rename: "start_line") pub f_start_line: Option<i64>
+    @std.Json(rename: "stop_line") pub f_stop_line: Option<i64>
+}
+
+@derive(std.Json)
+pub struct NotesAppendToFile {
+    @std.Json(rename: "text") pub f_text: str
+    @std.Json(rename: "path") pub f_path: str
+}
+
+@derive(std.Json)
+pub struct NotesWriteFile {
+    @std.Json(rename: "text") pub f_text: str
+    @std.Json(rename: "path") pub f_path: str
+}

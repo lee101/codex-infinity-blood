@@ -1,0 +1,42 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_permissions
+
+@derive(std.Json)
+pub struct AdditionalNetworkPermissions {
+    @std.Json(rename: "enabled") pub f_enabled: Option<bool>
+}
+
+@derive(std.Json)
+pub struct PermissionProfileListParams {
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+    @std.Json(rename: "cwd") pub f_cwd: Option<str>
+}
+
+@derive(std.Json)
+pub struct PermissionProfileSummary {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "description") pub f_description: Option<str>
+    @std.Json(rename: "allowed") pub f_allowed: bool
+}
+
+@derive(std.Json)
+pub struct PermissionProfileListResponse {
+    @std.Json(rename: "data") pub f_data: Vec<PermissionProfileSummary>
+    @std.Json(rename: "nextCursor") pub f_next_cursor: Option<str>
+}
+
+@derive(std.Json)
+pub struct ActivePermissionProfile {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "extends") pub f_extends: Option<str>
+}
+
+@derive(std.Json)
+pub enum NetworkAccess {
+    @std.Json(rename: "restricted") VRestricted,
+    @std.Json(rename: "enabled") VEnabled,
+}
+
+@derive(std.Json)
+@std.Json(transparent)
+pub struct ExecPolicyAmendment { pub value: Vec<str> }

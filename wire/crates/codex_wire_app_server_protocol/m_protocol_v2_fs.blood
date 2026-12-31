@@ -1,0 +1,53 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_fs
+
+@derive(std.Json)
+pub struct FsReadFileResponse {
+    @std.Json(rename: "dataBase64") pub f_data_base64: str
+}
+
+@derive(std.Json)
+pub struct FsWriteFileResponse {
+}
+
+@derive(std.Json)
+pub struct FsCreateDirectoryResponse {
+}
+
+@derive(std.Json)
+pub struct FsGetMetadataResponse {
+    @std.Json(rename: "isDirectory") pub f_is_directory: bool
+    @std.Json(rename: "isFile") pub f_is_file: bool
+    @std.Json(rename: "isSymlink") pub f_is_symlink: bool
+    @std.Json(rename: "createdAtMs") pub f_created_at_ms: i64
+    @std.Json(rename: "modifiedAtMs") pub f_modified_at_ms: i64
+    @std.Json(rename: "sizeBytes") pub f_size_bytes: Option<u64>
+}
+
+@derive(std.Json)
+pub struct FsReadDirectoryEntry {
+    @std.Json(rename: "fileName") pub f_file_name: str
+    @std.Json(rename: "isDirectory") pub f_is_directory: bool
+    @std.Json(rename: "isFile") pub f_is_file: bool
+}
+
+@derive(std.Json)
+pub struct FsReadDirectoryResponse {
+    @std.Json(rename: "entries") pub f_entries: Vec<FsReadDirectoryEntry>
+}
+
+@derive(std.Json)
+pub struct FsRemoveResponse {
+}
+
+@derive(std.Json)
+pub struct FsCopyResponse {
+}
+
+@derive(std.Json)
+pub struct FsUnwatchParams {
+    @std.Json(rename: "watchId") pub f_watch_id: str
+}
+
+@derive(std.Json)
+pub struct FsUnwatchResponse {
+}

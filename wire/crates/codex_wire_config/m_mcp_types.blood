@@ -1,0 +1,22 @@
+namespace codex_wire_config.m_mcp_types
+
+@derive(std.Json)
+pub enum AppToolApproval {
+    @std.Json(rename: "auto") VAuto,
+    @std.Json(rename: "prompt") VPrompt,
+    @std.Json(rename: "writes") VWrites,
+    @std.Json(rename: "approve") VApprove,
+}
+
+@derive(std.Json)
+pub enum McpServerAuth {
+    @std.Json(rename: "oauth") VOAuth,
+    @std.Json(rename: "chatgpt") VChatGpt,
+    @std.Json(rename: "ema_auth") VEmaAuth,
+}
+
+@derive(std.Json)
+pub enum McpStartupReadiness {
+    @std.Json(rename: "connection") VConnection,
+    @std.Json(rename: "catalog") VCatalog,
+}

@@ -1,0 +1,13 @@
+namespace codex_wire_config.m_cloud_config_bundle
+
+@derive(std.Json)
+pub struct CloudRequirementsTomlBundle {
+    @std.Json(rename: "enterprise_managed") pub f_enterprise_managed: Vec<CloudRequirementsFragment>
+}
+
+@derive(std.Json)
+pub struct CloudRequirementsFragment {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "contents") pub f_contents: str
+}

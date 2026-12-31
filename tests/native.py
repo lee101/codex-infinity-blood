@@ -187,6 +187,12 @@ if data['model']=='plan-exec':
 if data['stream']:
  import time
  assert '--no-buffer' in argv
+ if data['model']=='split-bom':
+  os.write(1,b'\xef')
+  time.sleep(0.01)
+  os.write(1,b'\xbb\xbfdata: {"type":"response.output_text.delta","delta":"first"}\r')
+  os.write(1,b'\n\r\ndata: {"type":"response.completed"}\n\n')
+  sys.exit()
  if data['model'] in ('bad-byte','partial-byte'):
   os.write(1,b'data: '+(b'\xff' if data['model']=='bad-byte' else b'\xf0\x90'))
   sys.exit()
@@ -913,6 +919,8 @@ data=json.load(sys.stdin)
         self.assertEqual(self.call("--plan", "--file", "test", "hi").returncode, 2)
 
     def test_stream(self):
+        r = self.call("--stream", "-m", "split-bom", "hi")
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "first\n", ""))
         r = self.call("--stream", "-m", "response.completed", "hi")
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "猫hilink!\n", ""))
         r = self.call("--stream", "-m", "cr", "hi")

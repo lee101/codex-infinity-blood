@@ -2,6 +2,7 @@ BLOOD ?= blood
 CODEX_RS ?= ../codex-infinity/codex-rs
 RUST2BLOOD ?= ../rust2blood/target/release/rust2blood
 R2B_BOOTSTRAP ?= ../rust2blood/bootstrap
+R2B_REPO ?= ../rust2blood
 
 .PHONY: all release dev generate check ci test unit integration consumers bench clean
 all: cib
@@ -49,13 +50,18 @@ generate:
 	python3 tools/fuzzy_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 check:
 	$(BLOOD) check
+.PHONY: native-library-parity client-parity
+client-parity:
+	python3 tools/client_parity.py "$(CODEX_RS)" "$(BLOOD)"
+native-library-parity:
+	python3 tools/native_library_parity.py "$(CODEX_RS)" "$(BLOOD)"
 ci: check test
 test: unit consumers integration
 
 unit:
 	$(BLOOD) test $(TEST_ARGS)
 
-CONSUMERS := http_consumer uds_consumer cargo_bin_consumer headers_consumer
+CONSUMERS := http_consumer client_consumer uds_consumer cargo_bin_consumer headers_consumer
 .PHONY: $(CONSUMERS)
 consumers: $(CONSUMERS)
 $(CONSUMERS):
@@ -101,6 +107,11 @@ check-fold:
 wire-parity:
 	python3 tools/wire_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
+.PHONY: wire-packages wire-check
+wire-packages wire-check: wire-parity
+	PYTHONPATH=. python3 tests/wire_packages.py
+	python3 tools/wire_packages.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" $(if $(filter wire-packages,$@),--write)
+
 .PHONY: method-parity
 method-parity:
 	python3 tools/differential.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" methods
@@ -109,7 +120,10 @@ method-parity:
 target-modules:
 	python3 tools/target_modules.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" aarch64-apple-darwin x86_64-unknown-linux-gnu
 
-.PHONY: workspace-standalone
+.PHONY: workspace-standalone port-status
+port-status: workspace-standalone
+	python3 tools/port_status.py "$(CODEX_RS)" "$(R2B_REPO)"
+
 workspace-standalone:
 	python3 tools/workspace.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --standalone
 
@@ -122,7 +136,7 @@ async-parity:
 	python3 tools/async_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
 .PHONY: migration-check
-migration-check: check test native-roots
+migration-check: check test native-roots client-parity native-library-parity wire-check
 	python3 tools/workspace.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --complete
 
 .PHONY: dependencies

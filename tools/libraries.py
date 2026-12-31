@@ -6,6 +6,9 @@ import subprocess
 from pathlib import Path
 
 ROOTS = [
+    "codex-response-debug-context",
+    "codex-connectors-extension",
+    "codex-utils-oss",
     "codex-memories-read",
     "codex-utils-sandbox-summary",
     "codex-utils-sleep-inhibitor",
@@ -60,6 +63,46 @@ EXPECTED = {
 }
 
 
+def portable_source(namespace, source, http_sources):
+    """Keep target choices in Blood, not the OS of the last contributor."""
+    def replace(pattern, replacement):
+        nonlocal source
+        source, count = re.subn(pattern, lambda _: replacement, source)
+        if count != 1:
+            raise ValueError(f"Unexpected target selection in {namespace}: {pattern}")
+
+    if namespace == "codex_response_debug_context":
+        # The standalone probe embeds headers. The CLI must use the same type
+        # as its HTTP client, and only if the two implementations match exactly.
+        headers = http_sources[HTTP_DIR / "request_ids.blood"]
+        prefix = headers.replace("namespace codex_http_client.request_ids", f"namespace {namespace}", 1) + "\n"
+        if not source.startswith(prefix):
+            raise ValueError("Standalone and HTTP client header bindings differ")
+        body = source[len(prefix):].replace("CodexHeaderMap", "codex_http_client.request_ids.CodexHeaderMap")
+        return f"namespace {namespace}\n\n{body}"
+    if namespace == "codex_process_hardening":
+        replace(r"(?m)^    pre_main_hardening_(?:linux|macos|windows)\(\)$", """    match std.os.target() {
+        .Linux => pre_main_hardening_linux(),
+        .MacOs => pre_main_hardening_macos(),
+        .Windows => pre_main_hardening_windows(),
+        .Wasm => {},
+    }""")
+    elif namespace == "codex_install_context":
+        replace(r"from_exe\((?:true|false), std\.sys\.Process\.self_path", "from_exe(std.os.macos(), std.sys.Process.self_path")
+        replace(r"detect\((?:true|false), exe, manager\(\), home\)", "detect(std.os.macos(), exe, manager(), home)")
+    elif namespace == "codex_build_info":
+        replace(r'pub fn build_target\(\) -> str \{ "[^"]+" \}', """pub fn build_target() -> str {
+    let arm = std.os.host_cpu() is .Aarch64
+    match std.os.target() {
+        .Linux => if arm { "aarch64-unknown-linux-gnu" } else { "x86_64-unknown-linux-gnu" },
+        .MacOs => if arm { "aarch64-apple-darwin" } else { "x86_64-apple-darwin" },
+        .Windows => if arm { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" },
+        .Wasm => "wasm32-unknown-unknown",
+    }
+}""")
+    return source
+
+
 def libraries(root, compiler):
     graph = json.loads(subprocess.check_output([compiler, "libraries", root, *ROOTS]))
     if len(graph) != len(EXPECTED) or {u["package"] for u in graph} != EXPECTED:
@@ -86,7 +129,14 @@ def libraries(root, compiler):
             manifest += "    ]\n"
         if ns in ("codex_utils_critical_path", "codex_diagnostics", "codex_turn_milestones"):
             manifest += "    test_caps: [.Scheduler]\n"
-        manifest += "    caps: []\n}\n"
+        if ns == "codex_response_debug_context":
+            if deps:
+                raise ValueError("Unexpected response context dependencies")
+            caps = "[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]"
+            manifest += '    deps: [\n        Dep { name: "codex_http_client", caps: ' + caps + ' }\n    ]\n'
+            manifest += f"    caps: {caps}\n}}\n"
+        else:
+            manifest += "    caps: []\n}\n"
         yield Path("crates", ns), unit["source"], manifest, deps
 
 
@@ -101,13 +151,15 @@ def experimental_inventory(root, compiler):
 
 def stage_libraries(root, compiler, stage):
     queued = []
+    http_sources = dict(http_library(root, compiler))
     for directory, source, manifest, _ in libraries(root, compiler):
+        source = portable_source(directory.name, source, http_sources)
         dest = Path(stage) / directory
         dest.mkdir(parents=True)
         for name, data in [("lib.blood", source), ("package.blood", manifest)]:
             (dest / name).write_text(data)
             queued.append((dest / name, directory / name))
-    for destination, data in http_library(root, compiler):
+    for destination, data in http_sources.items():
         source = Path(stage) / destination
         source.parent.mkdir(parents=True, exist_ok=True)
         source.write_text(data)

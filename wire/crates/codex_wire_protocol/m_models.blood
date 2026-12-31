@@ -1,0 +1,87 @@
+namespace codex_wire_protocol.m_models
+
+@derive(std.Json)
+pub enum SandboxPermissions {
+    @std.Json(rename: "use_default") VUseDefault,
+    @std.Json(rename: "require_escalated") VRequireEscalated,
+    @std.Json(rename: "with_additional_permissions") VWithAdditionalPermissions,
+}
+
+@derive(std.Json)
+pub struct NetworkPermissions {
+    @std.Json(rename: "enabled") pub f_enabled: Option<bool>
+}
+
+@derive(std.Json)
+pub enum SandboxEnforcement {
+    @std.Json(rename: "managed") VManaged,
+    @std.Json(rename: "disabled") VDisabled,
+    @std.Json(rename: "external") VExternal,
+}
+
+@derive(std.Json)
+pub struct ActivePermissionProfile {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "extends", omit_empty: true) pub f_extends: Option<str>
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum AgentMessageInputContent {
+    @std.Json(rename: "input_text") VInputText { @std.Json(rename: "text") f_text: str },
+    @std.Json(rename: "encrypted_content") VEncryptedContent { @std.Json(rename: "encrypted_content") f_encrypted_content: str },
+}
+
+@derive(std.Json)
+pub enum ImageDetail {
+    @std.Json(rename: "auto") VAuto,
+    @std.Json(rename: "low") VLow,
+    @std.Json(rename: "high") VHigh,
+    @std.Json(rename: "original") VOriginal,
+}
+
+@derive(std.Json)
+pub enum MessagePhase {
+    @std.Json(rename: "commentary") VCommentary,
+    @std.Json(rename: "partial_answer") VPartialAnswer,
+    @std.Json(rename: "final_answer") VFinalAnswer,
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum BaseInstructionsProvenance {
+    @std.Json(rename: "custom") VCustom,
+    @std.Json(rename: "model") VModel { @std.Json(rename: "model") f_model: str },
+}
+
+@derive(std.Json)
+pub struct BaseInstructions {
+    @std.Json(rename: "text") pub f_text: str
+    @std.Json(rename: "provenance", omit_empty: true) pub f_provenance: Option<BaseInstructionsProvenance>
+}
+
+@derive(std.Json)
+pub enum LocalShellStatus {
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "in_progress") VInProgress,
+    @std.Json(rename: "incomplete") VIncomplete,
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ReasoningItemReasoningSummary {
+    @std.Json(rename: "summary_text") VSummaryText { @std.Json(rename: "text") f_text: str },
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ReasoningItemContent {
+    @std.Json(rename: "reasoning_text") VReasoningText { @std.Json(rename: "text") f_text: str },
+    @std.Json(rename: "text") VText { @std.Json(rename: "text") f_text: str },
+}
+
+@derive(std.Json)
+pub struct SearchToolCallParams {
+    @std.Json(rename: "query") pub f_query: str
+    @std.Json(rename: "limit", omit_empty: true) pub f_limit: Option<u64>
+}

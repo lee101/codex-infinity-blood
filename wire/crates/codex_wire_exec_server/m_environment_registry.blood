@@ -1,0 +1,14 @@
+namespace codex_wire_exec_server.m_environment_registry
+
+@derive(std.Json)
+pub struct EnvironmentRegistryRegistrationResponse {
+    @std.Json(rename: "environment_id") pub f_environment_id: str
+    @std.Json(rename: "url") pub f_url: str
+    @std.Json(rename: "security_profile") pub f_security_profile: str
+    @std.Json(rename: "executor_registration_id") pub f_executor_registration_id: str
+}
+
+@derive(std.Json)
+pub struct EnvironmentRegistryHarnessKeyValidationResponse {
+    @std.Json(rename: "valid") pub f_valid: bool
+}

@@ -1,0 +1,10 @@
+namespace codex_wire_shell_command.m_shell_detect
+
+@derive(std.Json)
+pub enum ShellType {
+    @std.Json(rename: "Zsh") VZsh,
+    @std.Json(rename: "Bash") VBash,
+    @std.Json(rename: "PowerShell") VPowerShell,
+    @std.Json(rename: "Sh") VSh,
+    @std.Json(rename: "Cmd") VCmd,
+}

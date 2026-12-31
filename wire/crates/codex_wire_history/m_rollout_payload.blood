@@ -1,0 +1,6 @@
+namespace codex_wire_history.m_rollout_payload
+
+@derive(std.Json)
+pub struct InterAgentCommunicationMetadataPayload {
+    @std.Json(rename: "trigger_turn") pub f_trigger_turn: bool
+}

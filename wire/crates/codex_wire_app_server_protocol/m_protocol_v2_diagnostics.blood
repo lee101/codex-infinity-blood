@@ -1,0 +1,24 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_diagnostics
+
+@derive(std.Json)
+pub struct ServerDiagnosticsParams {
+}
+
+@derive(std.Json)
+pub struct ServerDiagnosticsResponse {
+    @std.Json(rename: "process") pub f_process: ServerDiagnosticsProcess
+    @std.Json(rename: "gauges") pub f_gauges: Vec<ServerDiagnosticsGauge>
+}
+
+@derive(std.Json)
+pub struct ServerDiagnosticsProcess {
+    @std.Json(rename: "id") pub f_id: u32
+    @std.Json(rename: "residentMemoryBytes") pub f_resident_memory_bytes: Option<u64>
+    @std.Json(rename: "physicalFootprintBytes") pub f_physical_footprint_bytes: Option<u64>
+}
+
+@derive(std.Json)
+pub struct ServerDiagnosticsGauge {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "value") pub f_value: u64
+}

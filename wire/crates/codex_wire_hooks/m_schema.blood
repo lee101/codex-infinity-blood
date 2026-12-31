@@ -1,0 +1,102 @@
+namespace codex_wire_hooks.m_schema
+
+@derive(std.Json)
+pub enum HookEventNameWire {
+    @std.Json(rename: "PreToolUse") VPreToolUse,
+    @std.Json(rename: "PermissionRequest") VPermissionRequest,
+    @std.Json(rename: "PostToolUse") VPostToolUse,
+    @std.Json(rename: "PreCompact") VPreCompact,
+    @std.Json(rename: "PostCompact") VPostCompact,
+    @std.Json(rename: "SessionStart") VSessionStart,
+    @std.Json(rename: "UserPromptSubmit") VUserPromptSubmit,
+    @std.Json(rename: "SubagentStart") VSubagentStart,
+    @std.Json(rename: "SubagentStop") VSubagentStop,
+    @std.Json(rename: "Stop") VStop,
+    @std.Json(rename: "Interrupt") VInterrupt,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct PermissionRequestHookSpecificOutputWire {
+    @std.Json(rename: "hookEventName") pub f_hook_event_name: HookEventNameWire
+    @std.Json(rename: "decision") pub f_decision: Option<PermissionRequestDecisionWire>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct PermissionRequestDecisionWire {
+    @std.Json(rename: "behavior") pub f_behavior: PermissionRequestBehaviorWire
+    @std.Json(rename: "updatedInput") pub f_updated_input: Option<std.json.Value>
+    @std.Json(rename: "updatedPermissions") pub f_updated_permissions: Option<std.json.Value>
+    @std.Json(rename: "message") pub f_message: Option<str>
+    @std.Json(rename: "interrupt", default: true) pub f_interrupt: bool
+}
+
+@derive(std.Json)
+pub enum PermissionRequestBehaviorWire {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct PostToolUseHookSpecificOutputWire {
+    @std.Json(rename: "hookEventName") pub f_hook_event_name: HookEventNameWire
+    @std.Json(rename: "additionalContext") pub f_additional_context: Option<str>
+    @std.Json(rename: "updatedMCPToolOutput") pub f_updated_mcp_tool_output: Option<std.json.Value>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct PreToolUseHookSpecificOutputWire {
+    @std.Json(rename: "hookEventName") pub f_hook_event_name: HookEventNameWire
+    @std.Json(rename: "permissionDecision") pub f_permission_decision: Option<PreToolUsePermissionDecisionWire>
+    @std.Json(rename: "permissionDecisionReason") pub f_permission_decision_reason: Option<str>
+    @std.Json(rename: "updatedInput") pub f_updated_input: Option<std.json.Value>
+    @std.Json(rename: "additionalContext") pub f_additional_context: Option<str>
+}
+
+@derive(std.Json)
+pub enum PreToolUsePermissionDecisionWire {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+    @std.Json(rename: "ask") VAsk,
+}
+
+@derive(std.Json)
+pub enum PreToolUseDecisionWire {
+    @std.Json(rename: "approve") VApprove,
+    @std.Json(rename: "block") VBlock,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct SessionStartHookSpecificOutputWire {
+    @std.Json(rename: "hookEventName") pub f_hook_event_name: HookEventNameWire
+    @std.Json(rename: "additionalContext") pub f_additional_context: Option<str>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct SubagentStartHookSpecificOutputWire {
+    @std.Json(rename: "hookEventName") pub f_hook_event_name: HookEventNameWire
+    @std.Json(rename: "additionalContext") pub f_additional_context: Option<str>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct UserPromptSubmitHookSpecificOutputWire {
+    @std.Json(rename: "hookEventName") pub f_hook_event_name: HookEventNameWire
+    @std.Json(rename: "additionalContext") pub f_additional_context: Option<str>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct InterruptCommandOutputWire {
+    @std.Json(rename: "systemMessage") pub f_system_message: Option<str>
+}
+
+@derive(std.Json)
+pub enum BlockDecisionWire {
+    @std.Json(rename: "block") VBlock,
+}

@@ -1,0 +1,22 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_review
+
+@derive(std.Json)
+pub enum ReviewDelivery {
+    @std.Json(rename: "inline") VInline,
+}
+
+@derive(std.Json)
+pub struct ReviewStartParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "target") pub f_target: ReviewTarget
+    @std.Json(rename: "delivery") pub f_delivery: Option<ReviewDelivery>
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ReviewTarget {
+    @std.Json(rename: "uncommittedChanges") VUncommittedChanges,
+    @std.Json(rename: "baseBranch") VBaseBranch { @std.Json(rename: "branch") f_branch: str },
+    @std.Json(rename: "commit") VCommit { @std.Json(rename: "sha") f_sha: str, @std.Json(rename: "title") f_title: Option<str> },
+    @std.Json(rename: "custom") VCustom { @std.Json(rename: "instructions") f_instructions: str },
+}

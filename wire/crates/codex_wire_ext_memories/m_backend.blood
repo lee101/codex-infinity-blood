@@ -1,0 +1,9 @@
+namespace codex_wire_ext_memories.m_backend
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum SearchMatchMode {
+    @std.Json(rename: "any") VAny,
+    @std.Json(rename: "all_on_same_line") VAllOnSameLine,
+    @std.Json(rename: "all_within_lines") VAllWithinLines { @std.Json(rename: "line_count") f_line_count: u64 },
+}

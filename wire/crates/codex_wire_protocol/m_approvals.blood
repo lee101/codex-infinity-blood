@@ -1,0 +1,137 @@
+namespace codex_wire_protocol.m_approvals
+
+@derive(std.Json)
+@std.Json(transparent)
+pub struct ExecPolicyAmendment { pub value: Vec<str> }
+
+@derive(std.Json)
+pub enum NetworkPolicyRuleAction {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+pub enum GuardianRiskLevel {
+    @std.Json(rename: "low") VLow,
+    @std.Json(rename: "medium") VMedium,
+    @std.Json(rename: "high") VHigh,
+    @std.Json(rename: "critical") VCritical,
+}
+
+@derive(std.Json)
+pub enum GuardianUserAuthorization {
+    @std.Json(rename: "unknown") VUnknown,
+    @std.Json(rename: "low") VLow,
+    @std.Json(rename: "medium") VMedium,
+    @std.Json(rename: "high") VHigh,
+}
+
+@derive(std.Json)
+pub enum GuardianAssessmentOutcome {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+pub enum GuardianAssessmentStatus {
+    @std.Json(rename: "in_progress") VInProgress,
+    @std.Json(rename: "approved") VApproved,
+    @std.Json(rename: "denied") VDenied,
+    @std.Json(rename: "timed_out") VTimedOut,
+    @std.Json(rename: "aborted") VAborted,
+}
+
+@derive(std.Json)
+pub enum GuardianAssessmentDecisionSource {
+    @std.Json(rename: "agent") VAgent,
+}
+
+@derive(std.Json)
+pub enum GuardianCommandSource {
+    @std.Json(rename: "shell") VShell,
+    @std.Json(rename: "unified_exec") VUnifiedExec,
+}
+
+@derive(std.Json)
+pub struct NetworkPolicyAmendment {
+    @std.Json(rename: "host") pub f_host: str
+    @std.Json(rename: "action") pub f_action: NetworkPolicyRuleAction
+}
+
+pub enum GuardianReviewReason {
+    VPolicy,
+    VFreshRequired,
+    VMissingScore,
+    VStaleScore,
+    VInvalidScore,
+    VIncompatibleCompaction,
+    VElevatedRisk,
+    VScoringFailure,
+    VAuthorizationChanged,
+    VUnknown,
+}
+@derive(std.Json)
+@std.Json(transparent)
+priv struct WireKey_GuardianReviewReason { value: str }
+impl std.Json for GuardianReviewReason {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let text = match x {
+            .VPolicy => "policy",
+            .VFreshRequired => "fresh_required",
+            .VMissingScore => "missing_score",
+            .VStaleScore => "stale_score",
+            .VInvalidScore => "invalid_score",
+            .VIncompatibleCompaction => "incompatible_compaction",
+            .VElevatedRisk => "elevated_risk",
+            .VScoringFailure => "scoring_failure",
+            .VAuthorizationChanged => "authorization_changed",
+            .VUnknown => "unknown",
+        }
+        text.to_json(mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        GuardianReviewReason.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let key = WireKey_GuardianReviewReason.from_json_at(bytes, mut at, depth)?
+        match key.value {
+            "policy" => .VPolicy,
+            "fresh_required" => .VFreshRequired,
+            "missing_score" => .VMissingScore,
+            "stale_score" => .VStaleScore,
+            "invalid_score" => .VInvalidScore,
+            "incompatible_compaction" => .VIncompatibleCompaction,
+            "elevated_risk" => .VElevatedRisk,
+            "scoring_failure" => .VScoringFailure,
+            "authorization_changed" => .VAuthorizationChanged,
+            _ => .VUnknown,
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "string", found: .Missing }
+    }
+}
+
+@derive(std.Json)
+pub enum ExecApprovalKind {
+    @std.Json(rename: "command") VCommand,
+    @std.Json(rename: "human_command") VHumanCommand,
+    @std.Json(rename: "write_stdin") VWriteStdin,
+}
+
+@derive(std.Json)
+@std.Json(tag: "mode")
+pub enum ElicitationRequest {
+    @std.Json(rename: "openai/userVerification") VUserVerification { @std.Json(rename: "_meta", omit_empty: true) f_meta: Option<std.json.Value>, @std.Json(rename: "title") f_title: str, @std.Json(rename: "description") f_description: str, @std.Json(rename: "challenge") f_challenge: str },
+    @std.Json(rename: "form") VForm { @std.Json(rename: "_meta", omit_empty: true) f_meta: Option<std.json.Value>, @std.Json(rename: "message") f_message: str, @std.Json(rename: "requested_schema") f_requested_schema: std.json.Value },
+    @std.Json(rename: "openai/form") VOpenAiForm { @std.Json(rename: "_meta", omit_empty: true) f_meta: Option<std.json.Value>, @std.Json(rename: "message") f_message: str, @std.Json(rename: "requested_schema") f_requested_schema: std.json.Value },
+    @std.Json(rename: "openaiForm") VOpenAiElicitationForm { @std.Json(rename: "_meta", omit_empty: true) f_meta: Option<std.json.Value>, @std.Json(rename: "message") f_message: str, @std.Json(rename: "requested_schema") f_requested_schema: std.json.Value },
+    @std.Json(rename: "url") VUrl { @std.Json(rename: "_meta", omit_empty: true) f_meta: Option<std.json.Value>, @std.Json(rename: "message") f_message: str, @std.Json(rename: "url") f_url: str, @std.Json(rename: "elicitation_id") f_elicitation_id: str },
+}
+
+@derive(std.Json)
+pub enum ElicitationAction {
+    @std.Json(rename: "accept") VAccept,
+    @std.Json(rename: "decline") VDecline,
+    @std.Json(rename: "cancel") VCancel,
+}

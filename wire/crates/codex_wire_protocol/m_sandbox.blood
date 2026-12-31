@@ -1,0 +1,17 @@
+namespace codex_wire_protocol.m_sandbox
+
+@derive(std.Json)
+pub enum SandboxOverride {
+    @std.Json(rename: "noOverride") VNoOverride,
+    @std.Json(rename: "escalatedSandboxWithRestrictions") VEscalatedSandboxWithRestrictions,
+    @std.Json(rename: "bypassSandboxFirstAttempt") VBypassSandboxFirstAttempt,
+}
+
+@derive(std.Json)
+pub enum SandboxType {
+    @std.Json(rename: "none") VNone,
+    @std.Json(rename: "macosSeatbelt") VMacosSeatbelt,
+    @std.Json(rename: "linuxSeccomp") VLinuxSeccomp,
+    @std.Json(rename: "windowsRestrictedToken") VWindowsRestrictedToken,
+    @std.Json(rename: "windowsMxc") VWindowsMxc,
+}

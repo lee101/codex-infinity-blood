@@ -1,0 +1,7 @@
+namespace codex_wire_rollout.m_recorder
+
+@derive(std.Json)
+pub enum RolloutImageMode {
+    @std.Json(rename: "inline") VInline,
+    @std.Json(rename: "blob_references") VBlobReferences,
+}

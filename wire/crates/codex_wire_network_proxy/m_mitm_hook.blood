@@ -1,0 +1,5 @@
+namespace codex_wire_network_proxy.m_mitm_hook
+
+@derive(std.Json)
+@std.Json(transparent)
+pub struct MitmHookBodyConfig { pub value: std.json.Value }

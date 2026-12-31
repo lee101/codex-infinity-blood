@@ -1,0 +1,9 @@
+namespace codex_wire_windows_sandbox_rs.m_setup_provisioning
+
+@derive(std.Json)
+pub enum SetupMode {
+    @std.Json(rename: "full") VFull,
+    @std.Json(rename: "interactive-provision") VInteractiveProvision,
+    @std.Json(rename: "provision-only") VProvisionOnly,
+    @std.Json(rename: "read-acls-only") VReadAclsOnly,
+}

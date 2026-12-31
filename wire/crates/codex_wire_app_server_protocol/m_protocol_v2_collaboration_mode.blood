@@ -1,0 +1,5 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_collaboration_mode
+
+@derive(std.Json)
+pub struct CollaborationModeListParams {
+}

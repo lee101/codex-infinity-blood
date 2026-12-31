@@ -1,0 +1,90 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_thread_attachment
+
+@derive(std.Json)
+pub struct ThreadAttachment {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "attachmentType") pub f_attachment_type: str
+    @std.Json(rename: "identityKey") pub f_identity_key: str
+    @std.Json(rename: "payload") pub f_payload: std.json.Value
+    @std.Json(rename: "createdAt") pub f_created_at: i64
+}
+
+@derive(std.Json)
+pub struct ThreadAttachmentAddParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "attachmentType") pub f_attachment_type: str
+    @std.Json(rename: "identityKey") pub f_identity_key: str
+    @std.Json(rename: "payload") pub f_payload: std.json.Value
+}
+
+@derive(std.Json)
+pub enum ThreadAttachmentAddOutcome {
+    @std.Json(rename: "created") VCreated,
+    @std.Json(rename: "existing") VExisting,
+}
+
+@derive(std.Json)
+pub struct ThreadAttachmentAddResponse {
+    @std.Json(rename: "outcome") pub f_outcome: ThreadAttachmentAddOutcome
+    @std.Json(rename: "attachment") pub f_attachment: ThreadAttachment
+}
+
+@derive(std.Json)
+pub struct ThreadAttachmentListParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+}
+
+@derive(std.Json)
+pub struct ThreadAttachmentListResponse {
+    @std.Json(rename: "data") pub f_data: Vec<ThreadAttachment>
+    @std.Json(rename: "nextCursor") pub f_next_cursor: Option<str>
+}
+
+@derive(std.Json)
+pub struct ThreadAttachmentRemoveParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "attachmentType") pub f_attachment_type: str
+    @std.Json(rename: "identityKey") pub f_identity_key: str
+}
+
+@derive(std.Json)
+pub struct ThreadAttachmentRemoveResponse {
+}
+
+@derive(std.Json)
+pub enum ThreadAttachmentOperation {
+    @std.Json(rename: "created") VCreated,
+    @std.Json(rename: "deleted") VDeleted,
+}
+
+@derive(std.Json)
+pub struct ThreadAttachmentUpdatedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "attachmentType") pub f_attachment_type: str
+    @std.Json(rename: "identityKey") pub f_identity_key: str
+    @std.Json(rename: "attachmentId") pub f_attachment_id: str
+    @std.Json(rename: "operation") pub f_operation: ThreadAttachmentOperation
+}
+
+@derive(std.Json)
+pub struct ThreadAttachmentOwnerListParams {
+    @std.Json(rename: "attachmentType") pub f_attachment_type: str
+    @std.Json(rename: "identityKey") pub f_identity_key: str
+    @std.Json(rename: "archived") pub f_archived: Option<bool>
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+}
+
+@derive(std.Json)
+pub struct ThreadAttachmentOwner {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "archived") pub f_archived: bool
+}
+
+@derive(std.Json)
+pub struct ThreadAttachmentOwnerListResponse {
+    @std.Json(rename: "data") pub f_data: Vec<ThreadAttachmentOwner>
+    @std.Json(rename: "nextCursor") pub f_next_cursor: Option<str>
+}

@@ -1,0 +1,9 @@
+namespace codex_wire_execpolicy_rules.m_decision
+
+@derive(std.Json)
+pub enum Decision {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "prompt") VPrompt,
+    @std.Json(rename: "prompt-user") VPromptUser,
+    @std.Json(rename: "forbidden") VForbidden,
+}

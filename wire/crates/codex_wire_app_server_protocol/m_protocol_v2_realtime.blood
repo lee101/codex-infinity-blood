@@ -1,0 +1,137 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_realtime
+
+@derive(std.Json)
+pub enum ThreadRealtimeHandoffMode {
+    @std.Json(rename: "start") VStart,
+    @std.Json(rename: "steer") VSteer,
+}
+
+@derive(std.Json)
+pub enum ThreadRealtimeSessionInputReason {
+    @std.Json(rename: "chunk") VChunk,
+    @std.Json(rename: "sessionEnd") VSessionEnd,
+}
+
+@derive(std.Json)
+pub enum ThreadRealtimeTranscriptRole {
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "assistant") VAssistant,
+}
+
+@derive(std.Json)
+pub enum ThreadRealtimeSessionOutcome {
+    @std.Json(rename: "ended") VEnded,
+    @std.Json(rename: "failed") VFailed,
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeFrameChannels {
+    @std.Json(rename: "voice_transcript") pub f_voice_transcript: ThreadRealtimeVoiceTranscript
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeVoiceTranscript {
+    @std.Json(rename: "role") pub f_role: ThreadRealtimeTranscriptRole
+    @std.Json(rename: "text") pub f_text: str
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeAudioChunk {
+    @std.Json(rename: "data") pub f_data: str
+    @std.Json(rename: "sampleRate") pub f_sample_rate: u32
+    @std.Json(rename: "numChannels") pub f_num_channels: u16
+    @std.Json(rename: "samplesPerChannel") pub f_samples_per_channel: Option<u32>
+    @std.Json(rename: "itemId") pub f_item_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeStartResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeAppendAudioParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "audio") pub f_audio: ThreadRealtimeAudioChunk
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeAppendAudioResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeAppendTextResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeAppendSpeechParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "text") pub f_text: str
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeAppendSpeechResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeStopParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeStopResponse {
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeListVoicesParams {
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeItemAddedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "item") pub f_item: std.json.Value
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeItemTranscriptDeltaNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "itemId") pub f_item_id: str
+    @std.Json(rename: "delta") pub f_delta: str
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeTranscriptDeltaNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "role") pub f_role: str
+    @std.Json(rename: "delta") pub f_delta: str
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeTranscriptDoneNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "role") pub f_role: str
+    @std.Json(rename: "text") pub f_text: str
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeOutputAudioDeltaNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "audio") pub f_audio: ThreadRealtimeAudioChunk
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeSdpNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "sdp") pub f_sdp: str
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeErrorNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct ThreadRealtimeClosedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "reason") pub f_reason: Option<str>
+}

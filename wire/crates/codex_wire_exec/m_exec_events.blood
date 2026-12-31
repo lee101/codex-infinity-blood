@@ -1,0 +1,154 @@
+namespace codex_wire_exec.m_exec_events
+
+@derive(std.Json)
+pub struct ThreadStartedEvent {
+    @std.Json(rename: "thread_id") pub f_thread_id: str
+}
+
+@derive(std.Json)
+pub struct TurnStartedEvent {
+}
+
+@derive(std.Json)
+pub struct TurnCompletedEvent {
+    @std.Json(rename: "usage") pub f_usage: Usage
+}
+
+@derive(std.Json)
+pub struct TurnFailedEvent {
+    @std.Json(rename: "error") pub f_error: ThreadErrorEvent
+}
+
+@derive(std.Json)
+pub struct Usage {
+    @std.Json(rename: "input_tokens") pub f_input_tokens: i64
+    @std.Json(rename: "cached_input_tokens") pub f_cached_input_tokens: i64
+    @std.Json(rename: "cache_write_input_tokens", default: true) pub f_cache_write_input_tokens: i64
+    @std.Json(rename: "output_tokens") pub f_output_tokens: i64
+    @std.Json(rename: "reasoning_output_tokens") pub f_reasoning_output_tokens: i64
+}
+
+@derive(std.Json)
+pub struct ThreadErrorEvent {
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct ReasoningItem {
+    @std.Json(rename: "text") pub f_text: str
+}
+
+@derive(std.Json)
+pub enum CommandExecutionStatus {
+    @std.Json(rename: "in_progress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "declined") VDeclined,
+}
+
+@derive(std.Json)
+pub struct CommandExecutionItem {
+    @std.Json(rename: "command") pub f_command: str
+    @std.Json(rename: "aggregated_output") pub f_aggregated_output: str
+    @std.Json(rename: "exit_code") pub f_exit_code: Option<i32>
+    @std.Json(rename: "status") pub f_status: CommandExecutionStatus
+}
+
+@derive(std.Json)
+pub enum PatchApplyStatus {
+    @std.Json(rename: "in_progress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+}
+
+@derive(std.Json)
+pub enum PatchChangeKind {
+    @std.Json(rename: "add") VAdd,
+    @std.Json(rename: "delete") VDelete,
+    @std.Json(rename: "update") VUpdate,
+}
+
+@derive(std.Json)
+pub enum McpToolCallStatus {
+    @std.Json(rename: "in_progress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+}
+
+@derive(std.Json)
+pub enum CollabToolCallStatus {
+    @std.Json(rename: "in_progress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "interrupted") VInterrupted,
+}
+
+@derive(std.Json)
+pub enum SubAgentActivityKind {
+    @std.Json(rename: "interacted") VInteracted,
+    @std.Json(rename: "interrupted") VInterrupted,
+    @std.Json(rename: "completed") VCompleted,
+}
+
+@derive(std.Json)
+pub enum CollabTool {
+    @std.Json(rename: "spawn_agent") VSpawnAgent,
+    @std.Json(rename: "send_input") VSendInput,
+    @std.Json(rename: "wait") VWait,
+    @std.Json(rename: "close_agent") VCloseAgent,
+    @std.Json(rename: "send_message") VSendMessage,
+    @std.Json(rename: "followup_task") VFollowupTask,
+    @std.Json(rename: "interrupt_agent") VInterruptAgent,
+    @std.Json(rename: "list_agents") VListAgents,
+}
+
+@derive(std.Json)
+pub enum CollabAgentStatus {
+    @std.Json(rename: "pending_init") VPendingInit,
+    @std.Json(rename: "running") VRunning,
+    @std.Json(rename: "interrupted") VInterrupted,
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "errored") VErrored,
+    @std.Json(rename: "shutdown") VShutdown,
+    @std.Json(rename: "not_found") VNotFound,
+}
+
+@derive(std.Json)
+pub struct CollabAgentState {
+    @std.Json(rename: "status") pub f_status: CollabAgentStatus
+    @std.Json(rename: "message") pub f_message: Option<str>
+}
+
+@derive(std.Json)
+pub struct McpToolCallItemResult {
+    @std.Json(rename: "content") pub f_content: Vec<std.json.Value>
+    @std.Json(rename: "_meta", omit_empty: true) pub f_meta: Option<std.json.Value>
+    @std.Json(rename: "structured_content") pub f_structured_content: Option<std.json.Value>
+}
+
+@derive(std.Json)
+pub struct McpToolCallItemError {
+    @std.Json(rename: "message") pub f_message: str
+}
+
+@derive(std.Json)
+pub struct ErrorItem {
+    @std.Json(rename: "message") pub f_message: str
+    @std.Json(rename: "severity", omit_empty: true) pub f_severity: Option<ErrorSeverity>
+}
+
+@derive(std.Json)
+pub enum ErrorSeverity {
+    @std.Json(rename: "warning") VWarning,
+}
+
+@derive(std.Json)
+pub struct TodoItem {
+    @std.Json(rename: "text") pub f_text: str
+    @std.Json(rename: "completed") pub f_completed: bool
+}
+
+@derive(std.Json)
+pub struct TodoListItem {
+    @std.Json(rename: "items") pub f_items: Vec<TodoItem>
+}

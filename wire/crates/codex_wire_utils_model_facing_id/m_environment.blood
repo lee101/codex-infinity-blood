@@ -1,0 +1,9 @@
+namespace codex_wire_utils_model_facing_id.m_environment
+
+@derive(std.Json, std.Eq, std.Ord, std.Hash)
+@std.Json(transparent)
+pub struct RegisteredEnvironmentId { pub value: str }
+
+@derive(std.Json)
+@std.Json(transparent)
+pub struct ModelEnvironmentId { pub value: u64 }

@@ -1,0 +1,8 @@
+namespace codex_wire_protocol.m_mcp_approval_meta
+
+@derive(std.Json)
+pub enum McpApprovalCancellationReason {
+    @std.Json(rename: "user") VUser,
+    @std.Json(rename: "interrupted") VInterrupted,
+    @std.Json(rename: "non_interactive") VNonInteractive,
+}

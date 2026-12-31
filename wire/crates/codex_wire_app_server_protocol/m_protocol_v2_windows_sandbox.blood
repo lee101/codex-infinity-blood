@@ -1,0 +1,45 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_windows_sandbox
+
+@derive(std.Json)
+pub struct WindowsWorldWritableWarningNotification {
+    @std.Json(rename: "samplePaths") pub f_sample_paths: Vec<str>
+    @std.Json(rename: "extraCount") pub f_extra_count: u64
+    @std.Json(rename: "failedScan") pub f_failed_scan: bool
+}
+
+@derive(std.Json)
+pub enum WindowsSandboxSetupMode {
+    @std.Json(rename: "elevated") VElevated,
+    @std.Json(rename: "unelevated") VUnelevated,
+}
+
+@derive(std.Json)
+pub enum WindowsSandboxImplementation {
+    @std.Json(rename: "elevated") VElevated,
+    @std.Json(rename: "unelevated") VUnelevated,
+    @std.Json(rename: "mxc") VMxc,
+}
+
+@derive(std.Json)
+pub enum WindowsSandboxReadiness {
+    @std.Json(rename: "ready") VReady,
+    @std.Json(rename: "notConfigured") VNotConfigured,
+    @std.Json(rename: "updateRequired") VUpdateRequired,
+}
+
+@derive(std.Json)
+pub struct WindowsSandboxSetupStartResponse {
+    @std.Json(rename: "started") pub f_started: bool
+}
+
+@derive(std.Json)
+pub struct WindowsSandboxReadinessResponse {
+    @std.Json(rename: "status") pub f_status: WindowsSandboxReadiness
+}
+
+@derive(std.Json)
+pub struct WindowsSandboxSetupCompletedNotification {
+    @std.Json(rename: "mode") pub f_mode: WindowsSandboxSetupMode
+    @std.Json(rename: "success") pub f_success: bool
+    @std.Json(rename: "error") pub f_error: Option<str>
+}

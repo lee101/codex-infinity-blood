@@ -1,0 +1,8 @@
+namespace codex_wire_config.m_cloud_config_layers
+
+@derive(std.Json)
+pub struct CloudConfigFragment {
+    @std.Json(rename: "id") pub f_id: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "contents") pub f_contents: str
+}

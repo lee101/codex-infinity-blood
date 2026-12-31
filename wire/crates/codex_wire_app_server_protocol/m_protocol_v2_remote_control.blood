@@ -1,0 +1,102 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_remote_control
+
+@derive(std.Json)
+pub struct RemoteControlStatusChangedNotification {
+    @std.Json(rename: "status") pub f_status: RemoteControlConnectionStatus
+    @std.Json(rename: "serverName") pub f_server_name: str
+    @std.Json(rename: "installationId") pub f_installation_id: str
+    @std.Json(rename: "environmentId") pub f_environment_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct RemoteControlEnableResponse {
+    @std.Json(rename: "status") pub f_status: RemoteControlConnectionStatus
+    @std.Json(rename: "serverName") pub f_server_name: str
+    @std.Json(rename: "installationId") pub f_installation_id: str
+    @std.Json(rename: "environmentId") pub f_environment_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct RemoteControlDisableResponse {
+    @std.Json(rename: "status") pub f_status: RemoteControlConnectionStatus
+    @std.Json(rename: "serverName") pub f_server_name: str
+    @std.Json(rename: "installationId") pub f_installation_id: str
+    @std.Json(rename: "environmentId") pub f_environment_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct RemoteControlStatusReadResponse {
+    @std.Json(rename: "status") pub f_status: RemoteControlConnectionStatus
+    @std.Json(rename: "serverName") pub f_server_name: str
+    @std.Json(rename: "installationId") pub f_installation_id: str
+    @std.Json(rename: "environmentId") pub f_environment_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct RemoteControlPairingStartResponse {
+    @std.Json(rename: "pairingCode") pub f_pairing_code: str
+    @std.Json(rename: "manualPairingCode") pub f_manual_pairing_code: Option<str>
+    @std.Json(rename: "environmentId") pub f_environment_id: str
+    @std.Json(rename: "expiresAt") pub f_expires_at: i64
+}
+
+@derive(std.Json)
+pub struct RemoteControlPairingStatusParams {
+    @std.Json(rename: "pairingCode") pub f_pairing_code: Option<str>
+    @std.Json(rename: "manualPairingCode") pub f_manual_pairing_code: Option<str>
+}
+
+@derive(std.Json)
+pub struct RemoteControlPairingStatusResponse {
+    @std.Json(rename: "claimed") pub f_claimed: bool
+}
+
+@derive(std.Json)
+pub struct RemoteControlClientsListParams {
+    @std.Json(rename: "environmentId") pub f_environment_id: str
+    @std.Json(rename: "cursor") pub f_cursor: Option<str>
+    @std.Json(rename: "limit") pub f_limit: Option<u32>
+    @std.Json(rename: "order") pub f_order: Option<RemoteControlClientsListOrder>
+}
+
+@derive(std.Json)
+pub enum RemoteControlClientsListOrder {
+    @std.Json(rename: "asc") VAsc,
+    @std.Json(rename: "desc") VDesc,
+}
+
+@derive(std.Json)
+pub struct RemoteControlClientsListResponse {
+    @std.Json(rename: "data") pub f_data: Vec<RemoteControlClient>
+    @std.Json(rename: "nextCursor") pub f_next_cursor: Option<str>
+}
+
+@derive(std.Json)
+pub struct RemoteControlClient {
+    @std.Json(rename: "clientId") pub f_client_id: str
+    @std.Json(rename: "displayName") pub f_display_name: Option<str>
+    @std.Json(rename: "deviceType") pub f_device_type: Option<str>
+    @std.Json(rename: "platform") pub f_platform: Option<str>
+    @std.Json(rename: "osVersion") pub f_os_version: Option<str>
+    @std.Json(rename: "deviceModel") pub f_device_model: Option<str>
+    @std.Json(rename: "appVersion") pub f_app_version: Option<str>
+    @std.Json(rename: "lastSeenAt") pub f_last_seen_at: Option<i64>
+}
+
+@derive(std.Json)
+pub struct RemoteControlClientsRevokeParams {
+    @std.Json(rename: "environmentId") pub f_environment_id: str
+    @std.Json(rename: "clientId") pub f_client_id: str
+}
+
+@derive(std.Json)
+pub struct RemoteControlClientsRevokeResponse {
+}
+
+@derive(std.Json)
+pub enum RemoteControlConnectionStatus {
+    @std.Json(rename: "disabled") VDisabled,
+    @std.Json(rename: "connecting") VConnecting,
+    @std.Json(rename: "connected") VConnected,
+    @std.Json(rename: "errored") VErrored,
+}

@@ -1,0 +1,7 @@
+namespace codex_wire_protocol.m_environment
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct EnvironmentPluginConfig {
+    @std.Json(rename: "enabled", omit_empty: true) pub f_enabled: Option<bool>
+}

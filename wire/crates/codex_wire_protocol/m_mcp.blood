@@ -1,0 +1,65 @@
+namespace codex_wire_protocol.m_mcp
+
+@derive(std.Json)
+pub enum McpServerConnectionStatus {
+    @std.Json(rename: "notStarted") VNotStarted,
+    @std.Json(rename: "starting") VStarting,
+    @std.Json(rename: "connected") VConnected,
+    @std.Json(rename: "authenticationRequired") VAuthenticationRequired,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "cancelled") VCancelled,
+    @std.Json(rename: "disabled") VDisabled,
+}
+
+@derive(std.Json)
+pub struct McpServerInfo {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "title") pub f_title: Option<str>
+    @std.Json(rename: "version") pub f_version: str
+    @std.Json(rename: "description") pub f_description: Option<str>
+    @std.Json(rename: "icons") pub f_icons: Option<Vec<std.json.Value>>
+    @std.Json(rename: "websiteUrl") pub f_website_url: Option<str>
+}
+
+@derive(std.Json)
+pub struct Tool {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "title", omit_empty: true) pub f_title: Option<str>
+    @std.Json(rename: "description", omit_empty: true) pub f_description: Option<str>
+    @std.Json(rename: "inputSchema") pub f_input_schema: std.json.Value
+    @std.Json(rename: "outputSchema", omit_empty: true) pub f_output_schema: Option<std.json.Value>
+    @std.Json(rename: "annotations", omit_empty: true) pub f_annotations: Option<std.json.Value>
+    @std.Json(rename: "icons", omit_empty: true) pub f_icons: Option<Vec<std.json.Value>>
+    @std.Json(rename: "_meta", omit_empty: true) pub f_meta: Option<std.json.Value>
+}
+
+@derive(std.Json)
+pub struct Resource {
+    @std.Json(rename: "annotations", omit_empty: true) pub f_annotations: Option<std.json.Value>
+    @std.Json(rename: "description", omit_empty: true) pub f_description: Option<str>
+    @std.Json(rename: "mimeType", omit_empty: true) pub f_mime_type: Option<str>
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "size", omit_empty: true) pub f_size: Option<i64>
+    @std.Json(rename: "title", omit_empty: true) pub f_title: Option<str>
+    @std.Json(rename: "uri") pub f_uri: str
+    @std.Json(rename: "icons", omit_empty: true) pub f_icons: Option<Vec<std.json.Value>>
+    @std.Json(rename: "_meta", omit_empty: true) pub f_meta: Option<std.json.Value>
+}
+
+@derive(std.Json)
+pub struct ResourceTemplate {
+    @std.Json(rename: "annotations", omit_empty: true) pub f_annotations: Option<std.json.Value>
+    @std.Json(rename: "uriTemplate") pub f_uri_template: str
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "title", omit_empty: true) pub f_title: Option<str>
+    @std.Json(rename: "description", omit_empty: true) pub f_description: Option<str>
+    @std.Json(rename: "mimeType", omit_empty: true) pub f_mime_type: Option<str>
+}
+
+@derive(std.Json)
+pub struct CallToolResult {
+    @std.Json(rename: "content") pub f_content: Vec<std.json.Value>
+    @std.Json(rename: "structuredContent", omit_empty: true) pub f_structured_content: Option<std.json.Value>
+    @std.Json(rename: "isError", omit_empty: true) pub f_is_error: Option<bool>
+    @std.Json(rename: "_meta", omit_empty: true) pub f_meta: Option<std.json.Value>
+}

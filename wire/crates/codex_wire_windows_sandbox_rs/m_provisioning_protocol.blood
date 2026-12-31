@@ -1,0 +1,16 @@
+namespace codex_wire_windows_sandbox_rs.m_provisioning_protocol
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct WindowsSandboxProxyListeners {
+    @std.Json(rename: "http_ports") pub f_http_ports: Vec<u16>
+    @std.Json(rename: "socks_ports") pub f_socks_ports: Vec<u16>
+}
+
+@derive(std.Json)
+@std.Json(tag: "status")
+pub enum SandboxProvisioningResponse {
+    @std.Json(rename: "ok") VOk,
+    @std.Json(rename: "unavailable") VUnavailable,
+    @std.Json(rename: "error") VError { @std.Json(rename: "message") f_message: str },
+}

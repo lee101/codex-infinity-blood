@@ -1,0 +1,7 @@
+namespace codex_wire_core_plugins.m_remote_share
+
+@derive(std.Json)
+pub enum RemotePluginShareTargetRole {
+    @std.Json(rename: "reader") VReader,
+    @std.Json(rename: "editor") VEditor,
+}

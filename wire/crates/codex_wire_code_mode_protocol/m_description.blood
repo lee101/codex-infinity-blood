@@ -1,0 +1,7 @@
+namespace codex_wire_code_mode_protocol.m_description
+
+@derive(std.Json)
+pub enum CodeModeToolKind {
+    @std.Json(rename: "function") VFunction,
+    @std.Json(rename: "freeform") VFreeform,
+}

@@ -1,0 +1,7 @@
+namespace codex_wire_codex_mcp.m_server_key
+
+@derive(std.Json)
+pub struct McpServerKey {
+    @std.Json(rename: "server_name") pub f_name: str
+    @std.Json(rename: "scoped_environment_id", omit_empty: true) pub f_scoped_environment_id: Option<str>
+}

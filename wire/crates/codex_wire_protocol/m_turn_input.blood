@@ -1,0 +1,8 @@
+namespace codex_wire_protocol.m_turn_input
+
+@derive(std.Json)
+pub enum CyberAccessProgram {
+    @std.Json(rename: "standard") VStandard,
+    @std.Json(rename: "daybreak_blue") VDaybreakBlue,
+    @std.Json(rename: "daybreak_red") VDaybreakRed,
+}

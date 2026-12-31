@@ -1,0 +1,198 @@
+namespace codex_client
+
+priv fn retry_config() -> RetryConfig {
+    RetryConfig { max_attempts: 2, base_delay_ms: 50, retry_429: true, retry_5xx: true, retry_transport: true }
+}
+
+priv fn provider() -> Provider {
+    Provider { name: "Azure", base_url: "https://example.org/v1///", query_params: [("api-version","2025")],
+        headers: [codex_http_client.request_body.Header { name: "X-Test", value: [65], sensitive: true }],
+        retry: retry_config(), stream_idle_timeout_ms: 4000 }
+}
+
+test "provider request generation preserves query, headers and defaults" {
+    let p = provider()
+    assert is_azure_provider_name(p.name) && !is_azure_provider_name("Azure OpenAI")
+    assert p.url_for_path("/") == "https://example.org/v1?api-version=2025"
+    let req = p.build_request("POST","///responses")
+    assert req.url == "https://example.org/v1/responses?api-version=2025"
+    assert req.method == "POST" && req.headers[0].sensitive && req.headers[0].value[0] == 65
+    assert !req.body.present() && req.timeout_ns is .None && req.compression is .None
+    assert req.response_body_limit_bytes is .None
+    assert p.websocket_url_for_path("responses")?.text == "wss://example.org/v1/responses?api-version=2025"
+    p.base_url = "http://localhost:3040"
+    assert p.websocket_url_for_path("stream")?.text == "ws://localhost:3040/stream?api-version=2025"
+}
+
+test "provider request survives transport preparation and returns typed retry advice" {
+    let p = provider()
+    let req = p.build_request("POST","responses")
+    req.timeout_ns = .Some(123456)
+    req.response_body_limit_bytes = .Some(32)
+    req.body = codex_http_client.request_body.encode(true)
+    let client = codex_http_client.request_draft.HttpClient.new_without_request_logging()
+    let received = codex_http_client.transport.send<codex_http_client.response.Buffered>(
+        client,move req,.Some(555),
+        { move built, logging, end =>
+            assert !logging && end == .Some(555) && built.request.timeout_ns == .Some(123456)
+            assert built.request.method == "POST" && built.request.url.text == "https://example.org/v1/responses?api-version=2025"
+            assert built.request.headers[0].sensitive && built.request.headers[0].value == [65u8]
+            assert built.request.body == .Some(std.bytes.of_str("true"))
+            let headers = codex_http_client.request_ids.CodexHeaderMap.default()
+            headers.append(codex_http_client.request_ids.Header {
+                name: "Retry-After", bytes: std.bytes.of_str("7"), sensitive: false
+            })
+            let bytes = std.bytes.Bytes.new()
+            bytes.push_byte(65)
+            let payload = codex_http_client.response.buffered(move headers,move bytes)
+            .Ok(codex_http_client.route_pool.Reply { status: 429, location: .None, value: move payload })
+        },
+        { move built, move defaults, logging, end => .Err(.PolicyMismatch) })?
+    provide { std.sys.Clock.Test, std.tasks.PoolTasks } {
+        let .Err(error) = try codex_http_client.transport.Received.execute(move received) else { assert false; return }
+        assert p.retry.to_policy().retry_on.should_retry(error,0,2)
+        assert error is .Http { status: 429, body: .Some("A"), .. }
+        let .Some(advice) = error.retry_after() else { assert false; return }
+        std.sys.Clock.Test.advance(std.time.seconds(3))
+        assert codex_http_client.retry_after.remaining_delay(advice).seconds == 4
+    }
+}
+
+priv struct Script {
+    calls: u64 = 0
+    requests: u64 = 0
+    delays: Vec<u64> = []
+    jitter_calls: u64 = 0
+    succeed: bool = true
+}
+
+impl RetryDriver<str> for Script {
+    fn make_request(mut d: Self) -> codex_http_client.transport.Request {
+        d.requests += 1
+        provider().build_request("GET","responses")
+    }
+    fn execute(mut d: Self, move request: codex_http_client.transport.Request, attempt: u64) -> Result<str,codex_http_client.http_errors.TransportError> {
+        assert d.calls == attempt && d.requests == attempt+1
+        d.calls += 1
+        if d.succeed && attempt == 2 { return .Ok(move request.url) }
+        if attempt == 0 {
+            let advice = codex_http_client.retry_after.from_delay_at(
+                codex_http_client.retry_after.TimeParts { seconds: 0, nanos: 100000001 },70000000)
+            return .Err(.Http { status: 429, url: .None, headers: .None, body: .None, retry_after: move advice })
+        }
+        .Err(.Network("failure $attempt"))
+    }
+    fn now_ns(d: Self) -> u64 { 100000000 }
+    fn jitter(mut d: Self) -> f64 { d.jitter_calls += 1; 1.0 }
+    fn record_retry(mut d: Self, attempt: u64, delay_ms: u64, operation: RetryOperation) {
+        assert attempt == d.calls && operation is .HttpRequest
+        d.delays.push(delay_ms)
+    }
+    fn sleep_until(mut d: Self, at: codex_http_client.retry_after.TimeParts) {
+        assert at.seconds == 0 && at.nanos == 170000001
+    }
+    fn sleep_for(mut d: Self, delay_ms: u64) { assert delay_ms == 100 }
+}
+
+test "retry uses absolute advice, rebuilds each attempt and preserves last error" {
+    let policy = retry_config().to_policy()
+    let driver = Script {}
+    let result = run_with_retry<str,Script>(policy,mut driver)
+    assert result is .Ok(_) && driver.calls == 3 && driver.jitter_calls == 1
+    assert driver.delays.len() == 2 && driver.delays[0] == 70 && driver.delays[1] == 100
+    let failure = Script { succeed: false }
+    let .Err(.Network(reason)) = run_with_retry<str,Script>(policy,mut failure) else { assert false; return }
+    assert reason == "failure 2"
+    assert failure.calls == 3 && failure.delays.len() == 2
+    assert backoff(5,0,0.91) == 5
+    assert backoff(0,65,1.05) == 0
+    assert backoff(1000,65,1.05) == std.u64.MAX
+    assert !policy.retry_on.should_retry(.Policy(.Revoked),0,1)
+    assert !policy.retry_on.should_retry(.Build("invalid"),0,1)
+    assert !policy.retry_on.should_retry(.ResponseTooLarge { max_bytes: 2 },0,1)
+    assert report_ms(codex_http_client.retry_after.TimeParts { seconds: std.u64.MAX, nanos: 0 }) == std.u64.MAX
+}
+
+test "cancelled wait prevents replay while preserving the response" {
+    let calls: u64 = 0
+    let outcome = run_attempts<str,u64>(retry_config().to_policy(),mut calls,
+        { mut n, attempt =>
+            n += 1
+            .Err(.Http { status: 503, headers: .None, url: .None, body: .Some("diagnostic"), retry_after: .None })
+        },
+        { mut n, attempt, move advice => false })
+    assert calls == 1
+    assert outcome is .Err(.Http { status: 503, body: .Some("diagnostic"), .. })
+}
+
+test "SSE handles split lines, comments, empty data and multiple events" {
+    let text = ":ping\r\ndata: first\r\ndata:second\r\n\r\ndata\n\ndata: end\r\r"
+    for split in 0..text.len()+1 {
+        let d = SseDecoder.new()
+        let events = Vec.new<str>()
+        for chunk in [text[0..split].clone(),text[split..text.len()].clone()] {
+            let at: u64 = 0
+            loop {
+                let .Some(value) = d.next(chunk,mut at) else { break }
+                events.push(move value)
+            }
+        }
+        assert events.len() == 3
+        assert events[0] == "first\nsecond" && events[1] == "" && events[2] == "end"
+    }
+}
+
+priv struct Channel { step: u64 = 0, messages: u64 = 0, cancel: bool = false }
+impl EventChannel for Channel {
+    fn now_ms(c: Self) -> u64 { c.step * 10 }
+    fn receive_until(mut c: Self, deadline_ms: u64) -> StreamInput {
+        c.step += 1
+        if c.step == 1 { assert deadline_ms == 100; return .Text(":ping\n\n") }
+        if c.step == 2 { assert deadline_ms == 100; return .Text("data: one\n\ndata: two\n\n") }
+        assert deadline_ms == 120 && c.step == 3
+        .Timeout
+    }
+    fn send(mut c: Self, move message: Result<str,codex_http_client.http_errors.StreamError>) -> bool {
+        c.messages += 1
+        if c.messages == 3 { assert message is .Err(.Timeout) }
+        else { assert message is .Ok(_) }
+        !c.cancel
+    }
+}
+
+test "SSE timeout is event-based and stops immediately on receiver cancellation" {
+    let c = Channel {}
+    sse_stream(mut c,100)
+    assert c.step == 3 && c.messages == 3
+    let drop = Channel { cancel: true }
+    sse_stream(mut drop,100)
+    assert drop.step == 2 && drop.messages == 1
+}
+
+priv struct Terminal { failed: bool, calls: u64 = 0 }
+impl EventChannel for Terminal {
+    fn now_ms(c: Self) -> u64 { std.u64.MAX - 5 }
+    fn receive_until(mut c: Self, deadline_ms: u64) -> StreamInput {
+        assert deadline_ms == std.u64.MAX
+        c.calls += 1
+        if c.calls == 1 { return .Text("data: unfinished") }
+        assert c.calls == 2
+        if c.failed { return .Failed("gone") }
+        .Closed
+    }
+    fn send(mut c: Self, move message: Result<str,codex_http_client.http_errors.StreamError>) -> bool {
+        let .Err(.Stream(reason)) = message else { assert false; return false }
+        if c.failed { assert reason == "Transport error: stream failed: gone" }
+        else { assert reason == "stream closed before completion" }
+        c.calls += 1
+        true
+    }
+}
+
+test "stream failure or EOF sends just one terminal error and discards incomplete data" {
+    for failed in [true,false] {
+        let c = Terminal { failed }
+        sse_stream(mut c,100)
+        assert c.calls == 3
+    }
+}

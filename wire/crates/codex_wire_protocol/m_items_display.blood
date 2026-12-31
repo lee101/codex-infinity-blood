@@ -1,0 +1,32 @@
+namespace codex_wire_protocol.m_items_display
+
+@derive(std.Json)
+@std.Json(tag: "kind")
+pub enum AnswerAnnotation {
+    @std.Json(rename: "wellbeingHelpline") VWellbeingHelpline { @std.Json(rename: "subject") f_subject: HelplineSubject },
+}
+
+@derive(std.Json)
+pub enum HelplineSubject {
+    @std.Json(rename: "answer") VAnswer,
+    @std.Json(rename: "prompt") VPrompt,
+}
+
+@derive(std.Json)
+pub enum TrustedContacts {
+    @std.Json(rename: "check") VCheck,
+    @std.Json(rename: "skip") VSkip,
+}
+
+@derive(std.Json)
+@std.Json(tag: "kind")
+pub enum AnswerReplacement {
+    @std.Json(rename: "wellbeingPromptHelpline") VWellbeingPromptHelpline,
+}
+
+@derive(std.Json)
+@std.Json(tag: "kind")
+pub enum BlockReason {
+    @std.Json(rename: "protection") VProtection { @std.Json(rename: "protectionType") f_protection_type: str },
+    @std.Json(rename: "cyber") VCyber { @std.Json(rename: "trustedAccess", omit_empty: true) f_trusted_access: Option<bool> },
+}

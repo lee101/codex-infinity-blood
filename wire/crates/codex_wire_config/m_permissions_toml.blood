@@ -1,0 +1,37 @@
+namespace codex_wire_config.m_permissions_toml
+
+@derive(std.Json)
+pub struct CredentialPermissionsToml {
+    @std.Json(rename: "mask_files") pub f_mask_files: Option<bool>
+    @std.Json(rename: "files") pub f_files: Option<Vec<CredentialFileRule>>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct CredentialFileRule {
+    @std.Json(rename: "path") pub f_path: str
+    @std.Json(rename: "extract") pub f_extract: Option<str>
+    @std.Json(rename: "url_prefixes") pub f_url_prefixes: Vec<str>
+}
+
+@derive(std.Json)
+pub enum NetworkDomainPermissionToml {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+pub enum NetworkUnixSocketPermissionToml {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny,
+}
+
+@derive(std.Json)
+pub enum NetworkModeSchema {
+    @std.Json(rename: "limited") VLimited,
+    @std.Json(rename: "full") VFull,
+}
+
+@derive(std.Json)
+@std.Json(transparent)
+pub struct MitmHookBodyConfigSchema { pub value: std.json.Value }

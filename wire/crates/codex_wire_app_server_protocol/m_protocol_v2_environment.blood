@@ -1,0 +1,46 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_environment
+
+@derive(std.Json)
+pub struct EnvironmentAddResponse {
+}
+
+@derive(std.Json)
+pub struct EnvironmentSkillsParams {
+    @std.Json(rename: "required") pub f_required: Option<Vec<str>>
+}
+
+@derive(std.Json)
+pub struct EnvironmentConnectionNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "environmentId") pub f_environment_id: str
+}
+
+@derive(std.Json)
+pub struct EnvironmentInfoParams {
+    @std.Json(rename: "environmentId") pub f_environment_id: str
+}
+
+@derive(std.Json)
+pub struct EnvironmentStatusParams {
+    @std.Json(rename: "environmentId") pub f_environment_id: str
+}
+
+@derive(std.Json)
+pub struct EnvironmentStatusResponse {
+    @std.Json(rename: "status") pub f_status: EnvironmentStatusKind
+    @std.Json(rename: "error", omit_empty: true) pub f_error: Option<str>
+}
+
+@derive(std.Json)
+pub enum EnvironmentStatusKind {
+    @std.Json(rename: "ready") VReady,
+    @std.Json(rename: "pending") VPending,
+    @std.Json(rename: "disconnected") VDisconnected,
+    @std.Json(rename: "unknown") VUnknown,
+}
+
+@derive(std.Json)
+pub struct EnvironmentShellInfo {
+    @std.Json(rename: "name") pub f_name: str
+    @std.Json(rename: "path") pub f_path: str
+}

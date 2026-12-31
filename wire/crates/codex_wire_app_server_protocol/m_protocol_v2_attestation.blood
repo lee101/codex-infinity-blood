@@ -1,0 +1,5 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_attestation
+
+@derive(std.Json)
+pub struct AttestationGenerateParams {
+}

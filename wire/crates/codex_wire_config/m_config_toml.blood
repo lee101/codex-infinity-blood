@@ -1,0 +1,95 @@
+namespace codex_wire_config.m_config_toml
+
+@derive(std.Json)
+pub struct OrchestratorToml {
+    @std.Json(rename: "skills") pub f_skills: Option<FeatureToggleToml>
+    @std.Json(rename: "mcp") pub f_mcp: Option<FeatureToggleToml>
+}
+
+@derive(std.Json)
+pub struct CloudToml {
+    @std.Json(rename: "skills") pub f_skills: Option<FeatureToggleToml>
+}
+
+@derive(std.Json)
+pub struct FeatureToggleToml {
+    @std.Json(rename: "enabled") pub f_enabled: Option<bool>
+}
+
+@derive(std.Json)
+pub struct RolloutTraceToml {
+    @std.Json(rename: "max_payload_bytes") pub f_max_payload_bytes: Option<u64>
+    @std.Json(rename: "max_bytes") pub f_max_bytes: Option<u64>
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ThreadStoreToml {
+    @std.Json(rename: "local") VLocal,
+    @std.Json(rename: "in_memory") VInMemory { @std.Json(rename: "id") f_id: str },
+}
+
+@derive(std.Json)
+pub enum CircuitBreakAction {
+    @std.Json(rename: "default") VDefault,
+    @std.Json(rename: "strict") VStrict,
+}
+
+@derive(std.Json)
+pub enum RealtimeWsMode {
+    @std.Json(rename: "conversational") VConversational,
+    @std.Json(rename: "transcription") VTranscription,
+}
+
+@derive(std.Json)
+pub enum RealtimeTransport {
+    @std.Json(rename: "webrtc") VWebRtc,
+    @std.Json(rename: "websocket") VWebsocket,
+}
+
+@derive(std.Json)
+pub struct NotesToolConfig {
+    @std.Json(rename: "enabled") pub f_enabled: Option<bool>
+    @std.Json(rename: "recent") pub f_recent: Option<RecentNotes>
+}
+
+@derive(std.Json)
+pub enum RecentNotes {
+    @std.Json(rename: "none") VNone,
+    @std.Json(rename: "names") VNames,
+    @std.Json(rename: "content") VContent,
+}
+
+@derive(std.Json)
+pub struct CodeModeToml {
+    @std.Json(rename: "heartbeat_interval_s") pub f_heartbeat_interval_s: Option<u32>
+}
+
+@derive(std.Json)
+pub struct ResponsesToml {
+    @std.Json(rename: "process_mode") pub f_process_mode: Option<ResponseProcessMode>
+}
+
+@derive(std.Json)
+pub enum ResponseProcessMode {
+    @std.Json(rename: "streaming") VStreaming,
+    @std.Json(rename: "after_complete_response") VAfterCompleteResponse,
+}
+
+@derive(std.Json)
+pub struct UpdatePlanToolConfig {
+    @std.Json(rename: "enabled", default: true) pub f_enabled: bool
+}
+
+@derive(std.Json)
+pub enum ImageGenerationStorage {
+    @std.Json(rename: "codex_home") VCodexHome,
+    @std.Json(rename: "workspace") VWorkspace,
+}
+
+@derive(std.Json)
+pub struct GhostSnapshotToml {
+    @std.Json(rename: "ignore_large_untracked_files", alias: "ignore_untracked_files_over_bytes") pub f_ignore_large_untracked_files: Option<i64>
+    @std.Json(rename: "ignore_large_untracked_dirs", alias: "large_untracked_dir_warning_threshold") pub f_ignore_large_untracked_dirs: Option<i64>
+    @std.Json(rename: "disable_warnings") pub f_disable_warnings: Option<bool>
+}

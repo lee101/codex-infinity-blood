@@ -1,0 +1,7 @@
+namespace codex_wire_app_server.m_request_processors_thread_processor
+
+@derive(std.Json)
+pub struct ThreadTurnsCursor {
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "includeAnchor") pub f_include_anchor: bool
+}

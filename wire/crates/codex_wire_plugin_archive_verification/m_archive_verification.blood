@@ -1,0 +1,9 @@
+namespace codex_wire_plugin_archive_verification.m_archive_verification
+
+@derive(std.Json)
+pub enum BundleDownloadError {
+    @std.Json(rename: "unsigned_blocked") VUnsignedBlocked,
+    @std.Json(rename: "signature_rejected") VSignatureRejected,
+    @std.Json(rename: "invalid_metadata") VInvalidMetadata,
+    @std.Json(rename: "url_unavailable") VUrlUnavailable,
+}

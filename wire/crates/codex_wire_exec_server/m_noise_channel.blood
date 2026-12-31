@@ -1,0 +1,9 @@
+namespace codex_wire_exec_server.m_noise_channel
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct NoiseChannelPublicKey {
+    @std.Json(rename: "suite") pub f_suite: str
+    @std.Json(rename: "x25519_public_key") pub f_x25519_public_key: str
+    @std.Json(rename: "mlkem768_public_key") pub f_mlkem768_public_key: str
+}

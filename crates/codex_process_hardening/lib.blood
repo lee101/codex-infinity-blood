@@ -103,5 +103,10 @@ pub fn pre_main_hardening_macos() needs { HardeningPlatform } {
 pub fn pre_main_hardening_windows() {}
 
 pub fn pre_main_hardening() needs { HardeningPlatform } {
-    pre_main_hardening_macos()
+    match std.os.target() {
+        .Linux => pre_main_hardening_linux(),
+        .MacOs => pre_main_hardening_macos(),
+        .Windows => pre_main_hardening_windows(),
+        .Wasm => {},
+    }
 }

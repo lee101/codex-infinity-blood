@@ -1,0 +1,37 @@
+namespace codex_utils_oss
+
+priv layer Offline: ProviderSetup {
+    fn lmstudio(url: str, model: Option<str>) fails { ProviderError } {
+        if url != "local" || model != .Some("custom") { fail ProviderError { kind: .InvalidData, message: "setup" } }
+    }
+    fn connect_ollama(url: str) fails { ProviderError } {
+        if url != "local" { fail ProviderError { kind: .Transport(.TimedOut), message: "connect" } }
+    }
+    fn check_responses() fails { ProviderError } {
+        fail ProviderError { kind: .InvalidData, message: "version" }
+    }
+    fn prepare_ollama(model: Option<str>) fails { ProviderError } {
+        fail ProviderError { kind: .Other, message: "unreachable" }
+    }
+}
+
+priv fn failure(id: str, url: Option<str>) -> ProviderError needs { ProviderSetup } {
+    ensure_oss_provider_ready(id, .Some(ProviderInfo { base_url: url.clone() }), .None) catch { e => { return move e } }
+    ProviderError { kind: .Other, message: "unexpected success" }
+}
+
+test "oss provider defaults and error boundaries" {
+    assert get_default_model_for_oss_provider("lmstudio") == .Some("openai/gpt-oss-20b")
+    assert get_default_model_for_oss_provider("ollama") == .Some("gpt-oss:20b")
+    assert get_default_model_for_oss_provider("other") is .None
+    provide { Offline } {
+        ensure_oss_provider_ready("other", .None, .None)?
+        ensure_oss_provider_ready("lmstudio", .Some(ProviderInfo { base_url: .Some("local") }), .Some("custom"))?
+        let missing = failure("ollama", .None)
+        assert missing.kind is .InvalidData && missing.message == "oss provider must have a base_url"
+        assert failure("lmstudio", .None).message == "OSS setup failed: oss provider must have a base_url"
+        assert failure("lmstudio", .Some("invalid")).message == "OSS setup failed: setup"
+        assert failure("ollama", .Some("invalid")).message == "connect"
+        assert failure("ollama", .Some("local")).message == "version"
+    }
+}

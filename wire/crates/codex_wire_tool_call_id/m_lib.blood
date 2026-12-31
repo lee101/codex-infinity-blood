@@ -1,0 +1,5 @@
+namespace codex_wire_tool_call_id.m_lib
+
+@derive(std.Json, std.Eq, std.Ord, std.Hash)
+@std.Json(transparent)
+pub struct ToolCallId { pub value: str }

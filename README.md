@@ -1,14 +1,96 @@
+<img src="assets/icon.png" width="96" alt="Red Codex Infinity logo">
+
 # Codex Infinity Blood (cib)
 
 A native Blood CLI and an incremental port of [Codex Infinity](https://github.com/lee101/codex-infinity). This partial port runs text and image requests, chat, selected-file coding and offline helpers in Blood. The full agent, shell execution, sandboxing, account login and autonomous coding still require Rust Codex Infinity.
 
-## Start the interactive interface
+## Build and verify
 
-On Nicole's machine, the interactive shell function `cib` runs the Blood
-launcher with the same installed Rust agent and profile as `cx`, including
-`--yolo3`, Astra 6.3 and medium reasoning. This applies to **all** arguments,
-including `exec`. Use `command cib` or `./cib` for the standalone commands
-documented below, without that shell profile.
+Install Blood and the libcurl development files (`libcurl4-openssl-dev` on Debian/Ubuntu).
+From the repository root:
+
+```sh
+blood pkg fetch
+make ci
+make release
+./cib provider default-model ollama
+./cib
+```
+
+The model lookup works offline. Use `./cib` to bypass any shell aliases or
+functions that launch the Rust agent instead.
+
+See [the package inventory](PORTS.md) for the pinned Rust source, translated
+libraries and outstanding dependencies. With the reference repositories
+checked out beside this one, run `make port-status` to refresh the audit.
+`make native-library-parity` runs the upstream header, response context and
+plugin parser tests in an isolated Rust crate. It compares 19 response
+header cases, telemetry labels, 19 plugin configurations, model defaults and
+12 offline readiness cases against Blood. It uses projected error types
+and fixture clients, not live model servers. These checks do not certify the
+full agent or replace the workspace completion gate.
+
+The connector, response and OSS libraries require the [service-aware translator](https://github.com/lee101/rust2blood/pull/1)
+or a later version containing it. Build it with `cargo build --release --locked`
+in the rust2blood checkout. The generated libraries use Blood services:
+`PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
+model servers and prepares models. Applications must supply these layers;
+translating the orchestration code does not translate its network clients.
+
+The standalone response diagnostics library embeds its generated HTTP
+header types. The CLI shares the HTTP client's types instead. Generation
+checks the two implementations for an exact match before sharing them.
+
+## Client and streaming
+
+The [Blood client](crates/codex_client/client.blood) builds provider requests,
+converts HTTP endpoints to WebSocket URLs and implements the retry loop.
+The CLI now uses its SSE decoder. It handles a split UTF-8 byte-order mark,
+CRLF across reads and multiple data lines without buffering the full stream.
+The CLI still enforces its response budget, network policy and cancellation
+checks. Streaming a response does not automatically retry a user request.
+
+`make client-parity` compiles the upstream Rust provider, retry, SSE and
+telemetry modules against an offline HTTP fixture. It checks seven endpoint
+cases, 432 retry decisions and ten event streams against a separate Blood
+consumer. It requires cached Cargo dependencies from the reference checkout.
+The Rust HTTP re-exports are not yet fully available, so `codex-client`
+remains pending in the workspace audit.
+
+Provider requests go directly to the [Blood HTTP transport](crates/codex_http_client/transport.blood).
+`make client_consumer` tests this path on loopback: the server returns 429
+with `Retry-After: 0`, then checks that a fresh GET reaches the same path
+with the new attempt header. No API key or external server is required.
+
+Supply a `RetryDriver` that creates a new request per attempt, provides a
+jitter factor in `[0.9, 1.1)` and reads `now_ns` from the same monotonic
+clock as the transport. `sleep_until` takes an absolute deadline, not a
+delay. For network and clock effects, use `run_attempts` with send and wait
+callbacks. Returning false from the wait callback preserves the original
+error without sending another request. `max_attempts` counts retries after
+the initial call.
+
+`EventChannel` supplies incrementally decoded UTF-8
+text and enforces the receive deadline. Its `send` method returns false
+when the receiver disconnects. Keep transport errors out of untrusted logs.
+
+## Reuse the Blood JSON codecs
+
+The [wire package index](wire/README.md) lists 61 standalone Blood libraries.
+They cover 1,177 JSON records and enums, including 562 from the app-server
+protocol and 223 from the core protocol. You can use them without Rust,
+the CLI or a model provider. For example, copy
+[`codex_wire_protocol`](wire/crates/codex_wire_protocol) into your Blood
+workspace's `crates/` folder and add this entry to your package's `deps`:
+
+```blood
+Dep { name: "codex_wire_protocol", caps: [] }
+```
+
+These packages handle data on the wire, not the services behind it.
+They are **not** added to the [whole-package migration count](PORTS.md).
+
+## Start the interactive interface
 
 Run `cib` in a terminal for the native Blood TUI. No Rust executable is
 needed, even if `CIB_CODEX` is set. Use `cib agent [ARGS...]` explicitly
@@ -943,7 +1025,11 @@ Regeneration needs Python 3.10+, Cargo and the pinned Nucleo dependency in tools
 
 `cib truncate stream N` reads binary stdin in chunks. It retains at most N input bytes divided between the beginning and end. When bytes are dropped it inserts the original Codex omission notice outside that budget. Retained ranges can split UTF-8. Use the text-oriented truncation modes when valid UTF-8 is required.
 
-`make wire-parity` compiles Serde reference declarations from the trusted source checkout and compares JSON round trips in a separate Blood package. On the reference checkout 1,136 records and enums passed 2,878 sample comparisons. These are a separate check from the shape inventory and can overlap it. The inbound server uses generated InitializeParams, InitializeCapabilities and GetAccountParams decoders. The file tool uses the generated transparent ToolCallId wrapper to track calls.
+`make wire-parity` compiles Serde reference declarations from the trusted source checkout and compares JSON round trips in an isolated Blood package. On the reference checkout, 1,179 records and enums passed 2,974 sample comparisons, including two test-only types. These checks can overlap the shape inventory.
+
+`make wire-check` also checks the published codecs for drift and compiles a separate consumer against all 61 packages. The consumer compares 2,970 examples with Rust. Run `make wire-packages` to regenerate the files after updating the translator or reference checkout. Both targets depend on the `wire-catalog` command in the [pinned translator](PORTS.md). Only use trusted Rust sources.
+
+The inbound server uses generated InitializeParams, InitializeCapabilities and GetAccountParams decoders. The file tool uses the generated transparent ToolCallId wrapper to track calls.
 
 ### Experimental app-server transport
 
@@ -1340,9 +1426,11 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, 49 of 182 packages pass, including the fuzzy matcher
+reference checkout, [56 of 182 packages](PORTS.md) pass, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 48 local libraries include codex-home, codex-execpolicy-rules (Unix target),
+library. The 55 local libraries include codex-response-debug-context,
+codex-connectors-extension, codex-utils-oss,
+codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),
 codex-experimental-api-macros,
 codex-utils-cargo-bin (Unix target),
@@ -1599,7 +1687,8 @@ CIB is independent of the adapter.
 Codex's production empty TS and JsonSchema derives become Blood marker
 traits and emit no schema code.
 
-`make migration-check` also runs the CLI tests and fails while packages
+`make migration-check` also runs the CLI, client, native library and wire
+comparison tests and fails while packages
 remain unsupported, generated libraries are missing, or main.blood references
 CIB_CODEX. It enumerates the codex-cli executables in Cargo metadata
 and checks both the default `codex` and explicit `--bin logs_client` targets.

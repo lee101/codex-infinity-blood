@@ -1,0 +1,7 @@
+namespace codex_wire_protocol.m_guardian_transcript
+
+@derive(std.Json)
+pub enum TranscriptFormat {
+    @std.Json(rename: "line") VLine,
+    @std.Json(rename: "json") VJson,
+}

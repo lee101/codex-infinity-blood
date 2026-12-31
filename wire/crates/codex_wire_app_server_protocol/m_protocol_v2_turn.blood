@@ -1,0 +1,102 @@
+namespace codex_wire_app_server_protocol.m_protocol_v2_turn
+
+@derive(std.Json)
+pub enum TurnStatus {
+    @std.Json(rename: "completed") VCompleted,
+    @std.Json(rename: "interrupted") VInterrupted,
+    @std.Json(rename: "failed") VFailed,
+    @std.Json(rename: "inProgress") VInProgress,
+}
+
+@derive(std.Json)
+pub struct TurnSettingsUpdateResponse {
+    @std.Json(rename: "status") pub f_status: TurnSettingsUpdateStatus
+}
+
+@derive(std.Json)
+pub enum TurnSettingsUpdateStatus {
+    @std.Json(rename: "applied") VApplied,
+    @std.Json(rename: "targetUnavailable") VTargetUnavailable,
+}
+
+@derive(std.Json)
+pub enum AdditionalContextKind {
+    @std.Json(rename: "untrusted") VUntrusted,
+    @std.Json(rename: "application") VApplication,
+}
+
+@derive(std.Json)
+pub struct AdditionalContextEntry {
+    @std.Json(rename: "value") pub f_value: str
+    @std.Json(rename: "kind") pub f_kind: AdditionalContextKind
+    @std.Json(rename: "name") pub f_name: Option<str>
+}
+
+@derive(std.Json)
+pub enum CyberAccessProgram {
+    @std.Json(rename: "standard") VStandard,
+    @std.Json(rename: "daybreakBlue") VDaybreakBlue,
+    @std.Json(rename: "daybreakRed") VDaybreakRed,
+}
+
+@derive(std.Json)
+pub struct TurnSteerResponse {
+    @std.Json(rename: "turnId") pub f_turn_id: str
+}
+
+@derive(std.Json)
+pub struct TurnInterruptParams {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+}
+
+@derive(std.Json)
+pub struct TurnInterruptResponse {
+}
+
+@derive(std.Json)
+pub struct ByteRange {
+    @std.Json(rename: "start") pub f_start: u64
+    @std.Json(rename: "end") pub f_end: u64
+}
+
+@derive(std.Json)
+pub struct TextElement {
+    @std.Json(rename: "byteRange") pub f_byte_range: ByteRange
+    @std.Json(rename: "placeholder") pub f_placeholder: Option<str>
+}
+
+@derive(std.Json)
+pub struct Usage {
+    @std.Json(rename: "inputTokens") pub f_input_tokens: i32
+    @std.Json(rename: "cachedInputTokens") pub f_cached_input_tokens: i32
+    @std.Json(rename: "outputTokens") pub f_output_tokens: i32
+}
+
+@derive(std.Json)
+pub struct TurnDiffUpdatedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "diff") pub f_diff: str
+}
+
+@derive(std.Json)
+pub struct TurnPlanUpdatedNotification {
+    @std.Json(rename: "threadId") pub f_thread_id: str
+    @std.Json(rename: "turnId") pub f_turn_id: str
+    @std.Json(rename: "explanation") pub f_explanation: Option<str>
+    @std.Json(rename: "plan") pub f_plan: Vec<TurnPlanStep>
+}
+
+@derive(std.Json)
+pub struct TurnPlanStep {
+    @std.Json(rename: "step") pub f_step: str
+    @std.Json(rename: "status") pub f_status: TurnPlanStepStatus
+}
+
+@derive(std.Json)
+pub enum TurnPlanStepStatus {
+    @std.Json(rename: "pending") VPending,
+    @std.Json(rename: "inProgress") VInProgress,
+    @std.Json(rename: "completed") VCompleted,
+}

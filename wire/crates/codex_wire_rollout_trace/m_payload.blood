@@ -1,0 +1,9 @@
+namespace codex_wire_rollout_trace.m_payload
+
+@derive(std.Json)
+@std.Json(tag: "status")
+pub enum PayloadCapture {
+    @std.Json(rename: "complete") VComplete,
+    @std.Json(rename: "truncated") VTruncated { @std.Json(rename: "original_bytes") f_original_bytes: u64, @std.Json(rename: "retained_bytes") f_retained_bytes: u64 },
+    @std.Json(rename: "omitted") VOmitted { @std.Json(rename: "original_bytes") f_original_bytes: u64 },
+}

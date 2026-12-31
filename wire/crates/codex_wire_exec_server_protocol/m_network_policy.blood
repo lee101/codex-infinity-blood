@@ -1,0 +1,29 @@
+namespace codex_wire_exec_server_protocol.m_network_policy
+
+@derive(std.Json)
+pub struct ExecServerNetworkPolicyRequest {
+    @std.Json(rename: "protocol") pub f_protocol: ExecServerNetworkProtocol
+    @std.Json(rename: "host") pub f_host: str
+    @std.Json(rename: "port") pub f_port: u16
+}
+
+@derive(std.Json)
+pub enum ExecServerNetworkProtocol {
+    @std.Json(rename: "http") VHttp,
+    @std.Json(rename: "https_connect") VHttpsConnect,
+    @std.Json(rename: "socks5_tcp") VSocks5Tcp,
+    @std.Json(rename: "socks5_udp") VSocks5Udp,
+}
+
+@derive(std.Json)
+pub struct NetworkPolicyRequestResponse {
+    @std.Json(rename: "decision") pub f_decision: ExecServerNetworkPolicyDecision
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ExecServerNetworkPolicyDecision {
+    @std.Json(rename: "allow") VAllow,
+    @std.Json(rename: "deny") VDeny { @std.Json(rename: "reason") f_reason: str },
+    @std.Json(rename: "ask") VAsk { @std.Json(rename: "reason") f_reason: str },
+}

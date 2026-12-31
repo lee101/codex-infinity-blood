@@ -1,0 +1,7 @@
+namespace codex_wire_ext_items.m_image_generation
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum ImageGenerationFailure {
+    @std.Json(rename: "usageLimitExceeded") VUsageLimitExceeded { @std.Json(rename: "limitId") f_limit_id: str, @std.Json(rename: "resetsAt") f_resets_at: Option<i64> },
+}
