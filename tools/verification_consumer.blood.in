@@ -1,0 +1,72 @@
+namespace verification_probe
+
+priv struct Identity { flag:std.sync.Shared<std.sync.Atomic<bool>> }
+impl codex_user_verification.ActivityCheck for Identity {
+    fn active(check:Self) -> bool { check.flag.with { f => f.load(.Acquire) } }
+    fn release(move check:Self) { std.sync.Shared.release_atomic(move check.flag) }
+}
+
+priv fn outcome<T>(r:Result<T,codex_user_verification.UserVerificationError>) -> str {
+    if r is .Err(.Unavailable { reason:.ProviderUnavailable, .. }) { return "unavailable" }
+    assert r is .Err(.Cancelled { reason:.Interrupted, .. })
+    "interrupted"
+}
+
+priv fn exercise<A: ?Discard + std.Portable + std.Shareable + codex_user_verification.ActivityCheck>(label:str,g:codex_user_verification.UserVerificationRequestGuard<A>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let p = codex_user_verification.platform_provider(codex_user_verification.UserVerificationKeyNamespace.new("fixture"))
+    let req = codex_user_verification.UserVerificationRequest { challenge:[1], title:"Test", description:"Check the unsupported provider" }
+    let result = p.status(g)
+    let status = if result is .Ok(s) {
+        assert s.credential is .None
+        assert s.unavailable_reason == .Some(.ProviderUnavailable)
+        assert s.unavailable_message == .Some("this platform does not support user verification")
+        "absent"
+    } else { outcome(result) }
+    let ensure = outcome(p.ensure_key(g))
+    let deleted = outcome(p.delete(g))
+    let verify = outcome(p.verify(req,g))
+    std.sys.Stdio.write_out("$label status $status\n$label ensure $ensure\n$label delete $deleted\n$label verify $verify\n")?
+}
+
+priv fn provider() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let platform = codex_user_verification.platform_supported()
+    let device = codex_user_verification.device_supported()
+    std.sys.Stdio.write_out("platform $platform\ndevice $device\n")?
+    let g = codex_user_verification.UserVerificationRequestGuard.default()
+    defer codex_user_verification.UserVerificationRequestGuard.close(move g)
+    exercise("active",g)?
+    let other = g.share()
+    defer codex_user_verification.UserVerificationRequestGuard.close(move other)
+    other.cancel()
+    exercise("cancelled",g)?
+    let flag = std.sync.Shared.new(std.sync.Atomic.new(true))
+    defer std.sync.Shared.release_atomic(move flag)
+    let inactive = codex_user_verification.UserVerificationRequestGuard.with_activity_check(Identity { flag:flag.share() })
+    defer codex_user_verification.UserVerificationRequestGuard.close(move inactive)
+    assert inactive.is_active()
+    flag.with { f => f.store(false,.Release) }
+    let copy = inactive.share()
+    defer codex_user_verification.UserVerificationRequestGuard.close(move copy)
+    assert !copy.is_active()
+    flag.with { f => f.store(true,.Release) }
+    exercise("inactive",inactive)?
+}
+
+pub fn main() needs { std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    if !std.os.args().is_empty() { provider()?; return }
+    let source = std.sys.Stdio.read_all_bytes(1048576)?.to_str()?
+    for line in source.split("\n") {
+        let bytes = std.enc.hex_decode_vec(line)?
+        let info = codex_user_verification.UserVerificationKeyInfo.from_sec1_public_key(bytes) catch {
+            e => {
+                assert e is .Failed { reason:.ProviderError, .. }
+                std.sys.Stdio.write_out("invalid\n")?
+                continue
+            }
+        }
+        let id = info.credential_id
+        let algorithm = info.algorithm
+        let key = info.public_key
+        std.sys.Stdio.write_out("ok $id $algorithm $key\n")?
+    }
+}

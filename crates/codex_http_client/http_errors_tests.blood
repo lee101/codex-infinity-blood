@@ -7,6 +7,17 @@ priv fn failure(connect: bool, timeout: bool) -> RouteAwareRequestError {
     })
 }
 
+test "only request status errors project a code and redaction preserves it" {
+    let err: RouteAwareRequestError = .Request(RequestFailure {
+        url: .Some("https://example.invalid/"), reason: "status", connect: false, timeout: false, status_code: .Some(407)
+    })
+    assert err.status() == .Some(407)
+    assert RouteAwareRequestError.without_url(move err).status() == .Some(407)
+    assert failure(false,false).status() is .None
+    assert RouteAwareRequestError.status(.Policy(.Revoked)) is .None
+    assert RouteAwareRequestError.status(.Build("HTTP 503")) is .None
+}
+
 test "connection takes precedence over timeout and drops URL before returning" {
     for routed in [true, false] {
         for timeout in [true, false] {

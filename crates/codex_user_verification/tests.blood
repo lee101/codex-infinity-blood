@@ -1,0 +1,23 @@
+namespace codex_user_verification
+
+test "namespace hashes the exact account id as unpadded base64url" {
+    let ns = UserVerificationKeyNamespace.new("fixture")
+    assert ns.label == "com.openai.codex.user-verification.plugin-service.v1.8W0F7GspJI0sYa2x6SY_eOT3us4blVAUotF4cs_kBk0"
+}
+
+test "proof display redacts both fields" {
+    let proof = UserVerificationProof { credential_id:"id", signature:"signature", biometric_type:.Some(.Fingerprint) }
+    assert "$proof" == "UserVerificationProof { credential_id: \"[REDACTED]\", signature: \"[REDACTED]\" }"
+}
+
+test "shared cancellation takes precedence over missing platform support" {
+    let g = UserVerificationRequestGuard.default()
+    defer UserVerificationRequestGuard.close(move g)
+    let other = g.share()
+    defer UserVerificationRequestGuard.close(move other)
+    let p = platform_provider(UserVerificationKeyNamespace.new("fixture"))
+    assert p.ensure_key(g) is .Err(.Unavailable { reason:.ProviderUnavailable, .. })
+    other.cancel()
+    assert p.ensure_key(g) is .Err(.Cancelled { reason:.Interrupted, .. })
+    assert p.status(g) is .Err(.Cancelled { reason:.Interrupted, .. })
+}

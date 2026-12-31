@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 1c3c620](https://github.com/lee101/rust2blood/commit/1c3c6207da96e9bd261f80bf697c475989c42db7)
+To regenerate the libraries, use [rust2blood e5ef225](https://github.com/lee101/rust2blood/commit/e5ef225a28b505ca490c9049da0509a25f354a0f)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -1035,7 +1035,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 1c3c6207da96e9bd261f80bf697c475989c42db7
+git -C ../rust2blood checkout --detach e5ef225a28b505ca490c9049da0509a25f354a0f
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1463,6 +1463,27 @@ deadline. Revocation and excessive body size take precedence over status.
 Drivers still own socket I/O and must honor the replay veto, request timeout
 and opening deadline through header receipt.
 
+HTTP status, body-read and route-aware request errors now expose
+`.status()` for protocol callers. A revoked permit or ordinary body
+failure does not inherit a response code. This does not supply the
+missing HTTP transport.
+
+### Linux user verification
+
+[`codex_user_verification`](crates/codex_user_verification/) matches the
+Linux provider: status reports no credential, and creation, deletion and
+verification report an unavailable provider. Cancellation takes precedence.
+Share request guards with `.share()` and close each handle. A failed
+activity check cancels all handles even if the identity becomes active again.
+
+`UserVerificationKeyInfo.from_sec1_public_key` needs `std.sys.Process` and
+`/usr/bin/openssl` (OpenSSL 3). It validates compressed and uncompressed
+P-256 public points and hashes canonical SPKI DER for the credential ID.
+It does not implement macOS biometrics or signing. Run
+`make verification-parity` with cached Cargo dependencies to run the Rust
+library tests and compare both consumers on 121 SEC1 inputs and 14
+provider results.
+
 ### Agent graph storage
 
 [`codex_agent_graph_store`](crates/codex_agent_graph_store/) implements
@@ -1518,9 +1539,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [61 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [62 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 60 local libraries include codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+The 61 local libraries include codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),

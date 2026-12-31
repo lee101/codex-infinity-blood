@@ -331,6 +331,10 @@ headers-helper-parity:
 experimental-parity:
 	python3 tools/experimental_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
+.PHONY: verification-parity
+verification-parity:
+	python3 tools/verification_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 .PHONY: agent-graph-parity mermaid-parity image-parity websocket-auth-parity request-draft-parity
 agent-graph-parity:
 	python3 tools/agent_graph_parity.py "$(CODEX_RS)" "$(BLOOD)"

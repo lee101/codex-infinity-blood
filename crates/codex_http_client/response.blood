@@ -45,6 +45,10 @@ pub struct HttpResponse<S> {
     priv permit: codex_http_client.network_policy.NetworkPermit
 }
 pub enum StatusError { Revoked, Status(u64) }
+pub fn StatusError.status(e: StatusError) -> Option<u64> {
+    if e is .Status(code) { return .Some(code) }
+    .None
+}
 
 pub fn HttpResponse.new<S: ?Discard + std.Storable + FrameSource>(
     status: u64, move payload: Payload<S>, move permit: codex_http_client.network_policy.NetworkPermit
@@ -114,6 +118,16 @@ pub enum ReadError {
     Revoked, Cancelled, InvalidJson, UnsupportedCharset,
     Request(codex_http_client.http_errors.RequestFailure),
     Transport(codex_http_client.http_errors.TransportError),
+}
+
+// A body or policy failure does not inherit the enclosing response's status.
+pub fn ReadError.status(e: ReadError) -> Option<u64> {
+    match e {
+        .Request(r) => r.status_code,
+        .Transport(.Http { status: code, .. }) => .Some(code),
+        .Transport(.Connection(source)) => source.status(),
+        _ => .None,
+    }
 }
 
 // Like reqwest's chunk(), skip metadata but preserve zero-length data frames.

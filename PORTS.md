@@ -1,8 +1,8 @@
 # Cargo workspace port status
 
-**61 of 182** packages passed the standalone translation and link audit. **121** still need work. A passing translation does not prove runtime equivalence.
+**62 of 182** packages passed the standalone translation and link audit. **120** still need work. A passing translation does not prove runtime equivalence.
 
-Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 1c3c6207da](https://github.com/lee101/rust2blood/tree/1c3c6207da96e9bd261f80bf697c475989c42db7)
+Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood e5ef225a28](https://github.com/lee101/rust2blood/tree/e5ef225a28b505ca490c9049da0509a25f354a0f)
 
 Rebuild this snapshot with `make port-status`. The audit uses the OpenSSL adapter. It checks Cargo membership, portable sources, linking and a TLS runtime probe.
 
@@ -64,6 +64,7 @@ Counts show how many package reports name each dependency, not how many will pas
 - [`codex-tool-call-id`](crates/codex_tool_call_id/)
 - [`codex-turn-milestones`](crates/codex_turn_milestones/)
 - [`codex-uds`](crates/codex_uds/)
+- [`codex-user-verification`](crates/codex_user_verification/)
 - [`codex-utils-absolute-path`](crates/codex_utils_absolute_path/)
 - [`codex-utils-approval-presets`](crates/codex_utils_approval_presets/)
 - [`codex-utils-cache`](crates/codex_utils_cache/)
@@ -107,7 +108,7 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-agent-roles` | codex-config, codex-file-system |
 | `codex-analytics` | codex-app-server-protocol, codex-features, codex-git-utils, codex-http-client, codex-login, codex-model-provider, codex-plugin, codex-plugin-archive-verification, codex-protocol, codex-runtime-agent-instance, codex-state |
 | `codex-api` | codex-client, codex-http-client, codex-protocol, codex-websocket-client |
-| `codex-app-server` | codex-agent-message-board-host, codex-analytics, codex-api, codex-app-server-daemon, codex-app-server-protocol, codex-app-server-remote-client, codex-app-server-transport, codex-arg0, codex-aws-auth, codex-backend-client, codex-chatgpt, codex-cloud-config, codex-code-mode, codex-config, codex-connectors, codex-core, codex-core-plugins, codex-exec-server, codex-extension-api, codex-external-agent-migration, codex-features, codex-feedback, codex-file-search, codex-file-watcher, codex-git-attribution, codex-git-utils, codex-goal-extension, codex-guardian-v2, codex-guardian-v3, codex-history-notes-extension, codex-hooks, codex-http-client, codex-image-generation-extension, codex-login, codex-mcp, codex-mcp-extension, codex-memories-extension, codex-memories-write, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-network-proxy, codex-otel, codex-plugin, codex-prompts, codex-protocol, codex-queue-extension, codex-rmcp-client, codex-rollout, codex-runtime-agent-instance, codex-sandboxing, codex-shell-command, codex-skills, codex-skills-extension, codex-state, codex-thread-store, codex-tools, codex-user-verification, codex-utils-audio, codex-utils-cli, codex-utils-pty, codex-web-search-extension |
+| `codex-app-server` | codex-agent-message-board-host, codex-analytics, codex-api, codex-app-server-daemon, codex-app-server-protocol, codex-app-server-remote-client, codex-app-server-transport, codex-arg0, codex-aws-auth, codex-backend-client, codex-chatgpt, codex-cloud-config, codex-code-mode, codex-config, codex-connectors, codex-core, codex-core-plugins, codex-exec-server, codex-extension-api, codex-external-agent-migration, codex-features, codex-feedback, codex-file-search, codex-file-watcher, codex-git-attribution, codex-git-utils, codex-goal-extension, codex-guardian-v2, codex-guardian-v3, codex-history-notes-extension, codex-hooks, codex-http-client, codex-image-generation-extension, codex-login, codex-mcp, codex-mcp-extension, codex-memories-extension, codex-memories-write, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-network-proxy, codex-otel, codex-plugin, codex-prompts, codex-protocol, codex-queue-extension, codex-rmcp-client, codex-rollout, codex-runtime-agent-instance, codex-sandboxing, codex-shell-command, codex-skills, codex-skills-extension, codex-state, codex-thread-store, codex-tools, codex-utils-audio, codex-utils-cli, codex-utils-pty, codex-web-search-extension |
 | `codex-app-server-client` | codex-api, codex-app-server, codex-app-server-protocol, codex-app-server-remote-client, codex-arg0, codex-backend-client, codex-cloud-client, codex-config, codex-core, codex-core-plugins, codex-exec-server, codex-features, codex-feedback, codex-git-utils, codex-http-client, codex-login, codex-model-provider, codex-protocol |
 | `codex-app-server-daemon` | codex-app-server-protocol, codex-app-server-transport, codex-config, codex-exec-server, codex-features, codex-http-client |
 | `codex-app-server-protocol` | codex-history, codex-protocol, codex-rollout, codex-secrets, codex-shell-command |
@@ -205,7 +206,6 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-tools` | codex-code-mode, codex-features, codex-file-system, codex-protocol |
 | `codex-tui` | codex-api, codex-app-server-client, codex-app-server-daemon, codex-app-server-protocol, codex-arg0, codex-backend-client, codex-cloud-config, codex-config, codex-connectors, codex-core-plugins, codex-exec-server, codex-features, codex-feedback, codex-file-search, codex-git-utils, codex-history, codex-http-client, codex-login, codex-message-history, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-otel, codex-plugin, codex-prompts, codex-protocol, codex-realtime-webrtc, codex-rollout, codex-sandboxing, codex-shell-command, codex-skills, codex-state, codex-statsig, codex-thread-store, codex-user-input, codex-utils-cli, codex-websocket-client, codex-windows-sandbox, codex-worktree |
 | `codex-user-input` | codex-file-system, codex-protocol |
-| `codex-user-verification` | External dependencies |
 | `codex-utils-audio` | codex-protocol |
 | `codex-utils-cli` | codex-protocol, codex-shell-command |
 | `codex-utils-git-discovery` | codex-git-utils |

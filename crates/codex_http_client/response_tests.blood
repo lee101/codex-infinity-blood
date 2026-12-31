@@ -18,12 +18,17 @@ test "buffered direct replies retain typed headers and move binary frames exactl
 }
 
 test "buffered empty responses end immediately and retain HTTP errors" {
-    let payload = buffered(codex_http_client.request_ids.CodexHeaderMap.default(),std.bytes.Bytes.new())
-    let r = from_direct(std.url.parse("https://example.com")?,404,move payload)?
-    defer HttpResponse.close(move r)
-    assert r.is_end_stream() && r.poll_frame() is .End
-    let check = try r.error_for_status_ref()
-    assert check is .Err(.Status(404))
+    for code in [400u64,404u64,429u64,500u64,503u64,599u64] {
+        let payload = buffered(codex_http_client.request_ids.CodexHeaderMap.default(),std.bytes.Bytes.new())
+        let r = from_direct(std.url.parse("https://example.com")?,code,move payload)?
+        assert r.is_end_stream() && r.poll_frame() is .End
+        let .Err(source) = try r.error_for_status_ref() else { HttpResponse.close(move r); assert false; return }
+        assert source.status() == .Some(code)
+        match move try HttpResponse.error_for_status(move r) {
+            .Err(err) => { assert err.status() == .Some(code) },
+            .Ok(unexpected) => { HttpResponse.close(move unexpected); assert false },
+        }
+    }
 }
 
 priv struct Script { step: u64 }
@@ -123,7 +128,8 @@ test "pending reads wake on revocation and release once before returning EOF" {
             assert worker.join_ok()
         }
     }
-    assert (try r.error_for_status_ref()) is .Err(.Revoked)
+    let .Err(revoked) = try r.error_for_status_ref() else { assert false; return }
+    assert revoked is .Revoked && revoked.status() is .None
     assert waiting.strong_count() == 1
     assert r.poll_frame() is .End
     assert r.is_end_stream() && r.size_hint().lower == 0 && r.size_hint().upper is .None
@@ -279,8 +285,16 @@ test "bounded frame streams check declared and cumulative lengths and terminate 
         let err = codex_http_client.http_errors.RequestFailure { url: .None, reason: "broken", connect: false, timeout: true }
         let stream = HttpResponse.bytes_stream(pieces(permit,[.Failed(move err),part("unreachable")]))
         defer ByteStream.close(move stream)
-        assert (try stream.next()) is .Err(.Request(_))
+        let .Err(read) = try stream.next() else { assert false; return }
+        assert read is .Request(_) && read.status() is .None
         assert stream.next()? is .None
+        let status = codex_http_client.http_errors.RequestFailure {
+            url: .None, reason: "status", connect: false, timeout: false, status_code: .Some(429)
+        }
+        let body = pieces(permit,[.Failed(move status)])
+        defer HttpResponse.close(move body)
+        let .Err(source) = try body.chunk() else { assert false; return }
+        assert source.status() == .Some(429)
         let failure = codex_http_client.http_errors.RequestFailure {
             url: .Some("https://example.com/private"), reason: "broken", connect: true, timeout: true
         }
