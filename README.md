@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood bc28480](https://github.com/lee101/rust2blood/commit/bc28480b6502cc7a90737ce04a34002a5574034f)
+To regenerate the libraries, use [rust2blood 7cbc6f2](https://github.com/lee101/rust2blood/commit/7cbc6f2dff0a565384e8865f2f812781a71295cd)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -809,6 +809,10 @@ wire and debug cases. The inline store cannot download external files.
 
 ### File inputs
 
+The local `read_file` tool accepts the default function namespace only
+(absent, null, empty or `functions`). A foreign namespace, a non-string
+namespace other than null, or duplicate call fields invalidate the response.
+
 `cib exec --file path/to/source.rs "Explain the error handling"` lets the model request lines from a UTF-8 file. Repeat `--file` to select up to 16 files totaling at most 1 MiB. The client snapshots the files before any API request. It sends line counts and requested ranges using file numbers in argument order. Local paths stay out of the tool catalog. The model can read all supplied contents over multiple calls. Only use files you can share. This mode makes up to eight API requests and accepts plain output. Reads that add no new lines get corrective feedback. After two such reads the final request disables tools. No shell or write tool is exposed.
 
 Partially overlapping reads return only unseen lines with original numbers.
@@ -1031,7 +1035,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 08a4e29dd15dc5943e86fbe57fbd4b1f59cb4b99
+git -C ../rust2blood checkout --detach 7cbc6f2dff0a565384e8865f2f812781a71295cd
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1937,7 +1941,8 @@ only accepts content type and encoding from the draft. The two optional account 
 The public `RequestBuilder` methods consume and return the builder. They
 preserve the first build error across subsequent header, body, query,
 timeout, version and redirect updates. Run `make request-draft-parity`
-for 96 buffered and 8 streaming comparisons
+for 384 routed header checks (every ASCII name byte and every value byte),
+96 buffered and 8 streaming comparisons
 with the Rust builder and reqwest. The offline probe checks URL credentials,
 repeated headers, query pairs, body replacement, invalid inputs, binary
 chunk boundaries and whether a stream is replayable. Blood tests cover
