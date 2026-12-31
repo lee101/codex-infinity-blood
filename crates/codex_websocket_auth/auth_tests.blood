@@ -1,7 +1,7 @@
 namespace codex_websocket_auth
 
 test "disabled policy warns only on non-loopback addresses" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
         let args = WebsocketAuthArgs {}
         let p = policy_from_settings(args.try_into_settings()?)?
         assert !is_unauthenticated_non_loopback_listener(true,p)
@@ -11,24 +11,39 @@ test "disabled policy warns only on non-loopback addresses" {
 }
 
 test "CLI mode and credential sources are exclusive" {
-    let a = WebsocketAuthArgs { ws_token_file:.Some("relative") }
-    assert (try a.try_into_settings()) is .Err(.MissingMode)
-    a.ws_auth = .Some(.CapabilityToken)
-    assert (try a.try_into_settings()) is .Err(.RelativePath)
-    a.ws_token_sha256 = .Some("no")
-    assert (try a.try_into_settings()) is .Err(.MultipleSources)
-    a.ws_token_file = .None
-    assert (try a.try_into_settings()) is .Err(.InvalidDigest)
-    a.ws_token_sha256 = .None
-    assert (try a.try_into_settings()) is .Err(.MissingSource)
-    a.ws_issuer = .Some(" ")
-    assert (try a.try_into_settings()) is .Err(.WrongMode)
-    a.ws_auth = .Some(.SignedBearerToken)
-    assert (try a.try_into_settings()) is .Err(.MissingSecret)
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let a = WebsocketAuthArgs { ws_token_file:.Some("relative") }
+        assert (try a.try_into_settings()) is .Err(.MissingMode)
+        a.ws_auth = .Some(.CapabilityToken)
+        assert (try a.try_into_settings()) is .Ok(_)
+        a.ws_token_sha256 = .Some("no")
+        assert (try a.try_into_settings()) is .Err(.MultipleSources)
+        a.ws_token_file = .None
+        assert (try a.try_into_settings()) is .Err(.InvalidDigest)
+        a.ws_token_sha256 = .None
+        assert (try a.try_into_settings()) is .Err(.MissingSource)
+        a.ws_issuer = .Some(" ")
+        assert (try a.try_into_settings()) is .Err(.WrongMode)
+        a.ws_auth = .Some(.SignedBearerToken)
+        assert (try a.try_into_settings()) is .Err(.MissingSecret)
+    }
+}
+
+test "relative credentials resolve during configuration and load only once" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let args = WebsocketAuthArgs { ws_auth:.Some(.CapabilityToken), ws_token_file:.Some("dir/../fixture") }
+        let s = args.try_into_settings()?
+        std.sys.write_text("fixture","first")?
+        let p = policy_from_settings(s)?
+        std.sys.write_text("fixture","second")?
+        authorize_upgrade_at(.Some("Bearer first"),p,0)?
+        assert (try authorize_upgrade_at(.Some("Bearer second"),p,0)) is .Err(_)
+        authorize_upgrade_at(.Some("Bearer second"),policy_from_settings(s)?,0)?
+    }
 }
 
 test "capability files trim Unicode whitespace before hashing" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
         let args = WebsocketAuthArgs { ws_auth:.Some(.CapabilityToken), ws_token_file:.Some("/fixture") }
         let s = args.try_into_settings()?
         assert (try policy_from_settings(s)) is .Err(.ReadSecret)
@@ -41,7 +56,7 @@ test "capability files trim Unicode whitespace before hashing" {
 }
 
 test "capability token checks scheme and digest" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
         let a = WebsocketAuthArgs { ws_auth:.Some(.CapabilityToken),
             ws_token_sha256:.Some(" BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD ") }
         let p = policy_from_settings(a.try_into_settings()?)?
@@ -62,11 +77,11 @@ priv fn signed_header(alg: str, body: str, key: str) -> Option<str> {
 }
 
 test "HS256 requires exp, verifies signature and enforces optional claims with inclusive skew" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
         let a = WebsocketAuthArgs { ws_auth:.Some(.SignedBearerToken), ws_shared_secret_file:.Some("/fixture"),
             ws_issuer:.Some(" source "), ws_audience:.Some(" target ") }
         let s = a.try_into_settings()?
-        assert s.max_clock_skew_seconds == 30
+        assert s.config is .Some(_)
         std.sys.write_text("/fixture","short")?
         assert (try policy_from_settings(s)) is .Err(.ShortSecret)
         let key = std.enc.hex_32(std.crypto.sha256("public unit test fixture"))

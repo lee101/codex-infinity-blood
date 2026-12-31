@@ -8,6 +8,16 @@ pub fn main() -> u8 {
     if codex_packages.p_codex_utils_string.serialized_json_bytes<str>("🚀") != 6 { return 7 }
     let path = std.json.decode<codex_packages.p_codex_utils_absolute_path.AbsolutePathBuf>(r#""/tmp/work/../probe""#) catch { _ => { return 8 } }
     if path.display() != "/tmp/probe" { return 9 }
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let args = codex_packages.p_codex_websocket_auth.WebsocketAuthArgs {
+            ws_auth: .Some(.CapabilityToken),
+            ws_token_sha256: .Some(std.enc.hex_32(std.crypto.sha256("fixture")))
+        }
+        let settings = args.try_into_settings() catch { _ => { return 13 } }
+        let policy = codex_packages.p_codex_websocket_auth.policy_from_settings(settings) catch { _ => { return 14 } }
+        codex_packages.p_codex_websocket_auth.authorize_upgrade_at(.Some("Bearer fixture"),policy,0) catch { _ => { return 15 } }
+        if (try codex_packages.p_codex_websocket_auth.authorize_upgrade_at(.Some("Bearer wrong"),policy,0)) is .Ok(_) { return 16 }
+    }
     provide { codex_packages.p_codex_utils_rustls_provider.Rustls } {
         for _ in 0..3 {
             codex_packages.p_codex_utils_rustls_provider.ensure_rustls_crypto_provider() catch {

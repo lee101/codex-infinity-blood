@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, model defaults and
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 59bef51](https://github.com/lee101/rust2blood/commit/59bef51f4d3d30ea7de61217e707949d31fd1fef)
+To regenerate the libraries, use [rust2blood 5ac9348](https://github.com/lee101/rust2blood/commit/5ac934861232ce03d00e59953c22b65690e79454)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -49,13 +49,18 @@ Check `is_omitted()` before emitting a country field: omitted and explicitly
 unknown countries both encode as JSON null when serialized on their own.
 These helpers complement the generated wire codecs, not the full protocol.
 
-[`codex_websocket_auth`](crates/codex_websocket_auth/) validates settings,
-loads credentials from absolute Unix paths and checks capability tokens or
-HS256 bearer tokens. The caller supplies the parsed Authorization header,
-socket loopback classification and filesystem/clock capabilities. This library
-does not open a listener or enable authentication in the CLI. It rejects
-duplicate JWT object keys and requires canonical unpadded base64url.
-Neither library counts as a complete Cargo translation.
+The generated [`codex_websocket_auth`](crates/codex_websocket_auth/) library
+resolves credential paths using `codex_utils_absolute_path`, loads credentials
+once per policy and checks capability tokens or HS256 bearer tokens. Supply
+parsed arguments, the first Authorization header, socket loopback classification
+and environment, filesystem and clock capabilities. This does not open a
+listener or enable authentication in the CLI. The Blood decoder rejects
+duplicate top-level JWT keys and requires canonical unpadded base64url.
+
+On Linux, `make websocket-auth-parity` runs 70 comparisons against the
+upstream Rust library with cached Cargo dependencies, memfd and /proc/self/fd.
+The standalone OpenSSL probe also exercises both accepted and rejected
+capability tokens. Neither check certifies every JWT input or server integration.
 
 ## Client and streaming
 
@@ -1012,7 +1017,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 59bef51f4d3d30ea7de61217e707949d31fd1fef
+git -C ../rust2blood checkout --detach 5ac934861232ce03d00e59953c22b65690e79454
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1445,9 +1450,9 @@ and opening deadline through header receipt.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [56 of 182 packages](PORTS.md) pass, including the fuzzy matcher
+reference checkout, [57 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the rustls provider with an external
-library. The 55 local libraries include codex-response-debug-context,
+library. The 56 local libraries include codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),

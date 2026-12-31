@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 ROOTS = [
+    "codex-websocket-auth",
     "codex-response-debug-context",
     "codex-connectors-extension",
     "codex-utils-oss",

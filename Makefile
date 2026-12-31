@@ -331,7 +331,10 @@ headers-helper-parity:
 experimental-parity:
 	python3 tools/experimental_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
-.PHONY: request-draft-parity
+.PHONY: websocket-auth-parity request-draft-parity
+websocket-auth-parity:
+	python3 tools/websocket_auth_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 request-draft-parity:
 	python3 tools/request_draft_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
