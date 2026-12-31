@@ -1,0 +1,63 @@
+namespace codex_ollama
+
+priv fn buffer(s:str) -> Vec<u8> {
+    let out = Vec.new<u8>()
+    for i in 0..s.len() { out.push(s.byte(i)) }
+    move out
+}
+
+test "bad JSON and lone surrogates do not produce pull events" {
+    let events = Vec.new<PullEvent>()
+    assert !decode_line([255],mut events)
+    assert !decode_line(buffer(r#"{"status":"\uD83D"}"#),mut events)
+    assert !decode_line(buffer(r#"{"status":"\udef0"}"#),mut events)
+    assert events.is_empty()
+    assert !decode_line(buffer(r#"{"status":"\uD83D\uDE00"}"#),mut events)
+    assert events[0] is .Status("😀")
+    assert !decode_line(buffer(r#"{"status":"\\uD800"}"#),mut events)
+    assert events[1] is .Status(r#"\uD800"#)
+}
+
+test "development exception is exact; cutoff excludes prerelease builds" {
+    assert normalize_version("　vv0.13.4+dev　") == .Some("0.13.4+dev")
+    assert normalize_version("0.13.4-01") is .None
+    assert supports_responses("0.0.0") && !supports_responses("0.0.0+build")
+    assert !supports_responses("0.13.4-dev") && supports_responses("0.13.4+dev")
+}
+
+priv layer Fixture:HttpTransport {
+    fn send(request:Request) -> Response fails { Error } {
+        if request.stream {
+            assert request.url == "http://host/api/pull"
+            return Response { status:200, reason:"OK", handle:7 }
+        }
+        assert request.url == "http://host/v1/models"
+        Response { status:200, reason:"OK" }
+    }
+    fn read_chunk(handle:u64) -> Option<Vec<u8>> fails { Error } {
+        assert handle == 7
+        .Some(buffer("{\"status\":\"success\",\"completed\":1}\n{\"status\":\"ignore\"}\n"))
+    }
+    fn close(handle:u64) { assert handle == 7 }
+}
+
+priv layer RejectSuccess:PullProgressReporter {
+    fn on_event(event:PullEvent) fails { Error } {
+        if event is .Success { fail Error { message:"reporter stopped" } }
+    }
+}
+
+test "raw stream preserves decoder and wrapper success; reporter failure wins" {
+    provide { Fixture, RejectSuccess } {
+        let c = OllamaClient.connect("http://host/v1/")?
+        let s = c.pull_model_stream("demo")?
+        assert s.next() is .Some(.Status("success"))
+        assert s.next() is .Some(.Success)
+        assert s.next() is .Some(.ChunkProgress { digest:"", total:.None, completed:.Some(1) })
+        assert s.next() is .Some(.Success)
+        assert s.next() is .None
+        let result = try c.pull_with_reporter("demo")
+        let .Err(e) = result else { assert false; return }
+        assert e.message == "reporter stopped"
+    }
+}

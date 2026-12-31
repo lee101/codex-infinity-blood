@@ -339,6 +339,10 @@ trace-bridge-parity:
 plugin-load-parity:
 	python3 tools/plugin_load_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
+.PHONY: ollama-parity
+ollama-parity:
+	python3 tools/ollama_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 .PHONY: lmstudio-parity
 lmstudio-parity:
 	python3 tools/lmstudio_parity.py "$(CODEX_RS)" "$(BLOOD)"

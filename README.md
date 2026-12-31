@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 7801617](https://github.com/lee101/rust2blood/commit/780161782930334171df167ecf5e96aa62208fdb)
+To regenerate the libraries, use [rust2blood 922747c](https://github.com/lee101/rust2blood/commit/922747cefba56bf2ecdae96713e56a7bdbf07001)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -1067,7 +1067,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 780161782930334171df167ecf5e96aa62208fdb
+git -C ../rust2blood checkout --detach 922747cefba56bf2ecdae96713e56a7bdbf07001
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1558,6 +1558,22 @@ JSON and handler matching reads only the relevant MCP fields. These checks
 do not cover plugin execution, authorization or the full config and protocol
 packages.
 
+### Ollama on GNU/Linux
+
+[`codex_ollama`](crates/codex_ollama/) probes OpenAI-compatible or native
+endpoints, checks the Responses version cutoff and pulls missing models.
+The raw pull stream preserves upstream event order, including the second
+success emitted by the stream wrapper. Reporters stop at the first success.
+If abandoning a stream early, call `stream.close()`.
+
+Bind `HttpTransport` to the same Other-route pool for the client's lifetime.
+Honor the five-second connect timeout and legacy custom CA fallback, and
+return a closable handle for every streaming response, even on HTTP errors.
+`make ollama-parity` builds the upstream Rust crate offline and a separate
+[Blood consumer](tools/ollama_consumer.blood.in). The loopback fixture uses
+curl and splits response data into single bytes. It compares requests,
+results, pull events and stderr, not production proxy, TLS or timing behavior.
+
 ### LM Studio on GNU/Linux
 
 [`codex_lmstudio`](crates/codex_lmstudio/) checks the server, lists model
@@ -1669,9 +1685,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [67 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [68 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 66 local libraries include codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+The 67 local libraries include codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),

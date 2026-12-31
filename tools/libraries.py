@@ -17,6 +17,7 @@ def stage_image_lock(stage):
 ROOTS = [
     "codex-plugin",
     "codex-lmstudio",
+    "codex-ollama",
     "codex-user-input",
     "codex-otel-trace-websocket",
     "codex-agent-graph-store",

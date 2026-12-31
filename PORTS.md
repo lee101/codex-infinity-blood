@@ -1,8 +1,8 @@
 # Cargo workspace port status
 
-**67 of 182** packages passed the standalone translation and link audit. **115** still need work. A passing translation does not prove runtime equivalence.
+**68 of 182** packages passed the standalone translation and link audit. **114** still need work. A passing translation does not prove runtime equivalence.
 
-Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 7801617829](https://github.com/lee101/rust2blood/tree/780161782930334171df167ecf5e96aa62208fdb)
+Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 922747cefb](https://github.com/lee101/rust2blood/tree/922747cefba56bf2ecdae96713e56a7bdbf07001)
 
 Rebuild this snapshot with `make port-status`. The audit uses the OpenSSL adapter. It checks Cargo membership, portable sources, linking and a TLS runtime probe.
 
@@ -21,7 +21,7 @@ Run [`make protocol-retry-parity`](tools/protocol_retry_parity.py) separately to
 Counts show how many package reports name each dependency, not how many will pass once it is ported.
 
 - `codex-protocol`: 71
-- `codex-http-client`: 47
+- `codex-http-client`: 46
 - `codex-login`: 33
 - `codex-config`: 32
 - `codex-features`: 30
@@ -58,6 +58,7 @@ Counts show how many package reports name each dependency, not how many will pas
 - [`codex-mermaid`](crates/codex_mermaid/)
 - [`codex-multi-env-copy-file`](crates/codex_multi_env_copy_file/)
 - [`codex-network-policy-types`](crates/codex_network_policy_types/)
+- [`codex-ollama`](crates/codex_ollama/)
 - [`codex-otel-trace-websocket`](crates/codex_otel_trace_websocket/)
 - [`codex-plugin`](crates/codex_plugin/)
 - [`codex-process-hardening`](crates/codex_process_hardening/)
@@ -182,7 +183,6 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-models-manager` | codex-http-client, codex-login, codex-otel, codex-prompts, codex-protocol |
 | `codex-mxc-sandbox` | codex-network-proxy, codex-protocol, codex-windows-sandbox |
 | `codex-network-proxy` | External dependencies |
-| `codex-ollama` | codex-http-client |
 | `codex-otel` | codex-api, codex-http-client, codex-model-provider-info, codex-protocol |
 | `codex-plugin-archive-verification` | codex-http-client, codex-otel |
 | `codex-plugin-host` | codex-utils-pty |

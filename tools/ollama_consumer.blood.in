@@ -1,0 +1,114 @@
+namespace consumer
+
+priv struct Payload { active:bool = false, text:str = "", offset:u64 = 0 }
+
+priv fn failure() -> codex_ollama.Error { codex_ollama.Error { message:"HTTP transport failed" } }
+
+// The fixture serves one local stream at a time. Rechunk into individual bytes
+// so the consumer cannot assume complete records or UTF-8 at read boundaries.
+priv layer Loopback(payload:std.sync.Mutex<Payload>):codex_ollama.HttpTransport needs { std.sys.Process } {
+    fn send(request:codex_ollama.Request) -> codex_ollama.Response fails { codex_ollama.Error } {
+        assert request.url.starts_with("http://127.0.0.1:")
+        assert request.connect_timeout_ms == 5000 && request.legacy_custom_ca_fallback
+        let args:Vec<str> = ["/usr/bin/curl","-q","-sg","--noproxy","*","--connect-timeout",
+            std.text.show(request.connect_timeout_ms/1000),"--include","-X",request.method.clone()]
+        if request.content_type is .Some(value) {
+            args.push("-H")
+            args.push("Content-Type: $value")
+        }
+        if request.body is .Some(json) {
+            args.push("--data-binary")
+            args.push(json.clone())
+        }
+        args.push("--url")
+        args.push(request.url.clone())
+        let cmd = std.sys.argv_command(args)
+        cmd.stdout = .Capture
+        cmd.stderr = .Null
+        let out = std.sys.Process.run_status(cmd) catch { _ => { fail failure() } }
+        if !(out.status is .Code(0)) { fail failure() }
+        let parts = std.text.split_once(out.stdout,"\r\n\r\n") catch { _ => { fail failure() } }
+        let line = std.text.split_once(parts.before,"\r\n") catch { _ => { fail failure() } }
+        let http = std.text.split_once(line.before," ") catch { _ => { fail failure() } }
+        let code = std.text.split_once(http.after," ") catch { _ => { fail failure() } }
+        let status = std.num.parse_u64(code.before) catch { _ => { fail failure() } }
+        if request.stream {
+            payload.with { mut state =>
+                assert !state.active
+                state.active = true
+                state.text = parts.after.clone()
+                state.offset = 0
+            }
+        }
+        codex_ollama.Response { status, reason:code.after.clone(), handle:if request.stream { 1 } else { 0 },
+            body:if request.read_body { parts.after.clone() } else { "" } }
+    }
+    fn read_chunk(handle:u64) -> Option<Vec<u8>> fails { codex_ollama.Error } {
+        payload.with { mut state =>
+            assert handle == 1 && state.active
+            let bytes = std.bytes.of_str(state.text)
+            if state.offset == bytes.len() { .None }
+            else {
+                let byte = bytes[state.offset]
+                state.offset += 1
+                .Some([byte])
+            }
+        }
+    }
+    fn close(handle:u64) {
+        payload.with { mut state =>
+            assert handle == 1 && state.active
+            state.active = false
+        }
+    }
+}
+
+priv fn number(n:Option<u64>) -> str {
+    if n is .Some(value) { return std.text.show(value) }
+    ""
+}
+
+priv fn describe(event:codex_ollama.PullEvent) -> str {
+    match event {
+        .Success => "success",
+        .Status(text) => "status:$text",
+        .Error(text) => "error:$text",
+        .ChunkProgress { digest,total,completed } => {
+            let size = number(total)
+            let done = number(completed)
+            "progress:$digest:$size:$done"
+        }
+    }
+}
+
+priv fn run(args:Vec<str>) -> str needs { codex_ollama.HttpTransport,std.Log,std.sys.Clock,std.sys.Stdio }
+    fails { codex_ollama.Error } {
+    let model:Option<str> = if args.len() > 2 { .Some(args[2].clone()) } else { .None }
+    let client = codex_ollama.OllamaClient.connect(args[1])?
+    if args[0] == "ensure" { codex_ollama.ensure_oss_ready(model,client)? }
+    else if args[0] == "supported" { codex_ollama.ensure_responses_supported(client)? }
+    else if args[0] == "version" { return client.fetch_version()? ?? "" }
+    else if args[0] == "fetch" { return std.json.encode(client.fetch_models()?) }
+    else {
+        assert args[0] == "pull"
+        let stream = client.pull_model_stream(model ?? codex_ollama.DEFAULT_OSS_MODEL)?
+        let events = Vec.new<str>()
+        while stream.next() is .Some(event) { events.push(describe(event)) }
+        stream.close()
+        return std.json.encode(events)
+    }
+    "ok"
+}
+
+priv fn invoke(payload:std.sync.Mutex<Payload>) -> str needs { std.sys.Process,std.sys.Stdio,std.sys.Clock,std.sys.Env } {
+    provide { Loopback(payload), std.Log.Null } {
+        run(std.os.args()) catch { e => { e.message.clone() } }
+    }
+}
+
+pub fn main() needs { std.sys.Process,std.sys.Stdio,std.sys.Clock,std.sys.Env } fails { std.sys.IoError } {
+    let payload = std.sync.Mutex.new(Payload {})
+    let result = invoke(payload)
+    assert !std.sync.Mutex.into_inner(move payload).active
+    std.sys.Stdio.write_out("$result\n")?
+}
