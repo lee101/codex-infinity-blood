@@ -1,0 +1,11 @@
+namespace codex_utils_git_discovery
+
+test "worker replies identify whole ancestor components by byte length" {
+    let cwd = "/猫/a"
+    assert decode_root(cwd,"1") == .Some("/")
+    assert decode_root(cwd,"4") == .Some("/猫")
+    assert decode_root(cwd,"6") == .Some(cwd.clone())
+    for bad in ["","0","2","3","5","7","/tmp","18446744073709551616"] {
+        assert decode_root(cwd,bad) is .None
+    }
+}

@@ -1,0 +1,47 @@
+namespace codex_utils_git_discovery
+
+// Hold the workers behind stdin rather than relying on the timing of stat().
+priv fn fill(d:GitRootDiscovery) needs { std.sys.Process } fails { std.sys.IoError } {
+    for i in 0..8 {
+        let child = std.sys.spawn_io(std.sys.argv_command(["/bin/sh","-c","read x; printf 2"]),
+            std.sys.SpawnOptions { stdin:.Pipe, stdout:.Capture, stderr:.Null, own_group:true, reset_sigpipe:true })?
+        let pending:Option<Option<str>> = .None
+        let p = Probe { cwd:"/$i", child:move child, result:std.sync.Shared.new_mutex(pending) }
+        d.slots.with_mutex { mut slots => slots.push_linear(move p) }
+    }
+}
+
+pub fn main() needs { std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.tasks.Cancelled } {
+    let d = GitRootDiscovery.default()
+    defer GitRootDiscovery.close(move d)
+    fill(d)?
+    let other = d.share()
+    defer GitRootDiscovery.close(move other)
+    provide { std.tasks.PoolTasks } {
+        let cwd = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked("/0")?
+        scope {
+            let task = fork { let _ = try other.discover(cwd) }
+            loop {
+                if (d.slots.with_mutex { mut slots => slots[0].result.strong_count() > 1 }) { break }
+                std.tasks.sleep(std.time.millis(1)) catch { _ => { break } }
+            }
+            std.tasks.Task.cancel(move task)
+        }
+        assert d.slots.with_mutex { mut slots => slots.len() == 8 && slots[0].result.strong_count() == 1 }
+        let ninth = d.slots.with_mutex { mut slots => acquire(mut slots,"/9") }
+        if move ninth is .Some(unexpected) { Ticket.close(move unexpected); assert false }
+        let duplicate = other.slots.with_mutex { mut slots => acquire(mut slots,"/0") }
+        let .Some(ticket) = move duplicate else { assert false; return }
+        defer Ticket.close(move ticket)
+        assert ticket.result.strong_count() == 2
+        d.slots.with_mutex { mut slots => slots[0].child.close_stdin() }
+        loop {
+            d.slots.with_mutex { mut slots => reap(mut slots) }
+            if (ticket.result.with_mutex { mut value => value is .Some(_) }) { break }
+            std.tasks.sleep(std.time.millis(1))?
+        }
+        assert ticket.result.with_mutex { mut value => value == .Some(.Some("/0")) }
+        assert other.slots.with_mutex { mut slots => slots.len() == 7 }
+        assert d.discover(cwd)? is .None
+    }
+}

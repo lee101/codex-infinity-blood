@@ -1,0 +1,16 @@
+namespace git_probe
+
+pub fn main() needs { std.sys.Stdio, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.tasks.Cancelled } {
+    provide { std.tasks.PoolTasks } {
+        let d = codex_utils_git_discovery.GitRootDiscovery.default()
+        defer codex_utils_git_discovery.GitRootDiscovery.close(move d)
+        for arg in std.os.args() {
+            let gate = std.bytes.Bytes.new()
+            if std.sys.Stdio.read_in_max(mut gate,1)? != 1 { return }
+            let path = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked(arg)?
+            let result = d.discover(path)?
+            let line = std.json.encode(result)
+            std.sys.Stdio.write_out("$line\n")?
+        }
+    }
+}

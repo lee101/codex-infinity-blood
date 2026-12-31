@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 8f85740](https://github.com/lee101/rust2blood/commit/8f857409eaab22842b48c13c9627d757ecc64988)
+To regenerate the libraries, use [rust2blood 462dba2](https://github.com/lee101/rust2blood/commit/462dba2e88981ed5d626958b532a876c70a6e3c2)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -1042,7 +1042,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 8f857409eaab22842b48c13c9627d757ecc64988
+git -C ../rust2blood checkout --detach 462dba2e88981ed5d626958b532a876c70a6e3c2
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1475,6 +1475,26 @@ HTTP status, body-read and route-aware request errors now expose
 failure does not inherit a response code. This does not supply the
 missing HTTP transport.
 
+### Linux Git-root discovery
+
+[`codex_utils_git_discovery`](crates/codex_utils_git_discovery/) locates
+the nearest ancestor with a Git entry. A directory named `.git` must
+contain `HEAD`; a worktree's `.git` file needs no parsing. This is optional
+metadata discovery, not a repository trust check.
+
+Call `GitRootDiscovery.default()`, pass an `AbsolutePathBuf` to `discover`
+and close each handle, including copies made with `share()`. The instance
+shares outstanding lookups by lexical path and limits them to eight. The
+Linux worker uses a fixed `/bin/sh` program and a separate path argument,
+not the Git CLI. Callers need `std.sys.Process` and `std.tasks.Tasks`.
+Waiters poll at 1 ms intervals. Cancellation stops only that wait; completed
+workers are reaped before the next lookup, and final close aborts remaining
+children. This differs from Rust's detached threads and Tokio notifications.
+
+`make git-discovery-parity` runs the original Rust tests, compares live
+filesystem lookups including repository changes and checks the Blood
+worker limit and cancellation using blocked child processes.
+
 ### Linux user verification
 
 [`codex_user_verification`](crates/codex_user_verification/) matches the
@@ -1546,9 +1566,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [62 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [63 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 61 local libraries include codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+The 62 local libraries include codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),
