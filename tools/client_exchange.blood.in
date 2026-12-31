@@ -1,0 +1,53 @@
+namespace consumer
+
+priv struct Attempts { sent: u64 = 0, waits: u64 = 0 }
+
+pub fn main() -> u8 needs { std.sys.Net, std.sys.Clock, std.sys.Env } {
+    let args = std.os.args()
+    if args.len() != 1 { return 1 }
+    let url = std.url.parse(args[0]) catch { _ => { return 2 } }
+    let .Some(port) = url.port else { return 3 }
+    let client = codex_http_client.request_draft.HttpClient.new_without_request_logging()
+    let provider = codex_client.Provider {
+        name: "fixture", base_url: args[0].clone(), query_params: [], headers: [],
+        stream_idle_timeout_ms: 1000,
+        retry: codex_client.RetryConfig { max_attempts: 1, base_delay_ms: 1000,
+            retry_429: true, retry_5xx: false, retry_transport: false }
+    }
+    provide { std.tasks.PoolTasks } {
+        let state = Attempts {}
+        let result = codex_client.run_attempts<codex_http_client.transport.Response,Attempts>(
+            provider.retry.to_policy(), mut state,
+            { mut s, attempt =>
+                s.sent += 1
+                let req = provider.build_request("GET","/test")
+                req.response_body_limit_bytes = .Some(8)
+                req.headers.push(codex_http_client.request_body.Header {
+                    name:"X-Attempt", value:std.bytes.of_str("$attempt"), sensitive:true
+                })
+                let received = codex_http_client.transport.send<codex_http_client.response.Buffered>(
+                    client, move req, .None,
+                    { move built, logging, end =>
+                        let reply = fetch(port,built.request) catch { _ => {
+                            return .Err(codex_http_client.http_errors.RequestFailure {
+                                url:.None, reason:"socket", connect:true, timeout:false
+                            })
+                        } }
+                        .Ok(move reply)
+                    },
+                    { move built, move defaults, logging, end => .Err(.PolicyMismatch) }
+                ) catch { e => { return .Err(move e) } }
+                try codex_http_client.transport.Received.execute(move received)
+            },
+            { mut s, attempt, move advice =>
+                s.waits += 1
+                let .Some(hint) = advice else { return false }
+                let remaining = codex_http_client.retry_after.remaining_delay(hint)
+                attempt == 1 && remaining.seconds == 0 && remaining.nanos == 0
+            })
+        let .Ok(reply) = result else { return 4 }
+        if state.sent != 2 || state.waits != 1 || reply.status != 200 { return 5 }
+        if (reply.body.to_str() ?? "") != "accepted" { return 6 }
+    }
+    0
+}

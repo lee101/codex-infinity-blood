@@ -57,10 +57,20 @@ consumer. It requires cached Cargo dependencies from the reference checkout.
 The Rust HTTP re-exports are not yet fully available, so `codex-client`
 remains pending in the workspace audit.
 
-For library consumers, supply a `RetryDriver` that creates a new request per
-attempt, provides a jitter factor in `[0.9, 1.1)` and uses one monotonic
-millisecond clock for absolute retry deadlines. `max_attempts` counts retries
-after the initial call. `EventChannel` supplies incrementally decoded UTF-8
+Provider requests go directly to the [Blood HTTP transport](crates/codex_http_client/transport.blood).
+`make client_consumer` tests this path on loopback: the server returns 429
+with `Retry-After: 0`, then checks that a fresh GET reaches the same path
+with the new attempt header. No API key or external server is required.
+
+Supply a `RetryDriver` that creates a new request per attempt, provides a
+jitter factor in `[0.9, 1.1)` and reads `now_ns` from the same monotonic
+clock as the transport. `sleep_until` takes an absolute deadline, not a
+delay. For network and clock effects, use `run_attempts` with send and wait
+callbacks. Returning false from the wait callback preserves the original
+error without sending another request. `max_attempts` counts retries after
+the initial call.
+
+`EventChannel` supplies incrementally decoded UTF-8
 text and enforces the receive deadline. Its `send` method returns false
 when the receiver disconnects. Keep transport errors out of untrusted logs.
 

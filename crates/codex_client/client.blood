@@ -28,24 +28,13 @@ pub fn RetryConfig.to_policy(c: RetryConfig) -> RetryPolicy {
         retry_on: RetryOn { retry_429: c.retry_429, retry_5xx: c.retry_5xx, retry_transport: c.retry_transport } }
 }
 
-pub struct Header { pub name: str, pub value: Vec<u8>, pub sensitive: bool }
 pub struct Provider {
     pub name: str
     pub base_url: str
     pub query_params: Vec<(str,str)>
-    pub headers: Vec<Header>
+    pub headers: Vec<codex_http_client.request_body.Header>
     pub retry: RetryConfig
     pub stream_idle_timeout_ms: u64
-}
-
-pub struct Request {
-    pub method: str
-    pub url: str
-    pub headers: Vec<Header>
-    pub body: Option<Vec<u8>> = .None
-    pub compression: Option<str> = .None
-    pub timeout_ms: Option<u64> = .None
-    pub response_body_limit_bytes: Option<u64> = .None
 }
 
 pub fn Provider.url_for_path(p: Provider, path: str) -> str {
@@ -64,12 +53,16 @@ pub fn Provider.url_for_path(p: Provider, path: str) -> str {
     move out
 }
 
-pub fn Provider.build_request(p: Provider, method: str, path: str) -> Request {
-    let headers = Vec.new<Header>()
+pub fn Provider.build_request(p: Provider, method: str, path: str) -> codex_http_client.transport.Request {
+    let headers = Vec.new<codex_http_client.request_body.Header>()
     for h in p.headers {
-        headers.push(Header { name: h.name.clone(), value: h.value.clone(), sensitive: h.sensitive })
+        headers.push(codex_http_client.request_body.Header { name: h.name.clone(), value: h.value.clone(), sensitive: h.sensitive })
     }
-    Request { method: method.clone(), url: p.url_for_path(path), headers: move headers }
+    codex_http_client.transport.Request {
+        method: method.clone(), url: p.url_for_path(path), headers: move headers,
+        body: codex_http_client.request_body.absent(), compression: .None,
+        timeout_ns: .None, response_body_limit_bytes: .None
+    }
 }
 
 pub fn Provider.websocket_url_for_path(p: Provider, path: str) -> std.url.Url fails { std.Malformed } {
@@ -84,20 +77,17 @@ pub fn Provider.websocket_url_for_path(p: Provider, path: str) -> std.url.Url fa
 }
 
 // Only inspect the retry class. The caller receives its original transport error.
-@derive(Copy)
-pub enum Failure {
-    Http { status: u64, retry_at_ms: Option<u64> },
-    Timeout, Connection, Network, Build, RetryLimit, Policy, ResponseTooLarge
-}
-
-pub fn RetryOn.should_retry(r: RetryOn, error: Failure, attempt: u64, maximum: u64) -> bool {
+pub fn RetryOn.should_retry(r: RetryOn, error: codex_http_client.http_errors.TransportError, attempt: u64, maximum: u64) -> bool {
     if attempt >= maximum { return false }
     match error {
         .Http { status, .. } => (r.retry_429 && status == 429) || (r.retry_5xx && status >= 500 && status < 600),
         .Timeout => r.retry_transport,
-        .Connection => r.retry_transport,
-        .Network => r.retry_transport,
-        _ => false,
+        .Connection(_) => r.retry_transport,
+        .Network(_) => r.retry_transport,
+        .Build(_) => false,
+        .RetryLimit => false,
+        .Policy(_) => false,
+        .ResponseTooLarge { .. } => false,
     }
 }
 
@@ -187,11 +177,10 @@ pub fn SseDecoder.next(mut d: SseDecoder, text: str, mut at: u64) -> Option<str>
 }
 
 pub enum StreamInput { Text(str), Closed, Timeout, Failed(str) }
-pub enum StreamError { Stream(str), Timeout }
 pub trait EventChannel {
     fn now_ms(c: Self) -> u64
     fn receive_until(mut c: Self, deadline_ms: u64) -> StreamInput
-    fn send(mut c: Self, move message: Result<str,StreamError>) -> bool
+    fn send(mut c: Self, move message: Result<str,codex_http_client.http_errors.StreamError>) -> bool
 }
 
 priv fn deadline(now: u64, delay: u64) -> u64 {
@@ -221,39 +210,63 @@ pub fn sse_stream<C: EventChannel>(mut channel: C, idle_ms: u64) {
     }
 }
 
-pub trait RetryDriver<T,E> {
-    fn make_request(mut d: Self) -> Request
-    fn execute(mut d: Self, move request: Request, attempt: u64) -> Result<T,E>
-    fn classify(d: Self, error: E) -> Failure
-    fn now_ms(d: Self) -> u64
+pub trait RetryDriver<T> {
+    fn make_request(mut d: Self) -> codex_http_client.transport.Request
+    fn execute(mut d: Self, move request: codex_http_client.transport.Request, attempt: u64) -> Result<T,codex_http_client.http_errors.TransportError>
+    fn now_ns(d: Self) -> u64
     fn jitter(mut d: Self) -> f64
     fn record_retry(mut d: Self, attempt: u64, delay_ms: u64, operation: RetryOperation)
-    fn sleep_until(mut d: Self, deadline_ms: u64)
+    fn sleep_until(mut d: Self, at: codex_http_client.retry_after.TimeParts)
     fn sleep_for(mut d: Self, delay_ms: u64)
 }
 
-pub fn run_with_retry<T,E,D: RetryDriver<T,E>>(policy: RetryPolicy, mut driver: D) -> Result<T,E> {
+// Only telemetry uses milliseconds. The actual wait keeps the server's
+// absolute deadline, including sub-millisecond and very long delays.
+priv fn report_ms(delay: codex_http_client.retry_after.TimeParts) -> u64 {
+    let fraction = delay.nanos / 1000000
+    if delay.seconds > (std.u64.MAX - fraction) / 1000 { return std.u64.MAX }
+    delay.seconds * 1000 + fraction
+}
+
+// Callbacks can use the caller's I/O capabilities. Returning false from wait
+// cancels the retry without replacing the transport's original error.
+pub fn run_attempts<T,D>(
+    policy: RetryPolicy, mut driver: D,
+    dispatch: |mut D,u64| -> Result<T,codex_http_client.http_errors.TransportError> from {},
+    wait: |mut D,u64,move Option<codex_http_client.retry_after.RetryAfter>| -> bool from {}
+) -> Result<T,codex_http_client.http_errors.TransportError> {
     let attempt: u64 = 0
     loop {
-        let request = driver.make_request()
-        match driver.execute(move request, attempt) {
+        let result = dispatch(mut driver,attempt)
+        match move result {
             .Ok(value) => { return .Ok(move value) },
             .Err(e) => {
-                if attempt >= policy.max_attempts { return .Err(move e) }
-                let kind = driver.classify(e)
-                if !policy.retry_on.should_retry(kind, attempt, policy.max_attempts) { return .Err(move e) }
+                if !policy.retry_on.should_retry(e, attempt, policy.max_attempts) { return .Err(move e) }
                 attempt += 1
-                if kind is .Http { status: _, retry_at_ms: .Some(at) } {
-                    let now = driver.now_ms()
-                    let wait = if at > now { at-now } else { 0 }
-                    driver.record_retry(attempt, wait, .HttpRequest)
-                    driver.sleep_until(at)
-                } else {
-                    let wait = backoff(policy.base_delay_ms, attempt, driver.jitter())
-                    driver.record_retry(attempt, wait, .HttpRequest)
-                    driver.sleep_for(wait)
-                }
+                let advice = e.retry_after()
+                let proceed = wait(mut driver,attempt,move advice)
+                if !proceed { return .Err(move e) }
             }
         }
     }
+}
+
+pub fn run_with_retry<T,D: RetryDriver<T>>(policy: RetryPolicy, mut driver: D) -> Result<T,codex_http_client.http_errors.TransportError> {
+    run_attempts<T,D>(policy,mut driver,
+        { mut d, attempt =>
+            let request = d.make_request()
+            d.execute(move request,attempt)
+        },
+        { mut d, attempt, move retry_after =>
+            if retry_after is .Some(advice) {
+                let remaining = codex_http_client.retry_after.remaining_at(advice,d.now_ns())
+                d.record_retry(attempt,report_ms(remaining),.HttpRequest)
+                d.sleep_until(codex_http_client.retry_after.deadline(advice))
+            } else {
+                let delay = backoff(policy.base_delay_ms,attempt,d.jitter())
+                d.record_retry(attempt,delay,.HttpRequest)
+                d.sleep_for(delay)
+            }
+            true
+        })
 }

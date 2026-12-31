@@ -18,12 +18,12 @@ PROVIDERS = [
 ]
 FAILURES = [
     "Timeout",
-    "Connection",
-    "Network",
-    "Build",
+    'Connection(.Route("test"))',
+    'Network("test")',
+    'Build("test")',
     "RetryLimit",
-    "Policy",
-    "ResponseTooLarge",
+    "Policy(.Revoked)",
+    "ResponseTooLarge {max_bytes:1}",
 ]
 STATUS = [*range(len(FAILURES)), 200, 400, 408, 428, 429, 430, 499, 500, 503, 599, 600]
 EVENTS = [
@@ -82,19 +82,36 @@ def literal(value):
     return json.dumps(value, ensure_ascii=False).replace("$", "$$")
 
 
-def compare(stage, rows, blood):
+def stage_consumer(stage, *, executable=False):
     package = stage / "consumer"
     shutil.copytree(
         "crates/codex_client",
         package / "crates/codex_client",
         ignore=shutil.ignore_patterns("tests.blood"),
     )
-    (package / "workspace.blood").write_text(
-        'Workspace { members: [".","crates/*"] }\n'
+    shutil.copytree(
+        "crates/codex_http_client",
+        package / "crates/codex_http_client",
+        ignore=shutil.ignore_patterns("*_tests.blood"),
     )
+    for filename in ("workspace.blood", "package.lock"):
+        shutil.copyfile(filename, package / filename)
+    dependencies = [
+        line
+        for line in Path("package.blood").read_text().splitlines()
+        if 'name: "codex_client"' in line or 'name: "codex_http_client"' in line
+    ]
+    entry = 'entry: "consumer.main",' if executable else ""
     (package / "package.blood").write_text(
-        'Package { name: "consumer", deps: [Dep { name: "codex_client", caps: [] }] }\n'
+        f'Package {{ name: "consumer", {entry} deps: [\n'
+        + "\n".join(dependencies)
+        + "\n] }\n"
     )
+    return package
+
+
+def compare(stage, rows, blood):
+    package = stage_consumer(stage)
     code = [
         """namespace consumer
 test "provider endpoints" {
@@ -120,7 +137,7 @@ test "provider endpoints" {
         error = (
             FAILURES[status]
             if status < len(FAILURES)
-            else f"Http {{status:{status},retry_at_ms:.None}}"
+            else f"Http {{status:{status},url:.None,headers:.None,body:.None,retry_after:.None}}"
         )
         code.append(f'test "retry {status}" {{')
         code.append(f"    let expected: Vec<bool> = {literal(next(rows))}")

@@ -61,7 +61,7 @@ test: unit consumers integration
 unit:
 	$(BLOOD) test $(TEST_ARGS)
 
-CONSUMERS := http_consumer uds_consumer cargo_bin_consumer headers_consumer
+CONSUMERS := http_consumer client_consumer uds_consumer cargo_bin_consumer headers_consumer
 .PHONY: $(CONSUMERS)
 consumers: $(CONSUMERS)
 $(CONSUMERS):

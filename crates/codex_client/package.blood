@@ -1,5 +1,8 @@
 Package {
     name: "codex_client"
     version: "0.1.0"
-    caps: []
+    deps: [
+        Dep { name: "codex_http_client", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
 }

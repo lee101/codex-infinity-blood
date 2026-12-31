@@ -9,7 +9,7 @@ Package {
         macos: Link { frameworks: ["CoreFoundation", "CFNetwork", "SystemConfiguration", "Security"] }
     }
     deps: [
-        Dep { name: "codex_client", caps: [] }
+        Dep { name: "codex_client", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "codex_utils_oss", caps: [] }
         Dep { name: "codex_connectors_extension", caps: [] }
         Dep { name: "codex_response_debug_context", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
