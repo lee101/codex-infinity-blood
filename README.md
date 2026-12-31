@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood c2e62f0](https://github.com/lee101/rust2blood/commit/c2e62f0df5d2fe9a5a7598efc0b6d9c076256c1b)
+To regenerate the libraries, use [rust2blood 450b95b](https://github.com/lee101/rust2blood/commit/450b95b910d75aabc5fff888e9b1d7123ca44f39)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -69,6 +69,16 @@ new IDs use UUIDv7. Use `ThreadId.as_uuid()` with the graph store and
 `ThreadId.from_u128(hi,lo)` for a split 128-bit value.
 `make protocol-identity-parity` checks both consumers against the upstream
 Rust modules. These helpers do not implement the full protocol.
+
+`ResponseItemId` accepts legacy strings and preserves generator allocations
+in stored JSON. Equality, ordering and hashing use only the displayed ID.
+Use `OptionalWireItemId` for raw Responses IDs: it accepts strings or null,
+never a stored object. The generated `codex_context_fragments.Message.id`
+field now takes `Option<str>` rather than `Option<std.json.Value>`. For an
+allocated ID, pass `.Some(id.as_str().to_owned())` so the allocation stays
+out of the outgoing message. Run `make response-id-parity` to compare
+IDs, allocation recovery and message serialization with upstream Rust's
+ID module and wire adapter in a minimal message envelope.
 
 The generated [`codex_websocket_auth`](crates/codex_websocket_auth/) library
 resolves credential paths using `codex_utils_absolute_path`, loads credentials
@@ -1042,7 +1052,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach c2e62f0df5d2fe9a5a7598efc0b6d9c076256c1b
+git -C ../rust2blood checkout --detach 450b95b910d75aabc5fff888e9b1d7123ca44f39
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08

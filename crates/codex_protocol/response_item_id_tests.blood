@@ -1,0 +1,56 @@
+namespace codex_protocol
+
+test "generated response IDs persist flattened provenance but emit strings on the wire" {
+    let choices = std.JsonSchema.json_schema<ResponseItemId>().get("anyOf")?
+    assert choices.len() == 2 && choices.at(0)? == std.JsonSchema.json_schema<str>()
+    assert std.JsonSchema.json_schema<OptionalWireItemId>() == std.JsonSchema.json_schema<Option<str>>()
+    let model = std.json.decode<codex_utils_model_facing_id.ModelFacingId>(r#"{"salt":"item","ordinal":7,"value":42}"#)?
+    let id = ResponseItemId.generated("msg",model)
+    let stored = r#"{"id":"msg_item042","id_allocation":{"prefix":"msg","salt":"item","ordinal":7,"value":42}}"#
+    assert std.json.encode(id) == stored
+    let restored = std.json.decode<ResponseItemId>(stored)?
+    assert restored == id && restored.allocation() == id.allocation()
+    let text = ResponseItemId.from_server("msg_item042")
+    assert text == id && text.cmp(id) == .Equal && std.Hash.hash(text) == std.Hash.hash(id)
+    assert text.allocation() is .None
+    let wire = OptionalWireItemId { value:.Some(id) }
+    assert std.json.encode(wire) == std.json.encode(text)
+    assert (try std.json.decode<OptionalWireItemId>(stored)) is .Err(_)
+    assert std.json.decode<OptionalWireItemId>("null")?.value is .None
+    assert std.json.decode<OptionalWireItemId>(std.json.encode(text))?.value == .Some(text)
+}
+
+test "matching response tails replace only prefix and suffix on the prior allocation" {
+    let model = std.json.decode<codex_utils_model_facing_id.ModelFacingId>(r#"{"salt":"item","ordinal":7,"value":42}"#)?
+    let reservation = ResponseItemId.generated("item",model)
+    assert reservation.as_str() == "item042"
+    let msg = ResponseItemId.from_server("msg_item042_2").with_generation_prefix(reservation)
+    let stored = r#"{"id":"msg_item042_2","id_allocation":{"prefix":"msg","salt":"item","ordinal":7,"value":42,"suffix":"_2"}}"#
+    assert std.json.encode(msg) == stored
+    assert std.json.encode(std.json.decode<ResponseItemId>(stored)?) == stored
+    let bare = ResponseItemId.from_server("item042_").with_generation_prefix(reservation)
+    let .Some(a) = bare.allocation() else { assert false; return }
+    assert a.prefix is .None && a.suffix == .Some("_")
+    for raw in ["opaque","msg_item042","msg_item042extra_2","猫_é_0"] {
+        let value = ResponseItemId.from_server(raw).with_generation_prefix(reservation)
+        assert value.as_str() == raw && value.allocation() == reservation.allocation()
+    }
+    assert msg.with_generation_prefix(ResponseItemId.from_server("opaque")).allocation() == msg.allocation()
+}
+
+test "legacy and admitted IDs retain verbatim text and prefix boundaries" {
+    assert ResponseItemId.with_suffix("msg","test").as_str() == "msg_test"
+    assert ResponseItemId.with_suffix("msg",42u64).as_str() == "msg_42"
+    for raw in ["","legacy-id","_test","msg_"] {
+        assert !ResponseItemId.from_server(raw).is_prefixed()
+    }
+    let uuid = std.Uuid.nil()
+    let admitted = ResponseItemId.for_admitted_user_input(uuid)
+    assert admitted.is_prefixed() && admitted.is_admitted_user_input()
+    assert admitted.user_message_item_id() == uuid.text()
+    assert ResponseItemId.from_server("msg_input_demo").user_message_item_id() == "demo"
+    assert ResponseItemId.from_server("msg_input").user_message_item_id() == "msg_input"
+    for bad in ["null","0","{}",r#"{"id":"x","id_allocation":null}"#] {
+        assert (try std.json.decode<ResponseItemId>(bad)) is .Err(_)
+    }
+}

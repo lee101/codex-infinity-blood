@@ -53,17 +53,20 @@ debug=0
     return target / "debug"
 
 
-def consumer(stage, blood, name):
+def consumer(stage, blood, name, *, direct=(), transitive=()):
     stage = stage / name
-    crate = Path("crates/codex_protocol")
-    shutil.copytree(crate, stage / crate, ignore=shutil.ignore_patterns("*tests.blood"))
+    dependencies = ["codex_protocol", *direct]
+    for package in sorted({"codex_utils_model_facing_id", *dependencies, *transitive}):
+        crate = Path("crates", package)
+        shutil.copytree(crate, stage / crate, ignore=shutil.ignore_patterns("*tests.blood"))
     shutil.copyfile("workspace.blood", stage / "workspace.blood")
     shutil.copyfile(
         Path(__file__).with_name(f"{name}_consumer.blood.in"), stage / "main.blood"
     )
+    entries = ", ".join(f'Dep {{ name:"{dep}", caps:[] }}' for dep in dependencies)
     (stage / "package.blood").write_text(
         f'Package {{ name:"{name}_probe", entry:"{name}_probe.main", '
-        'deps:[Dep { name:"codex_protocol", caps:[] }] }\n'
+        f'deps:[{entries}] }}\n'
     )
     subprocess.run([blood, "build", "-o", "probe"], cwd=stage, check=True, timeout=120)
     return stage / "probe"

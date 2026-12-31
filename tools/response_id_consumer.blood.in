@@ -1,0 +1,57 @@
+namespace response_id_probe
+
+priv fn construct(row:Vec<str>) -> Option<codex_protocol.ResponseItemId> fails { std.json.Bad, std.Malformed } {
+    let op = row[0]
+    let a = row[1]
+    let b = row[2]
+    if op == "parse" { return .Some(std.json.decode<codex_protocol.ResponseItemId>(a)?) }
+    if op == "wire" {
+        let wire = std.json.decode<codex_protocol.OptionalWireItemId>(a)?
+        return move wire.value
+    }
+    if op == "admitted" { return .Some(codex_protocol.ResponseItemId.for_admitted_user_input(std.Uuid.parse(a)?)) }
+    if op == "suffix" { return .Some(codex_protocol.ResponseItemId.with_suffix(a,b)) }
+    if op == "generated" {
+        let model = std.json.decode<codex_utils_model_facing_id.ModelFacingId>(b)?
+        return .Some(codex_protocol.ResponseItemId.generated(a,model))
+    }
+    let id = codex_protocol.ResponseItemId.from_server(a)
+    if op == "reserve" {
+        let reservation = std.json.decode<codex_protocol.ResponseItemId>(b)?
+        return .Some(id.with_generation_prefix(reservation))
+    }
+    assert op == "server"
+    .Some(move id)
+}
+
+priv fn report(row:Vec<str>) -> str fails { std.json.Bad } {
+    let parsed = construct(row) catch { _ => { return "null" } }
+    let value:Option<str> = .None
+    if parsed is .Some(item) { value = .Some(item.as_str().to_owned()) }
+    let msg = codex_context_fragments.ResponseItem.Message(codex_context_fragments.Message {
+        role:"assistant",content:[],id:move value
+    })
+    let message = msg.to_json()
+    let .Some(id) = parsed else { return "[null,$message]" }
+    let stored = std.json.encode(id)
+    let restored = std.json.decode<codex_protocol.ResponseItemId>(stored)?
+    assert restored == id && restored.allocation() == id.allocation()
+    let wire = std.json.encode(codex_protocol.OptionalWireItemId { value:parsed.clone() })
+    let decoded = std.json.decode<codex_protocol.OptionalWireItemId>(wire)?
+    let .Some(raw) = decoded.value else { assert false; return "null" }
+    assert raw.allocation() is .None
+    assert raw == id && raw.cmp(id) is .Equal && std.Hash.hash(raw) == std.Hash.hash(id)
+    let text = std.json.encode(id.as_str().to_owned())
+    let user = std.json.encode(id.user_message_item_id().to_owned())
+    let admitted = id.is_admitted_user_input()
+    let prefixed = id.is_prefixed()
+    "[$text,$user,$admitted,$prefixed,$stored,$wire,$message]"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let rows = std.json.decode<Vec<Vec<str>>>(std.sys.Stdio.read_all_bytes(16777216)?.to_str()?)?
+    for row in rows {
+        let result = report(row)?
+        std.sys.Stdio.write_out("$result\n")?
+    }
+}
