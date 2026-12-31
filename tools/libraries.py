@@ -19,6 +19,7 @@ ROOTS = [
     "codex-websocket-auth",
     "codex-response-debug-context",
     "codex-connectors-extension",
+    "codex-multi-env-copy-file",
     "codex-utils-oss",
     "codex-memories-read",
     "codex-utils-sandbox-summary",

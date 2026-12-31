@@ -1,0 +1,5 @@
+Package {
+    name: "codex_multi_env_copy_file"
+    version: "0.1.0"
+    caps: []
+}

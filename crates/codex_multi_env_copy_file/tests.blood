@@ -1,0 +1,113 @@
+namespace codex_multi_env_copy_file
+
+priv fn valid() -> str {
+    r#"{"target_path":"C:\\out","source_environment_id":"local","target_environment_id":"remote","source_path":"/in"}"#
+}
+
+priv struct Transfer {
+    reads: u64 = 0
+    written: Vec<u8> = []
+    closed: bool = false
+    aborted: bool = false
+    finished: bool = false
+}
+
+priv layer Pair(state: std.sync.Mutex<Transfer>, mode: str): CopyEndpoints {
+    fn resolve_absolute_paths(args: CopyFileArgs) -> Result<(), CopyError> {
+        if args.source_environment_id != "local" || args.target_environment_id != "remote" ||
+            args.source_path != "/in" || args.target_path != "C:\\out" || mode == "deny" {
+            return .Err(.RespondToModel("invalid path"))
+        }
+        .Ok(())
+    }
+    fn open_source() -> Result<(), IoKind> {
+        if mode == "source" { return .Err(.NotFound) }
+        .Ok(())
+    }
+    fn open_target() -> Result<(), IoKind> {
+        if mode == "target" { return .Err(.PermissionDenied) }
+        .Ok(())
+    }
+    fn next_chunk() -> Result<Option<Vec<u8>>, IoKind> {
+        state.with { mut s =>
+            s.reads += 1
+            if mode == "empty" { return .Ok(.None) }
+            if s.reads == 1 { return .Ok(.Some([0,255])) }
+            if mode == "read" { return .Err(.Interrupted) }
+            if s.reads == 2 { return .Ok(.Some([42])) }
+            .Ok(.None)
+        }
+    }
+    fn write_all(bytes: [u8]) -> Result<(), IoKind> {
+        if mode == "write" { return .Err(.StorageFull) }
+        state.with { mut s => for b in bytes { s.written.push(b) } }
+        .Ok(())
+    }
+    fn finish_target() -> Result<(), IoKind> {
+        if mode == "flush" { return .Err(.Other) }
+        state.with { mut s => s.finished = true }
+        .Ok(())
+    }
+    fn abort_target() { state.with { mut s => s.aborted = true } }
+    fn close_source() { state.with { mut s => s.closed = true } }
+}
+
+priv fn run(state: std.sync.Mutex<Transfer>, mode: str, count: u64) -> Result<str, CopyError> {
+    provide { Pair(state,mode) } {
+        let tool = CopyFileTool {}
+        return tool.handle(.Some(valid()),count)
+    }
+}
+
+test "binary data stays outside the model output and empty copies finish" {
+    let state = std.sync.Mutex.new(Transfer {})
+    let result = run(state,"ok",2)
+    let s = std.sync.Mutex.into_inner(move state)
+    let .Ok(output) = result else { assert false; return }
+    assert output == r#"{"bytes_copied":3}"#
+    assert s.written == [0,255,42] && s.closed && s.finished && !s.aborted
+    let empty = std.sync.Mutex.new(Transfer {})
+    let done = run(empty,"empty",2)
+    let e = std.sync.Mutex.into_inner(move empty)
+    let .Ok(zero) = done else { assert false; return }
+    assert zero == r#"{"bytes_copied":0}"#
+    assert e.closed && e.finished && e.written.is_empty()
+}
+
+test "failed writes stop pulling and close both streams" {
+    for mode in ["write","read","flush"] {
+        let state = std.sync.Mutex.new(Transfer {})
+        let result = run(state,mode,2)
+        let s = std.sync.Mutex.into_inner(move state)
+        let .Err(.RespondToModel(message)) = result else { assert false; return }
+        assert message.starts_with("copy failed; target may be truncated or partially written: ")
+        assert s.closed && s.aborted && !s.finished
+        if mode == "write" { assert s.reads == 1 }
+        if mode == "read" { assert s.written == [0,255] }
+    }
+}
+
+test "unresolved endpoints never read and target open failure closes the source" {
+    let state = std.sync.Mutex.new(Transfer {})
+    assert run(state,"ok",1) is .Err(.Fatal(_))
+    assert run(state,"deny",2) is .Err(.RespondToModel(_))
+    assert run(state,"source",2) is .Err(.RespondToModel("could not open copy source: entity not found"))
+    assert state.with { s => !s.closed && s.reads == 0 }
+    assert run(state,"target",2) is .Err(.RespondToModel(_))
+    let s = std.sync.Mutex.into_inner(move state)
+    assert s.closed && s.reads == 0 && !s.aborted
+}
+
+test "strict copy arguments reject duplicates unknown fields identical IDs and malformed input" {
+    let tool = CopyFileTool {}
+    for raw in [
+        "{}","null","{",
+        r#"{"target_environment_id":"b","source_environment_id":"a","target_path":"x","source_path":"y","extra":1}"#,
+        r#"{"target_environment_id":"b","source_environment_id":"a","target_path":"x","source_path":"y","source_path":"z"}"#,
+        r#"{"target_environment_id":"a","source_environment_id":"a","target_path":"x","source_path":"y"}"#,
+        r#"{"target_environment_id":"b","source_environment_id":"a","target_path":"x","source_path":3}"#
+    ] {
+        let _ = tool.environment_arguments(.Some(raw.clone())) catch { _ => { continue } }
+        assert false
+    }
+}

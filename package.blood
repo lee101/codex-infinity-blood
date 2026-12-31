@@ -14,6 +14,7 @@ Package {
         Dep { name: "codex_websocket_auth", caps: [] }
         Dep { name: "codex_utils_oss", caps: [] }
         Dep { name: "codex_connectors_extension", caps: [] }
+        Dep { name: "codex_multi_env_copy_file", caps: [] }
         Dep { name: "codex_response_debug_context", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "codex_memories_read", caps: [] }
         Dep { name: "codex_utils_sandbox_summary", caps: [] }
