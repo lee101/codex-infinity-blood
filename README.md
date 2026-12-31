@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood e311424](https://github.com/lee101/rust2blood/commit/e3114240bf7b013997aea304bc65f58da0514072)
+To regenerate the libraries, use [rust2blood 7801617](https://github.com/lee101/rust2blood/commit/780161782930334171df167ecf5e96aa62208fdb)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -1067,7 +1067,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach e3114240bf7b013997aea304bc65f58da0514072
+git -C ../rust2blood checkout --detach 780161782930334171df167ecf5e96aa62208fdb
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1542,6 +1542,22 @@ children. This differs from Rust's detached threads and Tokio notifications.
 filesystem lookups including repository changes and checks the Blood
 worker limit and cancellation using blocked child processes.
 
+### Plugin load outcomes on Linux
+
+[`codex_plugin`](crates/codex_plugin/) combines loaded plugins, resolves
+manifest resources under an environment root and evaluates bundled hook
+predicates. The first active owner wins shared MCP names and skill roots.
+Disabling a configuration keeps the plugin's metadata; matching a remote ID
+alone removes the skill catalog entry without disabling the loaded plugin.
+
+`make plugin-load-parity` builds a separate Blood consumer and the upstream
+Rust crate (with Cargo dependencies cached offline). It compares seven load
+scenarios, seven Unicode descriptions, seven resource paths and 216 hook
+decisions. Connector IDs and event names use strings, opaque hook data uses
+JSON and handler matching reads only the relevant MCP fields. These checks
+do not cover plugin execution, authorization or the full config and protocol
+packages.
+
 ### LM Studio on GNU/Linux
 
 [`codex_lmstudio`](crates/codex_lmstudio/) checks the server, lists model
@@ -1653,9 +1669,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [66 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [67 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 65 local libraries include codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+The 66 local libraries include codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),

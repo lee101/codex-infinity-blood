@@ -1,8 +1,8 @@
 # Cargo workspace port status
 
-**66 of 182** packages passed the standalone translation and link audit. **116** still need work. A passing translation does not prove runtime equivalence.
+**67 of 182** packages passed the standalone translation and link audit. **115** still need work. A passing translation does not prove runtime equivalence.
 
-Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood e3114240bf](https://github.com/lee101/rust2blood/tree/e3114240bf7b013997aea304bc65f58da0514072)
+Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 7801617829](https://github.com/lee101/rust2blood/tree/780161782930334171df167ecf5e96aa62208fdb)
 
 Rebuild this snapshot with `make port-status`. The audit uses the OpenSSL adapter. It checks Cargo membership, portable sources, linking and a TLS runtime probe.
 
@@ -20,10 +20,10 @@ Run [`make protocol-retry-parity`](tools/protocol_retry_parity.py) separately to
 
 Counts show how many package reports name each dependency, not how many will pass once it is ported.
 
-- `codex-protocol`: 72
+- `codex-protocol`: 71
 - `codex-http-client`: 47
-- `codex-config`: 33
 - `codex-login`: 33
+- `codex-config`: 32
 - `codex-features`: 30
 - `codex-otel`: 27
 - `codex-model-provider`: 24
@@ -59,6 +59,7 @@ Counts show how many package reports name each dependency, not how many will pas
 - [`codex-multi-env-copy-file`](crates/codex_multi_env_copy_file/)
 - [`codex-network-policy-types`](crates/codex_network_policy_types/)
 - [`codex-otel-trace-websocket`](crates/codex_otel_trace_websocket/)
+- [`codex-plugin`](crates/codex_plugin/)
 - [`codex-process-hardening`](crates/codex_process_hardening/)
 - [`codex-protocol-test-support`](crates/codex_protocol_test_support/)
 - [`codex-response-debug-context`](crates/codex_response_debug_context/)
@@ -112,9 +113,9 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-agent-message-board-extension` | codex-agent-message-board-client, codex-config, codex-extension-api, codex-features, codex-http-client, codex-message-board, codex-message-board-mcp, codex-protocol, codex-state, codex-tools |
 | `codex-agent-message-board-host` | codex-agent-message-board-client, codex-agent-message-board-extension, codex-core, codex-extension-api, codex-features, codex-message-board, codex-protocol, codex-state, codex-thread-store |
 | `codex-agent-roles` | codex-config, codex-file-system |
-| `codex-analytics` | codex-app-server-protocol, codex-features, codex-git-utils, codex-http-client, codex-login, codex-model-provider, codex-plugin, codex-plugin-archive-verification, codex-protocol, codex-runtime-agent-instance, codex-state |
+| `codex-analytics` | codex-app-server-protocol, codex-features, codex-git-utils, codex-http-client, codex-login, codex-model-provider, codex-plugin-archive-verification, codex-protocol, codex-runtime-agent-instance, codex-state |
 | `codex-api` | codex-client, codex-http-client, codex-protocol, codex-websocket-client |
-| `codex-app-server` | codex-agent-message-board-host, codex-analytics, codex-api, codex-app-server-daemon, codex-app-server-protocol, codex-app-server-remote-client, codex-app-server-transport, codex-arg0, codex-aws-auth, codex-backend-client, codex-chatgpt, codex-cloud-config, codex-code-mode, codex-config, codex-connectors, codex-core, codex-core-plugins, codex-exec-server, codex-extension-api, codex-external-agent-migration, codex-features, codex-feedback, codex-file-search, codex-file-watcher, codex-git-attribution, codex-git-utils, codex-goal-extension, codex-guardian-v2, codex-guardian-v3, codex-history-notes-extension, codex-hooks, codex-http-client, codex-image-generation-extension, codex-login, codex-mcp, codex-mcp-extension, codex-memories-extension, codex-memories-write, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-network-proxy, codex-otel, codex-plugin, codex-prompts, codex-protocol, codex-queue-extension, codex-rmcp-client, codex-rollout, codex-runtime-agent-instance, codex-sandboxing, codex-shell-command, codex-skills, codex-skills-extension, codex-state, codex-thread-store, codex-tools, codex-utils-audio, codex-utils-cli, codex-utils-pty, codex-web-search-extension |
+| `codex-app-server` | codex-agent-message-board-host, codex-analytics, codex-api, codex-app-server-daemon, codex-app-server-protocol, codex-app-server-remote-client, codex-app-server-transport, codex-arg0, codex-aws-auth, codex-backend-client, codex-chatgpt, codex-cloud-config, codex-code-mode, codex-config, codex-connectors, codex-core, codex-core-plugins, codex-exec-server, codex-extension-api, codex-external-agent-migration, codex-features, codex-feedback, codex-file-search, codex-file-watcher, codex-git-attribution, codex-git-utils, codex-goal-extension, codex-guardian-v2, codex-guardian-v3, codex-history-notes-extension, codex-hooks, codex-http-client, codex-image-generation-extension, codex-login, codex-mcp, codex-mcp-extension, codex-memories-extension, codex-memories-write, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-network-proxy, codex-otel, codex-prompts, codex-protocol, codex-queue-extension, codex-rmcp-client, codex-rollout, codex-runtime-agent-instance, codex-sandboxing, codex-shell-command, codex-skills, codex-skills-extension, codex-state, codex-thread-store, codex-tools, codex-utils-audio, codex-utils-cli, codex-utils-pty, codex-web-search-extension |
 | `codex-app-server-client` | codex-api, codex-app-server, codex-app-server-protocol, codex-app-server-remote-client, codex-arg0, codex-backend-client, codex-cloud-client, codex-config, codex-core, codex-core-plugins, codex-exec-server, codex-features, codex-feedback, codex-git-utils, codex-http-client, codex-login, codex-model-provider, codex-protocol |
 | `codex-app-server-daemon` | codex-app-server-protocol, codex-app-server-transport, codex-config, codex-exec-server, codex-features, codex-http-client |
 | `codex-app-server-protocol` | codex-history, codex-protocol, codex-rollout, codex-secrets, codex-shell-command |
@@ -126,8 +127,8 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-aws-auth` | codex-http-client |
 | `codex-backend-client` | codex-api, codex-features, codex-http-client, codex-login, codex-model-provider, codex-protocol, codex-runtime-agent-instance |
 | `codex-bwrap` | unsupported custom build script |
-| `codex-chatgpt` | codex-connectors, codex-core, codex-features, codex-http-client, codex-login, codex-model-provider, codex-plugin, codex-runtime-agent-instance |
-| `codex-cli` | codex-api, codex-app-server, codex-app-server-daemon, codex-app-server-protocol, codex-app-server-test-client, codex-arg0, codex-cloud-config, codex-config, codex-core, codex-core-plugins, codex-exec, codex-exec-server, codex-exec-server-cli, codex-execpolicy, codex-extension-api, codex-features, codex-git-attribution, codex-git-utils, codex-history, codex-http-client, codex-login, codex-mcp, codex-memories-write, codex-model-provider, codex-models-manager, codex-network-proxy, codex-plugin, codex-protocol, codex-responses-api-proxy, codex-rmcp-client, codex-rollout, codex-rollout-trace, codex-sandboxing, codex-skills-extension, codex-state, codex-tcp-tunnel, codex-thread-store, codex-tui, codex-utils-cli |
+| `codex-chatgpt` | codex-connectors, codex-core, codex-features, codex-http-client, codex-login, codex-model-provider, codex-runtime-agent-instance |
+| `codex-cli` | codex-api, codex-app-server, codex-app-server-daemon, codex-app-server-protocol, codex-app-server-test-client, codex-arg0, codex-cloud-config, codex-config, codex-core, codex-core-plugins, codex-exec, codex-exec-server, codex-exec-server-cli, codex-execpolicy, codex-extension-api, codex-features, codex-git-attribution, codex-git-utils, codex-history, codex-http-client, codex-login, codex-mcp, codex-memories-write, codex-model-provider, codex-models-manager, codex-network-proxy, codex-protocol, codex-responses-api-proxy, codex-rmcp-client, codex-rollout, codex-rollout-trace, codex-sandboxing, codex-skills-extension, codex-state, codex-tcp-tunnel, codex-thread-store, codex-tui, codex-utils-cli |
 | [`codex-client`](crates/codex_client/) | codex-http-client |
 | `codex-cloud-client` | codex-http-client, codex-websocket-client |
 | `codex-cloud-config` | codex-backend-client, codex-config, codex-exec-server, codex-http-client, codex-keyring-store, codex-login, codex-otel, codex-protocol, codex-rmcp-client |
@@ -137,10 +138,10 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-code-mode-runtime` | codex-code-mode-protocol, codex-plugin-host, codex-protocol, codex-utils-audio |
 | `codex-config` | codex-features, codex-file-system, codex-git-utils, codex-http-client, codex-model-provider-info, codex-network-proxy, codex-protocol |
 | `codex-config-schema` | codex-config |
-| `codex-connectors` | codex-config, codex-login, codex-otel, codex-plugin, codex-protocol |
-| `codex-core` | codex-agent-roles, codex-analytics, codex-api, codex-app-server-protocol, codex-apply-patch, codex-client, codex-code-mode, codex-config, codex-connectors, codex-core-plugins, codex-exec-server, codex-execpolicy, codex-extension-api, codex-features, codex-feedback, codex-file-system, codex-git-utils, codex-guardian-context, codex-guardian-reviewer, codex-history, codex-hooks, codex-http-client, codex-login, codex-mcp, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-network-proxy, codex-otel, codex-plugin, codex-prompts, codex-protocol, codex-rmcp-client, codex-rollout, codex-rollout-trace, codex-runtime-agent-instance, codex-sandboxing, codex-secrets, codex-shell-command, codex-skills, codex-skills-extension, codex-state, codex-statsig, codex-thread-store, codex-tools, codex-utils-audio, codex-utils-pty, codex-windows-sandbox |
+| `codex-connectors` | codex-config, codex-login, codex-otel, codex-protocol |
+| `codex-core` | codex-agent-roles, codex-analytics, codex-api, codex-app-server-protocol, codex-apply-patch, codex-client, codex-code-mode, codex-config, codex-connectors, codex-core-plugins, codex-exec-server, codex-execpolicy, codex-extension-api, codex-features, codex-feedback, codex-file-system, codex-git-utils, codex-guardian-context, codex-guardian-reviewer, codex-history, codex-hooks, codex-http-client, codex-login, codex-mcp, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-network-proxy, codex-otel, codex-prompts, codex-protocol, codex-rmcp-client, codex-rollout, codex-rollout-trace, codex-runtime-agent-instance, codex-sandboxing, codex-secrets, codex-shell-command, codex-skills, codex-skills-extension, codex-state, codex-statsig, codex-thread-store, codex-tools, codex-utils-audio, codex-utils-pty, codex-windows-sandbox |
 | `codex-core-api` | codex-analytics, codex-app-server-protocol, codex-arg0, codex-config, codex-core, codex-exec-server, codex-extension-api, codex-features, codex-history, codex-image-generation-extension, codex-login, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-protocol, codex-state |
-| `codex-core-plugins` | codex-analytics, codex-app-server-protocol, codex-config, codex-connectors, codex-exec-server, codex-features, codex-git-utils, codex-hooks, codex-http-client, codex-login, codex-mcp, codex-model-provider, codex-otel, codex-plugin, codex-plugin-archive-verification, codex-plugin-materialization, codex-protocol, codex-runtime-agent-instance, codex-shell-command, codex-skills, codex-tools |
+| `codex-core-plugins` | codex-analytics, codex-app-server-protocol, codex-config, codex-connectors, codex-exec-server, codex-features, codex-git-utils, codex-hooks, codex-http-client, codex-login, codex-mcp, codex-model-provider, codex-otel, codex-plugin-archive-verification, codex-plugin-materialization, codex-protocol, codex-runtime-agent-instance, codex-shell-command, codex-skills, codex-tools |
 | `codex-exec` | codex-app-server-client, codex-app-server-protocol, codex-arg0, codex-cloud-config, codex-config, codex-core, codex-exec-server, codex-features, codex-feedback, codex-git-utils, codex-history, codex-login, codex-model-provider-info, codex-otel, codex-protocol, codex-rollout, codex-utils-cli, codex-worktree |
 | `codex-exec-server` | codex-api, codex-config, codex-exec-server-protocol, codex-file-system, codex-file-watcher, codex-http-client, codex-linux-sandbox, codex-login, codex-model-provider, codex-network-proxy, codex-otel, codex-plugin-materialization, codex-protocol, codex-sandboxing, codex-shell-command, codex-skills, codex-utils-pty, codex-websocket-client |
 | `codex-exec-server-cli` | codex-api, codex-app-server, codex-arg0, codex-aws-auth, codex-cloud-config, codex-config, codex-core, codex-exec-server, codex-http-client, codex-login, codex-model-provider, codex-protocol, codex-sandboxing, codex-utils-cli |
@@ -148,7 +149,7 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-exec-server-test-support` | codex-exec-server, codex-http-client |
 | `codex-execpolicy` | External dependencies |
 | `codex-extension-api` | codex-api, codex-config, codex-exec-server-protocol, codex-file-system, codex-guardian-context, codex-history, codex-mcp, codex-protocol, codex-tools |
-| `codex-external-agent-migration` | codex-analytics, codex-config, codex-core, codex-core-plugins, codex-hooks, codex-login, codex-memories-write, codex-otel, codex-plugin, codex-protocol, codex-rollout, codex-thread-store |
+| `codex-external-agent-migration` | codex-analytics, codex-config, codex-core, codex-core-plugins, codex-hooks, codex-login, codex-memories-write, codex-otel, codex-protocol, codex-rollout, codex-thread-store |
 | `codex-features` | codex-protocol |
 | `codex-feedback` | codex-http-client, codex-login, codex-protocol, codex-rollout, codex-state |
 | `codex-file-search` | External dependencies |
@@ -163,14 +164,14 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-guardian-v3` | codex-analytics, codex-api, codex-core, codex-extension-api, codex-features, codex-guardian-context, codex-guardian-reviewer, codex-history, codex-http-client, codex-login, codex-message-board, codex-model-provider, codex-protocol, codex-state, codex-thread-store, codex-tools, codex-websocket-client |
 | `codex-history` | codex-protocol |
 | `codex-history-notes-extension` | codex-analytics, codex-client, codex-core, codex-extension-api, codex-http-client, codex-login, codex-model-provider, codex-protocol, codex-tools |
-| `codex-hooks` | codex-config, codex-plugin, codex-protocol, codex-utils-pty |
+| `codex-hooks` | codex-config, codex-protocol, codex-utils-pty |
 | [`codex-http-client`](crates/codex_http_client/) | External dependencies |
 | `codex-image-generation-extension` | codex-api, codex-config, codex-exec-server, codex-extension-api, codex-http-client, codex-login, codex-model-provider, codex-protocol, codex-tools |
 | `codex-keyring-store` | External dependencies |
 | `codex-linux-sandbox` | unsupported custom build script |
 | `codex-login` | codex-agent-identity, codex-config, codex-http-client, codex-keyring-store, codex-model-provider-info, codex-otel, codex-protocol, codex-secrets, codex-workload-identity |
 | `codex-mcp` | codex-api, codex-config, codex-connectors, codex-exec-server, codex-features, codex-http-client, codex-login, codex-model-provider, codex-network-proxy, codex-otel, codex-protocol, codex-rmcp-client, codex-runtime-agent-instance |
-| `codex-mcp-extension` | codex-config, codex-connectors, codex-core, codex-core-plugins, codex-exec-server, codex-extension-api, codex-features, codex-mcp, codex-plugin, codex-protocol |
+| `codex-mcp-extension` | codex-config, codex-connectors, codex-core, codex-core-plugins, codex-exec-server, codex-extension-api, codex-features, codex-mcp, codex-protocol |
 | `codex-memories-extension` | codex-core, codex-extension-api, codex-features, codex-otel, codex-protocol, codex-tools |
 | `codex-memories-write` | codex-backend-client, codex-config, codex-core, codex-features, codex-git-utils, codex-login, codex-model-provider, codex-otel, codex-protocol, codex-rollout, codex-rollout-trace, codex-secrets, codex-state |
 | `codex-message-board` | codex-protocol, codex-state, codex-tools |
@@ -183,10 +184,9 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-network-proxy` | External dependencies |
 | `codex-ollama` | codex-http-client |
 | `codex-otel` | codex-api, codex-http-client, codex-model-provider-info, codex-protocol |
-| `codex-plugin` | codex-config, codex-protocol |
 | `codex-plugin-archive-verification` | codex-http-client, codex-otel |
 | `codex-plugin-host` | codex-utils-pty |
-| `codex-plugin-materialization` | codex-api, codex-app-server-protocol, codex-config, codex-features, codex-http-client, codex-login, codex-model-provider, codex-plugin, codex-plugin-archive-verification, codex-runtime-agent-instance |
+| `codex-plugin-materialization` | codex-api, codex-app-server-protocol, codex-config, codex-features, codex-http-client, codex-login, codex-model-provider, codex-plugin-archive-verification, codex-runtime-agent-instance |
 | `codex-prompts` | codex-git-utils, codex-guardian-context, codex-protocol |
 | [`codex-protocol`](crates/codex_protocol/) | codex-http-client |
 | `codex-queue-extension` | codex-core, codex-extension-api, codex-protocol, codex-thread-store |
@@ -208,7 +208,7 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-thread-manager-sample` | codex-core-api |
 | `codex-thread-store` | codex-app-server-protocol, codex-git-utils, codex-otel, codex-protocol, codex-rollout, codex-state |
 | `codex-tools` | codex-code-mode, codex-features, codex-file-system, codex-protocol |
-| `codex-tui` | codex-api, codex-app-server-client, codex-app-server-daemon, codex-app-server-protocol, codex-arg0, codex-backend-client, codex-cloud-config, codex-config, codex-connectors, codex-core-plugins, codex-exec-server, codex-features, codex-feedback, codex-file-search, codex-git-utils, codex-history, codex-http-client, codex-login, codex-message-history, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-otel, codex-plugin, codex-prompts, codex-protocol, codex-realtime-webrtc, codex-rollout, codex-sandboxing, codex-shell-command, codex-skills, codex-state, codex-statsig, codex-thread-store, codex-utils-cli, codex-websocket-client, codex-windows-sandbox, codex-worktree |
+| `codex-tui` | codex-api, codex-app-server-client, codex-app-server-daemon, codex-app-server-protocol, codex-arg0, codex-backend-client, codex-cloud-config, codex-config, codex-connectors, codex-core-plugins, codex-exec-server, codex-features, codex-feedback, codex-file-search, codex-git-utils, codex-history, codex-http-client, codex-login, codex-message-history, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-otel, codex-prompts, codex-protocol, codex-realtime-webrtc, codex-rollout, codex-sandboxing, codex-shell-command, codex-skills, codex-state, codex-statsig, codex-thread-store, codex-utils-cli, codex-websocket-client, codex-windows-sandbox, codex-worktree |
 | `codex-utils-audio` | codex-protocol |
 | `codex-utils-cli` | codex-protocol, codex-shell-command |
 | `codex-utils-pty` | External dependencies |

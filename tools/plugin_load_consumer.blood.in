@@ -1,0 +1,96 @@
+namespace consumer
+
+priv fn load(row:Vec<str>) -> Vec<str> needs { std.sys.Env } fails { std.sys.IoError } {
+    let plugins = Vec.new<codex_plugin.LoadedPlugin<str>>()
+    for id in ["zeta@test","alpha@test","broken@test","inactive@test"] {
+        let root = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked("/plugins/$id")?
+        let shared = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked("/shared")?
+        let servers = Map.new<str,str>()
+        servers.insert("shared", id.clone())
+        servers.insert(id.clone(),id.clone())
+        let apps = Vec.new<codex_plugin.AppDeclaration>()
+        for name in ["common",id.clone(),"common"] {
+            apps.push(codex_plugin.AppDeclaration { name:name.clone(), connector_id:name.clone() })
+        }
+        let error:Option<str> = if id == "broken@test" { .Some("bad") } else { .None }
+        plugins.push(codex_plugin.LoadedPlugin<str> {
+            config_name:id.clone(), remote_plugin_id:.Some("remote-$id"), plugin_namespace:.Some(id.clone()),
+            manifest_description:.Some("  A\n B "), root:root.clone(), enabled:id != "inactive@test",
+            skill_roots:[move shared,move root], has_enabled_skills:true, mcp_servers:move servers,
+            apps:move apps, hook_load_warnings:["warning-$id"], error:move error
+        })
+    }
+    let disabled = Vec.new<str>()
+    for i in 1..row.len() { disabled.push(row[i].clone()) }
+    let initial = codex_plugin.PluginLoadOutcome.from_plugins(move plugins)
+    let out = codex_plugin.PluginLoadOutcome.without_plugins(move initial,disabled)
+    let values = Vec.new<str>()
+    values.push(out.effective_mcp_servers().get_cloned("shared") ?? "")
+    for p in out.plugins() {
+        let enabled = p.enabled
+        values.push("$enabled")
+    }
+    values.append_cloned(out.effective_plugin_hook_warnings())
+    values.append_cloned(out.effective_apps())
+    for skill in out.effective_plugin_skill_roots() {
+        values.push(skill.path.display())
+        values.push(skill.plugin_identity.plugin_id.clone())
+    }
+    for summary in out.capability_summaries() {
+        values.push(summary.display_name.clone())
+        values.push(summary.description.clone() ?? "")
+        values.append_cloned(summary.mcp_server_names)
+        values.append_cloned(summary.app_connector_ids)
+    }
+    move values
+}
+
+priv fn resource(uri:str) -> Vec<str> fails { codex_utils_path_uri.PathUriParseError } {
+    let root = codex_utils_path_uri.PathUri.parse("file:///plugin")?
+    let file = codex_utils_path_uri.PathUri.parse("file:///plugin/plugin.json")?
+    let logo = codex_utils_path_uri.PathUri.parse(uri)?
+    let m = codex_plugin.PluginManifest<codex_utils_path_uri.PathUri> {
+        name:"demo", paths:codex_plugin.PluginManifestPaths<codex_utils_path_uri.PathUri> {},
+        interface:.Some(codex_plugin.PluginManifestInterface<codex_utils_path_uri.PathUri> {
+            display_name:.Some(" Demo "), logo:.Some(move logo)
+        })
+    }
+    let p = codex_plugin.ResolvedPlugin.from_environment("selection","executor",root,file,m) catch {
+        codex_plugin.ResolvedPluginError.ResourceOutsideRoot { root:base,path } => {
+            return [base.to_url().text,path.to_url().text]
+        }
+    }
+    let .Some(ui) = p.manifest().interface else { assert false; return [] }
+    let .Some(.Environment { environment_id,path }) = ui.logo else { assert false; return [] }
+    [p.selected_root_id().to_owned(),p.manifest().display_name(),environment_id.clone(),path.to_url().text]
+}
+
+priv fn hook(row:Vec<str>) -> Vec<str> {
+    let input = Map.new<str,std.json.Value>()
+    if row[7] == "extra" { input.insert("x",.Bool(true)) }
+    let handler:codex_plugin.HookHandlerConfig = .McpTool {
+        server:row[3].clone(), tool:row[4].clone(), input:move input
+    }
+    let matcher:Option<str> = if row[5] == "" { .None } else { .Some(row[5].clone()) }
+    let app:Option<str> = if row[6] == "" { .None } else { .Some(row[6].clone()) }
+    let connector = codex_plugin.bundled_hook_app_connector_id(row[1],row[2],matcher,handler)
+    let allowed = codex_plugin.is_allowlisted_bundled_cleanup_hook(row[1],row[2],matcher,handler,app)
+    [connector ?? "", "$allowed"]
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env }
+    fails { std.sys.IoError, std.Malformed, std.json.Bad, codex_utils_path_uri.PathUriParseError } {
+    let input = std.sys.Stdio.read_all_bytes(1048576)?.to_str()?
+    let cases = std.json.decode<Vec<Vec<str>>>(input)?
+    for row in cases {
+        let values:Vec<str> = match row[0] {
+            "description" => [codex_plugin.prompt_safe_plugin_description(.Some(row[1].clone())) ?? "<none>"],
+            "resource" => resource(row[1])?,
+            "load" => load(row)?,
+            "hook" => hook(row),
+            _ => { assert false; [] }
+        }
+        let line = std.json.encode(values)
+        std.sys.Stdio.write_out("$line\n")?
+    }
+}

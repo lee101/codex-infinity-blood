@@ -335,6 +335,10 @@ experimental-parity:
 trace-bridge-parity:
 	python3 tools/trace_bridge_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
+.PHONY: plugin-load-parity
+plugin-load-parity:
+	python3 tools/plugin_load_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 .PHONY: lmstudio-parity
 lmstudio-parity:
 	python3 tools/lmstudio_parity.py "$(CODEX_RS)" "$(BLOOD)"

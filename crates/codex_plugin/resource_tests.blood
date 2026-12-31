@@ -1,0 +1,66 @@
+namespace codex_plugin
+
+test "environment descriptor binds all package resources and keeps interface metadata" {
+    let root = codex_utils_path_uri.PathUri.parse("file:///plugin")?
+    let file = root.join("plugin.json")?
+    let asset = root.join("asset")?
+    let m = PluginManifest<codex_utils_path_uri.PathUri> {
+        name:"demo", paths:PluginManifestPaths<codex_utils_path_uri.PathUri> {
+            skills:[asset.clone()], onboarding_skill:.Some(asset.clone()),
+            mcp_servers:.Some(.Path(asset.clone())), apps:.Some(asset.clone()), hooks:.Some(.Paths([asset.clone()]))
+        },
+        interface:.Some(PluginManifestInterface<codex_utils_path_uri.PathUri> {
+            display_name:.Some("  Demo name  "), composer_icon:.Some(asset.clone()), logo:.Some(asset.clone()),
+            logo_dark:.Some(asset.clone()), screenshots:[asset.clone()], default_prompt:.Some(["hi"])
+        })
+    }
+    let p = ResolvedPlugin.from_environment("selection","executor",root,file,m)?
+    let expected:PluginResourceLocator = .Environment { environment_id:"executor", path:asset.clone() }
+    assert p.selected_root_id() == "selection" && p.manifest().display_name() == "Demo name"
+    assert p.location() == .Environment { environment_id:"executor", root:root.clone() }
+    assert p.manifest_path() == .Environment { environment_id:"executor", path:file.clone() }
+    let paths = p.manifest().paths
+    assert paths.skills[0] == expected && paths.onboarding_skill == .Some(expected.clone())
+    assert paths.apps == .Some(expected.clone())
+    let .Some(.Path(server)) = paths.mcp_servers else { assert false; return }
+    assert server == expected
+    let .Some(.Paths(hooks)) = paths.hooks else { assert false; return }
+    assert hooks[0] == expected
+    let .Some(ui) = p.manifest().interface else { assert false; return }
+    assert ui.composer_icon == .Some(expected.clone()) && ui.logo == .Some(expected.clone())
+    assert ui.logo_dark == .Some(expected.clone()) && ui.screenshots[0] == expected
+    assert ui.default_prompt == .Some(["hi"])
+}
+
+test "manifest validation reports the first escaped path and never binds sibling prefixes" {
+    let root = codex_utils_path_uri.PathUri.parse("file:///plugin")?
+    let sibling = codex_utils_path_uri.PathUri.parse("file:///plugin-other/escape")?
+    let outside = codex_utils_path_uri.PathUri.parse("file:///escape")?
+    let m = PluginManifest<codex_utils_path_uri.PathUri> {
+        name:"demo", paths:PluginManifestPaths<codex_utils_path_uri.PathUri> {
+            skills:[outside.clone()], mcp_servers:.Some(.Path(outside.clone())), hooks:.Some(.Paths([sibling.clone()]))
+        }
+    }
+    let .Err(error) = try ResolvedPlugin.from_environment("s","env",root,root,m) else { assert false; return }
+    assert error == .ResourceOutsideRoot { root:root.clone(), path:sibling.clone() }
+    let .Err(first) = try ResolvedPlugin.from_environment("s","env",root,outside,m) else { assert false; return }
+    assert first == .ResourceOutsideRoot { root:root.clone(), path:outside.clone() }
+}
+
+test "opaque hooks and inline MCP objects bypass the fallible resource mapper" {
+    let m = PluginManifest<str> {
+        name:"fallback", paths:PluginManifestPaths<str> {
+            hooks:.Some(.Inline([std.json.Value.parse(r#"{"hooks":[]}"#)?])),
+            mcp_servers:.Some(.Object("{}")), skills:["skill"]
+        },
+        interface:.Some(PluginManifestInterface<str> { display_name:.Some(" \t ") })
+    }
+    let mapped:PluginManifest<u64> = m.try_map_resources { value =>
+        assert value == "skill"
+        value.len()
+    }
+    assert mapped.display_name() == "fallback" && mapped.paths.skills[0] == 5
+    assert mapped.paths.mcp_servers is .Some(.Object("{}"))
+    let .Some(.Inline(files)) = mapped.paths.hooks else { assert false; return }
+    assert files[0].encode() == r#"{"hooks":[]}"#
+}

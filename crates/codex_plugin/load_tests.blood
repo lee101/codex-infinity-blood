@@ -1,0 +1,59 @@
+namespace codex_plugin
+
+priv fn sample(id:str,root:codex_utils_absolute_path.AbsolutePathBuf) -> LoadedPlugin<str> {
+    let servers = Map.new<str,str>()
+    servers.insert("shared",id.clone())
+    LoadedPlugin<str> { config_name:id.clone(), enabled:true, root:root.clone(),
+        plugin_namespace:.Some(id.clone()), skill_roots:[root.clone()], mcp_servers:move servers,
+        apps:[AppDeclaration { name:"browser", connector_id:"app" }],
+        hook_load_warnings:[id.clone()] }
+}
+
+test "a disabled canonical ID yields shared roots and servers to the next active owner" {
+    let root = std.json.decode<codex_utils_absolute_path.AbsolutePathBuf>(r#""/plugins/demo""#)?
+    let bad = sample("bad",root)
+    bad.error = .Some("load failed")
+    let first = sample("first",root)
+    first.remote_plugin_id = .Some("remote")
+    let plugins:Vec<LoadedPlugin<str>> = [move bad,move first,sample("second",root)]
+    let all = PluginLoadOutcome.from_plugins(move plugins)
+    assert all.capability_summaries().len() == 2
+    assert all.effective_mcp_servers().get("shared")? == "first"
+    assert all.effective_apps() == ["app"]
+    let roots = all.effective_plugin_skill_roots()
+    assert roots.len() == 1 && roots[0].plugin_identity.plugin_id == "first"
+    let metadata = codex_utils_plugins.PluginMetadata.default()
+    metadata.remote_id = .Some("remote")
+    all.skill_catalog.plugins.insert("first",move metadata)
+    let filtered = PluginLoadOutcome.without_plugins(move all,["remote"])
+    assert filtered.skill_catalog.plugins.is_empty()
+    assert filtered.plugins()[1].is_active()
+    let next = PluginLoadOutcome.without_plugins(move filtered,["first"])
+    assert next.plugins().len() == 3 && next.capability_summaries().len() == 1
+    assert next.effective_plugin_skill_roots()[0].plugin_identity.plugin_id == "second"
+    assert next.effective_mcp_servers().get("shared")? == "second"
+    assert next.effective_plugin_hook_warnings() == ["second"]
+    assert next.effective_plugin_hook_sources().is_empty()
+}
+
+test "description collapses Unicode whitespace before limiting by scalar count" {
+    assert prompt_safe_plugin_description(.Some(" \t\n ")) is .None
+    assert prompt_safe_plugin_description(.Some(" a　猫 \n b ")) == .Some("a 猫 b")
+    let prefix = ""
+    for i in 0..1023 { prefix.push("猫") }
+    let description = prompt_safe_plugin_description(.Some("$prefix  more"))
+    assert description == .Some("$prefix ")
+}
+
+test "app cleanup requires the correct registered connector and empty input" {
+    let id = "browser@openai-curated-remote"
+    let handler:HookHandlerConfig = .McpTool { server:"codex_apps", tool:"browser.turn_ended", input:Map.new<str,std.json.Value>() }
+    let connector:Option<str> = .Some("connector_openai_browser")
+    assert !is_allowlisted_bundled_cleanup_hook(id,"Stop",.None,handler,.None)
+    assert !is_allowlisted_bundled_cleanup_hook(id,"Stop",.Some(""),handler,connector)
+    assert is_allowlisted_bundled_cleanup_hook(id,"Interrupt",.None,handler,connector)
+    let args = Map.new<str,std.json.Value>()
+    args.insert("x",.Null)
+    assert !is_allowlisted_bundled_cleanup_hook(id,"Stop",.None,
+        .McpTool { server:"codex_apps",tool:"browser.turn_ended",input:move args },connector)
+}
