@@ -15,6 +15,7 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-agent-graph-store",
     "codex-mermaid",
     "codex-utils-image",
     "codex-websocket-auth",

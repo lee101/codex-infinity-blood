@@ -1,4 +1,4 @@
-"""Offline Rust/Blood comparison for buffered and streaming RequestBuilder bodies."""
+"""Offline Rust/Blood comparison for request methods, headers and bodies."""
 
 import json
 import shutil
@@ -27,6 +27,7 @@ def version(name, prefix):
     return value
 
 
+methods = ["", "GET", "pOsT", "PROPFIND", "BAD NAME", "GET\nX", "X/Y", "é", "MiXeD-Extension-Method"]
 urls = [
     "https://example.com/path",
     "https://user:p%40ss@example.com/path",
@@ -55,6 +56,11 @@ mod client {
 mod builder {
 BUILDER
     pub fn compare() {
+        for method in (0..=127u8).map(|b| char::from(b).to_string())
+            .chain(METHODS.map(String::from)) {
+            let parsed = Method::from_bytes(method.as_bytes()).ok();
+            println!("{}",serde_json::json!(parsed.as_ref().map(Method::as_str)));
+        }
         // Rust validates these before a HeaderMap can reach RequestBuilder::headers.
         for byte in 0..=127u8 {
             println!("{}", http::HeaderName::from_bytes(&[byte]).is_ok());
@@ -109,7 +115,7 @@ fn main(){builder::compare();}
 """
 builder = (source / "request_builder.rs").read_text()
 builder = builder[: builder.index("    pub async fn send")] + "}\n"
-rust = rust.replace("BUILDER", builder).replace("URLS", json.dumps(urls))
+rust = rust.replace("BUILDER", builder).replace("URLS", json.dumps(urls)).replace("METHODS", json.dumps(methods, ensure_ascii=False))
 driver = r"""
 namespace codex_http_client
 @derive(std.Json)
@@ -132,6 +138,24 @@ fn field(name: str, value: str) -> codex_http_client.redirect.Header {
 pub fn main() needs { std.sys.Stdio } fails { std.Malformed, std.sys.IoError } {
     let client = codex_http_client.request_draft.HttpClient.from_parts(.Routed { protected:true },true,[])
     let target = std.url.parse("https://example.com")?
+    let methods: Vec<str> = METHODS
+    for i in 0..128+methods.len() {
+        let method = ""
+        if i < 128 { std.text.push_scalar(mut method,i.to_u32()) }
+        else { method = methods[i-128].clone() }
+        let builder = codex_http_client.request_draft.HttpClient.new().request(method,target.clone())
+        let result = codex_http_client.request_draft.RequestBuilder.send(move builder,
+            { move built, logging => built.request.method.clone() },
+            { move draft, move defaults, logging => assert false; "" })
+        if result is .Ok(value) {
+            let w = std.json.Writer.new()
+            w.value(value)
+            std.sys.Stdio.write_out("${std.json.Writer.finish(move w)}\n")?
+        } else {
+            assert result is .Err(.InvalidMethod)
+            std.sys.Stdio.write_out("null\n")?
+        }
+    }
     for i in 0..384u64 {
         let h = field("x-test","a")
         if i < 128 {
@@ -222,7 +246,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.Malformed, std.sys.IoError } {
         }
     }
 }
-""".replace("URLS", json.dumps(urls))
+""".replace("URLS", json.dumps(urls)).replace("METHODS", json.dumps(methods, ensure_ascii=False))
 
 with tempfile.TemporaryDirectory() as tmp:
     stage = Path(tmp)
@@ -255,7 +279,7 @@ serde_urlencoded="0.7"
     expected = subprocess.check_output(
         ["cargo", "run", "--offline", "--quiet"], cwd=stage
     ).splitlines()
-    assert len(expected) == 384 + len(urls) * 13
+    assert len(expected) == 128 + len(methods) + 384 + len(urls) * 13
     for i, (a, b) in enumerate(zip(actual, expected, strict=True)):
         assert json.loads(a) == json.loads(b), (i, a, b)
-    print(f"384 routed header cases, {len(urls)*12} buffered drafts and {len(urls)} streaming uploads matched Rust and reqwest")
+    print(f"{128+len(methods)} methods, 384 routed header cases, {len(urls)*12} buffered drafts and {len(urls)} streaming uploads matched Rust and reqwest")

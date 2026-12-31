@@ -1,0 +1,46 @@
+namespace graph_probe
+
+priv fn status(s: str) -> codex_agent_graph_store.ThreadSpawnEdgeStatus {
+    if s == "open" { return .Open }
+    assert s == "closed"
+    .Closed
+}
+
+priv fn apply(line: str) -> str needs { codex_agent_graph_store.AgentGraphStore } fails { codex_agent_graph_store.AgentGraphStoreError } {
+    let parts = line.split_whitespace()
+    let root = std.Uuid.parse(parts[1]) catch { _ => { return "bad fixture" } }
+    if parts[0] == "upsert" {
+        let child = std.Uuid.parse(parts[2]) catch { _ => { return "bad fixture" } }
+        codex_agent_graph_store.AgentGraphStore.upsert_thread_spawn_edge(root,child,status(parts[3]))?
+        return "ok"
+    }
+    if parts[0] == "set" {
+        codex_agent_graph_store.AgentGraphStore.set_thread_spawn_edge_status(root,status(parts[2]))?
+        return "ok"
+    }
+    let filter: Option<codex_agent_graph_store.ThreadSpawnEdgeStatus> = .None
+    if parts[2] != "all" { filter = .Some(status(parts[2])) }
+    let ids = if parts[0] == "children" {
+        codex_agent_graph_store.AgentGraphStore.list_thread_spawn_children(root,filter)?
+    } else {
+        codex_agent_graph_store.AgentGraphStore.list_thread_spawn_descendants(root,filter)?
+    }
+    let values = Vec.new<str>()
+    for id in ids { values.push(id.text()) }
+    std.text.join(values,",")
+}
+
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    let args = std.os.args()
+    if args.len() != 1 { return 2 }
+    let store = codex_agent_graph_store.LocalAgentGraphStore.new(args[0]) catch { _ => { return 3 } }
+    let source = std.sys.Stdio.read_all_bytes(1048576)?.to_str()?
+    provide { codex_agent_graph_store.SqliteGraph(store) } {
+        for line in source.split("\n") {
+            if line.is_empty() { continue }
+            let out = apply(line) catch { _ => { "internal" } }
+            std.sys.Stdio.write_out("$out\n")?
+        }
+    }
+    0
+}

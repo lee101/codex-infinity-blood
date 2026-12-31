@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 66ab836](https://github.com/lee101/rust2blood/commit/66ab836efdc8852dc9c0660b976050958b97d2bc)
+To regenerate the libraries, use [rust2blood 1c3c620](https://github.com/lee101/rust2blood/commit/1c3c6207da96e9bd261f80bf697c475989c42db7)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -1035,7 +1035,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 66ab836efdc8852dc9c0660b976050958b97d2bc
+git -C ../rust2blood checkout --detach 1c3c6207da96e9bd261f80bf697c475989c42db7
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1463,6 +1463,26 @@ deadline. Revocation and excessive body size take precedence over status.
 Drivers still own socket I/O and must honor the replay veto, request timeout
 and opening deadline through header receipt.
 
+### Agent graph storage
+
+[`codex_agent_graph_store`](crates/codex_agent_graph_store/) implements
+parent replacement, status updates, direct children and breadth-first
+descendants. The optional lifecycle filter applies to every traversed edge.
+Within a depth, children are sorted by ID across all parents.
+
+Pass an absolute path to an existing migrated state database to
+`LocalAgentGraphStore.new` and provide `SqliteGraph(store)` for the
+`AgentGraphStore` service. The Unix layer needs `std.sys.Process` and
+`/usr/bin/sqlite3` with safe mode. It runs one blocking statement per
+process without a shell. It does not reproduce SQLx pooling, cancellation,
+retry timing or detailed database error strings. A cycle returns an
+internal error rather than allowing unbounded traversal.
+
+`make agent-graph-parity` builds an isolated Blood consumer and the original
+Rust store with its thread ID type and SQLite queries. It compares 235
+operations and persisted rows in temporary databases using the upstream
+schema. It does not require or modify a live Codex database.
+
 ### Terminal diagrams
 
 [`codex_mermaid`](crates/codex_mermaid/) renders the bounded Rust subset
@@ -1498,9 +1518,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [60 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [61 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 59 local libraries include codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+The 60 local libraries include codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),
@@ -1956,7 +1976,7 @@ only accepts content type and encoding from the draft. The two optional account 
 The public `RequestBuilder` methods consume and return the builder. They
 preserve the first build error across subsequent header, body, query,
 timeout, version and redirect updates. Run `make request-draft-parity`
-for 384 routed header checks (every ASCII name byte and every value byte),
+for 137 case-sensitive method checks, 384 routed header checks (every ASCII name byte and every value byte),
 96 buffered and 8 streaming comparisons
 with the Rust builder and reqwest. The offline probe checks URL credentials,
 repeated headers, query pairs, body replacement, invalid inputs, binary

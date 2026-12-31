@@ -140,6 +140,30 @@ test "defer route selection until send and never dispatch a rejected request" {
     assert invalid is .Err(.UnsafeRedirect)
 }
 
+test "method tokens preserve case and reject malformed requests before either driver" {
+    let url = std.url.parse("https://example.com/")?
+    let backends: Vec<Backend> = [.Direct,.Routed { protected:true }]
+    for backend in backends {
+        let client = HttpClient.from_parts(backend,true,[])
+        for method in ["","BAD NAME","GET\nX","X/Y","é"] {
+            let bad = client.request(method,url.clone())
+            bad.draft.header("bad name",[65],false)
+            let sent = RequestBuilder.send(move bad,
+                { move built, logging => true },
+                { move draft, move defaults, logging => true })
+            assert sent is .Err(.InvalidMethod)
+        }
+        let sent = RequestBuilder.send(client.request("pOsT",url.clone()),
+            { move built, logging => built.request.method == "pOsT" },
+            { move draft, move defaults, logging => draft.request.method == "pOsT" })
+        assert sent is .Ok(true)
+    }
+    let extension = "X"
+    for _ in 0..16 { extension.push(extension.clone()) }
+    let .Ok(built) = Draft.build(Draft.new(extension,move url,false)) else { assert false; return }
+    assert built.request.method == extension
+}
+
 test "bulk headers and defaults fail before direct or routed dispatch" {
     let url = std.url.parse("https://example.com")?
     let backends: Vec<Backend> = [.Direct,.Routed { protected:true }]

@@ -1,0 +1,31 @@
+namespace codex_agent_graph_store
+
+test "wire status uses lowercase and rejects unknown lifecycle states" {
+    assert std.json.encode(ThreadSpawnEdgeStatus.Open) == r#""open""#
+    assert std.json.encode(ThreadSpawnEdgeStatus.Closed) == r#""closed""#
+    assert std.json.decode<ThreadSpawnEdgeStatus>(r#""closed""#)? == .Closed
+    assert (try std.json.decode<ThreadSpawnEdgeStatus>(r#""Open""#)) is .Err(_)
+    assert condition(.None) == ""
+    assert condition(.Some(.Open)) == " AND status = 'open'"
+}
+
+test "stored UUID syntax follows the protocol and rejects corrupt rows" {
+    let id = "abcdef01-0000-0000-0000-000000000002"
+    for text in [id.clone(),"abcdef01000000000000000000000002","{$id}","urn:uuid:$id"] {
+        let rows = "${std.enc.hex_str(text)}\n"
+        let ids = decode_ids(rows)?
+        assert ids.len() == 1 && ids[0].text() == id
+    }
+    assert (try thread_id("URN:UUID:$id")) is .Err(.Internal { .. })
+    let two = "$id\n$id"
+    assert (try decode_ids("${std.enc.hex_str(two)}\n")) is .Err(.Internal { .. })
+    assert (try decode_ids("cycle\n")) is .Err(.Internal { .. })
+}
+
+test "database paths cannot inject CLI options or URI parameters" {
+    for path in ["-help","relative.db","//remote/data","/tmp/x\x00.db"] {
+        assert (try LocalAgentGraphStore.new(path)) is .Err(.InvalidRequest { .. })
+    }
+    let store = LocalAgentGraphStore.new("/tmp/test%3F?mode=memory#1")?
+    assert store.uri == "file:/tmp/test%253F%3fmode=memory%231?mode=rw"
+}
