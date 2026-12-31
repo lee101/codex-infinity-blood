@@ -1,0 +1,79 @@
+namespace codex_mermaid
+
+priv fn diagram(source: str) -> str {
+    render(source,200) catch { _ => { assert false; return "" } }
+}
+
+test "flowchart directions transpose ports but not text" {
+    assert diagram("graph TD; A") == "┌───┐\n│ A │\n└───┘"
+    for direction in ["TD","BT","LR","RL"] {
+        let source = "flowchart $direction; A([Ready]) -->|go| B{Done?}; B -. retry .-> A"
+        let text = diagram(source)
+        assert text.contains("╭") && text.contains("Ready") && text.contains("◇ Done?")
+        assert text.contains("retry") && text.contains("go") && text.contains("╪")
+        if direction == "LR" || direction == "RL" {
+            assert text.contains("┬") && text.contains("▲")
+        } else {
+            assert text.contains("├◄")
+        }
+    }
+}
+
+test "semicolons respect the grammar of each family" {
+    let flow = "flowchart TD; A[\"Ready; go\"] -->|R&D| B[Review & confirm]; B --> C"
+    assert diagram(flow) == diagram("flowchart TD\nA[\"Ready; go\"] -->|R&D| B[Review & confirm]\nB --> C")
+    assert diagram(flow).contains("Ready; go")
+    let sequence = diagram("sequenceDiagram; A->>B: say \"hello; B->>A: world\"")
+    assert sequence == diagram("sequenceDiagram\nA->>B: say \"hello\nB->>A: world\"")
+    assert sequence.contains("▶") && sequence.contains("◀")
+    assert diagram("classDiagram\nclass Order {\n +field; note\n}").contains("+field; note")
+}
+
+test "state aliases and class and entity relationship endpoints" {
+    let state = diagram("stateDiagram-v2; [*] --> Active; Active --> [*]")
+    assert state == diagram("stateDiagram; [*] --> Active; Active --> [*]")
+    assert state.contains("● initial") && state.contains("◎ final")
+    let classes = diagram("classDiagram; Order \"one\" *-- \"many\" Item : contains")
+    assert classes.contains("├◆") && classes.contains("(one) contains") && classes.contains("(many)")
+    let entities = diagram("erDiagram; CUSTOMER ||--o{ ORDER : places")
+    assert entities.contains("(1) places") && entities.contains("(0..many)")
+}
+
+test "semantic roles distinguish identical message and endpoint glyphs" {
+    let rows = render_spans("sequenceDiagram; A-xB: x",100) catch { _ => { assert false; return } }
+    let roles = Vec.new<Role>()
+    let border = false
+    for row in rows {
+        for span in row {
+            if span.text.contains("┌") { assert span.role == .Node; border = true }
+            for ch in span.text.chars() { if ch == 120 { roles.push(span.role) } }
+        }
+    }
+    assert border && roles.len() == 2
+    assert roles[0] == .Text && roles[1] == .Edge
+}
+
+test "display width and resource limits have distinct errors" {
+    let .Ok(exact) = try render("graph TD; A[界]",6) else { assert false; return }
+    assert exact == "┌────┐\n│ 界 │\n└────┘"
+    assert (try render("graph TD; A[界]",5)) is .Err(.TooWide)
+    assert (try render_spans("graph TD; A",0)) is .Err(.TooWide)
+    assert (try render("graph TD; A[12345678901234567890123456789012345678901]",200)) is .Err(.Limit)
+    assert (try render("graph; A --> E; A & B & C & D --> E & F & G & H & I & J",200)) is .Err(.Limit)
+    let oversized = ""
+    for _ in 0..16385 { oversized.push(" ") }
+    assert (try render(oversized,200)) is .Err(.Limit)
+}
+
+test "unsafe terminal text and incomplete graphs never render partially" {
+    for source in [
+        "graph; A --> B; B -->",
+        "graph; subgraph Group; A --> B",
+        "flowchart TD; A[لا]",
+        "flowchart TD; A[e\u{301}]",
+        "sequenceDiagram; A->>B: \u{1b}[31m",
+        "sequenceDiagram; loop retry; A->>B: again",
+    ] {
+        assert (try render(source,200)) is .Err(.Unsupported)
+    }
+}

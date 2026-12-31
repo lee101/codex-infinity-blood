@@ -331,7 +331,10 @@ headers-helper-parity:
 experimental-parity:
 	python3 tools/experimental_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
-.PHONY: image-parity websocket-auth-parity request-draft-parity
+.PHONY: mermaid-parity image-parity websocket-auth-parity request-draft-parity
+mermaid-parity:
+	python3 tools/mermaid_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 image-parity:
 	python3 tools/image_parity.py "$(CODEX_RS)" "$(BLOOD)"
 

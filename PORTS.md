@@ -1,8 +1,8 @@
 # Cargo workspace port status
 
-**59 of 182** packages passed the standalone translation and link audit. **123** still need work. A passing translation does not prove runtime equivalence.
+**60 of 182** packages passed the standalone translation and link audit. **122** still need work. A passing translation does not prove runtime equivalence.
 
-Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 7cbc6f2dff](https://github.com/lee101/rust2blood/tree/7cbc6f2dff0a565384e8865f2f812781a71295cd)
+Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 66ab836efd](https://github.com/lee101/rust2blood/tree/66ab836efdc8852dc9c0660b976050958b97d2bc)
 
 Rebuild this snapshot with `make port-status`. The audit uses the OpenSSL adapter. It checks Cargo membership, portable sources, linking and a TLS runtime probe.
 
@@ -51,6 +51,7 @@ Counts show how many package reports name each dependency, not how many will pas
 - [`codex-http-headers-helper`](crates/codex_http_headers_helper/)
 - [`codex-install-context`](crates/codex_install_context/)
 - [`codex-memories-read`](crates/codex_memories_read/)
+- [`codex-mermaid`](crates/codex_mermaid/)
 - [`codex-multi-env-copy-file`](crates/codex_multi_env_copy_file/)
 - [`codex-network-policy-types`](crates/codex_network_policy_types/)
 - [`codex-process-hardening`](crates/codex_process_hardening/)
@@ -166,7 +167,6 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-mcp-extension` | codex-config, codex-connectors, codex-core, codex-core-plugins, codex-exec-server, codex-extension-api, codex-features, codex-mcp, codex-plugin, codex-protocol |
 | `codex-memories-extension` | codex-core, codex-extension-api, codex-features, codex-otel, codex-protocol, codex-tools |
 | `codex-memories-write` | codex-backend-client, codex-config, codex-core, codex-features, codex-git-utils, codex-login, codex-model-provider, codex-otel, codex-protocol, codex-rollout, codex-rollout-trace, codex-secrets, codex-state |
-| `codex-mermaid` | External dependencies |
 | `codex-message-board` | codex-protocol, codex-state, codex-tools |
 | `codex-message-board-mcp` | codex-app-server-protocol, codex-app-server-remote-client, codex-message-board, codex-protocol, codex-state, codex-tools |
 | `codex-message-history` | codex-config |
@@ -203,7 +203,7 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-thread-manager-sample` | codex-core-api |
 | `codex-thread-store` | codex-app-server-protocol, codex-git-utils, codex-otel, codex-protocol, codex-rollout, codex-state |
 | `codex-tools` | codex-code-mode, codex-features, codex-file-system, codex-protocol |
-| `codex-tui` | codex-api, codex-app-server-client, codex-app-server-daemon, codex-app-server-protocol, codex-arg0, codex-backend-client, codex-cloud-config, codex-config, codex-connectors, codex-core-plugins, codex-exec-server, codex-features, codex-feedback, codex-file-search, codex-git-utils, codex-history, codex-http-client, codex-login, codex-mermaid, codex-message-history, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-otel, codex-plugin, codex-prompts, codex-protocol, codex-realtime-webrtc, codex-rollout, codex-sandboxing, codex-shell-command, codex-skills, codex-state, codex-statsig, codex-thread-store, codex-user-input, codex-utils-cli, codex-websocket-client, codex-windows-sandbox, codex-worktree |
+| `codex-tui` | codex-api, codex-app-server-client, codex-app-server-daemon, codex-app-server-protocol, codex-arg0, codex-backend-client, codex-cloud-config, codex-config, codex-connectors, codex-core-plugins, codex-exec-server, codex-features, codex-feedback, codex-file-search, codex-git-utils, codex-history, codex-http-client, codex-login, codex-message-history, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-otel, codex-plugin, codex-prompts, codex-protocol, codex-realtime-webrtc, codex-rollout, codex-sandboxing, codex-shell-command, codex-skills, codex-state, codex-statsig, codex-thread-store, codex-user-input, codex-utils-cli, codex-websocket-client, codex-windows-sandbox, codex-worktree |
 | `codex-user-input` | codex-file-system, codex-protocol |
 | `codex-user-verification` | External dependencies |
 | `codex-utils-audio` | codex-protocol |

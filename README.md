@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 7cbc6f2](https://github.com/lee101/rust2blood/commit/7cbc6f2dff0a565384e8865f2f812781a71295cd)
+To regenerate the libraries, use [rust2blood 66ab836](https://github.com/lee101/rust2blood/commit/66ab836efdc8852dc9c0660b976050958b97d2bc)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -1035,7 +1035,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 7cbc6f2dff0a565384e8865f2f812781a71295cd
+git -C ../rust2blood checkout --detach 66ab836efdc8852dc9c0660b976050958b97d2bc
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1463,6 +1463,21 @@ deadline. Revocation and excessive body size take precedence over status.
 Drivers still own socket I/O and must honor the replay veto, request timeout
 and opening deadline through header receipt.
 
+### Terminal diagrams
+
+[`codex_mermaid`](crates/codex_mermaid/) renders the bounded Rust subset
+of flowcharts, sequence, state, class and entity-relationship diagrams.
+`render(source, max_width)` returns plain text; `render_spans` preserves
+node, edge and text runs for terminal styling. On `Unsupported`, `Limit`
+or `TooWide`, callers should keep the original source. The renderer uses
+generated Unicode width data and needs no Rust runtime, I/O or browser.
+This library does not port the surrounding TUI.
+
+`make mermaid-parity` builds the reference crate using the local Cargo
+cache's unicode-width 0.2.1 and compares both APIs with a standalone Blood
+consumer. The 4,212 cases include all directed three-node graphs in four
+directions, width boundaries and incomplete prefixes of upstream fixtures.
+
 ### Prompt images
 
 `crates/codex_utils_image` handles PNG, JPEG, GIF and WebP prompt inputs,
@@ -1483,9 +1498,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [59 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [60 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 58 local libraries include codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+The 59 local libraries include codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),
