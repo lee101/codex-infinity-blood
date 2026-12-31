@@ -1,5 +1,12 @@
 namespace codex_utils_image
 
+test "unsupported content reports the file MIME even for non-image attachments" {
+    assert ImageProcessingError.decode_error("bad.JsOn",.Unsupported) is .UnsupportedImageFormat { mime:"application/json" }
+    assert ImageProcessingError.decode_error("bad.txt",.Unsupported) is .UnsupportedImageFormat { mime:"text/plain" }
+    assert ImageProcessingError.decode_error("bad.jpeg",.Unsupported) is .UnsupportedImageFormat { mime:"image/jpeg" }
+    assert ImageProcessingError.decode_error(".png",.Unsupported) is .UnsupportedImageFormat { mime:"unknown" }
+}
+
 test "detail budgets shrink on patch boundaries without enlarging a fitting image" {
     assert output_dimensions(2048,2048,PromptImageMode.high_detail()) == (1600u32,1600u32)
     assert output_dimensions(6401,100,PromptImageMode.original_detail()) == (6000u32,94u32)

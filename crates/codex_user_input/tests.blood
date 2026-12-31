@@ -1,0 +1,67 @@
+namespace codex_user_input
+
+priv struct Reader {
+    opened:bool = false
+    closed:bool = false
+    offset:u64 = 0
+    size_hint:u64 = 2
+    fail_after_first:bool = false
+}
+impl EnvironmentAccess for Reader {
+    fn cwd(mut fs:Self) -> codex_utils_path_uri.PathUri fails { MediaError } {
+        codex_utils_path_uri.PathUri.parse("file:///work") catch { e => { fail MediaError { message:e.reason.clone() } } }
+    }
+    fn size(mut fs:Self,uri:codex_utils_path_uri.PathUri) -> u64 fails { MediaError } {
+        fs.size_hint
+    }
+    fn open_stream(mut fs:Self,uri:codex_utils_path_uri.PathUri) fails { MediaError } {
+        fs.opened = true
+    }
+    fn next_chunk(mut fs:Self) -> Option<Vec<u8>> fails { MediaError } {
+        fs.offset += 1
+        if fs.offset == 1 { return .Some([97]) }
+        if fs.fail_after_first { fail MediaError { message:"lost stream" } }
+        if fs.offset == 2 { return .Some([98]) }
+        .None
+    }
+    fn close_stream(mut fs:Self) { fs.closed = true }
+}
+
+test "executor keeps the sender's stream and rejects traversal before opening" {
+    let fs = Reader {}
+    assert (try resolve_in_executor(.LocalAudio("../clip.wav"),mut fs)) is .Err(_)
+    assert (try resolve_in_executor(.LocalAudio("clip.txt"),mut fs)) is .Err(_)
+    assert !fs.opened
+    let a = resolve_in_executor(.LocalAudio("clip.WaV"),mut fs)?
+    assert a is .LocalAudio { audio_url:.Ok("data:audio/wav;base64,YWI="), .. }
+    assert fs.opened && fs.closed
+    let large = Reader { size_hint:52428801 }
+    assert (try resolve_in_executor(.LocalAudio("clip.wav"),mut large)) is .Err(_)
+    assert !large.opened
+    let broken = Reader { fail_after_first:true }
+    assert (try resolve_in_executor(.LocalAudio("clip.wav"),mut broken)) is .Err(_)
+    assert broken.closed
+}
+
+test "omissions and failed inputs do not corrupt media indices or attribution" {
+    let inputs:Vec<ResolvedUserInput> = [
+        .Mention { name:"x", path:"app://x" },
+        .ReviewPrompt("review"),
+        .LocalImage { path:"missing", detail:.None, bytes:.Err("failed") },
+        .Audio(.File("voice")),
+        .LocalImage { path:"ok", detail:.None, bytes:.Ok([97]) },
+        .Text { text:"</image>", text_elements:[] }
+    ]
+    let (msg,mapping) = into_message(inputs,.Defer)
+    assert mapping.image_positions.get(4)? == 4
+    assert mapping.image_positions.get_cloned(2) is .None
+    assert msg.content[3].get("text")?.as_str() == .Some("<image name=[Image #2] path=\"ok\">")
+    assert msg.content[4].get("image_url")?.as_str() == .Some("data:application/octet-stream;base64,YQ==")
+    assert mapping.kinds[0] == "review.prompt" && mapping.kinds[1] == "user.image_preparation_error"
+    assert mapping.sources[5].provenance.get("type")?.as_str() == .Some("harness")
+    assert mapping.sources[5].provenance.get("hook")?.as_bool() == .Some(false)
+    assert mapping.sources[6].provenance.get("type")?.as_str() == .Some("user")
+    assert inputs[3].is_uploaded_audio_file() && inputs[4].is_image()
+    assert inputs[0].as_text() is .None
+    assert inputs[1].to_user_input() is .Text { text:"review", .. }
+}

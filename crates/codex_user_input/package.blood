@@ -1,0 +1,9 @@
+Package {
+    name: "codex_user_input"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_utils_image", caps: [] }
+        Dep { name: "codex_utils_path_uri", caps: [] }
+    ]
+    caps: []
+}

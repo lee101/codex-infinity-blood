@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 450b95b](https://github.com/lee101/rust2blood/commit/450b95b910d75aabc5fff888e9b1d7123ca44f39)
+To regenerate the libraries, use [rust2blood e4736c8](https://github.com/lee101/rust2blood/commit/e4736c8173de038624c00397d77dc074aaf3ecf1)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -1052,7 +1052,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 450b95b910d75aabc5fff888e9b1d7123ca44f39
+git -C ../rust2blood checkout --detach e4736c8173de038624c00397d77dc074aaf3ecf1
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1527,6 +1527,23 @@ children. This differs from Rust's detached threads and Tokio notifications.
 filesystem lookups including repository changes and checks the Blood
 worker limit and cancellation using blocked child processes.
 
+### Linux user input
+
+[`codex_user_input`](crates/codex_user_input/) captures local attachments
+before files disappear. Use `snapshot_local_user_input` for a portable
+reference (unchanged on error), or `from_client` to keep read errors as
+message placeholders. `into_message` processes images or defers decoding
+and returns per-part attribution and original-input-to-content positions.
+For executor input, supply the sender's authorized `EnvironmentAccess`
+stream. The Blood interface pulls chunks synchronously and rejects failed
+reads rather than substituting a local filesystem.
+
+`make user-input-parity` compares snapshot outcomes and three mixed
+messages against the Rust crate, including rendering after source removal.
+This is not a port of Tokio, the full protocol, or the executor service.
+The binding uses UTF-8 paths, string image details and JSON text spans;
+codec diagnostics and uncommon MIME types can differ from Rust.
+
 ### Linux user verification
 
 [`codex_user_verification`](crates/codex_user_verification/) matches the
@@ -1598,9 +1615,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [64 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [65 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 63 local libraries include codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+The 64 local libraries include codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),
