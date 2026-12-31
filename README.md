@@ -25,12 +25,12 @@ libraries and outstanding dependencies. With the reference repositories
 checked out beside this one, run `make port-status` to refresh the audit.
 `make native-library-parity` runs the upstream header, response context and
 plugin parser tests in an isolated Rust crate. It compares 19 response
-header cases, telemetry labels, 19 plugin configurations, model defaults and
+header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases, model defaults and
 12 offline readiness cases against Blood. It uses projected error types
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 08a4e29](https://github.com/lee101/rust2blood/commit/08a4e29dd15dc5943e86fbe57fbd4b1f59cb4b99)
+To regenerate the libraries, use [rust2blood bc28480](https://github.com/lee101/rust2blood/commit/bc28480b6502cc7a90737ce04a34002a5574034f)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -40,6 +40,20 @@ translating the orchestration code does not translate its network clients.
 The standalone response diagnostics library embeds its generated HTTP
 header types. The CLI shares the HTTP client's types instead. Generation
 checks the two implementations for an exact match before sharing them.
+
+## Copying between environments
+
+The [copy extension](crates/codex_multi_env_copy_file/) registers
+`multi_env_copy_file` through the host's `Registry` after the host enables
+the feature. Bind a fresh `CopyEndpoints` layer per call. Its
+`resolve_absolute_paths` must match both IDs to the selected environments,
+check permissions and resolve each absolute path using that endpoint's
+path convention. The library does not grant filesystem access.
+
+The tool reads one chunk at a time, waits for each write and returns only
+`{"bytes_copied":N}` after the target finishes. An interrupted write can
+leave a partial file. The tests use in-memory endpoints; the CLI does not
+yet provide a live multi-environment executor.
 
 ## Native protocol and WebSocket helpers
 
@@ -1465,9 +1479,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [58 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [59 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 57 local libraries include codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+The 58 local libraries include codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),

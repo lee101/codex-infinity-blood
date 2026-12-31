@@ -1,4 +1,4 @@
-"""Compare three native Blood adapters with functions from a trusted codex-rs checkout."""
+"""Compare native Blood adapters with functions from a trusted codex-rs checkout."""
 
 import base64
 import json
@@ -69,6 +69,30 @@ CONFIGS = [
     "not json",
     "{}{}",
 ]
+
+
+def copy_cases():
+    fields = {
+        "source_environment_id": "local",
+        "source_path": "/tmp/a b",
+        "target_environment_id": "remote",
+        "target_path": r"C:\out",
+    }
+    raw = json.dumps(fields)
+    yield raw
+    yield raw.replace("source_path", r"source\u005fpath")
+    yield json.dumps(dict(reversed(list(fields.items()))))
+    yield json.dumps(fields | {"target_environment_id": "local"})
+    yield json.dumps(fields | {"other": "extra"})
+    yield raw + " {}"
+    for key in fields:
+        yield json.dumps({k: v for k, v in fields.items() if k != key})
+        yield raw[:-1] + f',"{key}":"duplicate"}}'
+        for value in (None, 0, True, [], {}, ""):
+            yield json.dumps(fields | {key: value})
+
+
+COPY_CASES = list(copy_cases())
 
 
 def constant(root, package, name):
@@ -161,6 +185,21 @@ pretty_assertions="1"
     (stage / "Cargo.lock").write_bytes((root / "Cargo.lock").read_bytes())
     src = stage / "src"
     src.mkdir()
+    tool = (root / "ext/multi-env-copy-file/src/tool.rs").read_text()
+    # The host resolves paths later. Project the transparent path strings
+    # and compare the original Serde parser and same-environment rejection.
+    args = tool[tool.index("#[derive(Deserialize)]") : tool.index("impl ToolExecutor")]
+    guard = tool[tool.index("if args.source_environment_id") : tool.index("Ok(vec![")]
+    (src / "copy_args.rs").write_text(
+        "use serde::Deserialize;\ntype LegacyAppPathString = String;\n"
+        "enum FunctionCallError { RespondToModel(String) }\n"
+        + args
+        + "fn parse(raw: &str) -> Result<[String;4],FunctionCallError> {\n"
+        "let args = CopyFileArgs::parse(raw)?;\n"
+        + guard
+        + "Ok([args.source_environment_id,args.source_path,args.target_environment_id,args.target_path]) }\n"
+        "pub fn check(raw: &str) -> Option<[String;4]> { parse(raw).ok() }\n"
+    )
     (src / "header_map.rs").write_text(
         (root / "http-client/src/header_map.rs").read_text()
     )
@@ -180,6 +219,7 @@ extern crate self as codex_plugin;
 extern crate self as codex_http_client;
 extern crate self as codex_api;
 mod header_map;
+mod copy_args;
 pub use header_map::CodexHeaderMap;
 mod context;
 use context::*;
@@ -239,13 +279,16 @@ fn main(){
         let ctx = extract_response_debug_context_from_api_error(&err);
         println!("{}",serde_json::to_string(&(ctx.request_id,ctx.cf_ray,ctx.auth_error,ctx.auth_error_code)).unwrap());
     }
-    for line in lines {
+    for line in lines.by_ref().take(CONFIG_COUNT) {
         let apps = plugin_config::parse_plugin_app_config(&line.unwrap()).ok().map(|v|
             v.into_iter().map(|a|(a.name,a.connector_id.0,a.category)).collect::<Vec<_>>());
         println!("{}",serde_json::to_string(&apps).unwrap());
     }
+    for line in lines {
+        println!("{}",serde_json::to_string(&copy_args::check(&line.unwrap())).unwrap());
+    }
 }
-""".replace("HEADER_COUNT", str(len(HEADERS)))
+""".replace("HEADER_COUNT", str(len(HEADERS))).replace("CONFIG_COUNT", str(len(CONFIGS)))
     )
     subprocess.run(
         ["cargo", "test", "--offline", "--quiet", "--target-dir", "target"],
@@ -257,7 +300,9 @@ fn main(){
         cwd=stage,
         check=True,
         text=True,
-        input="\n".join([json.dumps(case, default=list) for case in HEADERS] + CONFIGS)
+        input="\n".join(
+            [json.dumps(case, default=list) for case in HEADERS] + CONFIGS + COPY_CASES
+        )
         + "\n",
         stdout=subprocess.PIPE,
     )
@@ -324,6 +369,13 @@ fn main(){
                 checks.append(
                     f"assert apps{i}[{j}] == parity.apps.AppDeclaration {{ name:{json.dumps(name)}, connector_id:{json.dumps(connector)}, category:{option(category)} }}"
                 )
+    for raw in COPY_CASES:
+        expected = next(values)
+        call = f"copy_args({json.dumps(raw)})"
+        if expected is None:
+            checks.append(f"assert {call} is .None")
+        else:
+            checks.append(f"assert {call} == .Some({json.dumps(expected)})")
     if list(values):
         raise ValueError("unexpected extra oracle output")
     return checks
@@ -340,6 +392,7 @@ def main(root, blood):
         )
         for file, ns in [
             ("codex_connectors_extension/lib", "apps"),
+            ("codex_multi_env_copy_file/lib", "transfer"),
             ("codex_utils_oss/lib", "oss"),
             ("codex_response_debug_context/lib", "ctx"),
             ("codex_http_client/request_ids", "headers"),
@@ -366,6 +419,11 @@ pub fn ready(id: str, info: Option<ProviderInfo>) -> Option<ProviderError> {
             (package / (ns + ".blood")).write_text(f"namespace parity.{ns}\n" + body)
         (package / "tests.blood").write_text(
             """namespace parity
+priv fn copy_args(text: str) -> Option<Vec<str>> {
+    let tool = parity.transfer.CopyFileTool {}
+    let a = tool.environment_arguments(.Some(text.clone())) catch { _ => { return .None } }
+    .Some([move a.source_environment_id,move a.source_path,move a.target_environment_id,move a.target_path])
+}
 priv fn valid(text: str) -> bool {
     let apps = parity.apps.parse_plugin_app_config(text) catch { _ => { return false } }
     true
@@ -396,7 +454,7 @@ test "Rust native library parity" {
                     print(lines[int(line) - 1])
             result.check_returncode()
         print(
-            f"Compared model defaults, 12 offline readiness cases, telemetry labels, {len(HEADERS)} response headers and {len(CONFIGS)} plugin configs with Rust"
+            f"Compared model defaults, 12 offline readiness cases, telemetry labels, {len(HEADERS)} response headers, {len(CONFIGS)} plugin configs and {len(COPY_CASES)} copy arguments with Rust"
         )
 
 

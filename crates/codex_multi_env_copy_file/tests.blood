@@ -4,6 +4,35 @@ priv fn valid() -> str {
     r#"{"target_path":"C:\\out","source_environment_id":"local","target_environment_id":"remote","source_path":"/in"}"#
 }
 
+priv layer Catalog(state: std.sync.Mutex<Vec<str>>): Registry {
+    fn tool_contributor(tool: CopyFileTool) {
+        state.with { mut specs => specs.push(tool.spec()) }
+    }
+}
+
+priv fn register(state: std.sync.Mutex<Vec<str>>) {
+    provide { Catalog(state) } { install() }
+}
+
+test "host registration publishes the exact required arguments" {
+    let state = std.sync.Mutex.new(Vec.new<str>())
+    register(state)
+    let specs = std.sync.Mutex.into_inner(move state)
+    assert specs.len() == 1
+    let spec = std.json.Cursor.new(specs[0])
+    assert spec.field("name")?.as_str()? == "multi_env_copy_file"
+    let schema = spec.field("parameters")?
+    let required = schema.field("required")?.decode<Vec<str>>()?
+    assert required == ["source_environment_id","source_path","target_environment_id","target_path"]
+    assert !schema.field("additionalProperties")?.decode<bool>()?
+}
+
+test "escaped JSON keys and paths are decoded before resolution" {
+    let tool = CopyFileTool {}
+    let args = tool.environment_arguments(.Some(r#"{"source\u005fpath":"\/a\u0020b","source_environment_id":"local","target_environment_id":"remote","target_path":"C:\\out"}"#))?
+    assert args.source_path == "/a b" && args.target_path == "C:\\out"
+}
+
 priv struct Transfer {
     reads: u64 = 0
     written: Vec<u8> = []
