@@ -335,6 +335,10 @@ experimental-parity:
 trace-bridge-parity:
 	python3 tools/trace_bridge_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
+.PHONY: lmstudio-parity
+lmstudio-parity:
+	python3 tools/lmstudio_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 .PHONY: user-input-parity
 user-input-parity:
 	python3 tools/user_input_oracle.py "$(CODEX_RS)" "$(BLOOD)"

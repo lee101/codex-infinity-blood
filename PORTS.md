@@ -1,8 +1,8 @@
 # Cargo workspace port status
 
-**65 of 182** packages passed the standalone translation and link audit. **117** still need work. A passing translation does not prove runtime equivalence.
+**66 of 182** packages passed the standalone translation and link audit. **116** still need work. A passing translation does not prove runtime equivalence.
 
-Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood e4736c8173](https://github.com/lee101/rust2blood/tree/e4736c8173de038624c00397d77dc074aaf3ecf1)
+Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood e3114240bf](https://github.com/lee101/rust2blood/tree/e3114240bf7b013997aea304bc65f58da0514072)
 
 Rebuild this snapshot with `make port-status`. The audit uses the OpenSSL adapter. It checks Cargo membership, portable sources, linking and a TLS runtime probe.
 
@@ -21,7 +21,7 @@ Run [`make protocol-retry-parity`](tools/protocol_retry_parity.py) separately to
 Counts show how many package reports name each dependency, not how many will pass once it is ported.
 
 - `codex-protocol`: 72
-- `codex-http-client`: 48
+- `codex-http-client`: 47
 - `codex-config`: 33
 - `codex-login`: 33
 - `codex-features`: 30
@@ -53,6 +53,7 @@ Counts show how many package reports name each dependency, not how many will pas
 - [`codex-home`](crates/codex_home/)
 - [`codex-http-headers-helper`](crates/codex_http_headers_helper/)
 - [`codex-install-context`](crates/codex_install_context/)
+- [`codex-lmstudio`](crates/codex_lmstudio/)
 - [`codex-memories-read`](crates/codex_memories_read/)
 - [`codex-mermaid`](crates/codex_mermaid/)
 - [`codex-multi-env-copy-file`](crates/codex_multi_env_copy_file/)
@@ -167,7 +168,6 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-image-generation-extension` | codex-api, codex-config, codex-exec-server, codex-extension-api, codex-http-client, codex-login, codex-model-provider, codex-protocol, codex-tools |
 | `codex-keyring-store` | External dependencies |
 | `codex-linux-sandbox` | unsupported custom build script |
-| `codex-lmstudio` | codex-http-client |
 | `codex-login` | codex-agent-identity, codex-config, codex-http-client, codex-keyring-store, codex-model-provider-info, codex-otel, codex-protocol, codex-secrets, codex-workload-identity |
 | `codex-mcp` | codex-api, codex-config, codex-connectors, codex-exec-server, codex-features, codex-http-client, codex-login, codex-model-provider, codex-network-proxy, codex-otel, codex-protocol, codex-rmcp-client, codex-runtime-agent-instance |
 | `codex-mcp-extension` | codex-config, codex-connectors, codex-core, codex-core-plugins, codex-exec-server, codex-extension-api, codex-features, codex-mcp, codex-plugin, codex-protocol |

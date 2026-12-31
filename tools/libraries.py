@@ -15,6 +15,7 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-lmstudio",
     "codex-user-input",
     "codex-otel-trace-websocket",
     "codex-agent-graph-store",
@@ -149,6 +150,8 @@ def libraries(root, compiler):
             manifest += "    ]\n"
         if ns in ("codex_utils_critical_path", "codex_diagnostics", "codex_turn_milestones"):
             manifest += "    test_caps: [.Scheduler]\n"
+        if ns == "codex_lmstudio":
+            manifest += "    test_caps: [.Env, .Fs, .Process, .Stdio]\n"
         if ns == "codex_response_debug_context":
             if deps:
                 raise ValueError("Unexpected response context dependencies")

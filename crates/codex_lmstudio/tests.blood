@@ -1,0 +1,37 @@
+namespace codex_lmstudio
+
+priv layer Fixture(body:str): HttpTransport {
+    fn send(request:Request) -> Response fails { Error } {
+        assert request.connect_timeout_ms == 5000
+        if request.method == "POST" {
+            assert request.url == "http://host/v1/responses" && !request.read_body
+            return Response { status:503,reason:"Service Unavailable" }
+        }
+        assert request.url == "http://host/v1/models" && request.method == "GET"
+        if !request.read_body { return Response { status:204,reason:"No Content" } }
+        Response { status:200,reason:"OK",body:body.clone() }
+    }
+    fn submit(request:Request) fails { Error } {
+        assert request.method == "POST" && request.content_type == .Some("application/json")
+        assert request.body == .Some(r#"{"input":"","max_output_tokens":1,"model":"openai/gpt-oss-20b"}"#)
+        fail Error { kind:.Other,message:"background executor stopped" }
+    }
+}
+
+test "model IDs keep empty strings, duplicates and order but skip non-string values" {
+    provide { Fixture(r#"{"data":[null,{"id":1},{"id":""},{"id":"a"},{"id":"a"}]}"#) } {
+        let client = LMStudioClient.connect("http://host/v1///")?
+        assert client.fetch_models()? == ["","a","a"]
+    }
+}
+
+test "invalid listing and background failure are advisory; explicit calls fail" {
+    provide { std.sys.Host, std.Log.Null, Fixture("{}") } {
+        let client = LMStudioClient.connect("http://host/v1")?
+        let .Err(list) = try client.fetch_models() else { assert false; return }
+        assert list.kind == .InvalidData && list.message == "No 'data' array in response"
+        let .Err(load) = try client.load_model("x") else { assert false; return }
+        assert load.message == "Failed to load model: 503 Service Unavailable"
+        ensure_oss_ready(.None,"http://host/v1")?
+    }
+}

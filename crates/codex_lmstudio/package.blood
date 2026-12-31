@@ -1,0 +1,6 @@
+Package {
+    name: "codex_lmstudio"
+    version: "0.1.0"
+    test_caps: [.Env, .Fs, .Process, .Stdio]
+    caps: []
+}
