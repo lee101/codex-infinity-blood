@@ -11,11 +11,13 @@ import time
 from pathlib import Path
 
 from libraries import (
+    HTTP_DIR,
+    HTTP_MANIFEST,
+    HTTP_PROBE,
     experimental_inventory,
     http_library,
     libraries,
     portable_source,
-    stage_image_lock,
 )
 
 root, compiler, blood = sys.argv[1:4]
@@ -55,16 +57,20 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
         shutil.copyfile(archive, stage / "lib" / archive.name)
         shutil.copyfile("bindings/package.blood", stage / "package.blood")
         shutil.copyfile("bindings/provider_probe.blood", stage / "main.blood")
-    # The aggregate package needs the same pinned codec as the CLI.
+    # Use the same locked transport and codec dependencies as the CLI.
     manifest = stage / "package.blood"
+    native = "\n".join(line for line in HTTP_MANIFEST.splitlines() if "Dep {" in line)
     manifest.write_text(
         manifest.read_text().replace(
             "    ffi: Ffi {",
-            '    deps: [Dep { name: "image", source: .Blood }]\n    ffi: Ffi {',
+            '    deps: [\n        Dep { name: "image", source: .Blood }\n' + native + '\n    ]\n    ffi: Ffi {',
             1,
         )
     )
-    stage_image_lock(stage)
+    shutil.copyfile("package.lock", stage / "package.lock")
+    (stage / "workspace.blood").write_text(
+        Path("workspace.blood").read_text().replace('[".", "crates/*"]', '["."]')
+    )
     prefix = "standalone-" if standalone else ""
     code = stage / (prefix + "libraries.blood")
     report = stage / (prefix + "packages.tsv")
@@ -153,6 +159,10 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
         original = qualified if path.parts[0] == "bindings" else ns
         if not library.startswith(f"namespace {original}\n"):
             raise SystemExit(f"Wrong generated namespace in {path}")
+        if ns == HTTP_DIR.name:
+            # The aggregate also has to contain the checked binary target.
+            library += "\n\n" + http_sources[HTTP_DIR / f"{HTTP_PROBE}.blood"].strip()
+            library = library.replace(f"{ns}.", f"{qualified}.")
         target = library.replace(f"namespace {original}", f"namespace {qualified}", 1)
         for dep in edges.get(ns, []):
             target = target.replace(f"{dep}.", f"codex_packages.p_{dep}.")

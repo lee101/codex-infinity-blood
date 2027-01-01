@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood f6a387b](https://github.com/lee101/rust2blood/commit/f6a387bb33c103f9d16e05619874b783da3921c1)
+To regenerate the libraries, use [rust2blood f84bacd](https://github.com/lee101/rust2blood/commit/f84bacd496253fb5105005d609c9771659a0dd14)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -1125,7 +1125,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach f6a387bb33c103f9d16e05619874b783da3921c1
+git -C ../rust2blood checkout --detach f84bacd496253fb5105005d609c9771659a0dd14
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1416,12 +1416,34 @@ the same name, sorting, nested guards and underflow.
 
 ### Reuse the HTTP modules
 
-The HTTP library provides 17 generated modules in `crates/codex_http_client`.
+The [HTTP client](crates/codex_http_client/) now has a Linux package
+translation, including its CA probe binary. The generated root API and
+24 component files use Blood's pinned `http`, `tls` and `tls.io` packages.
 They cover endpoint checks, headers, cookies, request preparation, proxy
 selection, TLS fallback, custom trust, redirects, errors, retry timing and
-network policy. The package depends on Blood's `http` library for cookie
-storage. Run `python3 tools/http_consumer.py blood` to build and execute
-a separate consumer with just this Codex dependency.
+network policy. Run `make http_consumer live_transport http-probe-parity`
+to build separate consumers, including real loopback HTTP, TLS and CONNECT
+tests. The last target needs the PEM fixtures in `CODEX_RS`.
+Set `RUST_HTTP_PROBE` to the upstream `custom_ca_probe` executable to
+check the same fixtures against Rust. The loopback server requires TLS 1.3;
+only the Blood probe sets the client-side TLS 1.3 minimum flag because the
+upstream Linux native-tls builder rejects that flag.
+
+For native requests, provide `transport.SingleHop` over an unwrapped
+`http.Client`. Use `ReqwestTransport.execute` for a buffered body or
+`stream_with_deadline` to bound setup without cancelling a successful
+stream. Set `response_body_limit_bytes` to bound buffered or streaming
+reads. Close a `LiveStream` on every exit, including early cancellation.
+`transport.Using` supplies the `HttpTransport` service. For builder-style
+requests, `transport.request` followed by `transport.send` returns the
+response even for non-2xx statuses. See the [runnable example](tools/live_transport.blood.in).
+
+The name `ReqwestTransport` preserves the upstream API; no Rust reqwest
+library is linked. The supplied driver supports direct HTTP/1.1 only and
+rejects unsupported routes. Hosts can provide their own `Driver` to bind
+proxy selection, TLS fallback, logging and socket I/O. The CA probe uses
+TLS 1.3 and also supports an explicit HTTP CONNECT proxy. **Blood TLS is
+pre-alpha and unaudited.** The production CLI still uses libcurl.
 
 `route_pool.Pool` caches up to 16 transport handles per pool. It resolves
 each non-forced route before lookup, separates proxy bypass rules, checks
@@ -1512,11 +1534,11 @@ Release the caller's atomic and close the transport options and pool
 independently; a shared pool retains its own observer handle.
 
 `make generate` calls `rust2blood http-library CODEX_RS codex_http_client`
-once for all 22 modules. The workspace audit compares every generated file
-and the manifest with the checkout. The process reader enforces permit checks and response limits.
+for the component files. The workspace audit compares every generated file
+and the manifest with the checkout, then checks the combined translation.
+The process reader enforces permit checks and response limits.
 Buffered and streaming CLI requests use the same byte budget. The native
-transfer driver and its adapter still live in the CLI. This partial library is excluded from the
-completed Cargo package count.
+transfer driver and its adapter still live in the CLI.
 
 The `response` module keeps a route's network permit with its final response,
 including during waits for new frames. It preserves trailer headers separately
@@ -1555,8 +1577,7 @@ and opening deadline through header receipt.
 
 HTTP status, body-read and route-aware request errors now expose
 `.status()` for protocol callers. A revoked permit or ordinary body
-failure does not inherit a response code. This does not supply the
-missing HTTP transport.
+failure does not inherit a response code.
 
 ### Linux OTEL trace bridge
 
@@ -1578,7 +1599,7 @@ the worker without draining pending batches.
 `make trace-bridge-parity` requires Python websockets 15+ and cached Cargo
 dependencies. It compares live Rust and Blood listeners, including binary
 fanout, chunked uploads, rejected upgrades, port conflicts and rebinding.
-This does not port the code-mode host or the general-purpose HTTP client.
+This does not port the code-mode host.
 
 ### Linux Git-root discovery
 
@@ -1777,9 +1798,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [72 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [73 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 71 local libraries include codex-git-attribution, codex-agent-message-board-host,
+The 72 local libraries include codex-http-client (Linux), codex-git-attribution, codex-agent-message-board-host,
 codex-message-history (64-bit macOS and GNU/Linux), codex-keyring-store (GNU/Linux), codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
@@ -1862,8 +1883,8 @@ surrounding text and the model's tokenizer.
 `make openapi-parity` compares the 45 generated records and two enums
 against the Rust Serde crate. The 809 cases exercise constructors, defaults,
 missing and null fields, unknown variants, duplicate keys, sorted maps and
-nested objects. These checks cover the model library. The HTTP client and
-the rest of the agent still require separate migration work.
+nested objects. These checks cover the model library, not the HTTP client
+or the rest of the agent.
 
 `make critical-path-parity` compares 4,132 duration breakdowns with the
 original Rust timing library. Cases include a branch tie, overlapping
@@ -2045,8 +2066,7 @@ remain unsupported, generated libraries are missing, or main.blood references
 CIB_CODEX. It enumerates the codex-cli executables in Cargo metadata
 and checks both the default `codex` and explicit `--bin logs_client` targets.
 Each must build with the Unicode table and the default standalone TLS backend,
-then with the pinned rustls library. Both reach the unresolved HTTP client
-dependencies. The strict check also requires the standalone and embedded
+then with the pinned rustls library. The strict check also requires the standalone and embedded
 workspace probes to agree on every translated package. The check runs each successful
 build with `--help` and checks `--version` on the primary CLI. It verifies the
 log viewer's own help text to detect accidental selection of the main CLI.

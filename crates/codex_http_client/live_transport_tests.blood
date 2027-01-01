@@ -1,0 +1,174 @@
+namespace codex_http_client.transport
+
+priv fn live_request(path: str, limit: Option<u64>) -> Request {
+    let request = Request.new("GET","https://example.com".concat(path))
+    request.response_body_limit_bytes = limit
+    move request
+}
+priv fn opening_error(t: ReqwestTransport, move req: Request, deadline: Option<u64>) -> codex_http_client.http_errors.TransportError needs { Driver, std.tasks.Tasks, std.sys.Clock } {
+    let stream = t.stream_with_deadline(move req,deadline) catch { e => { return move e } }
+    LiveStream.close(move stream)
+    assert false
+    .Timeout
+}
+
+test "native transport dispatches through HttpTransport, owns one stream handle and closes it early" {
+    let t = ReqwestTransport.new()
+    defer ReqwestTransport.close(move t)
+    provide { std.sys.Clock.Test, std.tasks.PoolTasks, http.Client.Stub(http.ClientStubConfig.empty().with_chunk_size(2)), SingleHop, Using(t) } {
+        http.ClientStubCtrl.on_get("/hello",200,"world")
+        let received = HttpTransport.execute(live_request("/hello",.Some(5)))?
+        assert received.status == 200 && received.body.to_str()? == "world"
+        assert http.ClientStubCtrl.open_body_count() == 0
+        let stream = HttpTransport.stream_with_deadline(live_request("/hello",.Some(5)),.Some(std.sys.Clock.now()+1000000000))?
+        defer LiveStream.close(move stream)
+        assert stream.status == 200 && http.ClientStubCtrl.open_body_count() == 1
+        std.sys.Clock.Test.advance(std.time.seconds(3))
+        let .Some(bytes) = stream.next()? else { assert false; return }
+        assert bytes.to_str()? == "wo"
+        assert http.ClientStubCtrl.request_count() == 2
+    }
+}
+
+test "request builder keeps non-success responses readable, with defaults applied once" {
+    let client = codex_http_client.request_draft.HttpClient.from_parts(.Direct,false,[
+        codex_http_client.redirect.Header { name:"X-Client", value:std.bytes.of_str("test"), sensitive:false }
+    ])
+    let t = ReqwestTransport.from_http_client(move client,false)?
+    defer ReqwestTransport.close(move t)
+    provide { std.sys.Clock.Test, std.tasks.PoolTasks, http.Client.Stub(http.ClientStubConfig.empty()), SingleHop } {
+        http.ClientStubCtrl.on_post("/add",422,"invalid")
+        let url = std.url.parse("https://example.org/add")?
+        let builder = t.request("POST",url.clone()).bearer_auth("fixture").json("test")
+        let reply = t.send(move builder,.Some(7))?
+        let status = reply.status
+        let body = LiveStream.text(move reply)?
+        assert status == 422 && body == "invalid"
+        let requests = http.ClientStubCtrl.requests()
+        assert requests[0].headers.get("x-client") == .Some("test")
+        assert requests[0].headers.get("authorization") == .Some("Bearer fixture")
+        assert requests[0].headers.get("content-type") == .Some("application/json")
+        let other = codex_http_client.request_draft.HttpClient.new().post(move url)
+        match move try t.send(move other) {
+            .Ok(unexpected) => { LiveStream.close(move unexpected); assert false },
+            .Err(error) => { assert error is .Build(_) },
+        }
+        assert http.ClientStubCtrl.request_count() == 1 && http.ClientStubCtrl.open_body_count() == 0
+    }
+}
+
+test "the test proxy cache normalizes WebSocket schemes and replaces decisions" {
+    let cache = codex_http_client.proxy.Cache.new()
+    defer codex_http_client.proxy.close(move cache)
+    let url = "https://example.com/data"
+    codex_http_client.proxy.cache_system_proxy_route_for_test(cache,"wss://example.com/data",.Some("http://proxy"),1)
+    assert cache.try_cached(url,{ => 2u64 }) is .Some(.Proxy { .. })
+    codex_http_client.proxy.cache_system_proxy_route_for_test(cache,url,.None,3)
+    assert cache.try_cached(url,{ => 4u64 }) is .Some(.Direct)
+    assert cache.try_cached(url,{ => 61000000000u64 }) is .None
+}
+
+test "transport refuses expired requests, checks advertised and actual sizes, and closes rejected bodies" {
+    let t = ReqwestTransport.new()
+    defer ReqwestTransport.close(move t)
+    provide { std.sys.Clock.Test, std.tasks.PoolTasks, http.Client.Stub(http.ClientStubConfig.empty()), SingleHop } {
+        assert opening_error(t,live_request("/late",.None),.Some(std.sys.Clock.now())) is .Timeout
+        assert http.ClientStubCtrl.request_count() == 0
+        let headers = http.ClientHeaders.new()
+        headers.set("Content-Length","1000")?
+        http.ClientStubCtrl.add_route(http.StubRoute.ok(.Get,.Exact { path:"/big" },200,move headers,std.bytes.of_str("x")))
+        assert opening_error(t,live_request("/big",.Some(100)),.None) is .ResponseTooLarge { max_bytes:100 }
+        http.ClientStubCtrl.on_get("/small",200,"abc")
+        let oversized = try t.execute(live_request("/small",.Some(2)))
+        assert oversized is .Err(.ResponseTooLarge { max_bytes:2 })
+        http.ClientStubCtrl.on_get("/empty",204,"")
+        let empty = t.execute(live_request("/empty",.Some(0)))?
+        assert empty.status == 204 && empty.body.is_empty()
+        assert http.ClientStubCtrl.open_body_count() == 0
+    }
+}
+
+test "direct transport rejects conflicting framing and never forwards proxy credentials" {
+    let t = ReqwestTransport.new()
+    defer ReqwestTransport.close(move t)
+    provide { std.sys.Clock.Test, std.tasks.PoolTasks, http.Client.Stub(http.ClientStubConfig.empty()), SingleHop } {
+        http.ClientStubCtrl.on_post("/send",201,"")
+        for name in ["Host","Content-Length","Transfer-Encoding","Proxy-Authorization"] {
+            let req = Request.new("POST","https://example.com/send")
+            req.headers.push(codex_http_client.request_body.Header { name:name.clone(), value:std.bytes.of_str("1") })
+            let sent = try t.execute(move req)
+            assert sent is .Err(.Build(_))
+        }
+        assert http.ClientStubCtrl.request_count() == 0
+        let good = Request.new("POST","https://example.com/send")
+        good.headers.push(codex_http_client.request_body.Header { name:"Content-Length", value:std.bytes.of_str("3") })
+        good.body = codex_http_client.request_body.raw(std.bytes.of_str("abc"))
+        let result = t.execute(move good)?
+        assert result.status == 201 && http.ClientStubCtrl.request_count() == 1
+    }
+}
+
+test "managed transport checks initial destination and revocation between network reads" {
+    let c = codex_http_client.network_policy.NetworkPolicyController.new()
+    defer codex_http_client.network_policy.NetworkPolicyController.close(move c)
+    let p = c.policy()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move p)
+    let policy = codex_http_client.route_pool.Policy { direct:true, system_proxy:false, managed:true, protected:false,
+        redirects:true, fallback:false, unix_socket:false, ca:.Disabled }
+    let t = ReqwestTransport.from_route_aware_client_pool(codex_http_client.request_draft.HttpClient.new(),codex_http_client.route_pool.Pool.new<u64>(policy),p)
+    defer ReqwestTransport.close(move t)
+    provide { std.sys.Clock.Test, std.tasks.PoolTasks, http.Client.Stub(http.ClientStubConfig.empty().with_chunk_size(2)), SingleHop } {
+        http.ClientStubCtrl.on_get("/data",200,"abc")
+        assert opening_error(t,live_request("/data",.None),.None) is .Policy(_)
+        assert http.ClientStubCtrl.request_count() == 0
+        assert c.publish(p.revision(),.Unrestricted)
+        let stream = t.stream(live_request("/data",.None))?
+        defer LiveStream.close(move stream)
+        assert stream.next()? is .Some(_)
+        p.invalidate()
+        let more = try stream.next()
+        assert more is .Err(.Policy(.Revoked))
+        assert stream.next()? is .None
+    }
+}
+
+test "native transport preserves headers, original URL and retry advice even on non-UTF8 diagnostics" {
+    let t = ReqwestTransport.without_request_logging(ReqwestTransport.new())
+    defer ReqwestTransport.close(move t)
+    provide { std.sys.Clock.Test, std.tasks.PoolTasks, http.Client.Stub(http.ClientStubConfig.empty()), SingleHop } {
+        let h = http.ClientHeaders.new()
+        h.set("Retry-After","12")?
+        h.set("Content-Type","text/plain; charset=windows-1252")?
+        h.set("X-Request-Id","first")?
+        http.ClientStubCtrl.add_route(http.StubRoute.ok(.Get,.Exact { path:"/busy" },429,move h,[99,97,102,233]))
+        let failure = try t.execute(live_request("/busy",.Some(4)))
+        let .Err(.Http { status:429, headers:.Some(headers), retry_after:.Some(retry), url:.Some("https://example.com/busy"), body:.None }) = failure else { assert false; return }
+        assert headers.request_id() == .Some("first")
+        assert codex_http_client.retry_after.remaining_delay(retry).seconds == 12
+        assert opening_error(t,live_request("/busy",.Some(4)),.None) is .Http { status:429, body:.Some("café"), .. }
+        assert opening_error(t,live_request("/busy",.Some(3)),.None) is .ResponseTooLarge { max_bytes:3 }
+        assert http.ClientStubCtrl.open_body_count() == 0
+    }
+}
+
+test "manual cross-host redirect drops credentials and the original body before the second hop" {
+    let t = ReqwestTransport.new()
+    defer ReqwestTransport.close(move t)
+    provide { std.sys.Clock.Test, std.tasks.PoolTasks, http.Client.Stub(http.ClientStubConfig.empty()), SingleHop } {
+        let h = http.ClientHeaders.new()
+        h.set("Location","https://other.example/finish")?
+        http.ClientStubCtrl.add_route(http.StubRoute.ok(.Post,.Exact { path:"/submit" },303,move h,std.bytes.of_str("ignored")))
+        http.ClientStubCtrl.on_get("/finish",200,"ok")
+        let req = Request.new("POST","https://example.com/submit")
+        req.headers.push(codex_http_client.request_body.Header { name:"Authorization", value:std.bytes.of_str("Bearer fixture"), sensitive:true })
+        req.body = codex_http_client.request_body.raw(std.bytes.of_str("payload"))
+        let got = t.execute(move req)?
+        assert got.status == 200 && got.body.to_str()? == "ok"
+        let requests = http.ClientStubCtrl.requests()
+        assert requests.len() == 2
+        assert requests[0].headers.contains("authorization") && requests[0].body is .Bytes { .. }
+        assert requests[1].url == "https://other.example/finish" && requests[1].method == .Get
+        assert !requests[1].headers.contains("authorization")
+        assert http.ClientStubCtrl.open_body_count() == 0
+    }
+}

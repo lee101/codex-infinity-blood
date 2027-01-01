@@ -50,7 +50,10 @@ generate:
 	python3 tools/fuzzy_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 check:
 	$(BLOOD) check
-.PHONY: native-library-parity client-parity
+.PHONY: native-library-parity client-parity http-probe-parity
+http-probe-parity:
+	python3 tools/http_probe.py "$(CODEX_RS)" "$(BLOOD)" $(if $(RUST_HTTP_PROBE),--rust-probe "$(RUST_HTTP_PROBE)")
+
 client-parity:
 	python3 tools/client_parity.py "$(CODEX_RS)" "$(BLOOD)"
 native-library-parity:
@@ -61,7 +64,7 @@ test: unit consumers integration
 unit:
 	$(BLOOD) test $(TEST_ARGS)
 
-CONSUMERS := http_consumer client_consumer uds_consumer cargo_bin_consumer headers_consumer
+CONSUMERS := http_consumer live_transport client_consumer uds_consumer cargo_bin_consumer headers_consumer
 .PHONY: $(CONSUMERS)
 consumers: $(CONSUMERS)
 $(CONSUMERS):
@@ -136,7 +139,7 @@ async-parity:
 	python3 tools/async_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)"
 
 .PHONY: migration-check
-migration-check: check test native-roots client-parity native-library-parity board-host-parity attribution-parity protocol-identity-parity wire-check
+migration-check: check test native-roots http-probe-parity client-parity native-library-parity board-host-parity attribution-parity protocol-identity-parity wire-check
 	python3 tools/workspace.py "$(CODEX_RS)" "$(RUST2BLOOD)" "$(BLOOD)" --complete
 
 .PHONY: dependencies

@@ -15,6 +15,7 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-http-client",
     "codex-git-attribution",
     "codex-agent-message-board-host",
     "codex-message-history",
@@ -96,6 +97,16 @@ def portable_source(namespace, source, http_sources):
         if count != 1:
             raise ValueError(f"Unexpected target selection in {namespace}: {pattern}")
 
+    if namespace == HTTP_DIR.name:
+        # Cargo emits one multi-namespace translation. Publish its exact
+        # units separately so consumers can inspect them without a megafile.
+        suffix = "".join(
+            "\n" + http_sources[HTTP_DIR / f"{key}.blood"]
+            for key in sorted(HTTP_MODULES - {HTTP_PROBE})
+        )
+        if not source.endswith(suffix):
+            raise ValueError("HTTP library differs from the component translation")
+        return source[:-len(suffix)]
     if namespace == "codex_response_debug_context":
         # The standalone probe embeds headers. The CLI must use the same type
         # as its HTTP client, and only if the two implementations match exactly.
@@ -146,6 +157,11 @@ def libraries(root, compiler):
         ):
             raise ValueError(f"Invalid library or dependency order for {ns}")
         seen.add(ns)
+        if ns == HTTP_DIR.name:
+            if deps:
+                raise ValueError("Unexpected HTTP workspace dependencies")
+            yield HTTP_DIR, unit["source"], HTTP_MANIFEST, deps
+            continue
         manifest = f'Package {{\n    name: "{ns}"\n    version: "0.1.0"\n'
         if deps:
             manifest += "    deps: [\n"
@@ -199,7 +215,9 @@ def stage_libraries(root, compiler, stage):
 
 
 HTTP_DIR = Path("crates/codex_http_client")
+HTTP_PROBE = "bin_custom_ca_probe"
 HTTP_MODULES = {
+    HTTP_PROBE, "tunnel",
     "client_builder", "client_tls", "cookies", "custom_ca", "factory", "headers", "hosts", "http_errors", "native_roots",
     "network_policy", "provider_headers", "proxy", "redirect", "request_body",
     "request_draft", "request_ids", "response", "response_limit", "retry_after", "route_pool",
@@ -217,12 +235,15 @@ def http_library(root, compiler):
         if not code.startswith(f"namespace {HTTP_DIR.name}.{name}\n"):
             raise SystemExit(f"Unexpected HTTP namespace for {name}")
         yield HTTP_DIR / f"{name}.blood", code
-    yield HTTP_DIR / "package.blood", """Package {
+
+
+HTTP_MANIFEST = """Package {
     name: "codex_http_client"
     version: "0.1.0"
     deps: [
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "tls", source: .Blood, caps: [.Fs] }
+        Dep { name: "tls.io", source: .Blood, caps: [.Fs, .Net] }
     ]
     caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
 }

@@ -1,0 +1,68 @@
+namespace consumer
+
+priv fn request(method: str, base: str, path: str, limit: u64) -> codex_http_client.transport.Request {
+    let req = codex_http_client.transport.Request.new(method,base.concat(path))
+    req.response_body_limit_bytes = .Some(limit)
+    move req
+}
+
+priv fn open_error(t: codex_http_client.transport.ReqwestTransport, move r: codex_http_client.transport.Request, deadline: Option<u64>) -> codex_http_client.http_errors.TransportError needs { codex_http_client.transport.Driver, std.tasks.Tasks, std.sys.Clock } {
+    let stream = t.stream_with_deadline(move r,deadline) catch { e => { return move e } }
+    codex_http_client.transport.LiveStream.close(move stream)
+    .Build("unexpected success")
+}
+
+priv fn run(base: str) -> u8 needs { codex_http_client.transport.Driver, http.ClientReactorCtrl, std.tasks.Tasks, std.sys.Clock } {
+    let t = codex_http_client.transport.ReqwestTransport.new()
+    defer codex_http_client.transport.ReqwestTransport.close(move t)
+    let r = request("POST",base,"/submit",2)
+    r.headers.push(codex_http_client.request_body.Header { name:"Authorization", value:std.bytes.of_str("Bearer fixture"), sensitive:true })
+    r.body = codex_http_client.request_body.raw(std.bytes.of_str("hello"))
+    let answer = t.execute(move r) catch { _ => { return 1 } }
+    let text = answer.body.to_str() catch { _ => { return 2 } }
+    if answer.status != 200 || answer.headers.request_id() != .Some("/done") || text != "ok" { return 2 }
+    let s = t.stream(request("GET",base,"/chunked",5)) catch { _ => { return 3 } }
+    {
+        defer codex_http_client.transport.LiveStream.close(move s)
+        let data = std.bytes.Bytes.new()
+        loop {
+            let chunk = s.next() catch { _ => { return 4 } }
+            let .Some(bytes) = move chunk else { break }
+            data.push_bytes(bytes.view_of())
+        }
+        let text = data.to_str() catch { _ => { return 5 } }
+        if text != "hello" { return 6 }
+    }
+    let huge = try t.execute(request("GET",base,"/chunked",4))
+    if !(huge is .Err(.ResponseTooLarge { max_bytes:4 })) { return 7 }
+    if !(open_error(t,request("GET",base,"/large",4),.None) is .ResponseTooLarge { max_bytes:4 }) { return 8 }
+    let busy = open_error(t,request("GET",base,"/retry",4),.None)
+    if !(busy is .Http { status:429, headers:.Some(_), body:.Some("café"), retry_after:.Some(_), .. }) { return 9 }
+    let private = request("POST",base,"/no-replay",1024)
+    private.body = codex_http_client.request_body.with_private_json(codex_http_client.request_body.encode("public"),"\"private\"")
+    let denied = try t.execute(move private)
+    if !(denied is .Err(.Http { status:307, .. })) { return 10 }
+    let expired = open_error(t,request("GET",base,"/slow",4),.Some(std.sys.Clock.now()+250000000))
+    if !(expired is .Timeout) { return 11 }
+    let partial = open_error(t,request("GET",base,"/slow-diagnostic",4),.Some(std.sys.Clock.now()+250000000))
+    if !(partial is .Http { status:503, body:.None, .. }) { return 12 }
+    let success = t.stream_with_deadline(request("GET",base,"/slow-body",4),.Some(std.sys.Clock.now()+250000000)) catch { _ => { return 13 } }
+    {
+        defer codex_http_client.transport.LiveStream.close(move success)
+        let data = success.next() catch { _ => { return 14 } }
+        let .Some(chunk) = data else { return 15 }
+        if chunk.len() != 2 { return 16 }
+    }
+    if http.ClientReactorCtrl.open_body_count() != 0 { return 17 }
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Net, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, std.sys.Dns } {
+    let args = std.os.args()
+    if args.len() != 1 { return 99 }
+    provide { std.tasks.PoolTasks, http.DnsLookup,
+        http.Client.Reactor(http.ClientReactorConfig { allow_http:true, allow_private_ips:true }),
+        codex_http_client.transport.SingleHop } {
+        run(args[0])
+    }
+}

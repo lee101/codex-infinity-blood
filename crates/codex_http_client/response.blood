@@ -519,7 +519,7 @@ priv fn multibyte(data: [u8], name: str) -> str fails { ReadError } {
     move out
 }
 
-priv fn decode_text(move data: std.bytes.Bytes, content_type: Option<str>) -> str fails { ReadError } {
+pub fn decode_text(move data: std.bytes.Bytes, content_type: Option<str>) -> str fails { ReadError } {
     if data.len() >= 3 && data.byte(0) == 239 && data.byte(1) == 187 && data.byte(2) == 191 {
         return std.text.from_utf8_lossy(data.view_range(3,data.len()))
     }
