@@ -27,3 +27,11 @@ test "an unguarded decode rejects home-relative and ordinary relative paths" {
     }
     assert plain.deserialize(r#""/a/b/../c""#)?.display() == "/a/c"
 }
+
+test "wire path does not interpret HOME or the reader's current directory" {
+    assert AbsolutePathBuf.from_wire_path("") is .None
+    assert AbsolutePathBuf.from_wire_path("~/project") is .None
+    assert AbsolutePathBuf.from_wire_path("../project") is .None
+    let p = AbsolutePathBuf.from_wire_path("/root/../a//./b")
+    assert p == .Some(std.json.decode<AbsolutePathBuf>(r#""/a/b""#)?)
+}

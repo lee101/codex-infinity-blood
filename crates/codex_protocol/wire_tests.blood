@@ -1,0 +1,127 @@
+namespace codex_protocol
+
+test "JSON and positional records preserve defaults without accepting malformed extra fields" {
+    let canonical = std.json.decode<UpdatePlanArgs>(r#"{"plan":[]}"#)?
+    let positional = std.json.decode<UpdatePlanArgs>(r#"[null,[]]"#)?
+    assert std.json.encode(canonical) == std.json.encode(positional)
+    assert (try std.json.decode<UpdatePlanArgs>("[null,[],false]")) is .Err(_)
+    assert (try std.json.decode<UpdatePlanArgs>(r#"{"plan":[],"extra":0}"#)) is .Err(_)
+    let plan = std.json.decode<EventMsg>(r#"{"type":"plan_update","plan":[]}"#)?
+    assert plan is .PlanUpdate(_)
+    assert std.json.encode(plan) == r#"{"type":"plan_update","explanation":null,"plan":[]}"#
+    assert (try std.json.decode<EventMsg>(r#"{"type":"context_compacted","extra":0}"#)) is .Err(_)
+    let notice:EventMsg = .PermissionReplyError { message:"private" }
+    assert (try notice.encode_checked()) is .Err(_)
+}
+
+test "wire messages require string IDs but survive old omitted IDs" {
+    let message = std.json.decode<ResponseItem>(r#"{"type":"message","role":"user","content":[]}"#)?
+    assert message is .Message { id:.None, .. }
+    assert std.json.encode(message) == r#"{"type":"message","role":"user","content":[]}"#
+    assert (try std.json.decode<ResponseItem>(r#"{"type":"message","role":"user","content":[],"id":{"id":"a"}}"#)) is .Err(_)
+    let old = std.json.decode<ResponseItem>(r#"{"type":"compaction_summary","encrypted_content":"data"}"#)?
+    assert std.json.encode(old) == r#"{"type":"compaction","encrypted_content":"data"}"#
+    let future = std.json.decode<ResponseItem>(r#"{"type":"unknown","id":"a"}"#)?
+    assert future is .Other
+}
+
+test "unknown model values and metadata survive compatibility reads" {
+    let value = std.json.decode<ReasoningEffort>(r#""new-effort""#)?
+    assert value == .Custom("new-effort")
+    assert (try std.json.decode<ReasoningEffort>(r#""""#)) is .Err(_)
+    let programs = std.json.decode<ModelAccessPrograms>(r#"{"cyber":["daybreak_red","other","standard"],"daybreak_availability":"new"}"#)?
+    assert programs.has_unknown_cyber_programs
+    assert programs.cyber.len() == 2
+    assert programs.cyber[1] == .Standard
+    assert programs.daybreak_availability == .Default
+    let old = std.json.decode<ContentItemMetadata>(r#"{"source_tool_namespace":"clock","harness_injected":true}"#)?
+    assert old.provenance is .Tool { ns:.Some(.Clock) }
+    let current = std.json.decode<ContentItemMetadata>(r#"{"provenance":{"type":"user"},"harness_injected":true}"#)?
+    assert current.provenance is .User
+}
+
+test "malformed optional moderation display cannot clear a block" {
+    let decision = std.json.decode<AgentMessageModeration>(r#"{"moderated":false,"display":{"version":100,"mode":"future"},"promptWellbeingResults":123}"#)?
+    assert decision.moderated
+    assert decision.display is .None
+    assert decision.prompt_wellbeing_results is .None
+    let target = std.json.decode<TargetedAnswerModeration>(r#"{"item_id":"r","display":true,"moderated":false}"#)?
+    assert target.moderated
+    let empty = std.json.decode<AgentMessageModeration>(r#"{"moderated":false,"display":null}"#)?
+    assert !empty.moderated
+}
+
+test "observations retain host-only IDs without exposing them on the wire" {
+    let id = ProtocolUuid { id:ThreadId.from_u128(0,13) }
+    let plain = ToolResultMetadata.plain(.None)
+    assert !plain.has_observation()
+    let bound = ToolResultMetadata.with_result_id(move plain,.Some(id))
+    assert bound.has_observation()
+    assert bound.is_none()
+    assert bound.result_id() == .Some(id)
+    assert std.json.encode(bound) == "null"
+    let raw = std.json.Value.parse(r#"{"detail":"restricted"}"#)?
+    let observed = ToolResultMetadata.with_result_id(ToolResultMetadata.new(raw),.Some(id))
+    assert std.json.encode(observed) == raw.encode()
+    assert !std.text.show(observed).contains("restricted")
+}
+
+test "controller input accepts annotated injections and enforces a retention policy" {
+    let item = InjectedResponseItem.parse(r#"{"type":"function_call_output","output":"hello"}"#)?
+    assert item.retention == .Unspecified
+    assert (try InjectedResponseItem.parse(r#"{"item":{"type":"other"}}"#)) is .Err(_)
+    let retained = InjectedResponseItem.parse(r#"{"item":{"type":"other"},"retention":"alwaysInThread"}"#)?
+    assert retained.retention == .AlwaysInThread
+    let input = std.json.decode<TurnInput<UserInput>>(r#"{"UserInput":{"content":[]}}"#)?
+    assert std.json.encode(input) == r#"{"UserInput":{"content":[],"client_id":null}}"#
+    let q = std.json.decode<RequestUserInputEvent>(r#"{"call_id":"q","questions":[]}"#)?
+    assert q.is_blocking
+    assert q.turn_id.is_empty()
+    assert q.reply_id is .None
+}
+
+test "session metadata from before separate thread and session identifiers" {
+    let item = std.json.decode<SessionMetaLine>(r#"{"id":"deadbeef-dead-4fee-baaa-deadbeefdead","timestamp":"t","cwd":"/workspace","originator":"app","cli_version":"1"}"#)?
+    assert item.meta.session_id.to_thread() == item.meta.id
+    provide { std.sys.MemFs } {
+        let session = SessionConfiguredEvent.decode(r#"{"session_id":"deadbeef-dead-4fee-baaa-deadbeefdead","model":"test","model_provider_id":"demo","approval_policy":"untrusted","sandbox_policy":{"type":"read-only"},"cwd":"/workspace"}"#)?
+        assert session.thread_id == session.session_id.to_thread()
+        assert session.permission_profile == PermissionProfile.read_only()
+    }
+}
+
+test "protocol credentials are redacted without normalizing repository paths" {
+    assert SanitizedGitUrl.parse("hg::https://demo:user@example.invalid/a%2Fb.git")?.as_str() == "hg::https://example.invalid/a%2Fb.git"
+    assert SanitizedGitUrl.parse("ssh://git:demo@example.invalid/repo")?.as_str() == "ssh://git@example.invalid/repo"
+    assert SanitizedGitUrl.parse("ssh://name:demo?value@example.invalid/repo")?.as_str() == "ssh://example.invalid/repo"
+    assert SanitizedGitUrl.parse("alice@[::1]:dir name/repo")?.as_str() == "[::1]:dir name/repo"
+    assert SanitizedGitUrl.parse("https://example.invalid?@host/path")?.as_str() == "https://example.invalid?@host/path"
+    assert (try SanitizedGitUrl.parse("ext::ssh user@example.invalid some-command")) is .Err(_)
+    let git = std.json.decode<GitInfo>(r#"{"repository_url":"https://[bad","branch":"main"}"#)?
+    assert git.repository_url is .None
+    assert git.branch == .Some("main")
+}
+
+test "untrusted permission entries cannot turn a metadata boundary into a grant" {
+    let old = std.json.decode<FileSystemPermissions>(r#"{"read":["/tmp/../r"],"write":["/w"]}"#)?
+    assert std.json.encode(old) == r#"{"read":["/r"],"write":["/w"]}"#
+    assert (try std.json.decode<FileSystemPermissions>(r#"{"read":[],"entries":[]}"#)) is .Err(_)
+    assert (try std.json.decode<FileSystemPermissions>(r#"{"glob_scan_max_depth":0}"#)) is .Err(_)
+    assert (try std.json.decode<FileSystemPermissions>(r#"{"entries":[{"path":{"type":"special","value":{"kind":"inherited_metadata","source":"/root/.git"}},"access":"write"}]}"#)) is .Err(_)
+    let denied = std.json.decode<FileSystemPermissions>(r#"{"entries":[{"path":{"type":"special","value":{"kind":"inherited_metadata","source":"/root/.git"}},"access":"deny"}]}"#)?
+    assert denied.entries[0].access == .Deny
+    assert denied.entries[0].inherited_metadata_source() is .Some(_)
+    assert denied.legacy_read_write_roots() is .None
+}
+
+test "legacy permissions are upgraded without silently disabling enforcement" {
+    let legacy = std.json.decode<PermissionProfile>(r#"{"network":{"enabled":true},"file_system":{"write":["/tmp/example"]}}"#)?
+    assert legacy.enforcement() == .Managed
+    assert legacy.network_sandbox_policy() == .Enabled
+    let .Some(read) = legacy.intersect_with_read_only() else { assert false; return }
+    assert read.network_sandbox_policy() == .Restricted
+    assert read.file_system_sandbox_policy().entries[0].access == .Read
+    let text = legacy.encode_checked()?
+    assert std.json.decode<PermissionProfile>(text)? == legacy
+    assert (try std.json.decode<PermissionProfile>(r#"{"type":"future"}"#)) is .Err(_)
+}

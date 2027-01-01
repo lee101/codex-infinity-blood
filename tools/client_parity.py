@@ -7,6 +7,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from package_consumer import stage_packages
+
 PROVIDERS = [
     ("https://example.org/v1///", "///responses"),
     ("http://localhost:8080", "/"),
@@ -93,19 +95,8 @@ def literal(value):
 
 def stage_consumer(stage, *, executable=False):
     package = stage / "consumer"
-    for name in (
-        "codex_client",
-        "codex_http_client",
-        "codex_protocol",
-        "codex_async_utils",
-        "codex_utils_model_facing_id",
-        "codex_response_debug_context",
-    ):
-        src = Path("crates", name)
-        shutil.copytree(src, package / src, ignore=shutil.ignore_patterns("*tests.blood"))
-    for filename in ("workspace.blood", "package.lock"):
-        shutil.copyfile(filename, package / filename)
     direct = ("codex_client", "codex_http_client", "codex_protocol")
+    stage_packages(package, *direct)
     dependencies = [
         line
         for line in Path("package.blood").read_text().splitlines()

@@ -2,7 +2,7 @@ Package {
     name: "codex_client"
     version: "0.1.0"
     deps: [
-        Dep { name: "codex_protocol", caps: [] }
+        Dep { name: "codex_protocol", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "codex_response_debug_context", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "codex_async_utils", caps: [] }
         Dep { name: "codex_http_client", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }

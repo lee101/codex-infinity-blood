@@ -404,6 +404,10 @@ response-id-parity:
 protocol-retry-parity:
 	python3 tools/protocol_retry_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
+.PHONY: protocol-wire-parity
+protocol-wire-parity:
+	python3 tools/protocol_wire_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 .PHONY: protocol-identity-parity
 protocol-identity-parity:
 	python3 tools/protocol_identity_parity.py "$(CODEX_RS)" "$(BLOOD)"

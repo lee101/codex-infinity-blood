@@ -10,7 +10,7 @@ Package {
     }
     deps: [
         Dep { name: "codex_client", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-        Dep { name: "codex_protocol", caps: [] }
+        Dep { name: "codex_protocol", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "codex_websocket_auth", caps: [] }
         Dep { name: "codex_utils_oss", caps: [] }
         Dep { name: "codex_connectors_extension", caps: [] }

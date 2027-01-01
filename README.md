@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 1fa98ed](https://github.com/lee101/rust2blood/commit/1fa98ed7de5f3239fcbd514bc27f1be87d12c720)
+To regenerate the libraries, use [rust2blood 419e7af](https://github.com/lee101/rust2blood/commit/419e7afbfcb6770f892ff1c9b626ed551f891fac)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -197,6 +197,30 @@ leave a partial file. The tests use in-memory endpoints; the CLI does not
 yet provide a live multi-environment executor.
 
 ## Native protocol and WebSocket helpers
+
+The native [protocol library](crates/codex_protocol/) includes the typed
+request, response, event, model, permission and configuration records. For a
+plain response item, use `std.json.decode<codex_protocol.ResponseItem>(json)`.
+For a saved session or an event stream, use the filesystem-aware decoders:
+
+```blood
+let event = codex_protocol.Event.decode(line)?
+let output = event.encode_checked()?
+```
+
+The caller provides `std.sys.Fs` and handles `std.json.Bad`. Use
+`TurnContextItem.decode` and `SessionConfiguredEvent.decode` when upgrading
+legacy sandbox policies: materializing writable roots can require reading
+Git metadata. Pure JSON decoding rejects that case rather than guessing.
+`ModelProviderAuthInfo.decode` also resolves a missing working directory
+and can return `std.sys.IoError`. Use `encode_checked` at event and permission
+boundaries to reject internal messages and unrepresentable paths.
+
+`make protocol-wire-parity` compiles two external consumers and compares
+typed JSON output and rejection behavior using the [same inputs](tools/fixtures/protocol_wire.jsonl)
+across 459 types. It uses the pinned Rust checkout offline. This is wire
+coverage, **not** evidence that every protocol operation or the agent loop
+has been ported. The standalone audit still counts the package as pending.
 
 [`codex_protocol`](crates/codex_protocol/) implements compensated rollout
 budget sums, request country normalization and tool name ordering and display.
@@ -1273,7 +1297,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 1fa98ed7de5f3239fcbd514bc27f1be87d12c720
+git -C ../rust2blood checkout --detach 419e7afbfcb6770f892ff1c9b626ed551f891fac
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08

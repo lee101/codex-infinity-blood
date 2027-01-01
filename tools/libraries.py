@@ -228,7 +228,7 @@ def caps_for(namespace):
         return "[.Clock, .Fs, .Scheduler]"
     if namespace == "codex_windows_sandbox_test_support":
         return "[.Fs]"
-    if namespace in {"codex_http_client", "codex_response_debug_context", "codex_client", "codex_websocket_client"}:
+    if namespace in {"codex_http_client", "codex_response_debug_context", "codex_client", "codex_websocket_client", "codex_protocol"}:
         return "[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]"
     return "[]"
 

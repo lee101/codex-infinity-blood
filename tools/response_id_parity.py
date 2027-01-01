@@ -85,7 +85,6 @@ def compare(stage, root, blood):
     probe = consumer(
         stage, blood, "response_id",
         direct=("codex_utils_model_facing_id", "codex_context_fragments"),
-        transitive=("codex_utils_string",),
     )
     expected = run(oracle, "\n".join(map(json.dumps, cases)))
     actual = run(probe, json.dumps(cases))

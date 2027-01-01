@@ -8,7 +8,8 @@ from pathlib import Path
 from libraries import caps_for
 
 
-def build_consumer(stage, blood, source, *direct, registry=(), libc=False):
+def stage_packages(stage, *direct):
+    """Copy a consumer's transitive local graph, preserving registry grants."""
     pending = list(direct)
     grants = {}
     while pending:
@@ -32,16 +33,21 @@ def build_consumer(stage, blood, source, *direct, registry=(), libc=False):
         (stage / "workspace.blood").write_text(
             re.sub(r"    grants: \[\n.*?\n    \]\n", "", workspace, flags=re.DOTALL)
         )
+    return grants
+
+
+def build_consumer(stage, blood, source, *direct, registry=(), libc=False, name="consumer"):
+    grants = stage_packages(stage, *direct)
     deps = []
-    for name in direct:
-        permission = ", allow_ffi: true" if name == "codex_utils_pty" else ""
-        deps.append(f'    Dep {{ name: "{name}", caps: {caps_for(name)}{permission} }}')
-    deps.extend(grants[name] for name in registry)
+    for dep in direct:
+        permission = ", allow_ffi: true" if dep == "codex_utils_pty" else ""
+        deps.append(f'    Dep {{ name: "{dep}", caps: {caps_for(dep)}{permission} }}')
+    deps.extend(grants[dep] for dep in registry)
     native = "ffi: Ffi { symbols: [] }, " if libc else ""
     (stage / "package.blood").write_text(
-        'Package { name: "consumer", entry: "consumer.main", ' + native + "deps: [\n"
+        f'Package {{ name: "{name}", entry: "{name}.main", ' + native + "deps: [\n"
         + "\n".join(deps) + "\n] }\n"
     )
-    shutil.copyfile(Path(__file__).with_name(source), stage / "main.blood")
+    shutil.copyfile(Path(__file__).parent / source, stage / "main.blood")
     subprocess.run([blood, "build", "-o", "probe"], cwd=stage, check=True)
     return stage / "probe"

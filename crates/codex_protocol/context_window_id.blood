@@ -60,6 +60,9 @@ impl std.Json for ContextWindowId {
         if pos < bytes.len() && bytes[pos] == 34 {
             return .Text(std.Json.from_json_at<str>(bytes,mut at,depth)?)
         }
+        if is_sequence(bytes,at) {
+            return .Generated(sequence_record<codex_utils_model_facing_id.ModelFacingId>(bytes,mut at,depth,["salt","ordinal","value"],3)?)
+        }
         .Generated(codex_utils_model_facing_id.ModelFacingId.from_json_at(bytes,mut at,depth)?)
     }
     fn absent() -> Self fails { std.json.Bad } {

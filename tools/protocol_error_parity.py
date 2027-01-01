@@ -7,6 +7,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from package_consumer import build_consumer
+
 
 def section(source, start, stop):
     if source.count(start) != 1 or source.count(stop) != 1:
@@ -64,27 +66,9 @@ debug=0
 
 
 def consumer(stage, blood):
-    project = stage / "consumer"
-    for name in ("codex_protocol", "codex_utils_model_facing_id"):
-        crate = Path("crates", name)
-        shutil.copytree(
-            crate, project / crate, ignore=shutil.ignore_patterns("*tests.blood")
-        )
-    (project / "workspace.blood").write_text(
-        'Workspace { members: [".","crates/*"], toolchain: "0.0.24" }\n'
+    return build_consumer(
+        stage / "consumer", blood, "protocol_error_consumer.blood.in", "codex_protocol"
     )
-    shutil.copyfile(
-        Path(__file__).with_name("protocol_error_consumer.blood.in"),
-        project / "main.blood",
-    )
-    (project / "package.blood").write_text(
-        'Package { name: "consumer", entry: "consumer.main", '
-        'deps: [Dep { name: "codex_protocol", caps: [] }], caps: [.Stdio] }\n'
-    )
-    subprocess.run(
-        [blood, "build", "-o", "probe"], cwd=project, check=True, timeout=180
-    )
-    return project / "probe"
 
 
 def cases():

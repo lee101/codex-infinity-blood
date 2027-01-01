@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 
-def compile_oracle(root, packages, src, oracle):
+def compile_oracle(root, packages, src, oracle, *, extra=("serde_json",)):
     artifacts = subprocess.check_output(
         [
             "cargo",
@@ -19,12 +19,17 @@ def compile_oracle(root, packages, src, oracle):
         cwd=root,
     )
     libs = {}
+    paths = set()
     for line in artifacts.splitlines():
         event = json.loads(line)
-        if event["reason"] == "compiler-artifact":
-            for name in event["filenames"]:
-                if name.endswith(".rlib"):
-                    libs[event["target"]["name"]] = Path(name)
+        if event["reason"] != "compiler-artifact":
+            continue
+        files = [Path(name) for name in event["filenames"]]
+        paths.update(path.parent for path in files if path.suffix in {".rlib", ".rmeta", ".so"})
+        if any(path.suffix == ".rlib" for path in files):
+            libs[event["target"]["name"]] = [
+                path for path in files if path.suffix in {".rlib", ".rmeta"}
+            ]
 
     cmd = [
         "rustc",
@@ -32,11 +37,13 @@ def compile_oracle(root, packages, src, oracle):
         src,
         "-o",
         oracle,
-        "-L",
-        f"dependency={libs['codex_protocol'].parent / 'deps'}",
     ]
-    for package in packages:
+    # Support both target/debug/deps and Cargo's per-unit artifact directories.
+    # With split metadata, rustc needs the .rmeta as well as the linkable .rlib.
+    for path in sorted(paths):
+        cmd += ["-L", f"dependency={path}"]
+    for package in (*packages, *extra):
         name = package.replace("-", "_")
-        cmd += ["--extern", f"{name}={libs[name]}"]
-    cmd += ["--extern", f"serde_json={libs['serde_json']}"]
+        for file in libs[name]:
+            cmd += ["--extern", f"{name}={file}"]
     subprocess.run(cmd, cwd=root, check=True)

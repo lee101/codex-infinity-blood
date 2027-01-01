@@ -11,6 +11,8 @@ from itertools import product
 from pathlib import Path
 from uuid import UUID
 
+from package_consumer import build_consumer
+
 
 def compile_oracles(stage, root):
     project = Path(stage).resolve() / "protocol-rust"
@@ -58,23 +60,11 @@ debug=0
     return target / "debug"
 
 
-def consumer(stage, blood, name, *, direct=(), transitive=()):
-    stage = stage / name
-    dependencies = ["codex_protocol", *direct]
-    for package in sorted({"codex_utils_model_facing_id", *dependencies, *transitive}):
-        crate = Path("crates", package)
-        shutil.copytree(crate, stage / crate, ignore=shutil.ignore_patterns("*tests.blood"))
-    shutil.copyfile("workspace.blood", stage / "workspace.blood")
-    shutil.copyfile(
-        Path(__file__).with_name(f"{name}_consumer.blood.in"), stage / "main.blood"
+def consumer(stage, blood, name, *, direct=()):
+    return build_consumer(
+        stage / name, blood, f"{name}_consumer.blood.in",
+        "codex_protocol", *direct, name=f"{name}_probe",
     )
-    entries = ", ".join(f'Dep {{ name:"{dep}", caps:[] }}' for dep in dependencies)
-    (stage / "package.blood").write_text(
-        f'Package {{ name:"{name}_probe", entry:"{name}_probe.main", '
-        f'deps:[{entries}] }}\n'
-    )
-    subprocess.run([blood, "build", "-o", "probe"], cwd=stage, check=True, timeout=120)
-    return stage / "probe"
 
 
 def path_cases():

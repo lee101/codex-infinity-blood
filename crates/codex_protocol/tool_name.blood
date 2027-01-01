@@ -1,11 +1,5 @@
 namespace codex_protocol
 
-@derive(std.Eq, std.Json)
-pub struct ToolName {
-    pub name: str
-    @std.Json(rename: "namespace") pub ns: Option<str>
-}
-
 pub fn ToolName.plain(name: str) -> ToolName { ToolName { name: name.clone(), ns: .None } }
 pub fn ToolName.namespaced(ns: str, name: str) -> ToolName {
     ToolName { name: name.clone(), ns: .Some(ns.clone()) }
