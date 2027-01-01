@@ -1,0 +1,172 @@
+namespace codex_realtime_webrtc
+
+test "same build signaling bounds SDP and hides signaling credentials" {
+    let secret = "a=ice-pwd:synthetic-test"
+    let b = CallBootstrap.new(secret,"v\"oice")
+    let message = Message.ApplyAnswer { sdp:SessionDescription.new(secret)?, bootstrap:.Some(b.clone()) }
+    assert !message.debug().contains(secret) && message.debug().contains("REDACTED")
+    assert !b.debug().contains(secret)
+    let bytes = encode_frame(message)?
+    assert decode_frame(bytes)? is .Some(value) && value == message
+    assert b.event() == r#"{"event":{"app":{"model":"v\"oice","product":"codex"},"app_prewarm":{"thread_id":"a=ice-pwd:synthetic-test"},"type":"application.call.bootstrap"},"type":"application.event"}"#
+    assert SessionDescription.new("x".repeat(65536))?.debug() == "SessionDescription([REDACTED])"
+    for invalid in ["","x".repeat(65537)] {
+        assert (try std.json.decode<SessionDescription>(std.json.encode(invalid))) is .Err(_)
+    }
+    let legacy = Message.ApplyAnswer { sdp:SessionDescription.new(secret)?, bootstrap:.None }
+    assert std.json.encode(legacy) == r#"{"type":"applyAnswer","sdp":"a=ice-pwd:synthetic-test"}"#
+    assert (try encode_frame(Message.Offer { sdp:SessionDescription.new("\n".repeat(65536))? })) is .Err(.FrameTooLarge)
+}
+
+test "messages reject unknown keys, zero channels and out of range integers" {
+    for invalid in [
+        r#"{"type":"hello","protocol":1,"buildCommit":"v","extra":0}"#,
+        r#"{"type":"close","extra":true}"#,
+        r#"{"type":"offer","sdp":""}"#,
+        r#"{"type":"openDevices","selection":{"channel":[0]}}"#,
+        r#"{"type":"audioState","state":{"microphonePeak":65536,"speakerPeak":0}}"#,
+        r#"{"type":"openDevices","selection":{"extra":1}}"#,
+    ] {
+        assert (try std.json.decode<Message>(invalid)) is .Err(_)
+    }
+    let valid = r#"{"type":"openDevices","selection":{"microphone":"m","speaker":null,"channel":[1,65535]}}"#
+    assert std.json.encode(std.json.decode<Message>(valid)?) == valid
+    let raw = Message.ClaimVoice { lock_path:UnixPath { bytes:[47u8,255u8] } }
+    assert std.json.encode(raw) == r#"{"type":"claimVoice","lockPath":{"Unix":[47,255]}}"#
+}
+
+test "the reader preserves partial bytes across every boundary and coalesced messages" {
+    let msg = Message.Hello { protocol:1, build_commit:"xyz" }
+    let frame = encode_frame(msg)?
+    assert frame[0] == 0 && frame[1] == 0 && frame[2] == 0 && frame[3].to_u64() == frame.len()-4
+    for i in 1..frame.len() {
+        assert decode_frame(frame[0..i])? is .None
+        let r = MessageReader.new()
+        r.push(frame[0..i])?
+        assert r.next()? is .None
+        let chunk = frame.slice(i,frame.len())
+        chunk.push_bytes(encode_frame(.Closed)?)
+        r.push(chunk)?
+        assert r.next()? is .Some(a) && a == msg
+        assert r.next()? is .Some(.Closed)
+        assert r.next()? is .None
+    }
+    let r = MessageReader.new()
+    assert (try r.push([])) is .Err(.InvalidFrame)
+    assert (try r.push(Vec.filled<u8>(8193,0))) is .Err(.InvalidFrame)
+    assert (try r.push([0u8,2u8,0u8,1u8])) is .Err(.FrameTooLarge)
+    frame.push(0)
+    assert (try decode_frame(frame)) is .Err(.InvalidFrame)
+}
+
+test "classified errors preserve known exit phases and reject reserved codes" {
+    for i in 0..45 {
+        let code = i.to_i32()
+        let result = HelperExitStage.from_code(code)
+        if code < 20 || code > 39 || code == 34 || code == 38 { assert result is .None }
+        else { assert result is .Some(stage) && stage.code() == code }
+    }
+    assert ConnectionError.NegotiationTimedOut.display() == "voice negotiation timed out"
+}
+
+test "child environment forwards only device, OS and network settings" {
+    let env = child_environment([
+        ("HOME","/home/voice"),("https_proxy","https://proxy.test"),("PULSE_SERVER","unix:abc"),
+        ("LD_PRELOAD","unsafe"),("GST_PLUGIN_PATH","unsafe"),("PATH","unsafe"),
+        ("ALSA_PLUGIN_DIR","unsafe"),("SECRET","unsafe"),("HTTP_PROX\u{0131}","unsafe"),("ſystemroot","unsafe"),
+    ])
+    assert env.len() == 10
+    assert env.get("HOME")? == "/home/voice" && env.get("https_proxy")? == "https://proxy.test"
+    assert env.get("PULSE_SERVER")? == "unix:abc"
+    for (key,value) in runtime_environment() { assert env.get(key)? == value }
+}
+
+test "read_message distinguishes no data, a truncated stream and two consecutive frames" {
+    provide { std.sys.MemFs } {
+        let block = encode_frame(.Ready)?
+        block.push_bytes(encode_frame(.Closed)?)
+        std.sys.Fs.write("/frames",block)?
+        let input = std.sys.Fs.open("/frames",.Read)?
+        defer std.sys.Fs.close_quiet(move input)
+        assert read_message(input)? is .Some(.Ready)
+        assert read_message(input)? is .Some(.Closed)
+        assert read_message(input)? is .None
+        std.sys.Fs.write("/partial",[0u8,0u8])?
+        let part = std.sys.Fs.open("/partial",.Read)?
+        defer std.sys.Fs.close_quiet(move part)
+        assert (try read_message(part)) is .Err(.UnexpectedEof)
+    }
+}
+
+test "runtime discovery requires both files and uses directories for ALSA plugins" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/p/codex-resources/voice/bin")?
+        std.sys.Fs.make_dir_all("/p/codex-resources/voice/lib")?
+        std.sys.Fs.write("/p/codex-resources/voice/bin/codex-voice-host",[])?
+        assert !package_has_runtime("/p")
+        std.sys.Fs.write("/p/codex-resources/voice/lib/libgstreamer-1.0.so.0",[])?
+        assert package_has_runtime("/p")
+        assert plugin_directory(["/missing","/p/codex-resources/voice/bin/codex-voice-host","/p"]) is .Some("/p")
+    }
+}
+
+test "request lock is released after reservation and owner lives until final share closes" {
+    provide { std.sys.MemFs, std.sys.Clock.Live } {
+        let abort = Abort.new()
+        defer Abort.release(move abort)
+        let call = VoiceCall.new("/dir/media.lock")
+        call.claim(abort) catch { e => { VoiceCall.release(move call); fail e } }
+        let shared = call.share()
+        VoiceCall.release(move call)
+        let other = open_voice_lock("/dir/media.call") catch { e => { VoiceCall.release(move shared); fail e } }
+        defer std.sys.Fs.close_quiet(move other)
+        let busy = try std.sys.Fs.lock(other,.ExclusiveNonBlocking)
+        let free = try shared.contended()
+        VoiceCall.release(move shared)
+        assert busy is .Err(_) && free is .Ok(false)
+        std.sys.Fs.lock(other,.ExclusiveNonBlocking)?
+        if (try open_voice_lock("relative")) is .Ok(fd) {
+            std.sys.Fs.close_quiet(move fd)
+            assert false
+        }
+    }
+}
+
+test "shared controls retain ordering, bounded queue failure and consume diagnostic only once" {
+    let abort = Abort.new()
+    defer Abort.release(move abort)
+    let h = RealtimeWebrtcSessionHandle { owner:new_owner(abort) }
+    defer RealtimeWebrtcSessionHandle.release(move h)
+    h.set_microphone_muted(true)?
+    h.set_speaker_suppressed(true)
+    let pair = h.owner.with { o => (o.commands.try_recv(),o.commands.try_recv()) }
+    let (first,second) = pair
+    assert first is .Ok(.Controls(a)) && a.microphone_muted && !a.speaker_suppressed
+    assert second is .Ok(.Controls(b)) && b.microphone_muted && b.speaker_suppressed
+    for _i in 0..8 { h.set_speaker_suppressed(false) }
+    assert (try h.set_microphone_muted(false)) is .Err(.Failed)
+    assert abort.stopped()
+    assert h.take_error() is .Some((.Failed,_))
+    assert h.take_error() is .None
+}
+
+test "shared owner preserves classified errors and meter reads consume only one direction" {
+    let abort = Abort.new()
+    defer Abort.release(move abort)
+    let h = RealtimeWebrtcSessionHandle { owner:new_owner(abort) }
+    let h2 = h.share()
+    RealtimeWebrtcSessionHandle.release(move h)
+    assert !abort.stopped()
+    h2.owner.with { o =>
+        record_error(o,.AudioSession,"original")
+        o.peaks.with { mut p => p = AudioState { microphone_peak:101, speaker_peak:202 } }
+    }
+    assert h2.take_microphone_peak() == 101 && h2.take_microphone_peak() == 0
+    assert h2.take_speaker_peak() == 202 && h2.take_speaker_peak() == 0
+    h2.close()
+    assert (try h2.set_microphone_muted(true)) is .Err(_)
+    assert h2.take_error() is .Some((.AudioSession,"original"))
+    RealtimeWebrtcSessionHandle.release(move h2)
+    assert abort.stopped()
+    assert classify(.Failure(.NegotiationTimedOut),.Transport) == ConnectionError.NegotiationTimedOut
+}

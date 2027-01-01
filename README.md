@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood d69b050](https://github.com/lee101/rust2blood/commit/d69b050e3c4fcd2338d6f94540df86a8b59689b6)
+To regenerate the libraries, use [rust2blood 1fa98ed](https://github.com/lee101/rust2blood/commit/1fa98ed7de5f3239fcbd514bc27f1be87d12c720)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -65,6 +65,28 @@ trusted host. Running a command **does not** sandbox it.
 `make pty-parity` compares 22 command launches with the Rust crate and
 exercises two real terminal paths. The regular tests cover pipe pressure,
 signals, descriptor inheritance, resize, cancellation deadlines and cleanup.
+
+## Voice host control on Linux
+
+[codex_realtime_webrtc](crates/codex_realtime_webrtc/) speaks the bounded
+same-build voice protocol. It does **not** bundle the native WebRTC helper
+or GStreamer, open microphones itself, or require a live call for tests.
+The install must contain `codex-resources/voice/bin/codex-voice-host` and
+`codex-resources/voice/lib/libgstreamer-1.0.so.0`. The host rejects symlinked
+helpers and passes only selected audio, network and OS settings.
+
+* For discovery, use `VoiceHost.connect` and `list_devices`, then consume
+  the host with `VoiceHost.close` (or `release` if negotiation failed).
+* Keep a `VoiceCall` across attempts. Pass a fresh `Abort` per session to
+  `RealtimeWebrtcSession.start_in` with the installed package and build
+  commit. Run `s.driver.drive()` on a scoped worker before submitting the
+  SDP answer. Read peaks and any classified error through `s.handle`.
+  Close the handle, join the worker, then release the session, call and
+  abort token. See [the driver](tools/voice_exchange.blood.in).
+* `make voice-parity` runs the Blood driver against both a local scripted
+  peer and the Rust integration-test helper. It checks call lock takeover,
+  device discovery, startup, control ordering, meters, error handling,
+  cancellation and child reaping. This tests signaling, not audio quality.
 
 ## Plugin IPC on Linux
 
@@ -1251,7 +1273,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach d69b050e3c4fcd2338d6f94540df86a8b59689b6
+git -C ../rust2blood checkout --detach 1fa98ed7de5f3239fcbd514bc27f1be87d12c720
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1924,7 +1946,7 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [81 of 182 packages](PORTS.md) pass the standalone
+reference checkout, [82 of 182 packages](PORTS.md) pass the standalone
 audit. The inventory links every translated package to its checked-in
 Blood implementation and records why each remaining package was rejected.
 Libraries live under `crates/`. Native adapters under `bindings/` include

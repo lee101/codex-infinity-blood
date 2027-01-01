@@ -1,0 +1,121 @@
+namespace consumer
+
+priv const COMMIT:str = "0123456789abcdef0123456789abcdef01234567"
+priv fn layout(root:str) -> codex_install_context.CodexPackageLayout {
+    codex_install_context.CodexPackageLayout {
+        package_dir:root.clone(), bin_dir:std.path.join(root,"bin"), resources_dir:.None, path_dir:.None,
+    }
+}
+priv fn discover(root:str) -> u8
+    needs { codex_utils_pty.Linux, std.sys.Env, std.sys.Clock, std.sys.Fs, std.sys.Process }
+    fails { codex_realtime_webrtc.VoiceError }
+{
+    let host = codex_realtime_webrtc.VoiceHost.connect(layout(root),COMMIT)?
+    let devices = host.list_devices(.Input) catch { e => {
+        codex_realtime_webrtc.VoiceHost.release(move host)
+        fail move e
+    } }
+    codex_realtime_webrtc.VoiceHost.close(move host)?
+    if devices.len() != 1 || !devices[0].is_default || devices[0].channels != 16 || devices[0].name != "Interface" { return 12 }
+    0
+}
+priv fn wait_file(path:str) -> bool needs { std.sys.Clock, std.sys.Fs } {
+    let start = std.sys.Clock.now()
+    while std.sys.Clock.now()-start < 3000000000 {
+        if (try std.sys.Fs.stat(path)) is .Ok(_) { return true }
+        std.sys.Clock.sleep(std.time.millis(5))
+    }
+    false
+}
+priv fn session(root:str, mode:str, abort:codex_realtime_webrtc.Abort)
+    -> u8 needs { codex_utils_pty.Linux, std.sys.Env, std.sys.Clock, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+{
+    let call = codex_realtime_webrtc.VoiceCall.new(std.path.join(root,"voice.lock"))
+    defer codex_realtime_webrtc.VoiceCall.release(move call)
+    if mode == "owner" {
+        call.claim(abort) catch { _ => return 30 }
+        std.sys.Fs.write(std.path.join(root,"owner"),[]) catch { _ => return 31 }
+        if call.takeover_requested(abort) ?? false { return 0 }
+        return 32
+    }
+    let channel = codex_realtime_webrtc.ChannelNumber.new(2) catch { _ => return 13 }
+    let selection = codex_realtime_webrtc.AudioDeviceSelection { microphone:.Some("Interface"), channel:.Some([channel]) }
+    let s = codex_realtime_webrtc.RealtimeWebrtcSession.start_in(layout(root),COMMIT,abort,selection,call) catch { e => {
+        if mode == "fail-init" && e is .RuntimeInitialization { return 0 }
+        if mode == "cancel" && abort.stopped() { return 0 }
+        if mode == "symlink" && e is .HelperStartup { return 0 }
+        return 14
+    } }
+    if mode == "drop" {
+        let driver = move s.driver
+        scope {
+            let worker = fork { driver.drive() }
+            codex_realtime_webrtc.RealtimeWebrtcSessionHandle.release(move s.handle)
+            std.tasks.Task.join_ok(move worker)
+        }
+        codex_realtime_webrtc.SessionDriver.release(move driver)
+        return 0
+    }
+    defer codex_realtime_webrtc.StartedRealtimeWebrtcSession.release(move s)
+    if s.offer_sdp != "synthetic-offer" || s.debug().contains("synthetic") { return 15 }
+    let code = 16u8
+    scope {
+        let worker = fork { s.driver.drive() }
+        let answer = fork { try s.handle.apply_answer_sdp_with_bootstrap("synthetic-answer",
+            codex_realtime_webrtc.CallBootstrap.new("thread-1","voice")) }
+        if wait_file(std.path.join(root,"answer")) {
+            let _ = try s.handle.set_microphone_muted(true)
+            s.handle.set_speaker_suppressed(true)
+        }
+        let _ = try std.sys.Fs.write(std.path.join(root,"release"),[])
+        let result = std.tasks.Task.join_ok(move answer)
+        if mode == "fail-devices" {
+            if result is .Err(.AudioDevices) && s.handle.take_error() is .None { code = 0 }
+        } else if mode == "negotiate" {
+            if result is .Err(.NegotiationTimedOut) { code = 0 }
+        } else if result is .Ok(_) {
+            let _ = try s.handle.set_microphone_muted(false)
+            let start = std.sys.Clock.now()
+            while std.sys.Clock.now()-start < 3000000000 {
+                if s.handle.take_microphone_peak() == 123 && s.handle.take_speaker_peak() == 456 {
+                    code = 17
+                    break
+                }
+                std.sys.Clock.sleep(std.time.millis(10))
+            }
+            let _ = try std.sys.Fs.write(std.path.join(root,"exit"),[])
+            while std.sys.Clock.now()-start < 5000000000 {
+                if s.handle.take_error() is .Some((.AudioSession,summary)) {
+                    if code == 17 && !summary.contains("synthetic") { code = 0 }
+                    break
+                }
+                std.sys.Clock.sleep(std.time.millis(10))
+            }
+        }
+        s.handle.close()
+        std.tasks.Task.join_ok(move worker)
+    }
+    code
+}
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Fs } {
+    let args = std.os.args()
+    if args.len() != 2 { return 1 }
+    provide { codex_utils_pty.Linux, std.tasks.PoolTasks } {
+        if args[0] == "devices" { return discover(args[1]) ?? 11 }
+        let abort = codex_realtime_webrtc.Abort.new()
+        defer codex_realtime_webrtc.Abort.release(move abort)
+        if args[0] == "cancel" {
+            let result = 18u8
+            scope {
+                let worker = fork {
+                    let _ = wait_file(std.path.join(args[1],"initializing"))
+                    abort.stop()
+                }
+                result = session(args[1],args[0],abort)
+                std.tasks.Task.join_ok(move worker)
+            }
+            return result
+        }
+        session(args[1],args[0],abort)
+    }
+}

@@ -1,8 +1,8 @@
 # Cargo workspace port status
 
-**81 of 182** packages passed the standalone translation and link audit. **101** still need work. A passing translation does not prove runtime equivalence.
+**82 of 182** packages passed the standalone translation and link audit. **100** still need work. A passing translation does not prove runtime equivalence.
 
-Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood d69b050e3c](https://github.com/lee101/rust2blood/tree/d69b050e3c4fcd2338d6f94540df86a8b59689b6)
+Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 1fa98ed7de](https://github.com/lee101/rust2blood/tree/1fa98ed7de5f3239fcbd514bc27f1be87d12c720)
 
 Rebuild this snapshot with `make port-status`. The audit uses the OpenSSL adapter. It checks Cargo membership, portable sources, linking and a TLS runtime probe.
 
@@ -71,6 +71,7 @@ Counts show how many package reports name each dependency, not how many will pas
 - [`codex-plugin-host`](crates/codex_plugin_host/)
 - [`codex-process-hardening`](crates/codex_process_hardening/)
 - [`codex-protocol-test-support`](crates/codex_protocol_test_support/)
+- [`codex-realtime-webrtc`](crates/codex_realtime_webrtc/)
 - [`codex-response-debug-context`](crates/codex_response_debug_context/)
 - [`codex-terminal-detection`](crates/codex_terminal_detection/)
 - [`codex-thread-context-ids`](crates/codex_thread_context_ids/)
@@ -191,7 +192,6 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-prompts` | codex-git-utils, codex-guardian-context, codex-protocol |
 | [`codex-protocol`](crates/codex_protocol/) | External dependencies |
 | `codex-queue-extension` | codex-core, codex-extension-api, codex-protocol, codex-thread-store |
-| `codex-realtime-webrtc` | External dependencies |
 | `codex-responses-api-proxy` | External dependencies |
 | `codex-rmcp-client` | codex-api, codex-config, codex-exec-server, codex-network-proxy, codex-otel, codex-protocol, codex-secrets |
 | `codex-rollout` | codex-git-utils, codex-history, codex-otel, codex-protocol, codex-state |
@@ -209,11 +209,11 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-thread-manager-sample` | codex-core-api |
 | `codex-thread-store` | codex-app-server-protocol, codex-git-utils, codex-otel, codex-protocol, codex-rollout, codex-state |
 | `codex-tools` | codex-code-mode, codex-features, codex-file-system, codex-protocol |
-| `codex-tui` | codex-api, codex-app-server-client, codex-app-server-daemon, codex-app-server-protocol, codex-arg0, codex-backend-client, codex-cloud-config, codex-config, codex-connectors, codex-core-plugins, codex-exec-server, codex-features, codex-feedback, codex-git-utils, codex-history, codex-login, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-otel, codex-prompts, codex-protocol, codex-realtime-webrtc, codex-rollout, codex-sandboxing, codex-shell-command, codex-skills, codex-state, codex-statsig, codex-thread-store, codex-utils-cli, codex-windows-sandbox, codex-worktree |
+| `codex-tui` | codex-api, codex-app-server-client, codex-app-server-daemon, codex-app-server-protocol, codex-arg0, codex-backend-client, codex-cloud-config, codex-config, codex-connectors, codex-core-plugins, codex-exec-server, codex-features, codex-feedback, codex-git-utils, codex-history, codex-login, codex-model-provider, codex-model-provider-info, codex-models-manager, codex-otel, codex-prompts, codex-protocol, codex-rollout, codex-sandboxing, codex-shell-command, codex-skills, codex-state, codex-statsig, codex-thread-store, codex-utils-cli, codex-windows-sandbox, codex-worktree |
 | `codex-utils-audio` | codex-protocol |
 | `codex-utils-cli` | codex-protocol, codex-shell-command |
 | `codex-v8-poc` | External dependencies |
-| `codex-voice-host` | codex-realtime-webrtc |
+| `codex-voice-host` | External dependencies |
 | `codex-web-search-extension` | codex-api, codex-core, codex-extension-api, codex-login, codex-model-provider, codex-model-provider-info, codex-protocol, codex-tools |
 | `codex-windows-sandbox` | unsupported custom build script |
 | `codex-windows-sandbox-service` | codex-cloud-config, codex-config, codex-core, codex-windows-sandbox |

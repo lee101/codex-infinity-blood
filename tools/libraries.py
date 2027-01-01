@@ -25,6 +25,7 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-realtime-webrtc",
     "codex-plugin-host",
     "codex-utils-pty",
     "codex-file-search",
@@ -215,6 +216,8 @@ def libraries(root, compiler):
 
 
 def caps_for(namespace):
+    if namespace == "codex_realtime_webrtc":
+        return "[.Clock, .Env, .Fs, .Process, .Scheduler, .Stdio]"
     if namespace == "codex_plugin_host":
         return "[.Clock, .Env, .Fs, .Net, .Process, .Scheduler, .Stdio]"
     if namespace == "codex_utils_pty":
