@@ -105,6 +105,69 @@ def hook_cases():
         yield "hook", [{"hookRunId": run_id, "text": text}, {"hookRunId": "two", "text": "more"}]
 
 
+def permission_cases():
+    def rule(name, mode, sub=None, skip=False):
+        if name == "glob":
+            path = dict(type="glob_pattern", pattern=sub)
+        elif name == "path":
+            path = dict(type="path", path=sub)
+        else:
+            path = dict(type="special", value={"kind": name})
+            if sub is not None:
+                path["value"]["subpath"] = sub
+        return dict(path=path, access=mode, **({"missing_path_behavior": "skip"} if skip else {}))
+
+    root = rule("root", "read")
+    write = rule("project_roots", "write")
+    patterns = [
+        "secret", "*/secret", "**/secret", "s?cret", "*/**/[a-z]*", "[!0-9]*",
+        "*.log", "**/*.log", "{secret,*.log}", "{secret,{alpha,beta}}", "{,secret,}",
+        "**/x/**", "[abc", "[z-a]", "{unclosed", "unopened}", "bad\\", "x/*.txt",
+        "codex-project-roots://**/secret", "codex-project-roots://../outside",
+        "~/**/secret", "~/report", "~\\report", "*.LOG", "log[0-9].txt",
+    ]
+    for win in [False, True]:
+        base = "file:///C:" if win else "file://"
+        cwd = base + "/work"
+        targets = [base + s for s in (
+            "/", "/.git", "/work", "/workshop", "/work/secret", "/work/x",
+            "/work/.git/config", "/work/.aws/auth", "/work/x/secret", "/work/x/one.log",
+            "/work/x/c.txt", "/work/demo.LOG", "/work/log3.txt", "/other/secret",
+            "/tmp/file", "/home/report", "/cache", "/outside",
+        )]
+        targets.append("file:///else" if win else "file:///D:/else")
+        literal = "C:\\work\\secret" if win else "/work/secret"
+        paths = ["project_roots", "tmpdir", "slash_tmp", "minimal", "root"]
+        variants = [rule(name, access) for name in paths for access in ("read", "write", "deny")]
+        variants += [rule("path", mode, literal) for mode in ("read", "write", "deny")]
+        project = [rule("project_roots", mode, path, skip) for mode, path, skip in itertools.product(
+            ["read", "write", "deny"], ["secret", "x", ".git", ".aws", "../outside", "~/secret"], [True, False]
+        )]
+        globs = [rule("glob", "deny", pattern) for pattern in patterns]
+        special = [rule("path", "write", p) for p in ["/", "/tmp", "C:\\", "C:\\work"]]
+        cases = [[], [root], [root, write], [write, root, rule("root", "deny")]]
+        cases += [[root, write, item] for item in variants + globs + project + special]
+        rng = random.Random(94)
+        pool = variants + globs + project + special
+        for _ in range(135):
+            cases.append(rng.sample(pool, rng.randrange(1, 7)))
+        for i, entries in enumerate(cases):
+            policy = {"kind": "restricted", "entries": entries, "glob_scan_max_depth": 3}
+            case = dict(cwd=cwd, roots=[cwd, base + "/other"], home=base + "/home",
+                        temp=[base + "/cache"], policy=policy, targets=targets)
+            yield case
+            if i % 4 == 0:
+                yield dict(case, roots=[], temp=None, home=None)
+        for kind in ("unrestricted", "external-sandbox"):
+            yield dict(case, policy={"kind": kind})
+    for path in [
+        "C:\\", r"C:\x\**\*.log", r"\\server\share\folder\?", "*/log", "/foo/[a]", "x",
+        "C:/x/*", "/x", r"\*", "", "sub/a/**", r"C:\log\*\**\a", r"\\server\share\*.txt",
+    ]:
+        for depth in [None, 0, 1, 8]:
+            yield [path, depth]
+
+
 def shell_output_cases():
     yield b""
     yield b"\x93\x94 test \x96 dash"
@@ -149,6 +212,8 @@ def shell_output_cases():
 
 
 def cases():
+    for obj in permission_cases():
+        yield ("permissions" if isinstance(obj, dict) else "windows_scan"), obj
     for raw in shell_output_cases():
         yield "shell_output", list(raw)
     seeds = {name: payload for name, (_, payload) in catalog().items()}
@@ -321,8 +386,8 @@ def differences(rust, blood):
 def main(stage, root, compiler):
     rust = stage / "oracle"
     source = Path(__file__).resolve().with_name("protocol_behavior_oracle.rs")
-    compile_oracle(root, ["codex-protocol"], source, rust, extra=("serde", "serde_json"))
-    blood = build_consumer(stage / "consumer", compiler, "protocol_behavior_consumer.blood.in", "codex_protocol")
+    compile_oracle(root, ["codex-protocol"], source, rust, extra=("serde", "serde_json", "codex-utils-path-uri"))
+    blood = build_consumer(stage / "consumer", compiler, "protocol_behavior_consumer.blood.in", "codex_protocol", "codex_utils_path_uri")
     failures, total, counts = differences(rust, blood)
     if failures:
         for row, want, got in failures[:8]:

@@ -370,12 +370,6 @@ pub struct ReadDenyMatcher {
     pub prepared:PreparedReadDenyMatcher
 }
 
-pub struct PreparedReadDenyMatcher {
-    pub denied_roots:Vec<codex_utils_path_uri.PathUri>
-    pub deny_globs:Vec<str>
-    pub invalid_pattern:bool
-}
-
 @derive(std.Eq)
 pub enum FileSystemPath {
     Path { path:codex_utils_path_uri.PathUri },

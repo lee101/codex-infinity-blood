@@ -254,6 +254,71 @@ fn failure_case(label: &str) -> Value {
         get_error_message_ui(&error)
     ])
 }
+#[derive(Deserialize)]
+struct Files {
+    cwd: codex_utils_path_uri::PathUri,
+    roots: Vec<codex_utils_path_uri::PathUri>,
+    home: Option<codex_utils_path_uri::PathUri>,
+    temp: Option<Vec<codex_utils_path_uri::PathUri>>,
+    targets: Vec<codex_utils_path_uri::PathUri>,
+    policy: codex_protocol::permissions::RawFileSystemSandboxPolicy,
+}
+
+fn permissions(f: Files) -> Value {
+    use codex_protocol::permissions::*;
+    let ctx = FileSystemSandboxPolicyContext {
+        cwd: &f.cwd,
+        workspace_roots: &f.roots,
+        user_home_dir: f.home.as_ref(),
+        temporary_directories: f.temp.as_deref(),
+    };
+    let Ok(fs) = FileSystemSandboxPolicy::try_from(f.policy) else {
+        return Value::Null;
+    };
+    let conv = f.cwd.infer_path_convention();
+    let deny = ReadDenyMatcher::from_context(&fs, &ctx);
+    let read = fs.read_path_matcher(&ctx);
+    let approved = fs.for_approved_command(&ctx);
+    let materialized = fs
+        .clone()
+        .materialize_project_roots_with_path_uris(&f.roots);
+    let access = f
+        .targets
+        .iter()
+        .map(|path| {
+            json!([
+                fs.resolve_access(path, &ctx),
+                fs.can_write_path(path, &ctx),
+                read(path),
+                deny.as_ref()
+                    .is_some_and(|m| m.is_read_denied_uri(path, &ctx)),
+                approved.can_write_path(path, &ctx),
+                materialized.can_write_path(path, &ctx)
+            ])
+        })
+        .collect::<Vec<_>>();
+    let flags = [
+        grants_root_write(&fs.entries),
+        fs.include_platform_defaults(),
+        fs.has_full_disk_read_access_for_convention(conv),
+        fs.has_full_disk_write_access_with_context(&ctx),
+        fs.has_denied_read_restrictions_for_convention(conv),
+        fs.has_configured_writable_roots(&ctx),
+        ReadDenyMatcher::try_new_with_context(&fs, &ctx).is_ok(),
+        approved.validate_managed_deny_read(&fs, &ctx).is_ok(),
+    ];
+    json!([
+        file_system_root(&ctx),
+        flags,
+        fs.resolved_entries(&ctx),
+        fs.get_unreadable_roots_with_context(&ctx).ok(),
+        fs.get_unreadable_globs_with_context(&ctx).ok(),
+        RawFileSystemSandboxPolicy::try_from(materialized).ok(),
+        RawFileSystemSandboxPolicy::try_from(approved).ok(),
+        access
+    ])
+}
+
 fn run(op: &str, input: &str) -> serde_json::Result<Value> {
     Ok(match op {
         "error" => failure_case(serde_json::from_str(input)?),
@@ -275,6 +340,12 @@ fn run(op: &str, input: &str) -> serde_json::Result<Value> {
                 )?)),
             };
             json!(info.to_string())
+        }
+        "permissions" => permissions(serde_json::from_str(input)?),
+        "windows_scan" => {
+            let (pattern, depth): (String, Option<usize>) = serde_json::from_str(input)?;
+            let scan = codex_protocol::permissions::windows_deny_read_glob_scan(&pattern, depth);
+            json!([scan.root, scan.pattern_suffix, scan.max_depth])
         }
         "shell_output" => {
             let raw = codex_protocol::exec_output::StreamOutput {

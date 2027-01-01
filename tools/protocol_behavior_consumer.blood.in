@@ -131,6 +131,56 @@ priv fn failure_case(label:str) -> str needs { std.sys.Clock, std.sys.Random } {
         encode(error.requires_http_fallback()),encode(retry is .Some(_)),encode(error.to_error_event(.Some("test"))),
         encode(codex_protocol.get_error_message_ui(error))])
 }
+@derive(std.Json)
+priv struct Files {
+    cwd:codex_utils_path_uri.PathUri,
+    roots:Vec<codex_utils_path_uri.PathUri>,
+    home:Option<codex_utils_path_uri.PathUri>,
+    temp:Option<Vec<codex_utils_path_uri.PathUri>>,
+    targets:Vec<codex_utils_path_uri.PathUri>,
+    policy:codex_protocol.RawFileSystemSandboxPolicy,
+}
+
+priv fn policy_wire(fs:codex_protocol.FileSystemSandboxPolicy) -> str {
+    let raw = fs.to_raw() catch { _ => { return "null" } }
+    encode(raw)
+}
+
+priv fn permissions(f:Files) -> str {
+    let ctx = codex_protocol.FileSystemSandboxPolicyContext {
+        cwd:f.cwd.clone(), workspace_roots:f.roots.clone(),
+        user_home_dir:f.home.clone(), temporary_directories:f.temp.clone(),
+    }
+    let fs = f.policy.resolve() catch { _ => { return "null" } }
+    let conv = f.cwd.infer_path_convention()
+    let deny = codex_protocol.ReadDenyMatcher.from_context(fs,ctx)
+    let read = fs.read_path_matcher(ctx)
+    let approved = fs.for_approved_command(ctx)
+    let materialized = fs.materialize_project_roots_with_path_uris(f.roots)
+    let access = Vec.new<str>()
+    for path in f.targets {
+        let denied = if deny is .Some(matcher) { matcher.is_read_denied_uri(path,ctx) } else { false }
+        access.push(pack([
+            encode(fs.resolve_access(path,ctx)), encode(fs.can_write_path(path,ctx)),
+            encode(read.can_read_path(path)), encode(denied), encode(approved.can_write_path(path,ctx)),
+            encode(materialized.can_write_path(path,ctx)),
+        ]))
+    }
+    let flags = pack([
+        encode(codex_protocol.grants_root_write(fs.entries)), encode(fs.include_platform_defaults()),
+        encode(fs.has_full_disk_read_access_for_convention(conv)), encode(fs.has_full_disk_write_access_with_context(ctx)),
+        encode(fs.has_denied_read_restrictions_for_convention(conv)), encode(fs.has_configured_writable_roots(ctx)),
+        encode((try codex_protocol.ReadDenyMatcher.try_new_with_context(fs,ctx)) is .Ok(_)),
+        encode((try approved.validate_managed_deny_read(fs,ctx)) is .Ok(_)),
+    ])
+    let resolved = Vec.new<str>()
+    for (path,mode) in fs.resolved_entries(ctx) { resolved.push(pack([encode(path),encode(mode)])) }
+    let roots = match try fs.get_unreadable_roots_with_context(ctx) { .Ok(list) => encode(list), .Err(_) => "null" }
+    let globs = match try fs.get_unreadable_globs_with_context(ctx) { .Ok(list) => encode(list), .Err(_) => "null" }
+    pack([encode(codex_protocol.file_system_root(ctx)),flags,pack(resolved),roots,globs,
+          policy_wire(materialized),policy_wire(approved),pack(access)])
+}
+
 priv fn run(op:str, data:str) -> str needs { std.sys.Clock, std.sys.Random, std.sys.Env } fails { std.json.Bad } {
     match op {
         "error" => failure_case(std.json.decode<str>(data)?),
@@ -144,6 +194,15 @@ priv fn run(op:str, data:str) -> str needs { std.sys.Clock, std.sys.Random, std.
                 rate_limit_reached_type:std.json.decode<Option<codex_protocol.RateLimitReachedType>>(fields[3].encode())?,
             }
             encode(std.text.show(limit))
+        },
+        "permissions" => permissions(std.json.decode<Files>(data)?),
+        "windows_scan" => {
+            let fields = std.json.decode<Vec<std.json.Value>>(data)?
+            assert fields.len() == 2
+            let pattern = std.json.decode<str>(fields[0].encode())?
+            let depth = std.json.decode<Option<u64>>(fields[1].encode())?
+            let scan = codex_protocol.windows_deny_read_glob_scan(pattern,depth)
+            pack([encode(scan.root), encode(scan.pattern_suffix), encode(scan.max_depth)])
         },
         "shell_output" => {
             let raw = codex_protocol.StreamOutput<Vec<u8>> {

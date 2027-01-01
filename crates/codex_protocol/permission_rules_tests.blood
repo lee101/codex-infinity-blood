@@ -1,0 +1,98 @@
+namespace codex_protocol
+
+priv fn permission_ctx() -> FileSystemSandboxPolicyContext fails { codex_utils_path_uri.PathUriParseError } {
+    let cwd = codex_utils_path_uri.PathUri.parse("file:///work")?
+    FileSystemSandboxPolicyContext {
+        cwd:cwd.clone(), workspace_roots:[move cwd,codex_utils_path_uri.PathUri.parse("file:///other")?],
+        user_home_dir:.Some(codex_utils_path_uri.PathUri.parse("file:///home/user")?), temporary_directories:.Some([]),
+    }
+}
+priv fn project_rule(access:FileSystemAccessMode, name:str) -> FileSystemSandboxEntry {
+    FileSystemSandboxEntry.new(.Special { value:.ProjectRoots { subpath:.Some(name.clone()) } },access)
+}
+
+test "path grants use component boundaries, specificity and conservative tie breaking" {
+    let fs = FileSystemSandboxPolicy.read_only()
+    let ctx = permission_ctx()?
+    let path = codex_utils_path_uri.PathUri.parse("file:///work/x/nested")?
+    fs.entries.push(project_rule(.Read,"x"))
+    fs.entries.push(project_rule(.Write,"x"))
+    assert fs.can_write_path(path,ctx)
+    assert fs.can_write_path(codex_utils_path_uri.PathUri.parse("file:///other/x")?,ctx)
+    assert !fs.can_write_path(codex_utils_path_uri.PathUri.parse("file:///work/xyz")?,ctx)
+    fs.entries.push(project_rule(.Deny,"x"))
+    assert fs.resolve_access(path,ctx) == .Deny
+    assert !fs.has_full_disk_read_access()
+    fs.entries.push(project_rule(.Write,"x/nested"))
+    assert fs.resolve_access(path,ctx) == .Write
+    assert !fs.read_path_matcher(ctx).can_read_path(path)
+    assert !fs.can_write_path(codex_utils_path_uri.PathUri.parse("file:///D:/work/x/nested")?,ctx)
+}
+test "materialization cannot let a relative project grant escape its root" {
+    let ctx = permission_ctx()?
+    let fs = FileSystemSandboxPolicy.restricted([project_rule(.Write,"../outside"), project_rule(.Read,"/absolute")])
+    let policy = fs.materialize_project_roots_with_path_uris(ctx.workspace_roots)
+    assert policy.entries.len() == 2
+    for entry in policy.entries { assert entry.access == .Deny }
+    assert !policy.can_write_path(codex_utils_path_uri.PathUri.parse("file:///outside")?,ctx)
+    fs.entries.push(project_rule(.Deny,"~/secret"))
+    assert fs.materialize_project_roots_with_path_uris(ctx.workspace_roots).entries.is_empty()
+    assert fs.for_approved_command(ctx) == fs
+}
+
+test "inherited restrictions persist across grants and approvals" {
+    let ctx = permission_ctx()?
+    let fs = FileSystemSandboxPolicy.restricted([project_rule(.Deny,"secret")])
+    let allowed = FileSystemSandboxPolicy.unrestricted()
+    allowed.preserve_deny_read_restrictions_from(fs)
+    allowed.preserve_deny_read_restrictions_from(fs)
+    assert allowed.entries.len() == 2 && !allowed.has_full_disk_write_access()
+    let approved = fs.for_approved_command(ctx)
+    assert !approved.can_write_path(codex_utils_path_uri.PathUri.parse("file:///other/secret")?,ctx)
+    assert approved.can_write_path(codex_utils_path_uri.PathUri.parse("file:///work/okay")?,ctx)
+    let unsafe_policy = fs.clone()
+    unsafe_policy.entries.push(FileSystemSandboxEntry.new(.Path { path:codex_utils_path_uri.PathUri.parse("file:///work/secret/nested")? },.Read))
+    let validator = DenyReadValidator.new(fs,ctx)?
+    assert (try validator.validate(unsafe_policy,ctx)) is .Err(.ReadablePath(_))
+    assert (try validator.validate(FileSystemSandboxPolicy.read_only(),ctx)) is .Err(.MissingRequiredDeny)
+    validator.validate(fs,ctx)?
+}
+
+test "protected metadata requires a grant inside the protected path" {
+    let ctx = permission_ctx()?
+    let fs = FileSystemSandboxPolicy.restricted([FileSystemSandboxEntry.new(.Special { value:.ProjectRoots { subpath:.None } },.Write)])
+    let config = codex_utils_path_uri.PathUri.parse("file:///work/.git/config")?
+    assert fs.can_write_path(codex_utils_path_uri.PathUri.parse("file:///work/.gitignore")?,ctx)
+    assert fs.resolve_access(config,ctx) == .Write && !fs.can_write_path(config,ctx)
+    fs.entries.push(project_rule(.Write,".git/config"))
+    assert fs.can_write_path(config,ctx)
+    assert !fs.can_write_path(codex_utils_path_uri.PathUri.parse("file:///work/.git/HEAD")?,ctx)
+    assert !fs.can_write_path(codex_utils_path_uri.PathUri.parse("file:///work/.codex/config.toml")?,ctx)
+}
+
+test "read deny globs are anchored, byte-oriented, and fail closed" {
+    let fs = FileSystemSandboxPolicy.read_only()
+    fs.entries.push(FileSystemSandboxEntry.new(.GlobPattern { pattern:"**/{secret,key[0-9].?}" },.Deny))
+    fs.entries.push(FileSystemSandboxEntry.new(.GlobPattern { pattern:"~/private/*" },.Deny))
+    let ctx = permission_ctx()?
+    let read = fs.read_path_matcher(ctx)
+    assert !read.can_read_path(codex_utils_path_uri.PathUri.parse("file:///work/secret")?)
+    assert !read.can_read_path(codex_utils_path_uri.PathUri.parse("file:///work/%FF/key2.x")?)
+    assert read.can_read_path(codex_utils_path_uri.PathUri.parse("file:///work/key2.xx")?)
+    assert read.can_read_path(codex_utils_path_uri.PathUri.parse("file:///work/notsecret")?)
+    assert !read.can_read_path(codex_utils_path_uri.PathUri.parse("file:///home/user/private/notes")?)
+    assert read.can_read_path(codex_utils_path_uri.PathUri.parse("file:///home/user/private/log/a")?)
+    fs.entries.push(FileSystemSandboxEntry.new(.GlobPattern { pattern:"[z-a]" },.Deny))
+    assert (try ReadDenyMatcher.try_new_with_context(fs,ctx)) is .Err(_)
+    assert !fs.read_path_matcher(ctx).can_read_path(codex_utils_path_uri.PathUri.parse("file:///work/innocent")?)
+    assert fs.for_approved_command(ctx) == fs
+}
+test "Windows glob scans keep drive roots and normalize separators" {
+    let scan = windows_deny_read_glob_scan("C:\\*.LOG",.Some(3))
+    assert scan.root == "C:\\" && scan.pattern_suffix == "*.LOG" && scan.max_depth == .Some(1)
+    let nested = windows_deny_read_glob_scan("C:\\work\\**\\*",.None)
+    assert nested.root == "C:\\work" && nested.max_depth is .None
+    let program = compile_deny_pattern("C:\\work\\**\\[A-Z]*.LOG",.Windows)?
+    assert deny_pattern_matches(program,b"c:/Work/Dir/test.log")
+    assert !deny_pattern_matches(program,b"c:/Work/Dir/7.log")
+}

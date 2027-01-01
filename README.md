@@ -243,6 +243,11 @@ multibyte input, UTF-16 byte-order marks and malformed command output.
   ranks encodings without a domain hint, as the Rust shell decoder does.
   This is a best-effort display conversion, not a lossless binary codec.
 
+* For executor-reported paths use `FileSystemSandboxPolicy.read_path_matcher(context)`
+  and check each URI with `can_read_path` on the returned matcher. Unlike
+  `resolve_access`, the matcher also enforces deny globs. Validate managed
+  restrictions with `validate_managed_deny_read` before using a selected
+  profile. The policy helpers evaluate rules; they do not install an OS sandbox.
 * Use `CallToolResult.as_function_call_output_payload(.PreserveBoth)` for
   structured and unstructured output together. Encrypted text blocks take
   precedence; raw authentication challenges are not for model input.
