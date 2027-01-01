@@ -1,0 +1,2168 @@
+namespace codex_file_search
+
+@derive(std.Eq)
+pub enum MatchType { File, Directory }
+@derive(std.Eq)
+pub enum IndexUnit { Grapheme, Scalar }
+@derive(std.Eq)
+pub struct FileMatch {
+    pub score: u32
+    pub path: str
+    pub match_type: MatchType
+    pub root: str
+    pub indices: Option<Vec<u32>>
+}
+
+pub fn FileMatch.full_path(hit: FileMatch) -> str { std.path.join(hit.root,hit.path) }
+pub fn file_name_from_path(path: str) -> str { std.path.file_name(path) ?? path.clone() }
+pub fn cmp_by_score_desc_then_path_asc(a: FileMatch, b: FileMatch) -> std.Ordering {
+    if a.score != b.score { return b.score.cmp(a.score) }
+    a.path.cmp(b.path)
+}
+
+pub struct FileSearchResults {
+    pub matches: Vec<FileMatch>
+    pub total_match_count: u64
+}
+
+@derive(std.Eq)
+pub struct FileSearchSnapshot {
+    pub query: str = ""
+    pub matches: Vec<FileMatch> = []
+    pub total_match_count: u64 = 0
+    pub scanned_file_count: u64 = 0
+    pub walk_complete: bool = false
+}
+
+pub struct FileSearchOptions {
+    pub limit: u64 = 20
+    pub exclude: Vec<str> = []
+    pub threads: u64 = 2
+    pub index_unit: Option<IndexUnit> = .None
+    pub respect_gitignore: bool = true
+}
+
+priv struct Entry { root: u64, path: str, kind: MatchType }
+
+@derive(Copy)
+priv struct Hit {
+    index: u64
+    length: u64
+    score: u32
+    raw: u32
+    folder: bool
+}
+priv struct Ranking {
+    best: Vec<Hit> = []
+    folder: Option<Hit> = .None
+    total: u64 = 0
+}
+
+priv fn basename_offset(text: [Glyph]) -> u64 {
+    let i = text.len()
+    while i > 0 && text[i-1].folded != 47 { i -= 1 }
+    i
+}
+
+priv fn better(a: Hit, b: Hit) -> bool {
+    if a.score != b.score { return a.score > b.score }
+    if a.raw != b.raw { return a.raw > b.raw }
+    if a.length != b.length { return a.length < b.length }
+    a.index < b.index
+}
+
+// Keep the worst selected item at the heap root. Only the top K paths and
+// one candidate for the directory bonus survive each scoring batch.
+priv fn retain_hit(mut heap: Vec<Hit>, limit: u64, hit: Hit) {
+    if heap.len() < limit {
+        let i = heap.len()
+        heap.push(hit)
+        while i > 0 {
+            let parent = (i-1)/2
+            if !better(heap[parent],hit) { break }
+            heap.swap(parent,i)
+            i = parent
+        }
+        return
+    }
+    if !better(hit,heap[0]) { return }
+    let i = 0u64
+    while 2*i+1 < heap.len() {
+        let child = 2*i+1
+        if child+1 < heap.len() && better(heap[child],heap[child+1]) { child += 1 }
+        if !better(hit,heap[child]) { break }
+        heap[i] = heap[child]
+        i = child
+    }
+    heap[i] = hit
+}
+
+priv fn consider_folder(mut r: Ranking, hit: Hit) {
+    if r.folder is .Some(old) && !better(hit,old) { return }
+    r.folder = .Some(hit)
+}
+
+priv fn scan_chunk(entries: [Entry], start: u64, pattern: Pattern, limit: u64) -> Ranking {
+    let r = Ranking {}
+    let scratch = Vec.new<u64>()
+    for j in 0..entries.len() {
+        if !possible(entries[j].path,pattern) { continue }
+        let text = glyphs(entries[j].path)
+        let .Some(raw) = match_pattern(text,pattern,mut scratch,false) else { continue }
+        r.total += 1
+        let score = raw
+        let folder = false
+        if pattern.rank_names {
+            let base = basename_offset(text)
+            let exact = text.len()-base == pattern.atoms[0].needle.len()
+            if exact || entries[j].kind is .File {
+                if match_pattern(text[base..text.len()],pattern,mut scratch,false) is .Some(value) {
+                    if entries[j].kind is .Directory { folder = true }
+                    else if exact { score = 196608+value }
+                    else { score = 65536+value }
+                }
+            }
+        }
+        let hit = Hit { index:start+j, length:text.len(), score, raw, folder }
+        if folder { consider_folder(mut r,hit) }
+        retain_hit(mut r.best,limit,hit)
+    }
+    move r
+}
+
+priv fn merge_rank(mut ranking: Ranking, batch: Ranking, limit: u64) {
+    ranking.total += batch.total
+    if batch.folder is .Some(dir) { consider_folder(mut ranking,dir) }
+    for hit in batch.best { retain_hit(mut ranking.best,limit,hit) }
+}
+
+// A one-shot search does not need a reusable index. Compact older
+// batches in walk order to preserve the tie breaker, retaining at most
+// K entries and an exact folder even when it fell below the raw cutoff.
+priv fn compact(mut entries: Vec<Entry>, mut r: Ranking, limit: u64) {
+    let keep = std.mem.take(mut r.best)
+    if r.folder is .Some(folder) { keep.push(folder) }
+    r.folder = .None
+    keep.sort_by { a,b => a.index.cmp(b.index) }
+    let last = entries.len()
+    let next = Vec.new<Entry>()
+    for hit in keep {
+        if hit.index == last { continue }
+        last = hit.index
+        let item = hit
+        item.index = next.len()
+        next.push(entries[last].clone())
+        if item.folder { consider_folder(mut r,item) }
+        retain_hit(mut r.best,limit,item)
+    }
+    entries = move next
+}
+
+priv fn scan(mut ranking: Ranking, entries: [Entry], start: u64, pattern: Pattern, options: FileSearchOptions) needs { std.tasks.Tasks } {
+    let workers = std.num.min(options.threads,(entries.len()+63)/64)
+    if workers <= 1 {
+        let batch = scan_chunk(entries,start,pattern,options.limit)
+        merge_rank(mut ranking,batch,options.limit)
+        return
+    }
+    let chunks = Vec.new<u64>()
+    let width = (entries.len()+workers-1)/workers
+    for i in 0..workers { if i*width < entries.len() { chunks.push(i*width) } }
+    let parts = std.tasks.par_map<u64,Ranking>(chunks,{ offset =>
+        let end = std.num.min(entries.len(),offset+width)
+        scan_chunk(entries[offset..end],start+offset,pattern,options.limit)
+    })
+    for batch in parts { merge_rank(mut ranking,batch,options.limit) }
+}
+
+priv fn highlight(path: str, pattern: Pattern, hit: Hit, unit: IndexUnit) -> Vec<u32> {
+    let text = glyphs(path)
+    let offset = if hit.score != hit.raw { basename_offset(text) } else { 0u64 }
+    let positions = Vec.new<u64>()
+    let score = match_pattern(text[offset..text.len()],pattern,mut positions,true)
+    positions.sort()
+    let out = Vec.new<u32>()
+    let previous = text.len()
+    for pos in positions {
+        let i = offset+pos
+        if i == previous { continue }
+        previous = i
+        if unit is .Scalar {
+            let g = text[i]
+            for j in 0..g.count.to_u64() { out.push(g.start+j.to_u32()) }
+        } else { out.push(i.to_u32()) }
+    }
+    move out
+}
+
+priv fn materialize(r: Ranking, roots: Vec<str>, entries: Vec<Entry>, pattern: Pattern, options: FileSearchOptions) -> Vec<FileMatch> {
+    let selected = r.best.clone()
+    if r.folder is .Some(dir) {
+        // This folder may have fallen below the cutoff before the boost.
+        let boosted = Hit { index:dir.index, length:dir.length, score:131072+dir.raw, raw:dir.raw, folder:true }
+        let found = false
+        for i in 0..selected.len() {
+            if selected[i].index == dir.index { selected[i] = boosted; found = true; break }
+        }
+        if !found { retain_hit(mut selected,options.limit,boosted) }
+    }
+    selected.sort_by { a,b =>
+        if a.index == b.index { std.Ordering.Equal }
+        else if better(a,b) { std.Ordering.Less } else { std.Ordering.Greater }
+    }
+    let out = Vec.new<FileMatch>()
+    for hit in selected {
+        let item = entries[hit.index]
+        let indices: Option<Vec<u32>> = .None
+        if options.index_unit is .Some(unit) { indices = .Some(highlight(item.path,pattern,hit,unit)) }
+        out.push(FileMatch { score:hit.score, path:item.path.clone(), match_type:item.kind.clone(),
+            root:roots[item.root].clone(), indices })
+    }
+    move out
+}
+
+priv enum SearchMode { Fuzzy, Contains, Prefix, Suffix, Exact }
+priv struct Atom {
+    mode: SearchMode
+    negative: bool
+    normalize: bool
+    needle: Vec<std.text.Char>
+}
+priv struct Pattern { atoms: Vec<Atom>, rank_names: bool }
+
+priv fn add_atom(mut atoms: Vec<Atom>, word: str) {
+    let text = word.clone()
+    let negative = text.starts_with("!")
+    if negative || text.starts_with("\\!") { text = text[1..text.len()].clone() }
+    let mode: SearchMode = .Fuzzy
+    if text.starts_with("^") {
+        mode = .Prefix
+        text = text[1..text.len()].clone()
+    } else if text.starts_with("'") {
+        mode = .Contains
+        text = text[1..text.len()].clone()
+    } else if text.starts_with("\\^") || text.starts_with("\\'") {
+        text = text[1..text.len()].clone()
+    }
+    if text.ends_with("\\$$") {
+        text = text[0..text.len()-2].clone()
+        text.push("$$")
+    } else if text.ends_with("$$") {
+        mode = if mode is .Fuzzy { .Suffix } else { .Exact }
+        text = text[0..text.len()-1].clone()
+    }
+    if text.is_empty() { return }
+    if negative && mode is .Fuzzy { mode = .Contains }
+    let needle = Vec.new<std.text.Char>()
+    let normalize = true
+    let at = 0u64
+    while at < text.len() {
+        let c = std.text.fold_char(std.text.decode_char(text,at).c)
+        if search_normalize(c) != c { normalize = false }
+        needle.push(c)
+        at = std.text.next_grapheme(text,at)
+    }
+    atoms.push(Atom { mode, negative, normalize, needle })
+}
+
+priv fn parse_pattern(query: str) -> Pattern {
+    let atoms = Vec.new<Atom>()
+    let word = ""
+    let escaped = false
+    for c in query.chars() {
+        if escaped && c == 32 { word.push(" "); escaped = false; continue }
+        if escaped { word.push("\\") }
+        escaped = c == 92
+        if escaped { continue }
+        if std.text.is_whitespace(c) {
+            add_atom(mut atoms,word)
+            word = ""
+        } else { word.push_scalar(c) }
+    }
+    if escaped { word.push("\\") }
+    add_atom(mut atoms,word)
+    let rank_names = atoms.len() == 1 && atoms[0].mode is .Fuzzy && !atoms[0].negative
+        && !query.contains("/") && !query.contains("\\")
+    Pattern { atoms, rank_names }
+}
+
+// Each cluster contributes its first code point to the matcher, but a
+// scalar highlight covers every code point of the original grapheme.
+@derive(Copy)
+priv struct Glyph { folded: u32, plain: u32, bonus: u32, start: u32, count: u32, kind: Kind, unicode: bool }
+@derive(Copy)
+priv enum Kind { Space, Punctuation, Slash, Lower, Upper, Letter, Digit }
+
+priv fn ascii_kind(c: u32) -> Kind {
+    if c == 47 { return .Slash }
+    if c >= 97 && c <= 122 { return .Lower }
+    if c >= 65 && c <= 90 { return .Upper }
+    if c >= 48 && c <= 57 { return .Digit }
+    if c == 32 || (c >= 9 && c <= 13) { return .Space }
+    .Punctuation
+}
+priv fn classify(c: std.text.Char) -> Kind {
+    if c < 128 { return ascii_kind(c) }
+    if std.text.upper_char(c) != c || search_extra_lower(c) { return .Lower }
+    if std.text.fold_char(c) != c { return .Upper }
+    if std.text.is_alphabetic(c) { return .Letter }
+    if std.text.is_alphanumeric(c) { return .Digit }
+    if std.text.is_whitespace(c) { return .Space }
+    .Punctuation
+}
+
+priv fn word_bonus(prev: Kind, kind: Kind) -> u32 {
+    if kind is .Punctuation || kind is .Space { return 8 }
+    if kind is .Slash { return 0 }
+    if prev is .Slash { return 9 }
+    if prev is .Space || prev is .Punctuation { return 8 }
+    if (prev is .Lower && kind is .Upper) || (kind is .Digit && !(prev is .Digit)) { return 5 }
+    0
+}
+
+// Reject ASCII non-matches before allocating matcher columns or DP rows.
+priv fn possible(text: str, pattern: Pattern) -> bool {
+    if !std.text.is_ascii(text) { return true }
+    for atom in pattern.atoms {
+        if atom.negative { continue }
+        if atom.needle.len() > text.len() { return false }
+        let offset = 0u64
+        for c in atom.needle {
+            while offset < text.len() && std.text.ascii_lower(text.byte(offset)).to_u32() != c { offset += 1 }
+            if offset == text.len() { return false }
+            offset += 1
+        }
+    }
+    true
+}
+
+priv fn glyphs(text: str) -> Vec<Glyph> {
+    let glyphs: Vec<Glyph> = Vec.with_capacity(text.len())
+    let unicode = !std.text.is_ascii(text)
+    let prev: Kind = .Slash
+    if !unicode {
+        for i in 0..text.len() {
+            let c = text.byte(i)
+            let kind = ascii_kind(c.to_u32())
+            let folded = std.text.ascii_lower(c).to_u32()
+            glyphs.push(Glyph { folded, plain:folded, bonus:word_bonus(prev,kind), start:i.to_u32(), count:1, kind, unicode })
+            prev = kind
+        }
+        return move glyphs
+    }
+    let start = 0u32
+    let at = 0u64
+    while at < text.len() {
+        let raw = std.text.decode_char(text,at)
+        let kind = classify(raw.c)
+        let folded = std.text.fold_char(raw.c)
+        let plain = if raw.c < 128 { folded } else { std.text.fold_char(search_normalize(raw.c)) }
+        let end = std.text.next_grapheme(text,at)
+        let count = 1u32
+        at += raw.len
+        while at < end {
+            at += std.text.decode_char(text,at).len
+            count += 1
+        }
+        glyphs.push(Glyph { folded, plain, bonus:word_bonus(prev,kind), start, count, kind, unicode })
+        prev = move kind
+        start += count
+    }
+    move glyphs
+}
+
+priv fn matches_char(g: Glyph, atom: Atom, i: u64) -> bool {
+    if atom.normalize { g.plain == atom.needle[i] } else { g.folded == atom.needle[i] }
+}
+priv fn minus(n: u32, cost: u32) -> u32 { if n < cost { 0 } else { n-cost } }
+priv fn streak(carry: u32, bonus: u32) -> u32 {
+    if bonus >= 8 && bonus > carry { bonus } else { std.num.max<u32>(carry,4) }
+}
+
+priv fn score_run(text: [Glyph], positions: Vec<u64>) -> u32 {
+    if positions.is_empty() { return 0 }
+    let start = positions[0]
+    let carry = text[start].bonus
+    let score = 16u32+2u32*carry
+    for i in 1..positions.len() {
+        let n = positions[i]
+        let bonus = text[n].bonus
+        let gap = n-positions[i-1]-1
+        if gap == 0 {
+            carry = streak(carry,bonus)
+            score += 16 + std.num.max<u32>(bonus,carry)
+        } else {
+            carry = bonus
+            score = minus(score,gap.to_u32()+2)+16+bonus
+        }
+    }
+    score
+}
+
+priv fn contiguous(text: [Glyph], atom: Atom, mut indices: Vec<u64>, collect: bool) -> Option<u32> {
+    let n = atom.needle.len()
+    let left = 0u64
+    let right = text.len()
+    let prefix = atom.mode is .Prefix || atom.mode is .Exact
+    let suffix = atom.mode is .Suffix || atom.mode is .Exact
+    if prefix && !std.text.is_whitespace(atom.needle[0]) {
+        while left < right && text[left].kind is .Space { left += 1 }
+    }
+    if suffix && !std.text.is_whitespace(atom.needle[n-1]) {
+        while left < right && text[right-1].kind is .Space { right -= 1 }
+    }
+    if right-left < n || (prefix && suffix && right-left != n) { return .None }
+    if suffix { left = right-n }
+    let end = if prefix { left+1 } else { right-n+1 }
+    // In Nucleo's Unicode substring scan the boundary class advances
+    // only at a candidate start; a multi-character scan excludes the
+    // last start unless the whole column is an exact match.
+    let unicode_scan = text[0].unicode && !prefix && !suffix && n < text.len()
+    if unicode_scan && n > 1 { end -= 1 }
+    let previous: Option<Kind> = .None
+    let best = 0u32
+    let found = 0u64
+    for start in left..end {
+        let bonus = text[start].bonus
+        if unicode_scan {
+            if !matches_char(text[start],atom,0) { continue }
+            if previous is .Some(last) { bonus = word_bonus(last,text[start].kind) }
+            previous = .Some(text[start].kind)
+        }
+        if best != 0 && 16+2*bonus <= best { continue }
+        let length = 0u64
+        while length < n && matches_char(text[start+length],atom,length) { length += 1 }
+        if length < n { continue }
+        best = 16+2*bonus
+        found = start
+        if bonus >= 8 { break }
+    }
+    if best == 0 { return .None }
+    let carry = text[found].bonus
+    if n > 1 { best = 16+2*carry }
+    if collect { indices.push(found) }
+    for i in 1..n {
+        let bonus = text[found+i].bonus
+        carry = streak(carry,bonus)
+        best += 16+std.num.max<u32>(carry,bonus)
+        if collect { indices.push(found+i) }
+    }
+    .Some(best)
+}
+
+// Bound memory for long paths. Shrink the first full subsequence from
+// the right, then re-scan the shortest containing window from the left.
+priv fn greedy(text: [Glyph], atom: Atom, end: u64, mut indices: Vec<u64>, collect: bool) -> Option<u32> {
+    let i = end
+    let remaining = atom.needle.len()
+    while remaining > 0 && i > 0 {
+        i -= 1
+        if matches_char(text[i],atom,remaining-1) { remaining -= 1 }
+    }
+    let hits = Vec.new<u64>()
+    for at in i..end {
+        if hits.len() < atom.needle.len() && matches_char(text[at],atom,hits.len()) { hits.push(at) }
+    }
+    if hits.len() != atom.needle.len() { return .None }
+    if collect { indices.append_cloned(hits) }
+    .Some(score_run(text,hits))
+}
+
+@derive(Copy)
+priv struct Cell { score: u32 = 0, carry: u32 = 0 }
+
+// Two rolling rows for ranking. Allocate predecessor slots only when
+// materializing highlights for a result that survived the top-k cut.
+priv fn fuzzy(text: [Glyph], atom: Atom, mut indices: Vec<u64>, collect: bool) -> Option<u32> {
+    let n = atom.needle.len()
+    if n > text.len() { return .None }
+    if n == 1 || n == text.len() { return contiguous(text,atom,mut indices,collect) }
+    let first = 0u64
+    let at = 0u64
+    let k = 0u64
+    while at < text.len() && k < n {
+        if matches_char(text[at],atom,k) {
+            if k == 0 { first = at }
+            k += 1
+        }
+        at += 1
+    }
+    if k < n { return .None }
+    let last = text.len()
+    while last > at && !matches_char(text[last-1],atom,n-1) { last -= 1 }
+    if last-first == n { return greedy(text,atom,at,mut indices,collect) }
+    let width = last-first-n+1
+    if last-first > 2048 || width*n > 102400 { return greedy(text,atom,at,mut indices,collect) }
+    let prev: Vec<Cell> = Vec.filled(width,Cell {})
+    let row: Vec<Cell> = Vec.filled(width,Cell {})
+    let steps: Vec<u16> = if collect { Vec.filled(width*n,0u16) } else { [] }
+    for x in 0..width {
+        let item = text[first+x]
+        if matches_char(item,atom,0) { prev[x] = Cell { score:16+2*item.bonus, carry:item.bonus } }
+    }
+    for i in 1..n {
+        let gap = 0u32
+        let origin: Option<u64> = .None
+        for x in 0..width {
+            let item = text[first+i+x]
+            let diagonal = prev[x]
+            let result = Cell {}
+            if matches_char(item,atom,i) && (diagonal.score != 0 || origin is .Some(_)) {
+                let bonus = item.bonus
+                let carry = streak(diagonal.carry,bonus)
+                let together = diagonal.score+std.num.max<u32>(carry,bonus)
+                let split = gap+bonus
+                if diagonal.score != 0 && (together > split || origin is .None) {
+                    result = Cell { score:together+16, carry }
+                    if collect { steps[i*width+x] = x.to_u16() }
+                } else {
+                    result = Cell { score:split+16, carry:bonus }
+                    if collect { steps[i*width+x] = (origin ?? 0).to_u16() }
+                }
+            }
+            row[x] = result
+            gap = minus(gap,1)
+            let begin = minus(diagonal.score,3)
+            if diagonal.score != 0 && (origin is .None || begin > gap) {
+                gap = begin
+                origin = .Some(x)
+            }
+        }
+        std.mem.swap(mut prev,mut row)
+    }
+    let best = 0u64
+    for i in 1..width { if prev[i].score >= prev[best].score { best = i } }
+    if prev[best].score == 0 { return .None }
+    if collect {
+        let x = best
+        let i = n
+        while i > 0 {
+            i -= 1
+            indices.push(first+i+x)
+            x = steps[i*width+x].to_u64()
+        }
+    }
+    .Some(prev[best].score)
+}
+
+priv fn match_pattern(text: [Glyph], pattern: Pattern, mut indices: Vec<u64>, collect: bool) -> Option<u32> {
+    let score = 0u32
+    for atom in pattern.atoms {
+        if atom.needle.len() > text.len() {
+            if atom.negative { continue }
+            return .None
+        }
+        let hit = if atom.mode is .Fuzzy { fuzzy(text,atom,mut indices,collect) }
+            else { contiguous(text,atom,mut indices,collect && !atom.negative) }
+        if atom.negative {
+            if hit is .Some(_) { return .None }
+        } else {
+            let .Some(value) = hit else { return .None }
+            score += value
+        }
+    }
+    .Some(score)
+}
+
+priv enum GlobPart { Literal(u8), Char, Star, Any, Dirs, OneOf(Vec<bool>) }
+priv enum Glob { Literal(str), Suffix(str), Parts(Vec<GlobPart>) }
+priv struct IgnoreRule {
+    base: str
+    priority: u8
+    directories: bool
+    keep: bool
+    basename: bool
+    glob: Glob
+}
+
+priv fn parse_glob(s: str) -> Option<Glob> {
+    if !s.contains("?") && !s.contains("[") && !s.contains("\\") {
+        if !s.contains("*") { return .Some(.Literal(s.clone())) }
+        if s.starts_with("*") && !s[1..s.len()].contains("*") && !s.contains("/") {
+            return .Some(.Suffix(s[1..s.len()].clone()))
+        }
+    }
+    let parts = Vec.new<GlobPart>()
+    let i = 0u64
+    while i < s.len() {
+        let byte = s.byte(i)
+        i += 1
+        if byte == 92 {
+            if i == s.len() { return .None }
+            parts.push(.Literal(s.byte(i)))
+            i += 1
+        } else if byte == 42 {
+            if i < s.len() && s.byte(i) == 42 && (i == 1 || s.byte(i-2) == 47) {
+                if i+1 == s.len() { parts.push(.Any); i += 1; continue }
+                if s.byte(i+1) == 47 { parts.push(.Dirs); i += 2; continue }
+            }
+            parts.push(.Star)
+        } else if byte == 63 { parts.push(.Char) }
+        else if byte == 91 {
+            let neg = i < s.len() && (s.byte(i) == 33 || s.byte(i) == 94)
+            if neg { i += 1 }
+            let first = i
+            let mask = Vec.filled<bool>(256,neg)
+            while i < s.len() && (s.byte(i) != 93 || i == first) {
+                let low = s.byte(i).to_u64()
+                i += 1
+                let high = low
+                if i+1 < s.len() && s.byte(i) == 45 && s.byte(i+1) != 93 {
+                    high = s.byte(i+1).to_u64()
+                    if high < low { return .None }
+                    i += 2
+                }
+                for c in low..high+1 { mask[c] = !neg }
+            }
+            if i == s.len() { return .None }
+            i += 1
+            parts.push(.OneOf(move mask))
+        } else { parts.push(.Literal(byte)) }
+    }
+    .Some(.Parts(move parts))
+}
+
+// One bit per candidate byte offset. No recursive backtracking on globs
+// such as **/*a*a*a*a*b, even for deeply nested directories.
+priv fn glob_matches(glob: Glob, name: str) -> bool {
+    if glob is .Literal(s) { return name == s }
+    if glob is .Suffix(s) { return name.ends_with(s) }
+    let .Parts(parts) = glob else { return false }
+    let state = Vec.filled<bool>(name.len()+1,false)
+    state[0] = true
+    for part in parts {
+        if part is .Star || part is .Any || part is .Dirs {
+            let active = false
+            for i in 0..name.len() {
+                let slash = name.byte(i) == 47
+                active = active || state[i]
+                if part is .Star && slash { active = false }
+                if active && (!(part is .Dirs) || slash) { state[i+1] = true }
+            }
+            continue
+        }
+        let i = name.len()
+        while i > 0 {
+            i -= 1
+            let c = name.byte(i)
+            let yes = false
+            if state[i] {
+                if part is .Char { yes = c != 47 }
+                if part is .Literal(b) { yes = c == b }
+                if part is .OneOf(mask) { yes = mask[c.to_u64()] }
+            }
+            state[i+1] = yes
+        }
+        state[0] = false
+    }
+    state[name.len()]
+}
+
+priv fn alternatives(line: str) -> Option<Vec<str>> {
+    let variants: Vec<str> = [""]
+    let begin = 0u64
+    let i = 0u64
+    let in_class = false
+    let group = false
+    let options = Vec.new<str>()
+    while i < line.len() {
+        let c = line.byte(i)
+        i += 1
+        if c == 92 && i < line.len() { i += 1; continue }
+        if c == 91 { in_class = true }
+        if c == 93 { in_class = false }
+        if in_class { continue }
+        if c == 123 {
+            if group { return .None }
+            group = true
+            for j in 0..variants.len() { variants[j].push(line[begin..i-1]) }
+            begin = i
+        } else if (c == 44 && group) || c == 125 {
+            if !group { return .None }
+            if begin < i-1 { options.push(line[begin..i-1].clone()) }
+            begin = i
+            if c == 125 {
+                if options.len()*variants.len() > 1024 { return .None }
+                if !options.is_empty() {
+                    let expanded = Vec.new<str>()
+                    for start in variants { for opt in options { expanded.push("$start$opt") } }
+                    variants = move expanded
+                    options.clear()
+                }
+                group = false
+            }
+        }
+    }
+    if group { return .None }
+    for j in 0..variants.len() { variants[j].push(line[begin..line.len()]) }
+    .Some(move variants)
+}
+
+priv fn add_rule(mut rules: Vec<IgnoreRule>, line: str, base: str, priority: u8) -> bool {
+    let end = line.len()
+    while end > 0 && (line.byte(end-1) == 13 || line.byte(end-1) == 32 || line.byte(end-1) == 9) {
+        if end > 1 && line.byte(end-2) == 92 { break }
+        end -= 1
+    }
+    if end == 0 || (priority != 5 && line.starts_with("#")) { return true }
+    let keep = priority != 5 && line.starts_with("!")
+    let start = if keep { 1u64 } else { 0u64 }
+    let anchored = start < end && line.byte(start) == 47
+    if anchored { start += 1 }
+    let directories = end > start && line.byte(end-1) == 47
+    if directories { end -= 1 }
+    if end <= start { return true }
+    let body = line[start..end]
+    let basename = !anchored && !body.contains("/")
+    let .Some(patterns) = alternatives(body) else { return false }
+    let old = rules.len()
+    for pattern in patterns {
+        let .Some(glob) = parse_glob(pattern) else { rules.truncate(old); return false }
+        rules.push(IgnoreRule { base:base.clone(), priority, directories, keep, basename, glob })
+    }
+    true
+}
+
+priv fn ignored(rules: Vec<IgnoreRule>, git_start: u64, path: str, name: str, dir: bool) -> bool {
+    let rank = 0u8
+    let skip = false
+    let i = rules.len()
+    while i > 0 {
+        i -= 1
+        let r = rules[i]
+        if rank >= r.priority || (r.directories && !dir) { continue }
+        if (r.priority == 3 || r.priority == 2) && i < git_start { continue }
+        let yes = false
+        if r.basename { yes = glob_matches(r.glob,name) }
+        else if path.starts_with(r.base) { yes = glob_matches(r.glob,path[r.base.len()..path.len()]) }
+        else if r.priority == 5 { yes = glob_matches(r.glob,path) }
+        if yes {
+            rank = r.priority
+            skip = !r.keep
+            if rank == 5 { break }
+        }
+    }
+    skip
+}
+
+priv struct Root {
+    path: str
+    prefix: str
+    nested: bool
+    seen: Set<str>
+}
+priv struct Frame {
+    path: str
+    inode: u64
+    dev: u64
+    entries: Vec<std.sys.DirEntry>
+    restore: u64
+    git_start: u64
+}
+priv struct Walker {
+    roots: Vec<Root>
+    next: u64 = 0
+    frames: Vec<Frame> = []
+    rules: Vec<IgnoreRule>
+    overrides: u64
+    respect: bool
+    global_ignore: str
+}
+
+priv fn with_slash(dir: str) -> str {
+    if dir.ends_with("/") { return dir.clone() }
+    "$dir/"
+}
+
+priv fn ignore_text(path: str) -> str needs { std.sys.Fs } {
+    let raw = std.sys.Fs.read_regular_bounded_nofollow(path,8388608) catch { _ => { return "" } }
+    raw.to_str() ?? ""
+}
+
+priv fn git_global_ignore() -> str needs { std.sys.Env, std.sys.Fs } {
+    let home = std.sys.Env.var_non_empty("HOME") ?? ""
+    let config = std.sys.Env.var_non_empty("XDG_CONFIG_HOME") ?? "$home/.config"
+    let override_path = std.sys.Env.var_non_empty("GIT_CONFIG_GLOBAL")
+    let choices: Vec<str> = if override_path is .Some(path) { [path.clone()] }
+        else { ["$config/git/config","$home/.gitconfig"] }
+    let path = "$config/git/ignore"
+    for file in choices {
+        let core = false
+        let config_text = ignore_text(file)
+        for raw in config_text.split("\n") {
+            let line = raw.trim()
+            if line.starts_with("[") { core = std.text.ascii_lower_str(line) == "[core]"; continue }
+            if !core { continue }
+            let parts = line.split("=")
+            if parts.len() != 2 || std.text.ascii_lower_str(parts[0].trim()) != "excludesfile" { continue }
+            let item = parts[1].trim()
+            path = item.clone()
+            if item.len() >= 2 && item.starts_with("\"") && item.ends_with("\"") { path = item[1..item.len()-1].clone() }
+            if path.starts_with("~/") { path = std.path.join(home,path[2..path.len()].clone()) }
+        }
+    }
+    ignore_text(path)
+}
+
+priv fn new_walker(roots: Vec<str>, options: FileSearchOptions) -> Walker
+    needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError }
+{
+    if roots.is_empty() { fail std.sys.io(.Invalid,"at least one search directory is required") }
+    if options.limit == 0 || options.threads == 0 { fail std.sys.io(.Invalid,"limit and threads must be non-zero") }
+    let descriptors = Vec.new<Root>()
+    let cwd = std.sys.Fs.resolve(".") ?? "."
+    for root in roots {
+        let path = if std.path.is_abs(root) { std.path.normalize(root) } else { std.path.normalize(std.path.join(cwd,root)) }
+        descriptors.push(Root { path:path.clone(), prefix:with_slash(path), nested:false, seen:Set.new<str>() })
+    }
+    for i in 0..descriptors.len() {
+        for j in 0..descriptors.len() {
+            if descriptors[i].path != descriptors[j].path && descriptors[i].path.starts_with(descriptors[j].prefix) {
+                descriptors[i].nested = true
+                break
+            }
+        }
+    }
+    let rules = Vec.new<IgnoreRule>()
+    for exclude in options.exclude {
+        if !add_rule(mut rules,exclude,descriptors[0].prefix,5) { fail std.sys.io(.Invalid,"error parsing glob '!$exclude'") }
+    }
+    let global_ignore = if options.respect_gitignore { git_global_ignore() } else { "" }
+    Walker { roots:move descriptors, overrides:rules.len(), rules:move rules, respect:options.respect_gitignore, global_ignore }
+}
+
+priv fn read_rules(mut rules: Vec<IgnoreRule>, base: str, text: str, priority: u8) {
+    if text.is_empty() { return }
+    for line in text.split("\n") {
+        let _ = add_rule(mut rules,line,base,priority)
+    }
+}
+
+@derive(Copy)
+priv struct RuleFiles { repository: bool, gitignore: bool, ignore: bool }
+priv fn present(entries: Vec<std.sys.DirEntry>) -> RuleFiles {
+    let flags = RuleFiles { repository:false, gitignore:false, ignore:false }
+    for e in entries {
+        if !e.name.starts_with(".") { continue }
+        if e.name == ".git" || e.name == ".jj" { flags.repository = true }
+        if e.name == ".ignore" { flags.ignore = true }
+        if e.name == ".gitignore" { flags.gitignore = true }
+    }
+    flags
+}
+
+priv fn directory_rules(mut walk: Walker, path: str, parent_git: u64, files: RuleFiles) -> u64 needs { std.sys.Fs } {
+    if !walk.respect { return std.u64.MAX }
+    if !files.repository && !files.gitignore && !files.ignore { return parent_git }
+    let git = parent_git
+    let base = with_slash(path)
+    let dotgit = std.path.join(path,".git")
+    if files.repository {
+        git = walk.rules.len()
+        read_rules(mut walk.rules,base,walk.global_ignore,1)
+        let git_dir = dotgit.clone()
+        if (try std.sys.Fs.stat(dotgit)) is .Ok(info) && info.kind is .File {
+            let descriptor = ignore_text(dotgit)
+            if descriptor.starts_with("gitdir: ") { git_dir = std.path.join(path,descriptor[8..descriptor.len()].trim()) }
+        }
+        read_rules(mut walk.rules,base,ignore_text(std.path.join(git_dir,"info/exclude")),2)
+    }
+    if files.gitignore && git != std.u64.MAX { read_rules(mut walk.rules,base,ignore_text(std.path.join(path,".gitignore")),3) }
+    if files.ignore { read_rules(mut walk.rules,base,ignore_text(std.path.join(path,".ignore")),4) }
+    git
+}
+
+priv fn parent_rules(mut walk: Walker, path: str) -> u64 needs { std.sys.Fs } {
+    walk.rules.truncate(walk.overrides)
+    if !walk.respect { return std.u64.MAX }
+    let ancestors = Vec.new<str>()
+    let dir = path.clone()
+    while !dir.is_empty() && dir != "/" && dir != "." {
+        let parent = std.path.parent(dir) catch { _ => { break } }
+        if parent == dir { break }
+        ancestors.push(parent.clone())
+        dir = move parent
+    }
+    let git = std.u64.MAX
+    let i = ancestors.len()
+    while i > 0 {
+        i -= 1
+        let repo = (std.sys.Fs.exists(std.path.join(ancestors[i],".git")) ?? false)
+            || (std.sys.Fs.exists(std.path.join(ancestors[i],".jj")) ?? false)
+        git = directory_rules(mut walk,ancestors[i],git,RuleFiles { repository:repo, gitignore:true, ignore:true })
+    }
+    git
+}
+
+priv fn remember(mut walk: Walker, path: str, dir: bool) -> Option<Entry> {
+    let best = 0u64
+    let depth = 0u64
+    for i in 0..walk.roots.len() {
+        if path == walk.roots[i].path || path.starts_with(walk.roots[i].prefix) {
+            if walk.roots[i].path.len() > depth { best = i; depth = walk.roots[i].path.len() }
+        }
+    }
+    if depth == 0 { return .None }
+    let pos = std.num.min(path.len(),walk.roots[best].prefix.len())
+    let relative = path[pos..path.len()].clone()
+    if walk.roots[best].nested && !walk.roots[best].seen.insert(relative.clone()) { return .None }
+    .Some(Entry { root:best, path:move relative, kind:if dir { .Directory } else { .File } })
+}
+
+priv fn visit(mut walk: Walker, path: str, name: str, kind: std.sys.FileKind, top: bool, parent_git: u64) -> Option<Entry>
+    needs { std.sys.Fs }
+{
+    let dir = false
+    let dev = 0u64
+    let inode = 0u64
+    if top || kind is .Symlink || kind is .Dir {
+        let info = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) catch { _ => { return .None } }
+        dir = info.kind is .Dir
+        dev = info.dev
+        inode = info.inode
+    }
+    if !top && ignored(walk.rules,parent_git,path,name,dir) { return .None }
+    if dir {
+        for ancestor in walk.frames {
+            if inode != 0 && ancestor.inode == inode && ancestor.dev == dev { return .None }
+        }
+        let list = std.sys.Fs.list_lossless(path) catch { _ => { return remember(mut walk,path,true) } }
+        let restore = walk.rules.len()
+        let git_start = if walk.respect { directory_rules(mut walk,path,parent_git,present(list.entries)) } else { std.u64.MAX }
+        walk.frames.push(Frame { path:with_slash(path), inode, dev, entries:move list.entries, restore, git_start })
+    }
+    remember(mut walk,path,dir)
+}
+
+priv fn done(w: Walker) -> bool { w.next >= w.roots.len() && w.frames.is_empty() }
+
+// Consume at most one entry, including ignored files, before returning
+// to the cancellation and query-change checks.
+priv fn walk_step(mut w: Walker) -> Option<Entry> needs { std.sys.Fs } {
+    if w.frames.is_empty() {
+        if w.next >= w.roots.len() { return .None }
+        let i = w.next
+        w.next += 1
+        for j in 0..i { if w.roots[j].path == w.roots[i].path { return .None } }
+        let path = w.roots[i].path.clone()
+        let git = parent_rules(mut w,path)
+        return visit(mut w,path,"",.Other,true,git)
+    }
+    let top = w.frames.len()-1
+    if w.frames[top].entries.is_empty() {
+        let restore = w.frames[top].restore
+        w.rules.truncate(restore)
+        w.frames.truncate(top)
+        return .None
+    }
+    let entry = w.frames[top].entries.pop() catch { _ => { return .None } }
+    let git = w.frames[top].git_start
+    let path = "${w.frames[top].path}${entry.name}"
+    visit(mut w,path,entry.name,entry.kind,false,git)
+}
+
+pub trait SessionReporter {
+    fn on_update(mut reporter: Self, snapshot: FileSearchSnapshot)
+    fn on_complete(mut reporter: Self)
+}
+
+pub struct FileSearchSession<R> {
+    pub reporter: R
+    priv flag: std.sync.Shared<std.sync.Atomic<bool>>
+    priv options: FileSearchOptions
+    priv roots: Vec<str>
+    priv walk: Walker
+    priv entries: Vec<Entry> = []
+    priv scanned: u64 = 0
+    priv query: str = ""
+    priv pattern: Pattern
+    priv ranking: Ranking = Ranking {}
+    priv reusable: bool = true
+    priv pending: bool = false
+    priv notified: bool = false
+}
+
+pub fn create_session<R: SessionReporter>(roots: Vec<str>, options: FileSearchOptions, move reporter: R,
+    move cancel_flag: Option<std.sync.Shared<std.sync.Atomic<bool>>>) -> FileSearchSession<R>
+    needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError }
+{
+    let flag = std.Option.unwrap_or_else(move cancel_flag,{ => std.sync.Shared.new_atomic(false) })
+    let walk = new_walker(roots,options) catch { e => {
+        std.sync.Shared.release_atomic(move flag)
+        fail move e
+    } }
+    FileSearchSession { reporter:move reporter, flag:move flag, options:options.clone(), roots:roots.clone(), walk:move walk, pattern:parse_pattern("") }
+}
+
+pub fn FileSearchSession.cancel<R>(s: FileSearchSession<R>) { s.flag.with { f => f.store(true,.Release) } }
+pub fn FileSearchSession.cancelled<R>(s: FileSearchSession<R>) -> bool {
+    std.tasks.scope_cancelled() || s.flag.with { f => f.load(.Acquire) }
+}
+
+priv fn complete<R: SessionReporter>(mut s: FileSearchSession<R>) {
+    if !s.pending { return }
+    s.pending = false
+    s.reporter.on_complete()
+}
+
+pub fn FileSearchSession.close<R: SessionReporter>(move s: FileSearchSession<R>) -> R {
+    complete(mut s)
+    std.sync.Shared.release_atomic(move s.flag)
+    move s.reporter
+}
+
+pub fn FileSearchSession.update_query<R: SessionReporter>(mut s: FileSearchSession<R>, query: str) {
+    complete(mut s)
+    s.pending = true
+    s.notified = false
+    s.scanned = 0
+    s.query = query.clone()
+    s.pattern = parse_pattern(query)
+    s.ranking = Ranking {}
+}
+
+pub fn FileSearchSession.snapshot<R>(s: FileSearchSession<R>) -> FileSearchSnapshot {
+    FileSearchSnapshot { query:s.query.clone(),
+        matches:materialize(s.ranking,s.roots,s.entries,s.pattern,s.options),
+        total_match_count:s.ranking.total, scanned_file_count:s.entries.len(),
+        walk_complete:done(s.walk) && s.scanned == s.entries.len() }
+}
+
+// Work is owned by the caller's task scope. A UI can advance one slice
+// per tick or drive the session from a scoped worker. Query changes reuse
+// discovered entries, never matches or offsets from the previous query.
+pub fn FileSearchSession.step<R: SessionReporter>(mut s: FileSearchSession<R>, budget: u64) -> bool
+    needs { std.sys.Fs, std.tasks.Tasks }
+{
+    if !s.pending { return false }
+    let remaining = std.num.max(1u64,budget)
+    let before = s.scanned
+    while remaining > 0 && !s.cancelled() {
+        let chunk = std.num.min(remaining,512u64)
+        let count = std.num.min(s.entries.len()-s.scanned,chunk)
+        while count < chunk && !done(s.walk) && !s.cancelled() {
+            if walk_step(mut s.walk) is .Some(entry) { s.entries.push(entry.clone()) }
+            count += 1
+        }
+        let end = s.scanned+std.num.min(count,s.entries.len()-s.scanned)
+        if end > s.scanned && !s.cancelled() {
+            scan(mut s.ranking,s.entries[s.scanned..end],s.scanned,s.pattern,s.options)
+            s.scanned = end
+            if !s.reusable && end > 1024 && end/2 > s.options.limit {
+                compact(mut s.entries,mut s.ranking,s.options.limit)
+                s.scanned = s.entries.len()
+            }
+        }
+        remaining -= count
+        if done(s.walk) && s.scanned == s.entries.len() { break }
+    }
+    let finished = done(s.walk) && s.scanned == s.entries.len()
+    let stopped = s.cancelled()
+    if !stopped && (finished || !s.notified || s.scanned != before) {
+        let snapshot = s.snapshot()
+        s.reporter.on_update(snapshot)
+        s.notified = true
+    }
+    if finished || stopped { complete(mut s) }
+    s.pending
+}
+
+pub fn FileSearchSession.finish<R: SessionReporter>(mut s: FileSearchSession<R>) needs { std.sys.Fs, std.tasks.Tasks } {
+    while s.step(std.u64.MAX) {}
+}
+
+priv struct FinalReport { result: FileSearchResults }
+impl SessionReporter for FinalReport {
+    fn on_update(mut reporter: Self, snapshot: FileSearchSnapshot) {
+        reporter.result = FileSearchResults { matches:snapshot.matches.clone(), total_match_count:snapshot.total_match_count }
+    }
+    fn on_complete(mut reporter: Self) {}
+}
+
+pub fn run(pattern_text: str, roots: Vec<str>, options: FileSearchOptions,
+    move cancel_flag: Option<std.sync.Shared<std.sync.Atomic<bool>>>) -> FileSearchResults
+    needs { std.sys.Fs, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError }
+{
+    let reporter = FinalReport { result:FileSearchResults { matches:[], total_match_count:0 } }
+    let session = create_session(roots,options,move reporter,move cancel_flag)?
+    session.reusable = false
+    session.update_query(pattern_text)
+    session.finish()
+    let final_report = FileSearchSession.close(move session)
+    move final_report.result
+}
+
+pub enum SearchEvent { Update(FileSearchSnapshot), Complete }
+priv struct Forwarder { events: Vec<SearchEvent> = [] }
+impl SessionReporter for Forwarder {
+    fn on_update(mut r: Self, snapshot: FileSearchSnapshot) { r.events.push(.Update(snapshot.clone())) }
+    fn on_complete(mut r: Self) { r.events.push(.Complete) }
+}
+
+// Run inside a scoped worker. Closing the query channel drains the last
+// query; dropping the event receiver or cancelling the scope stops the walk.
+// Use an unbounded channel or keep consuming until events is closed.
+pub fn serve(roots: Vec<str>, options: FileSearchOptions, queries: std.sync.Channel<str>,
+    events: std.sync.Channel<SearchEvent>, move cancel_flag: Option<std.sync.Shared<std.sync.Atomic<bool>>>)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError }
+{
+    defer events.close()
+    let session = create_session(roots,options,Forwarder {},move cancel_flag)?
+    let last = 0u64
+    loop {
+        if session.cancelled() || events.is_closed() {
+            complete(mut session)
+            for event in session.reporter.events { let _ = events.try_send(event.clone()) }
+            break
+        }
+        if session.pending {
+            if queries.try_recv() is .Ok(query) { session.update_query(query); last = 0 }
+        } else {
+            let next = queries.recv_timeout(10000000)
+            if next is .Err(.Closed) { break }
+            let .Ok(query) = next else { continue }
+            session.update_query(query)
+            last = 0
+        }
+        let more = session.step(256)
+        for event in session.reporter.events {
+            if event is .Update(_) {
+                let now = std.sys.Clock.now()
+                if more && last != 0 && now >= last && now-last < 10000000 { continue }
+                last = now
+            }
+            if session.cancelled() { let _ = events.try_send(event.clone()); continue }
+            // Never block a worker on a reader which left the scope.
+            while !session.cancelled() && !events.is_closed() {
+                if events.try_send(event.clone()) is .Ok(_) { break }
+                std.tasks.sleep(std.time.millis(1)) catch { _ => { break } }
+            }
+        }
+        session.reporter.events.clear()
+    }
+    let _ = FileSearchSession.close(move session)
+}
+
+pub struct Cli {
+    pub json: bool = false
+    pub limit: u64 = 64
+    pub cwd: Option<str> = .None
+    pub compute_indices: bool = false
+    pub threads: u64 = 2
+    pub exclude: Vec<str> = []
+    pub pattern: Option<str> = .None
+}
+
+pub enum Invocation { Search(Cli), Help, Version }
+
+pub fn Cli.parse(args: Vec<str>) -> Result<Invocation,str> {
+    let cli = Cli {}
+    let positional = false
+    let flags = Set.new<str>()
+    let i = 0u64
+    while i < args.len() {
+        let arg = args[i]
+        i += 1
+        if !positional && arg == "--" { positional = true; continue }
+        if positional || arg == "-" || !arg.starts_with("-") {
+            if cli.pattern is .Some(_) { return .Err("unexpected argument '$arg'") }
+            cli.pattern = .Some(arg.clone())
+            continue
+        }
+        if arg == "--help" || arg == "-h" { return .Ok(.Help) }
+        if arg == "--version" || arg == "-V" { return .Ok(.Version) }
+        let name = arg.clone()
+        let value: Option<str> = .None
+        if arg.starts_with("--") {
+            if (try std.text.split_once(arg,"=")) is .Ok(parts) {
+                name = parts.before.clone()
+                value = .Some(parts.after.clone())
+            }
+        } else {
+            if arg.starts_with("-C") { name = "--cwd" }
+            else if arg.starts_with("-e") { name = "--exclude" }
+            else if arg.starts_with("-l") { name = "--limit" }
+            else { return .Err("unexpected argument '$arg'") }
+            if arg.len() > 2 {
+                let start = if arg.byte(2) == 61 { 3u64 } else { 2u64 }
+                value = .Some(arg[start..arg.len()].clone())
+            }
+        }
+        if name != "--exclude" && !flags.insert(name.clone()) {
+            return .Err("the argument '$name' cannot be used multiple times")
+        }
+        if name == "--json" || name == "--compute-indices" {
+            if value is .Some(_) { return .Err("unexpected value for '$name'") }
+            if name == "--json" { cli.json = true } else { cli.compute_indices = true }
+            continue
+        }
+        if name != "--cwd" && name != "--exclude" && name != "--threads" && name != "--limit" {
+            return .Err("unexpected argument '$name'")
+        }
+        if value is .None {
+            if i == args.len() || (args[i].starts_with("-") && args[i] != "-") { return .Err("a value is required for '$name'") }
+            value = .Some(args[i].clone())
+            i += 1
+        }
+        let text = move value ?? ""
+        if name == "--cwd" {
+            if text.is_empty() { return .Err("empty working directory") }
+            cli.cwd = .Some(move text)
+        } else if name == "--exclude" { cli.exclude.push(move text) }
+        else {
+            let n = std.num.parse_u64(text) ?? 0
+            if n == 0 { return .Err("invalid value '$text' for '$name': expected a positive integer") }
+            if name == "--threads" { cli.threads = n } else { cli.limit = n }
+        }
+    }
+    .Ok(.Search(move cli))
+}
+
+pub enum Report { Silent, Stdout(str), Stderr(str) }
+priv fn emit(report: Report) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if report is .Stdout(line) { std.sys.Stdio.write_out("$line\n")? }
+    if report is .Stderr(line) { std.sys.Stdio.eprintln(line) }
+}
+
+pub trait Reporter {
+    fn report_match(mut r: Self, hit: FileMatch) -> Report
+    fn warn_matches_truncated(mut r: Self, total: u64, shown: u64) -> Report
+    fn warn_no_search_pattern(mut r: Self, directory: str) -> Report
+}
+
+pub fn run_main<T: Reporter>(cli: Cli, mut reporter: T)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError }
+{
+    let directory = if cli.cwd is .Some(dir) { dir.clone() } else { std.sys.Fs.resolve(".")? }
+    let .Some(query) = cli.pattern else {
+        emit(reporter.warn_no_search_pattern(directory))?
+        let cmd = std.sys.command("ls")
+        cmd.args = ["-al"]
+        cmd.cwd = directory.clone()
+        cmd.stdout = .Inherit
+        cmd.stderr = .Inherit
+        let _ = std.sys.Process.run_status(cmd)?
+        return
+    }
+    let unit: Option<IndexUnit> = if cli.compute_indices { .Some(.Scalar) } else { .None }
+    let options = FileSearchOptions { limit:cli.limit, exclude:cli.exclude.clone(), threads:cli.threads, index_unit:unit }
+    let result = run(query,[directory.clone()],options,.None)?
+    for hit in result.matches { emit(reporter.report_match(hit))? }
+    if result.total_match_count > cli.limit {
+        emit(reporter.warn_matches_truncated(result.total_match_count,result.matches.len()))?
+    }
+}
+
+pub fn FileMatch.json(hit: FileMatch) -> str {
+    let kind = if hit.match_type is .File { "file" } else { "directory" }
+    let out = "{\"score\":${hit.score},\"path\":${std.json.encode(hit.path)},\"match_type\":\"$kind\",\"root\":${std.json.encode(hit.root)}"
+    if hit.indices is .Some(indices) { out.push(",\"indices\":${std.json.encode(indices)}") }
+    out.push("}")
+    move out
+}
+
+priv fn terminal_path(path: str, indices: Vec<u32>) -> str {
+    let next = 0u64
+    let i = 0u32
+    let out = ""
+    for c in path.chars() {
+        let mark = next < indices.len() && indices[next] == i
+        if mark { out.push("\x1b[1m") }
+        out.push_scalar(c)
+        if mark { out.push("\x1b[0m"); next += 1 }
+        i += 1
+    }
+    move out
+}
+
+priv struct StdioReporter { json: bool, terminal: bool }
+impl Reporter for StdioReporter {
+    fn report_match(mut r: Self, hit: FileMatch) -> Report {
+        let text = if r.json { hit.json() }
+            else if r.terminal && hit.indices is .Some(indices) { terminal_path(hit.path,indices) }
+            else { hit.path.clone() }
+        .Stdout(move text)
+    }
+    fn warn_matches_truncated(mut r: Self, total: u64, shown: u64) -> Report {
+        if r.json { .Stdout("{\"matches_truncated\":true}") }
+        else { .Stderr("Warning: showing $shown out of $total results. Provide a more specific pattern or increase the --limit.") }
+    }
+    fn warn_no_search_pattern(mut r: Self, directory: str) -> Report {
+        .Stderr("No search pattern specified. Showing the contents of the current directory ($directory):")
+    }
+}
+
+pub fn search_main(args: Vec<str>) -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError }
+{
+    let invocation = Cli.parse(args)
+    if invocation is .Err(message) { std.sys.Stdio.eprintln("error: $message"); return 2 }
+    if invocation is .Ok(.Version) {
+        std.sys.Stdio.write_out("codex-file-search 0.180.0-infinity.1\n")?
+        return 0
+    }
+    if invocation is .Ok(.Help) {
+        std.sys.Stdio.write_out("Fuzzy matches filenames under a directory\n\nUsage: codex-file-search [OPTIONS] [PATTERN]\n\nArguments:\n  [PATTERN]  Search pattern\n\nOptions:\n      --json               Whether to output results in JSON format\n  -l, --limit <LIMIT>      Maximum number of results to return [default: 64]\n  -C, --cwd <CWD>          Directory to search\n      --compute-indices    Include matching file indices in the output\n      --threads <THREADS>  Number of worker threads to use [default: 2]\n  -e, --exclude <EXCLUDE>  Exclude patterns\n  -h, --help               Print help\n  -V, --version            Print version\n")?
+        return 0
+    }
+    let .Ok(.Search(cli)) = invocation else { return 2 }
+    let reporter = StdioReporter { json:cli.json, terminal:cli.compute_indices && std.sys.Stdio.is_tty(1) }
+    run_main(cli,mut reporter) catch { e => {
+        std.sys.Stdio.eprintln("Error: ${e.path}")
+        return 1
+    } }
+    0
+}
+
+// Generated by cib-fuzzy-reference --search-table (nucleo 4253de9).
+priv fn search_normalize(c: std.text.Char) -> std.text.Char {
+    match c {
+        161 => 33,
+        170 => 97,
+        178 => 50,
+        179 => 51,
+        185 => 49,
+        186 => 48,
+        191 => 63,
+        192 => 65,
+        193 => 65,
+        194 => 65,
+        195 => 65,
+        196 => 65,
+        197 => 65,
+        199 => 67,
+        200 => 69,
+        201 => 69,
+        202 => 69,
+        203 => 69,
+        204 => 73,
+        205 => 73,
+        206 => 73,
+        207 => 73,
+        208 => 68,
+        209 => 78,
+        210 => 79,
+        211 => 79,
+        212 => 79,
+        213 => 79,
+        214 => 79,
+        216 => 79,
+        217 => 85,
+        218 => 85,
+        219 => 85,
+        220 => 85,
+        221 => 89,
+        223 => 115,
+        224 => 97,
+        225 => 97,
+        226 => 97,
+        227 => 97,
+        228 => 97,
+        229 => 97,
+        231 => 99,
+        232 => 101,
+        233 => 101,
+        234 => 101,
+        235 => 101,
+        236 => 105,
+        237 => 105,
+        238 => 105,
+        239 => 105,
+        240 => 100,
+        241 => 110,
+        242 => 111,
+        243 => 111,
+        244 => 111,
+        245 => 111,
+        246 => 111,
+        248 => 111,
+        249 => 117,
+        250 => 117,
+        251 => 117,
+        252 => 117,
+        253 => 121,
+        255 => 121,
+        256 => 65,
+        257 => 97,
+        258 => 65,
+        259 => 97,
+        260 => 65,
+        261 => 97,
+        262 => 67,
+        263 => 99,
+        264 => 67,
+        265 => 99,
+        266 => 67,
+        267 => 99,
+        268 => 67,
+        269 => 99,
+        270 => 68,
+        271 => 100,
+        272 => 68,
+        273 => 100,
+        274 => 69,
+        275 => 101,
+        276 => 69,
+        277 => 101,
+        278 => 69,
+        279 => 101,
+        280 => 69,
+        281 => 101,
+        282 => 69,
+        283 => 101,
+        284 => 71,
+        285 => 103,
+        286 => 71,
+        287 => 103,
+        288 => 71,
+        289 => 103,
+        290 => 71,
+        291 => 103,
+        292 => 72,
+        293 => 104,
+        294 => 72,
+        295 => 104,
+        296 => 73,
+        297 => 105,
+        298 => 73,
+        299 => 105,
+        300 => 73,
+        301 => 105,
+        302 => 73,
+        303 => 105,
+        304 => 73,
+        305 => 105,
+        308 => 74,
+        309 => 106,
+        310 => 75,
+        311 => 107,
+        313 => 76,
+        314 => 108,
+        315 => 76,
+        316 => 108,
+        317 => 76,
+        318 => 108,
+        319 => 76,
+        320 => 108,
+        321 => 76,
+        322 => 108,
+        323 => 78,
+        324 => 110,
+        325 => 78,
+        326 => 110,
+        327 => 78,
+        328 => 110,
+        329 => 110,
+        330 => 78,
+        331 => 110,
+        332 => 79,
+        333 => 111,
+        334 => 79,
+        335 => 111,
+        336 => 79,
+        337 => 111,
+        340 => 82,
+        341 => 114,
+        342 => 82,
+        343 => 114,
+        344 => 82,
+        345 => 114,
+        346 => 83,
+        347 => 115,
+        348 => 83,
+        349 => 115,
+        350 => 83,
+        351 => 115,
+        352 => 83,
+        353 => 115,
+        354 => 84,
+        355 => 116,
+        356 => 84,
+        357 => 116,
+        358 => 84,
+        359 => 116,
+        360 => 85,
+        361 => 117,
+        362 => 85,
+        363 => 117,
+        364 => 85,
+        365 => 117,
+        366 => 85,
+        367 => 117,
+        368 => 85,
+        369 => 117,
+        370 => 85,
+        371 => 117,
+        372 => 87,
+        373 => 119,
+        374 => 89,
+        375 => 121,
+        376 => 89,
+        377 => 90,
+        378 => 122,
+        379 => 90,
+        380 => 122,
+        381 => 90,
+        382 => 122,
+        383 => 115,
+        384 => 98,
+        385 => 66,
+        386 => 98,
+        387 => 98,
+        388 => 98,
+        390 => 79,
+        391 => 67,
+        392 => 99,
+        393 => 68,
+        394 => 68,
+        395 => 100,
+        396 => 100,
+        398 => 69,
+        399 => 101,
+        400 => 69,
+        401 => 70,
+        402 => 102,
+        403 => 71,
+        405 => 104,
+        406 => 73,
+        407 => 73,
+        409 => 107,
+        410 => 108,
+        412 => 77,
+        413 => 78,
+        414 => 110,
+        415 => 79,
+        416 => 79,
+        417 => 111,
+        420 => 80,
+        421 => 112,
+        422 => 82,
+        423 => 83,
+        424 => 115,
+        426 => 108,
+        427 => 116,
+        428 => 84,
+        429 => 116,
+        430 => 84,
+        431 => 85,
+        432 => 117,
+        434 => 86,
+        435 => 89,
+        436 => 121,
+        437 => 90,
+        438 => 122,
+        451 => 33,
+        461 => 65,
+        462 => 97,
+        463 => 73,
+        464 => 105,
+        465 => 79,
+        466 => 111,
+        467 => 85,
+        468 => 117,
+        469 => 85,
+        470 => 117,
+        471 => 85,
+        472 => 117,
+        473 => 85,
+        474 => 117,
+        475 => 85,
+        476 => 117,
+        477 => 101,
+        478 => 65,
+        479 => 97,
+        480 => 65,
+        481 => 97,
+        482 => 198,
+        483 => 230,
+        484 => 71,
+        485 => 103,
+        486 => 71,
+        487 => 103,
+        488 => 75,
+        489 => 107,
+        490 => 79,
+        491 => 111,
+        492 => 79,
+        493 => 111,
+        496 => 106,
+        500 => 71,
+        501 => 103,
+        504 => 78,
+        505 => 110,
+        506 => 65,
+        507 => 97,
+        508 => 198,
+        509 => 230,
+        510 => 79,
+        511 => 111,
+        512 => 65,
+        513 => 97,
+        514 => 65,
+        515 => 97,
+        516 => 69,
+        517 => 101,
+        518 => 69,
+        519 => 101,
+        520 => 73,
+        521 => 105,
+        522 => 73,
+        523 => 105,
+        524 => 79,
+        525 => 111,
+        526 => 79,
+        527 => 111,
+        528 => 82,
+        529 => 114,
+        530 => 82,
+        531 => 114,
+        532 => 85,
+        533 => 117,
+        534 => 85,
+        535 => 117,
+        536 => 83,
+        537 => 115,
+        538 => 84,
+        539 => 116,
+        542 => 72,
+        543 => 104,
+        544 => 78,
+        545 => 100,
+        548 => 90,
+        549 => 122,
+        550 => 65,
+        551 => 97,
+        552 => 69,
+        553 => 101,
+        554 => 79,
+        555 => 111,
+        556 => 79,
+        557 => 111,
+        558 => 79,
+        559 => 111,
+        560 => 79,
+        561 => 111,
+        562 => 89,
+        563 => 121,
+        564 => 108,
+        565 => 110,
+        566 => 116,
+        567 => 106,
+        570 => 65,
+        571 => 67,
+        572 => 99,
+        573 => 76,
+        574 => 84,
+        575 => 115,
+        576 => 122,
+        579 => 66,
+        580 => 85,
+        581 => 86,
+        582 => 69,
+        583 => 101,
+        584 => 74,
+        585 => 106,
+        586 => 81,
+        587 => 113,
+        588 => 82,
+        589 => 114,
+        590 => 89,
+        591 => 121,
+        592 => 97,
+        593 => 97,
+        594 => 97,
+        595 => 98,
+        596 => 99,
+        597 => 99,
+        598 => 100,
+        599 => 100,
+        600 => 101,
+        601 => 101,
+        602 => 101,
+        603 => 101,
+        604 => 101,
+        605 => 101,
+        606 => 101,
+        607 => 106,
+        608 => 103,
+        609 => 103,
+        610 => 71,
+        611 => 103,
+        612 => 117,
+        613 => 104,
+        614 => 104,
+        615 => 104,
+        616 => 105,
+        617 => 105,
+        618 => 73,
+        619 => 108,
+        620 => 108,
+        621 => 108,
+        623 => 109,
+        624 => 109,
+        625 => 109,
+        626 => 110,
+        627 => 110,
+        628 => 78,
+        629 => 111,
+        633 => 114,
+        634 => 114,
+        635 => 114,
+        636 => 114,
+        637 => 114,
+        638 => 114,
+        639 => 114,
+        640 => 82,
+        641 => 82,
+        642 => 115,
+        647 => 116,
+        648 => 116,
+        649 => 117,
+        651 => 118,
+        652 => 118,
+        653 => 119,
+        654 => 121,
+        655 => 89,
+        656 => 122,
+        657 => 122,
+        663 => 99,
+        665 => 66,
+        666 => 101,
+        667 => 71,
+        668 => 72,
+        669 => 106,
+        670 => 107,
+        671 => 76,
+        7680 => 65,
+        7681 => 97,
+        7682 => 66,
+        7683 => 98,
+        7684 => 66,
+        7685 => 98,
+        7686 => 66,
+        7687 => 98,
+        7688 => 67,
+        7689 => 99,
+        7690 => 68,
+        7691 => 101,
+        7692 => 68,
+        7693 => 100,
+        7694 => 68,
+        7695 => 100,
+        7696 => 68,
+        7697 => 100,
+        7698 => 68,
+        7699 => 100,
+        7700 => 69,
+        7701 => 101,
+        7702 => 69,
+        7703 => 101,
+        7704 => 69,
+        7705 => 101,
+        7706 => 69,
+        7707 => 101,
+        7708 => 69,
+        7709 => 101,
+        7710 => 70,
+        7711 => 102,
+        7712 => 71,
+        7713 => 103,
+        7714 => 72,
+        7715 => 103,
+        7716 => 72,
+        7717 => 103,
+        7718 => 72,
+        7719 => 103,
+        7720 => 72,
+        7721 => 103,
+        7722 => 72,
+        7723 => 104,
+        7724 => 73,
+        7725 => 105,
+        7726 => 73,
+        7727 => 105,
+        7728 => 75,
+        7729 => 107,
+        7730 => 75,
+        7731 => 107,
+        7732 => 75,
+        7733 => 107,
+        7734 => 76,
+        7735 => 108,
+        7736 => 76,
+        7737 => 108,
+        7738 => 76,
+        7739 => 108,
+        7740 => 76,
+        7741 => 108,
+        7742 => 77,
+        7743 => 109,
+        7744 => 77,
+        7745 => 109,
+        7746 => 77,
+        7747 => 109,
+        7748 => 78,
+        7749 => 110,
+        7750 => 78,
+        7751 => 110,
+        7752 => 78,
+        7753 => 110,
+        7754 => 78,
+        7755 => 110,
+        7756 => 79,
+        7757 => 111,
+        7758 => 79,
+        7759 => 111,
+        7760 => 79,
+        7761 => 111,
+        7762 => 79,
+        7763 => 111,
+        7764 => 80,
+        7765 => 112,
+        7766 => 80,
+        7767 => 112,
+        7768 => 82,
+        7769 => 114,
+        7770 => 82,
+        7771 => 114,
+        7772 => 82,
+        7773 => 114,
+        7774 => 82,
+        7775 => 114,
+        7776 => 83,
+        7777 => 115,
+        7778 => 83,
+        7779 => 115,
+        7780 => 83,
+        7781 => 115,
+        7782 => 83,
+        7783 => 115,
+        7784 => 83,
+        7785 => 115,
+        7786 => 84,
+        7787 => 116,
+        7788 => 84,
+        7789 => 116,
+        7790 => 84,
+        7791 => 116,
+        7792 => 84,
+        7793 => 116,
+        7794 => 85,
+        7795 => 117,
+        7796 => 85,
+        7797 => 117,
+        7798 => 85,
+        7799 => 117,
+        7800 => 85,
+        7801 => 117,
+        7802 => 85,
+        7803 => 117,
+        7804 => 86,
+        7805 => 118,
+        7806 => 86,
+        7807 => 118,
+        7808 => 87,
+        7809 => 119,
+        7810 => 87,
+        7811 => 119,
+        7812 => 87,
+        7813 => 119,
+        7814 => 87,
+        7815 => 119,
+        7816 => 87,
+        7817 => 106,
+        7818 => 88,
+        7819 => 120,
+        7820 => 88,
+        7821 => 120,
+        7822 => 89,
+        7823 => 121,
+        7824 => 90,
+        7825 => 122,
+        7826 => 90,
+        7827 => 122,
+        7828 => 90,
+        7829 => 122,
+        7830 => 104,
+        7831 => 116,
+        7832 => 119,
+        7833 => 121,
+        7834 => 97,
+        7835 => 105,
+        7836 => 102,
+        7837 => 102,
+        7840 => 65,
+        7841 => 97,
+        7842 => 65,
+        7843 => 97,
+        7844 => 65,
+        7845 => 97,
+        7846 => 65,
+        7847 => 97,
+        7848 => 65,
+        7849 => 97,
+        7850 => 65,
+        7851 => 97,
+        7852 => 65,
+        7853 => 97,
+        7854 => 65,
+        7855 => 97,
+        7856 => 65,
+        7857 => 97,
+        7858 => 65,
+        7859 => 97,
+        7860 => 65,
+        7861 => 97,
+        7862 => 65,
+        7863 => 97,
+        7864 => 69,
+        7865 => 101,
+        7866 => 69,
+        7867 => 101,
+        7868 => 69,
+        7869 => 101,
+        7870 => 69,
+        7871 => 101,
+        7872 => 69,
+        7873 => 101,
+        7874 => 69,
+        7875 => 101,
+        7876 => 69,
+        7877 => 101,
+        7878 => 69,
+        7879 => 101,
+        7880 => 73,
+        7881 => 105,
+        7882 => 73,
+        7883 => 105,
+        7884 => 79,
+        7885 => 111,
+        7886 => 79,
+        7887 => 111,
+        7888 => 79,
+        7889 => 111,
+        7890 => 79,
+        7891 => 111,
+        7892 => 79,
+        7893 => 111,
+        7894 => 79,
+        7895 => 111,
+        7896 => 79,
+        7897 => 111,
+        7898 => 79,
+        7899 => 111,
+        7900 => 79,
+        7901 => 111,
+        7902 => 79,
+        7903 => 111,
+        7904 => 79,
+        7905 => 111,
+        7906 => 79,
+        7907 => 111,
+        7908 => 85,
+        7909 => 117,
+        7910 => 85,
+        7911 => 117,
+        7912 => 85,
+        7913 => 117,
+        7914 => 85,
+        7915 => 117,
+        7916 => 85,
+        7917 => 117,
+        7918 => 85,
+        7919 => 117,
+        7920 => 85,
+        7921 => 117,
+        7922 => 89,
+        7923 => 121,
+        7924 => 89,
+        7925 => 121,
+        7926 => 89,
+        7927 => 121,
+        7928 => 89,
+        7929 => 121,
+        8304 => 48,
+        8305 => 105,
+        8308 => 52,
+        8309 => 53,
+        8310 => 54,
+        8311 => 55,
+        8312 => 56,
+        8313 => 48,
+        8314 => 43,
+        8315 => 45,
+        8316 => 61,
+        8317 => 40,
+        8318 => 41,
+        8319 => 110,
+        8320 => 48,
+        8321 => 49,
+        8322 => 50,
+        8323 => 51,
+        8324 => 52,
+        8325 => 53,
+        8326 => 54,
+        8327 => 55,
+        8328 => 56,
+        8329 => 57,
+        8330 => 43,
+        8331 => 45,
+        8332 => 61,
+        8333 => 40,
+        8334 => 41,
+        8336 => 97,
+        8337 => 101,
+        8338 => 111,
+        8339 => 120,
+        8340 => 101,
+        8341 => 104,
+        8342 => 107,
+        8343 => 108,
+        8344 => 109,
+        8345 => 110,
+        8346 => 112,
+        8347 => 115,
+        8348 => 116,
+        _ => c,
+    }
+}
+
+priv fn search_extra_lower(c: std.text.Char) -> bool {
+    if c == 170 { return true }
+    if c == 186 { return true }
+    if c == 223 { return true }
+    if c == 312 { return true }
+    if c == 329 { return true }
+    if c == 397 { return true }
+    if c >= 426 && c <= 427 { return true }
+    if c == 442 { return true }
+    if c == 446 { return true }
+    if c == 496 { return true }
+    if c == 545 { return true }
+    if c >= 564 && c <= 569 { return true }
+    if c == 597 { return true }
+    if c == 600 { return true }
+    if c == 602 { return true }
+    if c >= 605 && c <= 607 { return true }
+    if c == 610 { return true }
+    if c == 615 { return true }
+    if c >= 621 && c <= 622 { return true }
+    if c == 624 { return true }
+    if c >= 627 && c <= 628 { return true }
+    if c == 630 { return true }
+    if c >= 632 && c <= 635 { return true }
+    if c >= 638 && c <= 639 { return true }
+    if c == 641 { return true }
+    if c >= 644 && c <= 646 { return true }
+    if c >= 653 && c <= 657 { return true }
+    if c == 659 { return true }
+    if c >= 662 && c <= 668 { return true }
+    if c >= 671 && c <= 696 { return true }
+    if c >= 704 && c <= 705 { return true }
+    if c >= 736 && c <= 740 { return true }
+    if c == 890 { return true }
+    if c == 912 { return true }
+    if c == 944 { return true }
+    if c == 1020 { return true }
+    if c == 1368 { return true }
+    if c == 1376 { return true }
+    if c >= 1415 && c <= 1416 { return true }
+    if c >= 1419 && c <= 1420 { return true }
+    if c == 4348 { return true }
+    if c >= 7424 && c <= 7544 { return true }
+    if c >= 7546 && c <= 7548 { return true }
+    if c >= 7550 && c <= 7565 { return true }
+    if c >= 7567 && c <= 7615 { return true }
+    if c >= 7830 && c <= 7834 { return true }
+    if c >= 7836 && c <= 7837 { return true }
+    if c == 7839 { return true }
+    if c == 8016 { return true }
+    if c == 8018 { return true }
+    if c == 8020 { return true }
+    if c == 8022 { return true }
+    if c >= 8064 && c <= 8071 { return true }
+    if c >= 8080 && c <= 8087 { return true }
+    if c >= 8096 && c <= 8103 { return true }
+    if c >= 8114 && c <= 8116 { return true }
+    if c >= 8118 && c <= 8119 { return true }
+    if c >= 8130 && c <= 8132 { return true }
+    if c >= 8134 && c <= 8135 { return true }
+    if c >= 8146 && c <= 8147 { return true }
+    if c >= 8150 && c <= 8151 { return true }
+    if c >= 8162 && c <= 8164 { return true }
+    if c >= 8166 && c <= 8167 { return true }
+    if c >= 8178 && c <= 8180 { return true }
+    if c >= 8182 && c <= 8183 { return true }
+    if c == 8305 { return true }
+    if c == 8319 { return true }
+    if c >= 8336 && c <= 8351 { return true }
+    if c == 8458 { return true }
+    if c >= 8462 && c <= 8463 { return true }
+    if c == 8467 { return true }
+    if c == 8495 { return true }
+    if c == 8500 { return true }
+    if c == 8505 { return true }
+    if c >= 8508 && c <= 8509 { return true }
+    if c >= 8518 && c <= 8521 { return true }
+    if c == 11377 { return true }
+    if c == 11380 { return true }
+    if c >= 11383 && c <= 11389 { return true }
+    if c == 11492 { return true }
+    if c >= 42652 && c <= 42653 { return true }
+    if c >= 42800 && c <= 42801 { return true }
+    if c >= 42864 && c <= 42872 { return true }
+    if c == 42894 { return true }
+    if c == 42901 { return true }
+    if c == 42927 { return true }
+    if c >= 42993 && c <= 42996 { return true }
+    if c >= 43000 && c <= 43002 { return true }
+    if c >= 43824 && c <= 43850 { return true }
+    if c >= 43853 && c <= 43858 { return true }
+    if c >= 43860 && c <= 43866 { return true }
+    if c >= 43868 && c <= 43881 { return true }
+    if c >= 64256 && c <= 64262 { return true }
+    if c >= 64275 && c <= 64279 { return true }
+    if c == 67456 { return true }
+    if c >= 67459 && c <= 67461 { return true }
+    if c >= 67463 && c <= 67504 { return true }
+    if c >= 67506 && c <= 67519 { return true }
+    if c >= 119834 && c <= 119859 { return true }
+    if c >= 119886 && c <= 119892 { return true }
+    if c >= 119894 && c <= 119911 { return true }
+    if c >= 119938 && c <= 119963 { return true }
+    if c >= 119990 && c <= 119993 { return true }
+    if c == 119995 { return true }
+    if c >= 119997 && c <= 120003 { return true }
+    if c >= 120005 && c <= 120015 { return true }
+    if c >= 120042 && c <= 120067 { return true }
+    if c >= 120094 && c <= 120119 { return true }
+    if c >= 120146 && c <= 120171 { return true }
+    if c >= 120198 && c <= 120223 { return true }
+    if c >= 120250 && c <= 120275 { return true }
+    if c >= 120302 && c <= 120327 { return true }
+    if c >= 120354 && c <= 120379 { return true }
+    if c >= 120406 && c <= 120431 { return true }
+    if c >= 120458 && c <= 120486 { return true }
+    if c >= 120514 && c <= 120538 { return true }
+    if c >= 120540 && c <= 120545 { return true }
+    if c >= 120572 && c <= 120596 { return true }
+    if c >= 120598 && c <= 120603 { return true }
+    if c >= 120630 && c <= 120654 { return true }
+    if c >= 120656 && c <= 120661 { return true }
+    if c >= 120688 && c <= 120712 { return true }
+    if c >= 120714 && c <= 120719 { return true }
+    if c >= 120746 && c <= 120770 { return true }
+    if c >= 120772 && c <= 120777 { return true }
+    if c == 120779 { return true }
+    if c >= 122624 && c <= 122633 { return true }
+    if c >= 122635 && c <= 122687 { return true }
+    if c >= 122690 && c <= 122695 { return true }
+    if c == 122700 { return true }
+    if c >= 122703 && c <= 122704 { return true }
+    if c >= 122707 && c <= 122727 { return true }
+    if c >= 122736 && c <= 122737 { return true }
+    if c >= 122768 && c <= 122774 { return true }
+    if c >= 122829 && c <= 122879 { return true }
+    if c >= 122928 && c <= 122989 { return true }
+    false
+}

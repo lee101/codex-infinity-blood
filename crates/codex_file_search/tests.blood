@@ -1,0 +1,225 @@
+namespace codex_file_search
+
+test "basename including path fallback and deterministic tie comparison" {
+    assert file_name_from_path("foo/bar.txt") == "bar.txt"
+    assert file_name_from_path("") == ""
+    assert file_name_from_path("/") == "/"
+    let a = FileMatch { score:100, path:"alpha", match_type:.File, root:".", indices:.None }
+    let b = FileMatch { score:100, path:"beta", match_type:.File, root:".", indices:.None }
+    assert cmp_by_score_desc_then_path_asc(a,b) is .Less
+    b.score = 140
+    assert cmp_by_score_desc_then_path_asc(a,b) is .Greater
+    assert a.full_path().ends_with("alpha")
+}
+
+priv fn hits(paths: Vec<str>, query: str, unit: Option<IndexUnit>, limit: u64) -> Vec<FileMatch> {
+    let entries = Vec.new<Entry>()
+    for path in paths {
+        let dir = path.ends_with("/")
+        entries.push(Entry { root:0, path:if dir { path[0..path.len()-1].clone() } else { path.clone() },
+            kind:if dir { .Directory } else { .File } })
+    }
+    let pattern = parse_pattern(query)
+    let options = FileSearchOptions { index_unit:unit.clone(), limit }
+    let ranking = scan_chunk(entries,0,pattern,limit)
+    materialize(ranking,["/example"],entries,pattern,options)
+}
+
+test "only the highest ranked exact folder can outrank a matching filename" {
+    let paths: Vec<str> = ["viewmodel/","viewmodel/build.gradle.kts","feature/src/ChatViewModel.kt"]
+    for i in 0..80 { paths.push("parent-$i/viewmodel/") }
+    let results = hits(paths,"ViewModel",.None,2)
+    assert results.len() == 2 && results[0].match_type is .Directory
+    assert results[1].path == "feature/src/ChatViewModel.kt"
+    assert hits(paths,"VM",.None,1)[0].path == "feature/src/ChatViewModel.kt"
+    assert hits(paths,"viewmodel/",.None,1)[0].path == "viewmodel/build.gradle.kts"
+    paths.push("src/")
+    for i in 0..80 { paths.push("source-$i.rs") }
+    assert hits(paths,"src",.None,1)[0].path == "src"
+    paths.push("feature/src/src")
+    assert hits(paths,"src",.None,1)[0].path == "feature/src/src"
+}
+
+test "scalar highlights expand clusters but grapheme highlights use column offsets" {
+    let paths: Vec<str> = ["e\u{301}/👩‍💻target.txt"]
+    let basename = hits(paths,"target",.Some(.Scalar),1)
+    assert basename[0].indices == .Some([6,7,8,9,10,11])
+    let full = hits(paths,"e👩t",.Some(.Scalar),1)
+    assert full[0].indices == .Some([0,1,3,4,5,6])
+    assert hits(paths,"e👩t",.Some(.Grapheme),1)[0].indices == .Some([0,2,3])
+    assert hits(paths,"missing",.None,1).is_empty()
+    assert hits(paths,"target",.None,1)[0].indices is .None
+}
+
+test "path scoring is case insensitive, accent smart and preserves individual atom modes" {
+    let paths: Vec<str> = ["a/test","src/test.py","a/b/testing","a/t_e-sT","café"]
+    let result = hits(paths,"test",.Some(.Grapheme),4)
+    assert result[0].score == 196717 && result[0].indices == .Some([2,3,4,5])
+    assert result[3].score == 65636 && result[3].indices == .Some([2,4,6,7])
+    assert hits(paths,"'test !py",.None,10).len() == 2
+    assert hits(paths,"^src py$$",.None,10).len() == 1
+    assert hits(paths,"^a/test$$",.None,10).len() == 1
+    assert hits(paths,"cafe",.None,10)[0].path == "café"
+    assert hits(["cafe"],"café",.None,10).is_empty()
+    let same = hits(paths,"te test",.Some(.Scalar),10)
+    assert same[0].indices == .Some([2,3,4,5])
+    assert terminal_path("abc",[0,2]) == "\x1b[1ma\x1b[0mb\x1b[1mc\x1b[0m"
+}
+
+test "excludes handle components ranges escaping recursive matching and git precedence" {
+    let rules = Vec.new<IgnoreRule>()
+    assert add_rule(mut rules,"*.log","/w/",3)
+    assert add_rule(mut rules,"!ok.log","/w/",3)
+    assert add_rule(mut rules,"**/tmp[0-9]/*.{rs,go}","/w/",4)
+    assert add_rule(mut rules,"/dir/","/w/",3)
+    assert add_rule(mut rules,"literal\\*","/w/",4)
+    assert ignored(rules,0,"/w/deep/bad.log","bad.log",false)
+    assert !ignored(rules,0,"/w/ok.log","ok.log",false)
+    assert ignored(rules,0,"/w/dir","dir",true)
+    assert !ignored(rules,0,"/w/dir","dir",false)
+    assert !ignored(rules,0,"/w/x/dir","dir",true)
+    assert ignored(rules,0,"/w/x/y/tmp3/a.go","a.go",false)
+    assert ignored(rules,0,"/w/tmp2/b.rs","b.rs",false)
+    assert !ignored(rules,0,"/w/tmp2/x/b.rs","b.rs",false)
+    assert ignored(rules,0,"/w/literal*","literal*",false)
+    assert !add_rule(mut rules,"[unclosed","/w/",5)
+    assert !add_rule(mut rules,"{missing","/w/",5)
+    assert add_rule(mut rules,"*.log","/w/",5)
+    assert ignored(rules,0,"/w/ok.log","ok.log",false)
+}
+
+test "CLI handles repeated exclude aliases and separates option parsing from stdio" {
+    let parsed = Cli.parse(["--json","--threads=3","-l4","-Csrc","--compute-indices","-e","*.tmp","--exclude=foo","--","-bar"])
+    let .Ok(.Search(cli)) = parsed else { assert false; return }
+    assert cli.json && cli.compute_indices && cli.limit == 4 && cli.threads == 3
+    assert cli.cwd == .Some("src") && cli.exclude == ["*.tmp","foo"] && cli.pattern == .Some("-bar")
+    assert Cli.parse(["--threads","0"]) is .Err(_)
+    assert Cli.parse(["-l","0"]) is .Err(_)
+    assert Cli.parse(["--cwd"]) is .Err(_)
+    assert Cli.parse(["--json","--json"]) is .Err(_)
+    assert Cli.parse(["x","y"]) is .Err(_)
+    assert Cli.parse([]) is .Ok(.Search(c)) && c.pattern is .None && c.limit == 64
+}
+
+priv struct Recorded { updates: Vec<FileSearchSnapshot> = [], completions: u64 = 0 }
+impl SessionReporter for Recorded {
+    fn on_update(mut r: Self, snapshot: FileSearchSnapshot) { r.updates.push(snapshot.clone()) }
+    fn on_complete(mut r: Self) { r.completions += 1 }
+}
+
+test "sessions stream incremental updates and rescore the retained walk on query changes" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.tasks.PoolTasks } {
+        std.sys.Fs.make_dir_all("/tree/sub")?
+        std.sys.Fs.write("/tree/sub/other",[])?
+        for i in 0..150 { std.sys.Fs.write("/tree/file-$i.txt",[])? }
+        let s = create_session(["/tree"],FileSearchOptions {},Recorded {},.None)?
+        s.update_query("file")
+        let active = s.step(12)
+        let early = s.snapshot()
+        s.update_query("other")
+        s.finish()
+        let second = s.snapshot()
+        s.update_query("missing")
+        s.finish()
+        let third = s.snapshot()
+        s.update_query("file")
+        s.finish()
+        let last = s.snapshot()
+        let reporter = FileSearchSession.close(move s)
+        assert active && !early.walk_complete && !early.matches.is_empty()
+        assert second.walk_complete && second.query == "other" && second.matches.len() == 1
+        assert second.matches[0].path == "sub/other"
+        assert third.walk_complete && third.matches.is_empty()
+        assert last.scanned_file_count == 153 && last.total_match_count == 150 && last.matches.len() == 20
+        assert last.scanned_file_count == second.scanned_file_count
+        assert reporter.completions == 4 && reporter.updates.len() == 4
+    }
+}
+
+test "overlapping or repeated roots select the deepest path without duplicate result slots" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.tasks.PoolTasks } {
+        std.sys.Fs.make_dir_all("/top/sub")?
+        std.sys.Fs.write("/top/target.txt",[])?
+        std.sys.Fs.write("/top/sub/target.txt",[])?
+        let cases: Vec<Vec<str>> = [["/top","/top/sub","/top"],["/top/sub","/top","/top/sub"]]
+        for roots in cases {
+            let r = run("target",roots,FileSearchOptions { limit:2 },.None)?
+            assert r.total_match_count == 2 && r.matches.len() == 2
+            assert r.matches[0].root != r.matches[1].root
+            for item in r.matches { assert item.path == "target.txt" }
+        }
+    }
+}
+
+test "one-shot compaction preserves cutoff, ordering, folder bonus, totals and highlight indices" {
+    let input = Vec.new<Entry>()
+    for i in 0..2500 {
+        input.push(Entry { root:0, path:"candidate-$i/file.txt", kind:.File })
+    }
+    input[14] = Entry { root:0, path:"file", kind:.Directory }
+    input[1600] = Entry { root:0, path:"sub/file", kind:.File }
+    input[2360] = Entry { root:0, path:"a/file", kind:.Directory }
+    let pattern = parse_pattern("file")
+    let options = FileSearchOptions { limit:7, index_unit:.Some(.Scalar) }
+    let reference = scan_chunk(input,0,pattern,options.limit)
+    let compacted = Ranking {}
+    let working = Vec.new<Entry>()
+    for batch in 0..5 {
+        let start = working.len()
+        for i in 0..500 { working.push(input[batch*500+i].clone()) }
+        let ranked = scan_chunk(working[start..working.len()],start,pattern,options.limit)
+        merge_rank(mut compacted,ranked,options.limit)
+        compact(mut working,mut compacted,options.limit)
+        assert working.len() <= options.limit+1
+    }
+    assert compacted.total == reference.total && compacted.total == 2500
+    let actual = materialize(compacted,["/tmp"],working,pattern,options)
+    assert actual == materialize(reference,["/tmp"],input,pattern,options)
+    assert actual[0].path == "sub/file" && actual[1].path == "file"
+}
+
+test "closing one sibling does not broadcast cancellation and a cancelled query still completes" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.tasks.PoolTasks } {
+        std.sys.Fs.make_dir_all("/top")?
+        let flag = std.sync.Shared.new_atomic(false)
+        defer std.sync.Shared.release_atomic(move flag)
+        let a = create_session(["/top"],FileSearchOptions {},Recorded {},.Some(flag.share()))?
+        let _ = FileSearchSession.close(move a)
+        assert !flag.with { f => f.load(.Acquire) }
+        let b = create_session(["/top"],FileSearchOptions {},Recorded {},.Some(flag.share()))?
+        b.update_query("new")
+        flag.with { f => f.store(true,.Release) }
+        b.finish()
+        let reporter = FileSearchSession.close(move b)
+        assert reporter.completions == 1 && reporter.updates.is_empty()
+        assert (try run("",[],FileSearchOptions {},.None)) is .Err(_)
+        assert (try run("",["/top"],FileSearchOptions { exclude:["["] },.None)) is .Err(_)
+    }
+}
+
+test "a scoped session runs queries on a worker, drains the final result and closes its stream" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Test, std.tasks.PoolTasks } {
+        std.sys.Fs.make_dir_all("/src")?
+        std.sys.Fs.write("/src/main.rs",[])?
+        let commands = std.sync.Channel.unbounded<str>()
+        defer std.sync.Channel.release(move commands)
+        let events = std.sync.Channel.unbounded<SearchEvent>()
+        defer std.sync.Channel.release(move events)
+        scope {
+            let worker = fork {
+                (try serve(["/src"],FileSearchOptions {},commands,events,.None)) is .Ok(_)
+            }
+            assert commands.send("main") is .Ok(_)
+            let first = events.recv_timeout(3000000000)
+            let complete = events.recv_timeout(3000000000)
+            let _ = commands.send("nothing")
+            commands.close()
+            assert std.tasks.Task.join_ok(move worker)
+            assert first is .Ok(.Update(s)) && s.query == "main" && s.matches.len() == 1
+            assert complete is .Ok(.Complete)
+            assert events.try_recv() is .Ok(.Update(s)) && s.query == "nothing" && s.matches.is_empty()
+            assert events.try_recv() is .Ok(.Complete)
+            assert events.is_closed()
+        }
+    }
+}

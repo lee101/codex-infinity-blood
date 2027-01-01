@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 04f249f](https://github.com/lee101/rust2blood/commit/04f249f2911f1ad46334d8de63058cf934e1bc1c)
+To regenerate the libraries, use [rust2blood 0073ee8](https://github.com/lee101/rust2blood/commit/0073ee8d51994bdc146c4c246dc226247ab0151b)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -40,6 +40,32 @@ translating the orchestration code does not translate its network clients.
 The standalone response diagnostics library embeds its generated HTTP
 header types. The CLI shares the HTTP client's types instead. Generation
 checks the two implementations for an exact match before sharing them.
+
+## Fuzzy file search on Linux
+
+The [file search package](crates/codex_file_search/) provides a one-shot
+`run`, incremental `create_session` and scoped `serve` worker. The CLI below
+is its own native Blood executable; it does not shell out to Rust or `rg`.
+
+```sh
+make file-search-parity
+../rust2blood/target/release/rust2blood build "$CODEX_RS" codex-file-search ./search --release --no-tls
+./search --json --compute-indices -C crates -e '*tests.blood' 'ws cli'
+```
+
+One-shot ranking keeps a bounded batch, the best K paths and one exact
+directory candidate. Sessions retain the walked paths to rescore queries.
+Call `update_query` then `step` with a visit budget or `finish` to drain;
+close the session to release the shared cancellation flag. For an interactive
+search, run `serve` in a scoped task with query and event channels. Closing
+the query channel drains the final query. A cancelled scope stops the worker.
+
+`make file-search-parity` uses the pinned Rust CLI and matcher data. It
+compares scores, JSON rows, grapheme expansion to scalar indices, truncation,
+git and explicit excludes, symlinks and mixed Unicode names. Tied results
+can follow different filesystem traversal orders. Ignore files must be
+regular, UTF-8 and at most 8 MiB; nested brace expansion and Git config
+includes are not supported. These limits are not a sandbox.
 
 ## Git attribution
 
@@ -1169,7 +1195,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 04f249f2911f1ad46334d8de63058cf934e1bc1c
+git -C ../rust2blood checkout --detach 0073ee8d51994bdc146c4c246dc226247ab0151b
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1842,9 +1868,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [77 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [78 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 76 local libraries include codex-file-watcher (Linux), codex-windows-sandbox-test-support (tested on Linux), codex-websocket-client (Linux), codex-client (Linux), codex-http-client (Linux), codex-git-attribution, codex-agent-message-board-host,
+The 77 local libraries include codex-file-search (Linux), codex-file-watcher (Linux), codex-windows-sandbox-test-support (tested on Linux), codex-websocket-client (Linux), codex-client (Linux), codex-http-client (Linux), codex-git-attribution, codex-agent-message-board-host,
 codex-message-history (64-bit macOS and GNU/Linux), codex-keyring-store (GNU/Linux), codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
