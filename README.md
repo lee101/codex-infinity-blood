@@ -1755,7 +1755,7 @@ translate supported Cargo packages into a separate check package. See
 reference checkout, [71 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
 The 70 local libraries include codex-agent-message-board-host,
-codex-message-history (64-bit GNU/Linux), codex-keyring-store (GNU/Linux), codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+codex-message-history (64-bit macOS and GNU/Linux), codex-keyring-store (GNU/Linux), codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),
