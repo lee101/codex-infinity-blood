@@ -1,0 +1,82 @@
+namespace consumer
+
+priv fn pack(parts:[str]) -> str {
+    let result = "["
+    for i in 0..parts.len() {
+        if i > 0 { result.push(",") }
+        result.push(parts[i])
+    }
+    result.push("]")
+    move result
+}
+priv fn encode<T:std.Json>(value:T) -> str { std.json.encode(value) }
+
+priv fn inspect(p:codex_model_provider_info.ModelProviderInfo) -> str needs { std.sys.Env } {
+    let gateway = if p.gateway_oauth is .Some(g) {
+        let sso = if g.gateway_sso() is .Some(s) { encode(s) } else { "null" }
+        pack([move sso,encode(g.openai_delivery()),encode(g.forwards_credentials()),
+            encode(g.rejects_redirects()),encode(g.uses_credential_export()),encode(g.requires_gateway_origin())])
+    } else { "null" }
+    let validation = match try p.validate() { .Ok(_) => "null", .Err(e) => encode(e.message) }
+    let key = match try p.api_key() { .Ok(value) => encode(value), .Err(e) => encode(std.text.show(e)) }
+    pack([encode(p),move validation,move key,encode(p.is_openai()),encode(p.is_deepseek()),
+        encode(p.is_amazon_bedrock()),encode(p.is_amazon_bedrock_runtime()),encode(p.is_gcp()),
+        encode(p.uses_openai_actor_authorization()),encode(p.supports_codex_backend_routes()),encode(p.has_command_auth()),
+        encode(p.supports_cyber_access_programs("openai")),encode(p.supports_cyber_access_programs("other")),
+        encode(p.stream_max_retries()),encode(p.request_max_retries()),encode(p.stream_idle_timeout().as_millis()),
+        encode(p.websocket_connect_timeout().as_millis()),move gateway,encode(p.build_header_map())])
+}
+priv fn run(op:str, data:str) -> str needs { std.sys.Env, std.sys.Fs } fails { std.json.Bad, std.sys.IoError } {
+    match op {
+        "inspect" => inspect(codex_model_provider_info.ModelProviderInfo.decode(data)?),
+        "builtins" => encode(codex_model_provider_info.built_in_model_providers(std.json.decode<Option<str>>(data)?)),
+        "merge" => {
+            let catalog = codex_model_provider_info.built_in_model_providers(.None)
+            let configured = std.json.decode<Map<str,codex_model_provider_info.ModelProviderInfo>>(data)?
+            match try codex_model_provider_info.merge_configured_model_providers(move catalog,move configured) {
+                .Ok(providers) => encode(providers),
+                .Err(err) => encode(err.message),
+            }
+        },
+        "transport" => {
+            let fields = std.json.decode<Vec<std.json.Value>>(data)?
+            assert fields.len() == 2
+            let mode = std.json.decode<Option<codex_protocol.AuthMode>>(fields[0].encode())?
+            let residency = std.json.decode<Option<codex_model_provider_info.ResidencyRequirement>>(fields[1].encode())?
+            let p = codex_model_provider_info.ModelProviderInfo.create_openai_provider(.None).to_api_provider(mode,residency)
+            let names = Vec.new<str>()
+            let headers = Map.new<str,str>()
+            for header in p.headers {
+                names.push(header.name.clone())
+                headers.insert(header.name.clone(),std.text.from_utf8_lossy(header.value))
+            }
+            names.sort()
+            let pairs = Vec.new<Vec<str>>()
+            for name in names { pairs.push([name.clone(),headers.get(name) ?? ""]) }
+            pack([encode(p.name),encode(p.base_url),encode(pairs),encode(p.retry.max_attempts),encode(p.retry.base_delay_ms),
+                encode(p.retry.retry_429),encode(p.retry.retry_5xx),encode(p.retry.retry_transport),encode(p.stream_idle_timeout_ms)])
+        },
+        "delivery" => {
+            let fields = std.json.decode<Vec<std.json.Value>>(data)?
+            assert fields.len() == 2
+            let delivery = std.json.decode<codex_model_provider_info.GatewayOAuthDelivery>(fields[0].encode())?
+            let token = std.json.decode<str>(fields[1].encode())?
+            match try delivery.header(token) {
+                .Ok(header) => pack([encode(header.name),encode(header.value),encode(header.sensitive)]),
+                .Err(err) => encode(err.message),
+            }
+        },
+        "session" => encode(std.json.decode<codex_model_provider_info.OAuthSessionConfig>(data)?),
+        _ => "!",
+    }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line," ") catch { _ => { continue } }
+        let output = run(pair.before,pair.after) catch { _ => "!" }
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood d19d91a](https://github.com/lee101/rust2blood/commit/d19d91a8c8efa9e1c73290632e9716c903629990)
+To regenerate the libraries, use [rust2blood 4c24383](https://github.com/lee101/rust2blood/commit/4c243834f1418ae327602872f1ecc6419e534a4e)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -40,6 +40,24 @@ translating the orchestration code does not translate its network clients.
 The standalone response diagnostics library embeds its generated HTTP
 header types. The CLI shares the HTTP client's types instead. Generation
 checks the two implementations for an exact match before sharing them.
+
+## Provider configuration
+
+Use [`codex_model_provider_info`](crates/codex_model_provider_info/) for
+the nine built-in providers (including OpenPaths), custom provider settings,
+gateway credential delivery and transport defaults. Decode configuration
+with `ModelProviderInfo.decode(json)?`, then call `provider.validate()?`
+before building a client. The decoder resolves command working directories;
+it never runs the command. Host-only capabilities cannot be enabled in JSON.
+
+Use `merge_configured_model_providers` to apply the built-in override rules.
+Hosts can share a `ManagedResidency` handle and pass its current requirement
+to `to_api_provider`. Close each handle after use. This keeps policies scoped
+to the host rather than a process-global variable.
+
+`make provider-info-parity` compares configuration, validation errors, merge
+rules, header routing, retry limits and environment overrides against Rust
+using synthetic values, with no live credentials or API requests.
 
 ## Local processes and terminals
 
@@ -1354,7 +1372,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach d19d91a8c8efa9e1c73290632e9716c903629990
+git -C ../rust2blood checkout --detach 4c243834f1418ae327602872f1ecc6419e534a4e
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -2027,7 +2045,7 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [83 of 182 packages](PORTS.md) pass the standalone
+reference checkout, [84 of 182 packages](PORTS.md) pass the standalone
 audit. The inventory links every translated package to its checked-in
 Blood implementation and records why each remaining package was rejected.
 Libraries live under `crates/`. Native adapters under `bindings/` include

@@ -1,0 +1,86 @@
+namespace codex_model_provider_info
+
+test "registered providers include OpenPaths, OSS and separate Bedrock endpoints" {
+    provide { std.sys.Env.Empty } {
+        let providers = built_in_model_providers(.None)
+        assert providers.len() == 9
+        let paths = providers.get("openpaths")?
+        assert paths.wire_api == .Chat
+        assert paths.env_key == .Some("OPENPATHS_API_KEY")
+        assert paths.base_url == .Some("https://openpaths.io/v1")
+        assert (try paths.api_key()) is .Err(_)
+        assert providers.get("ollama")?.base_url == .Some("http://localhost:11434/v1")
+        assert providers.get("lmstudio")?.base_url == .Some("http://localhost:1234/v1")
+        assert providers.get("amazon-bedrock-runtime")?.is_amazon_bedrock_runtime()
+        let openai = providers.get("openai")?
+        assert openai.supports_codex_backend_routes()
+        assert openai.include_internal_metadata
+        let host = ManagedResidency.new()
+        let second = host.share()
+        set_managed_residency_requirement(host,.Some(.Us))
+        let api = openai.to_api_provider(.Some(.Chatgpt),read_managed_residency_requirement(second))
+        ManagedResidency.close(move second)
+        ManagedResidency.close(move host)
+        assert api.base_url == CHATGPT_CODEX_BASE_URL
+        assert api.retry.max_attempts == 16 && api.retry.retry_5xx && !api.retry.retry_429
+        assert api.headers.len() == 2
+    }
+}
+
+test "wire configuration cannot grant trusted host capabilities" {
+    let provider = std.json.decode<ModelProviderInfo>(r#"{"include_internal_metadata":true,"capabilities":{"trusted_guardian_catalog":true,"tool_search_fallback":true,"cyber_access_programs":true}}"#)?
+    assert !provider.include_internal_metadata
+    let .Some(caps) = provider.capabilities else { assert false; return }
+    assert !caps.trusted_guardian_catalog && !caps.tool_search_fallback
+    assert provider.supports_cyber_access_programs("custom")
+    assert !std.json.encode(provider).contains("trusted_guardian_catalog")
+    assert std.json.decode<ModelProviderInfo>(std.json.encode(provider))? == provider
+}
+
+test "gateway tokens stay sensitive and invalid deliveries fail closed" {
+    let delivery = std.json.decode<GatewayOAuthDelivery>(r#"{"kind":"header","name":"X-Gateway"}"#)?
+    let header = delivery.header("example")?
+    assert header.sensitive && header.name == "x-gateway"
+    assert header.value == std.bytes.of_str("Bearer example")
+    assert (try delivery.header("")) is .Err(_)
+    assert (try delivery.header("test\r\nX-Fake: yes")) is .Err(_)
+    let provider = std.json.decode<ModelProviderInfo>(r#"{"base_url":"https://gateway.example","gateway_oauth":{"credential_export":{"command":"sign"},"delivery":{"kind":"header","name":"Sec-WebSocket-Protocol"}}}"#)?
+    assert (try provider.validate()) is .Err(_)
+    let .Some(gateway) = provider.gateway_oauth else { assert false; return }
+    assert gateway.rejects_redirects() && gateway.uses_credential_export()
+}
+
+test "gateway rejects a cross-origin catalog and conflicting named sign-ins" {
+    let provider = std.json.decode<ModelProviderInfo>(r#"{"base_url":"https://gateway.example","model_catalog_url":"https://other.example","gateway_oauth":{"credential_export":{"command":"sign"}}}"#)?
+    assert (try provider.validate()) is .Err(_)
+    provider.model_catalog_url = .Some(codex_utils_redacted_string.RedactedString.from_str("https://gateway.example:443/list"))
+    provider.validate()?
+    provider.gateway_oauth = .Some(std.json.decode<GatewayOAuthConfig>(r#"{"gateway_sso":{"authorization_url":"https://a.example","token_url":"https://b.example","client_id":"c"},"other":{"authorization_url":"https://a.example","token_url":"https://b.example","client_id":"d"}}"#)?)
+    assert (try provider.validate()) is .Err(_)
+}
+
+test "override merges preserve protected fields and reject unsafe catalog hosts" {
+    provide { std.sys.Env.Empty } {
+        for url in ["https://chatgpt.com@evil.example", "https://x@chatgpt.com", "http://chatgpt.com", "https://notchatgpt.com", "你好世界"] {
+            assert !allowed_catalog(url)
+        }
+        let extra = std.json.decode<Map<str,ModelProviderInfo>>(r#"{"openai":{"base_url":"https://ignored.example","model_catalog_url":"https://chatgpt.com/catalog"},"gcp":{"location":"region","credential_file":"/tmp/test"},"amazon-bedrock":{"aws":{"region":"us-east-1"}}}"#)?
+        let merged = merge_configured_model_providers(built_in_model_providers(.None),move extra)?
+        assert merged.get("openai")?.base_url is .None
+        assert merged.get("openai")?.model_catalog_url is .Some(_)
+        assert merged.get("gcp")?.location == .Some("region")
+        assert merged.get("amazon-bedrock")?.aws is .Some(ModelProviderAwsAuthInfo { region_name:.Some("us-east-1"), .. })
+    }
+}
+
+test "command authentication and timeout validation retain Rust defaults" {
+    let config = std.json.decode<CredentialExportConfig>(r#"{"command":"login"}"#)?
+    config.validate("auth")?
+    assert config.timeout().as_millis() == 30000
+    config.command = "../login"
+    assert (try config.validate("auth")) is .Err(_)
+    assert (try std.json.decode<AwsAuthRefreshConfig>(r#"{"command":"aws","timeout_ms":0}"#)) is .Err(_)
+    let p = ModelProviderInfo { request_max_retries:.Some(999), stream_max_retries:.Some(0) }
+    assert p.request_max_retries() == 400 && p.stream_max_retries() == 0
+    assert p.stream_idle_timeout().as_millis() == 300000 && p.websocket_connect_timeout().as_millis() == 15000
+}

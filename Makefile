@@ -51,6 +51,10 @@ generate:
 check:
 	$(BLOOD) check
 .PHONY: native-library-parity client-parity http-probe-parity websocket-parity file-search-parity bwrap-parity pty-parity plugin-host-parity voice-parity
+.PHONY: provider-info-parity
+provider-info-parity:
+	python3 tools/provider_info_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 voice-parity:
 	python3 tools/voice_consumer.py "$(BLOOD)" "$(CODEX_RS)"
 
