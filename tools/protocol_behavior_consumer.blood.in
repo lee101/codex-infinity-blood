@@ -68,8 +68,83 @@ priv fn scope_name(scope:Option<codex_protocol.GuardianScope>) -> str {
         .Mcp => "Mcp", .Network => "Network", .Permissions => "Permissions", .NativeTool => "NativeTool",
     })
 }
-priv fn run(op:str, data:str) -> str fails { std.json.Bad } {
+priv fn response() -> codex_protocol.UnexpectedResponseError {
+    codex_protocol.UnexpectedResponseError { status:403, body:"denied", request_id:.Some("id") }
+}
+priv fn failure_case(label:str) -> str needs { std.sys.Clock, std.sys.Random } {
+    let text = "details"
+    let details:codex_protocol.CodexErrorDetails = match label {
+        "TurnAborted" => .TurnAborted,
+        "SessionBudgetExceeded" => .SessionBudgetExceeded,
+        "Stream" => .Stream(text.clone()),
+        "WebsocketMessageTooLarge" => .WebsocketMessageTooLarge,
+        "ContentFilter" => .ContentFilter,
+        "ResponseIncomplete" => .ResponseIncomplete(codex_protocol.ResponseIncompleteError { partial_output:[], reason:text.clone() }),
+        "RateLimitExceeded" => .RateLimitExceeded(text.clone()),
+        "ContextWindowExceeded" => .ContextWindowExceeded,
+        "ThreadNotFound" => .ThreadNotFound(codex_protocol.ThreadId.from_u128(0,2)),
+        "AgentLimitReached" => .AgentLimitReached{ max_threads:5 },
+        "SessionConfiguredNotFirstEvent" => .SessionConfiguredNotFirstEvent,
+        "Timeout" => .Timeout,
+        "RequestTimeout" => .RequestTimeout,
+        "Spawn" => .Spawn,
+        "Interrupted" => .Interrupted,
+        "WorkspaceAccessDenied" => .WorkspaceAccessDenied(response()),
+        "AccessProgramNotEnabled" => .AccessProgramNotEnabled(.Http(response())),
+        "StrongSessionRequired" => .StrongSessionRequired(.Http(response())),
+        "UnexpectedStatus" => .UnexpectedStatus(response()),
+        "InvalidRequest" => .InvalidRequest(text.clone()),
+        "InvalidAudioInput" => .InvalidAudioInput{ message:text.clone(), kind:.Recording },
+        "ModelNotFound" => .ModelNotFound{ message:text.clone(), status:.Some(403) },
+        "InvalidPrompt" => .InvalidPrompt{ message:text.clone() },
+        "InferenceHookDenied" => .InferenceHookDenied{ message:text.clone() },
+        "ContentPolicyViolation" => .ContentPolicyViolation{ message:text.clone(), status:.Some(403) },
+        "ToolCollision" => .ToolCollision(text.clone()),
+        "InvalidImageRequest" => .InvalidImageRequest,
+        "ServerOverloaded" => .ServerOverloaded,
+        "PolicyCapacityUnavailable" => .PolicyCapacityUnavailable,
+        "FlexUnavailable" => .FlexUnavailable,
+        "CyberPolicy" => .CyberPolicy{ message:text.clone(), context:codex_protocol.CyberPolicyContext {} },
+        "BioPolicy" => .BioPolicy{ message:text.clone() },
+        "MisalignmentPolicyViolation" => .MisalignmentPolicyViolation{ message:text.clone(), misalignment:.None },
+        "QuotaExceeded" => .QuotaExceeded,
+        "APISpendLimitExceeded" => .APISpendLimitExceeded(.Organization),
+        "GatewaySpendLimitExceeded" => .GatewaySpendLimitExceeded{ message:text.clone(), rate_limits:.None },
+        "UsageNotIncluded" => .UsageNotIncluded,
+        "InternalServerError" => .InternalServerError,
+        "RetryLimit" => .RetryLimit(codex_protocol.RetryLimitReachedError { status:403, request_id:.Some("id") }),
+        "InternalAgentDied" => .InternalAgentDied,
+        "Sandbox" => .Sandbox(.Signal(9)),
+        "LinuxSandboxExecutableNotProvided" => .LinuxSandboxExecutableNotProvided,
+        "UnsupportedOperation" => .UnsupportedOperation(text.clone()),
+        "RefreshTokenFailed" => .RefreshTokenFailed(codex_protocol.RefreshTokenFailedError.new(.Expired,text)),
+        "GatewayLoginRequired" => .GatewayLoginRequired(text.clone()),
+        "Fatal" => .Fatal(text.clone()),
+        "UsageAccountingFailed" => .UsageAccountingFailed(text.clone()),
+        "EnvVar" => .EnvVar(codex_protocol.EnvVarError { variable:"OPTION", instructions:.Some(text.clone()) }),
+        _ => return "invalid error",
+    }
+    let error = codex_protocol.CodexErr.new(move details)
+    let category = error.kind()
+    let retry = error.retry_delay(1) catch { _ => return "missing randomness" }
+    pack([encode(category.as_str()),encode(category),encode(error.http_status_code_value()),
+        encode(error.requires_http_fallback()),encode(retry is .Some(_)),encode(error.to_error_event(.Some("test"))),
+        encode(codex_protocol.get_error_message_ui(error))])
+}
+priv fn run(op:str, data:str) -> str needs { std.sys.Clock, std.sys.Random } fails { std.json.Bad } {
     match op {
+        "error" => failure_case(std.json.decode<str>(data)?),
+        "limit" => {
+            let fields = std.json.decode<Vec<std.json.Value>>(data)?
+            assert fields.len() == 4
+            let limit = codex_protocol.UsageLimitReachedError {
+                plan_type:.Some(codex_protocol.AuthPlanType.from_raw_value(std.json.decode<str>(fields[0].encode())?)),
+                promo_message:fields[1].as_str(),
+                rate_limits:.Some(codex_protocol.RateLimitSnapshot { limit_name:fields[2].as_str() }),
+                rate_limit_reached_type:std.json.decode<Option<codex_protocol.RateLimitReachedType>>(fields[3].encode())?,
+            }
+            encode(std.text.show(limit))
+        },
         "budget" => budget(std.json.decode<Batch>(data)?)?,
         "prefixes" => encode(codex_protocol.format_allow_prefixes(std.json.decode<Vec<Vec<str>>>(data)?)),
         "objective" => failure(codex_protocol.validate_thread_goal_objective(std.json.decode<str>(data)?)),
@@ -148,6 +223,17 @@ priv fn run(op:str, data:str) -> str fails { std.json.Bad } {
             pack([encode(codex_protocol.user_message_preview(m)),encode(m.has_complete_image_order()),encode(m.has_complete_audio_order())])
         },
         "review" => encode(codex_protocol.render_review_output_text(std.json.decode<codex_protocol.ReviewOutputEvent>(data)?)),
+        "hook" => encode(codex_protocol.build_hook_prompt_message(std.json.decode<Vec<codex_protocol.HookPromptFragment>>(data)?)),
+        "parse_hook" => encode(codex_protocol.parse_hook_prompt_fragment(std.json.decode<str>(data)?)),
+        "relative" => encode(codex_protocol.is_safe_plugin_relative_path(std.json.decode<str>(data)?)),
+        "turn_item" => {
+            let item = std.json.decode<codex_protocol.TurnItem>(data)?
+            pack([encode(item.id()),encode(item.as_legacy_events(true)),encode(item.as_legacy_events(false))])
+        },
+        "legacy" => {
+            let event = std.json.decode<codex_protocol.EventMsg>(data)?
+            pack([encode(event.as_legacy_events(true)),encode(event.as_legacy_events(false))])
+        },
         "agent" => {
             let agent = std.json.decode<codex_protocol.InterAgentCommunication>(data)?
             agent.set_turn_id_if_missing("a")
@@ -201,7 +287,7 @@ priv fn run(op:str, data:str) -> str fails { std.json.Bad } {
         _ => "invalid operation",
     }
 }
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random } fails { std.sys.IoError, std.Malformed } {
     let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
     for line in std.text.lines(input) {
         let pair = std.text.split_once(line," ") catch { _ => { continue } }

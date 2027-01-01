@@ -125,8 +125,157 @@ fn environment(mode: &str, default_filter: bool, exclude: &str, include: &str) -
     ))
 }
 
+fn response() -> codex_protocol::error::UnexpectedResponseError {
+    codex_protocol::error::UnexpectedResponseError {
+        status: 403u16.try_into().unwrap(),
+        body: "denied".into(),
+        user_message: None,
+        url: None,
+        cf_ray: None,
+        request_id: Some("id".into()),
+        identity_authorization_error: None,
+        identity_error_code: None,
+    }
+}
+fn failure_case(label: &str) -> Value {
+    use codex_protocol::error::{
+        AudioInputErrorKind, CodexErr, CodexErrKind, CodexErrorDetails as D, CyberPolicyContext,
+        EnvVarError, ProviderRejection, RefreshTokenFailedError, RefreshTokenFailedReason,
+        ResponseIncompleteError, RetryLimitReachedError, SandboxErr, SpendLimitScope,
+        get_error_message_ui,
+    };
+    let text = "details".to_owned();
+    let details = match label {
+        "TurnAborted" => D::TurnAborted,
+        "SessionBudgetExceeded" => D::SessionBudgetExceeded,
+        "Stream" => D::Stream(text.clone()),
+        "WebsocketMessageTooLarge" => D::WebsocketMessageTooLarge,
+        "ContentFilter" => D::ContentFilter,
+        "ResponseIncomplete" => D::ResponseIncomplete(Box::new(ResponseIncompleteError {
+            partial_output: vec![],
+            reason: text.clone(),
+            response_id: None,
+            token_usage: None,
+        })),
+        "RateLimitExceeded" => D::RateLimitExceeded(text.clone()),
+        "ContextWindowExceeded" => D::ContextWindowExceeded,
+        "ThreadNotFound" => D::ThreadNotFound(codex_protocol::ThreadId::from_u128(2)),
+        "AgentLimitReached" => D::AgentLimitReached { max_threads: 5 },
+        "SessionConfiguredNotFirstEvent" => D::SessionConfiguredNotFirstEvent,
+        "Timeout" => D::Timeout,
+        "RequestTimeout" => D::RequestTimeout,
+        "Spawn" => D::Spawn,
+        "Interrupted" => D::Interrupted,
+        "WorkspaceAccessDenied" => D::WorkspaceAccessDenied(response()),
+        "AccessProgramNotEnabled" => {
+            D::AccessProgramNotEnabled(ProviderRejection::Http(response()))
+        }
+        "StrongSessionRequired" => D::StrongSessionRequired(ProviderRejection::Http(response())),
+        "UnexpectedStatus" => D::UnexpectedStatus(response()),
+        "InvalidRequest" => D::InvalidRequest(text.clone()),
+        "InvalidAudioInput" => D::InvalidAudioInput {
+            message: text.clone(),
+            kind: AudioInputErrorKind::Recording,
+        },
+        "ModelNotFound" => D::ModelNotFound {
+            message: text.clone(),
+            status: Some(response().status),
+        },
+        "InvalidPrompt" => D::InvalidPrompt {
+            message: text.clone(),
+        },
+        "InferenceHookDenied" => D::InferenceHookDenied {
+            message: text.clone(),
+        },
+        "ContentPolicyViolation" => D::ContentPolicyViolation {
+            message: text.clone(),
+            status: Some(response().status),
+        },
+        "ToolCollision" => D::ToolCollision(text.clone()),
+        "InvalidImageRequest" => D::InvalidImageRequest(),
+        "ServerOverloaded" => D::ServerOverloaded,
+        "PolicyCapacityUnavailable" => D::PolicyCapacityUnavailable,
+        "FlexUnavailable" => D::FlexUnavailable,
+        "CyberPolicy" => D::CyberPolicy {
+            message: text.clone(),
+            context: Box::new(CyberPolicyContext {
+                fallback: None,
+                response_id: None,
+                resolved_program: None,
+                token_usage: None,
+            }),
+        },
+        "BioPolicy" => D::BioPolicy {
+            message: text.clone(),
+        },
+        "MisalignmentPolicyViolation" => D::MisalignmentPolicyViolation {
+            message: text.clone(),
+            misalignment: None,
+        },
+        "QuotaExceeded" => D::QuotaExceeded,
+        "APISpendLimitExceeded" => D::APISpendLimitExceeded(SpendLimitScope::Organization),
+        "GatewaySpendLimitExceeded" => D::GatewaySpendLimitExceeded {
+            message: text.clone(),
+            rate_limits: None,
+        },
+        "UsageNotIncluded" => D::UsageNotIncluded,
+        "InternalServerError" => D::InternalServerError,
+        "RetryLimit" => D::RetryLimit(RetryLimitReachedError {
+            status: response().status,
+            request_id: Some("id".into()),
+        }),
+        "InternalAgentDied" => D::InternalAgentDied,
+        "Sandbox" => D::Sandbox(SandboxErr::Signal(9)),
+        "LinuxSandboxExecutableNotProvided" => D::LinuxSandboxExecutableNotProvided,
+        "UnsupportedOperation" => D::UnsupportedOperation(text.clone()),
+        "RefreshTokenFailed" => D::RefreshTokenFailed(RefreshTokenFailedError::new(
+            RefreshTokenFailedReason::Expired,
+            text.clone(),
+        )),
+        "GatewayLoginRequired" => D::GatewayLoginRequired(text.clone()),
+        "Fatal" => D::Fatal(text.clone()),
+        "UsageAccountingFailed" => D::UsageAccountingFailed(text.clone()),
+        "EnvVar" => D::EnvVar(EnvVarError {
+            var: "OPTION".into(),
+            instructions: Some(text.clone()),
+        }),
+        _ => panic!("unknown error"),
+    };
+    let error = CodexErr::new(details);
+    let category = CodexErrKind::from(&error);
+    let name: &'static str = category.into();
+    json!([
+        name,
+        category,
+        error.http_status_code_value(),
+        error.requires_http_fallback(),
+        error.retry_delay(1).is_some(),
+        error.to_error_event(Some("test".into())),
+        get_error_message_ui(&error)
+    ])
+}
 fn run(op: &str, input: &str) -> serde_json::Result<Value> {
     Ok(match op {
+        "error" => failure_case(serde_json::from_str(input)?),
+        "limit" => {
+            let (plan, promo, name, reached): (
+                String,
+                Option<String>,
+                Option<String>,
+                Option<codex_protocol::protocol::RateLimitReachedType>,
+            ) = serde_json::from_str(input)?;
+            let info = codex_protocol::error::UsageLimitReachedError {
+                plan_type: Some(codex_protocol::auth::PlanType::from_raw_value(&plan)),
+                promo_message: promo,
+                rate_limit_reached_type: reached,
+                resets_at: None,
+                limit_window_minutes: None,
+                rate_limits: Some(Box::new(serde_json::from_value(
+                    json!({"limit_name":name}),
+                )?)),
+            };
+            json!(info.to_string())
+        }
         "budget" => budget(serde_json::from_str(input)?),
         "prefixes" => json!(format_allow_prefixes(serde_json::from_str(input)?)),
         "objective" => json!(validate_thread_goal_objective(serde_json::from_str(input)?).err()),
@@ -237,6 +386,32 @@ fn run(op: &str, input: &str) -> serde_json::Result<Value> {
         "review" => {
             let r: ReviewOutputEvent = serde_json::from_str(input)?;
             json!(codex_protocol::review_format::render_review_output_text(&r))
+        }
+        "hook" => {
+            let fragments: Vec<codex_protocol::items::HookPromptFragment> =
+                serde_json::from_str(input)?;
+            json!(codex_protocol::items::build_hook_prompt_message(&fragments))
+        }
+        "parse_hook" => {
+            let text: String = serde_json::from_str(input)?;
+            json!(codex_protocol::items::parse_hook_prompt_fragment(&text))
+        }
+        "relative" => {
+            let path: String = serde_json::from_str(input)?;
+            json!(codex_protocol::items::is_safe_plugin_relative_path(&path))
+        }
+        "turn_item" => {
+            let item: codex_protocol::items::TurnItem = serde_json::from_str(input)?;
+            json!([
+                item.id(),
+                item.as_legacy_events(true),
+                item.as_legacy_events(false)
+            ])
+        }
+        "legacy" => {
+            use codex_protocol::protocol::{EventMsg, HasLegacyEvent};
+            let event: EventMsg = serde_json::from_str(input)?;
+            json!([event.as_legacy_events(true), event.as_legacy_events(false)])
         }
         "agent" => {
             let mut agent: InterAgentCommunication = serde_json::from_str(input)?;

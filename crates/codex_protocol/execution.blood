@@ -1,0 +1,11 @@
+namespace codex_protocol
+
+pub fn StreamOutput.new(move text:str) -> StreamOutput<str> { StreamOutput<str> { text:move text } }
+impl std.Default for ExecToolCallOutput {
+    fn default() -> Self {
+        ExecToolCallOutput {
+            exit_code:0, stdout:StreamOutput.new(""), stderr:StreamOutput.new(""), aggregated_output:StreamOutput.new(""),
+            duration:Duration { secs:0, nanos:0 }, timed_out:false,
+        }
+    }
+}

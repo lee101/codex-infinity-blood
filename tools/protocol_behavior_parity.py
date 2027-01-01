@@ -69,8 +69,70 @@ def mcp_cases():
             }
 
 
+def item_cases(seeds):
+    yield from seeds["TurnItem"]
+    for tool, status, base in itertools.product(
+        seeds["CollabAgentTool"], seeds["CollabAgentToolCallStatus"], seeds["CollabAgentToolCallItem"]
+    ):
+        yield {**base, "type": "CollabAgentToolCall", "tool": tool, "status": status}
+    for name in ["CommandExecution", "DynamicToolCall", "McpToolCall"]:
+        for status, base in itertools.product(seeds[name + "Status"], seeds[name + "Item"]):
+            yield {**base, "type": name, "status": status}
+    inputs = [
+        {"type": "image", "file_id": "a", "detail": "low"},
+        {"type": "audio", "file_id": "b"},
+        {"type": "image", "image_url": "data:", "detail": "high"},
+        {"type": "audio", "audio_url": "data:"},
+        {"type": "text", "text": "\u03bb end", "text_elements": [{"byte_range": {"start": 0, "end": 2}}]},
+        {"type": "text", "text": "other", "text_elements": [{"byte_range": {"start": 2, "end": 4}}]},
+    ]
+    for n in range(1, len(inputs)+1):
+        yield {"type": "UserMessage", "id": "user", "content": inputs[:n] + seeds["UserInput"]}
+
+
+def hook_cases():
+    for tag, body in itertools.product(
+        ["hook_prompt", "legacy"],
+        ["", "body", " \n", "&amp;", "a <b/> c", "<b/>text", "a<!-- note -->b", "&unknown;",
+         "&#0;", "&#x1f680;", "<![CDATA[<a>]]>", "line\r\nend", "a&#32;", "a&#xD800;"],
+    ):
+        yield "parse_hook", f"<{tag} hook_run_id='a&amp;b'>{body}</{tag}>"
+    for text in ["", "<", "<x/>", "<hook_prompt hook_run_id=''>x</hook_prompt>", "not xml",
+                 "<x hook_run_id='a'>x</y>", "<x hook_run_id='1' hook_run_id='2'>x</x>"]:
+        yield "parse_hook", text
+    for run_id, text in itertools.product(["id", "", " ", 'a"\n<&'], ["", " ", "end", "a\"'&<>", "\u03a9"]):
+        yield "hook", [{"hookRunId": run_id, "text": text}, {"hookRunId": "two", "text": "more"}]
+
+
 def cases():
     seeds = {name: payload for name, (_, payload) in catalog().items()}
+    for label in [
+        "TurnAborted", "SessionBudgetExceeded", "Stream", "WebsocketMessageTooLarge",
+        "ContentFilter", "ResponseIncomplete", "RateLimitExceeded", "ContextWindowExceeded",
+        "ThreadNotFound", "AgentLimitReached", "SessionConfiguredNotFirstEvent", "Timeout",
+        "RequestTimeout", "Spawn", "Interrupted", "WorkspaceAccessDenied",
+        "AccessProgramNotEnabled", "StrongSessionRequired", "UnexpectedStatus", "InvalidRequest",
+        "InvalidAudioInput", "ModelNotFound", "InvalidPrompt", "InferenceHookDenied",
+        "ContentPolicyViolation", "ToolCollision", "InvalidImageRequest", "ServerOverloaded",
+        "PolicyCapacityUnavailable", "FlexUnavailable", "CyberPolicy", "BioPolicy",
+        "MisalignmentPolicyViolation", "QuotaExceeded", "APISpendLimitExceeded", "GatewaySpendLimitExceeded",
+        "UsageNotIncluded", "InternalServerError", "RetryLimit", "InternalAgentDied",
+        "Sandbox", "LinuxSandboxExecutableNotProvided", "UnsupportedOperation", "RefreshTokenFailed",
+        "GatewayLoginRequired", "Fatal", "UsageAccountingFailed", "EnvVar",
+    ]:
+        yield "error", label
+    for row in itertools.product(
+        [*seeds["KnownPlan"], "unknown"], [None, "promo"], [None, " Codex ", "GPT-Reserve", " other "],
+        [None, *seeds["RateLimitReachedType"]],
+    ):
+        yield "limit", row
+    for item in item_cases(seeds):
+        yield "turn_item", item
+        for name, kind in [("ItemStartedEvent", "item_started"), ("ItemCompletedEvent", "item_completed")]:
+            yield "legacy", {**seeds[name][0], "type": kind, "item": item}
+    yield from hook_cases()
+    for path in ["", "a", "/root", "a///b", "../x", "foo/.", "foo/D:relative", "a/b", "dir\\child", "icons/\u03bb"]:
+        yield "relative", path
     for obj in budget_cases():
         yield "budget", obj
     for obj in mcp_cases():

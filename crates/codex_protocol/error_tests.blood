@@ -1,0 +1,89 @@
+namespace codex_protocol
+
+test "diagnostics preserve a more specific inner agent context and keep typed errors" {
+    let error = CodexErr.with_agent_context(CodexErr.Spawn(),.NicknameUnavailable)
+    error = CodexErr.with_agent_context(move error,.ChildStartup)
+    error = CodexErr.with_subreason(move error,.Some(.UnsupportedValue))
+    assert error.agent_context() == .Some(.NicknameUnavailable)
+    assert error.subreason() == .Some(.UnsupportedValue)
+    assert error.details() is .Spawn && error.downcast_ref() is .Some(_)
+    assert error.kind().as_str() == "spawn"
+    let old = CodexErr.LinuxSandboxExecutableNotProvided()
+    assert std.json.encode(old.kind()) == "\"landlock_sandbox_executable_not_provided\""
+    let limit = CodexErr.new(.APISpendLimitExceeded(.Project))
+    assert limit.to_codex_protocol_error() is .ProjectSpendLimitExceeded
+    assert limit.kind().as_str() == "api_spend_limit_exceeded"
+    assert std.json.encode(limit.kind()) == "\"a_p_i_spend_limit_exceeded\""
+    assert std.text.show(limit) == "Your API project has reached its spend limit."
+}
+
+test "retry decisions honor server instructions and terminal auth denials" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed } {
+        let terminal = CodexErr.UnexpectedStatus(UnexpectedResponseError {
+            status:403, body:r#"{"error":{"code":"runtime_instance_revoked"}}"#,
+        })
+        assert terminal.retry_delay(2)? is .None
+        assert terminal.http_status_code_value() == .Some(403)
+        let server = CodexErr.new(.PolicyCapacityUnavailable)
+        assert server.retry_delay(0)? is .None
+        let advice = codex_http_client.retry_after.from_delay_at(
+            codex_http_client.retry_after.TimeParts { seconds:2, nanos:5000 },1000)
+        assert advice is .Some(_)
+        if move advice is .Some(deadline) {
+            server = CodexErr.with_retry_after(move server,move deadline)
+            assert server.server_retry_delay_at(1001) is .Some(d) && d.secs == 2 && d.nanos == 4999
+            assert server.server_retry_delay_at(3000000000) is .Some(zero) && zero.as_millis() == 0
+        }
+        let websocket = CodexErr.new(.WebsocketMessageTooLarge)
+        assert websocket.requires_http_fallback()
+        assert websocket.retry_delay(1)? is .Some(first) && first.as_millis() >= 180 && first.as_millis() <= 220
+    }
+}
+
+test "sandbox diagnostics select aggregate output before stderr and stdout" {
+    provide { std.sys.Clock.Fixed } {
+        let output = ExecToolCallOutput.default()
+        output.exit_code = 127
+        output.stderr = StreamOutput.new(" stderr ")
+        output.stdout = StreamOutput.new(" stdout\n")
+        let denied = CodexErr.Sandbox(.Denied { output:output.clone(), network_policy_decision:.None })
+        assert get_error_message_ui(denied) == "stderr\nstdout"
+        output.aggregated_output = StreamOutput.new(" merged \n")
+        let both = CodexErr.Sandbox(.Denied { output:output.clone(), network_policy_decision:.None })
+        assert get_error_message_ui(both) == " merged \n"
+        output.duration = Duration.from_millis(1001)
+        let timeout = CodexErr.Sandbox(.Timeout { output:move output })
+        assert get_error_message_ui(timeout) == "error: command timed out after 1001 ms"
+        let event = timeout.to_error_event(.Some("prefix"))
+        assert event.message == "prefix: sandbox error: command timed out"
+        assert event.codex_error_info is .Some(.SandboxError)
+    }
+}
+
+test "usage reset timestamps use local calendar dates across midnight" {
+    let limit = UsageLimitReachedError { resets_at:.Some(UtcTimestamp { ns:0 }) }
+    let now = UtcTimestamp { ns:-60000000000 }
+    assert limit.render_at(.Some(now),0,0).ends_with("Try again at Jan 1st, 1970 12:00 AM.")
+    assert limit.render_at(.Some(now),3600,3600).ends_with("Try again at 1:00 AM.")
+    assert limit.render_at(.Some(now),-120,-120).ends_with("Try again at 11:58 PM.")
+    limit.plan_type = .Some(.Known(.Team))
+    assert limit.render_at(.None,0,0).contains("request to your admin or try again")
+    limit.rate_limit_reached_type = .Some(.WorkspaceOwnerCreditsDepleted)
+    assert std.text.show(limit) == "Your workspace is out of credits. Add credits to continue."
+    limit.rate_limits = .Some(RateLimitSnapshot { limit_name:.Some("  model-2  ") })
+    assert std.text.show(limit).contains("for model-2. Switch to another model now,")
+}
+
+test "misalignment and stream classification do not discard optional context" {
+    provide { std.sys.Clock.Fixed } {
+        let error = CodexErr.new(.MisalignmentPolicyViolation {
+            message:"blocked", misalignment:.Some(MisalignmentErrorDetails { review_target:.Some("target") }),
+        })
+        let event = error.to_error_event(.None)
+        assert event.message == "blocked" && event.misalignment is .Some(info) && info.review_target == .Some("target")
+        let rate = CodexErr.new(.FlexUnavailable)
+        assert rate.http_status_code_value() == .Some(429)
+        assert CodexErr.new(.AccessProgramNotEnabled(.Stream("x"))).to_codex_protocol_error() is .HttpConnectionFailed { http_status_code:.None }
+        assert CodexErr.new(.StrongSessionRequired(.Stream("x"))).to_codex_protocol_error() is .Other
+    }
+}

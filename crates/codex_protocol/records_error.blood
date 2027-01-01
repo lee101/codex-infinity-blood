@@ -76,10 +76,10 @@ pub fn CodexErrorSubreason.wire_name(x:CodexErrorSubreason) -> str {
 }
 
 pub struct CodexErr {
-    pub details:CodexErrorDetails
-    pub subreason:Option<CodexErrorSubreason> = .None
-    pub retry_after:Option<codex_http_client.retry_after.RetryAfter> = .None
-    pub agent_context:Option<AgentErrorContext> = .None
+    priv details:CodexErrorDetails
+    priv subreason:Option<CodexErrorSubreason> = .None
+    priv retry_after:Option<codex_http_client.retry_after.RetryAfter> = .None
+    priv agent_context:Option<AgentErrorContext> = .None
 }
 
 @derive(std.Eq)

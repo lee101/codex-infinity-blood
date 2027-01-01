@@ -228,6 +228,8 @@ same inputs. It covers environment filtering, model and approval settings,
 session and agent messages, token accounting, MCP conversion and tool-call
 budgets. The budget cases compare the actual serialized calls and byte
 counts, including how truncating one call affects other items in its cell.
+It also checks hook prompt XML, typed error categories and UI messages,
+and projects turn items to legacy begin/end events with the original IDs.
 
 * Use `CallToolResult.as_function_call_output_payload(.PreserveBoth)` for
   structured and unstructured output together. Encrypted text blocks take
@@ -238,6 +240,10 @@ counts, including how truncating one call affects other items in its cell.
   and queued operations with `Op.release(move op)` when discarding them.
   Replacing the start options with `TurnInputRequest.on_start` releases the
   previous fallback channel.
+* Use `CodexErr.kind()` for payload-free telemetry, not the diagnostic
+  string. Error events use UTC by default. For local usage-limit reset
+  times, `to_error_event_at` takes a timestamp and the UTC offsets in
+  seconds at reset and now; these can differ across daylight saving.
 
 [`codex_protocol`](crates/codex_protocol/) implements compensated rollout
 budget sums, request country normalization and tool name ordering and display.

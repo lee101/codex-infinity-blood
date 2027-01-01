@@ -1,0 +1,81 @@
+namespace codex_protocol
+
+test "user message offsets are UTF-8 bytes and trailing default details are omitted" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed } {
+        let a = TextElement.new(ByteRange { start:0, end:2 },.None)
+        let b = TextElement.new(ByteRange { start:1, end:2 },.Some("b"))
+        let inputs:Vec<UserInput> = [
+            .Text { text:"\u{3bb}", text_elements:[move a] },
+            .Image { image:.Inline { image_url:"url" }, detail:.None },
+            .Image { image:.File { file_id:"f" }, detail:.Some(.High) },
+            .Image { image:.Inline { image_url:"two" }, detail:.Some(.Low) },
+            .Image { image:.Inline { image_url:"three" }, detail:.None },
+            .Text { text:"ab", text_elements:[move b] },
+            .Audio { audio:.Inline { audio_url:"data:" } },
+            .Audio { audio:.File { file_id:"file" } },
+            .LocalAudio { path:"sound" },
+        ]
+        let msg = UserMessageItem.new(inputs)?
+        let event = msg.as_legacy_user_message_event()
+        assert event.message == "\u{3bb}ab"
+        assert event.text_elements[1].byte_range.start == 3
+        assert event.text_elements[0].placeholder("") == .Some("\u{3bb}")
+        assert event.has_complete_audio_order() && event.has_complete_image_order()
+        assert event.local_audio[0] == "sound"
+        assert event.file_id_details.len() == 1 && event.file_id_details[0] == .Some(.High)
+        assert event.image_details.len() == 2 && event.image_details[0] is .None
+        assert event.image_details[1] == .Some(.Low)
+        assert is_safe_plugin_relative_path(".assets/icons/logo.png")
+        for path in ["", "foo//bar", "a/../b", "a/./b", "dir/C:file", "/abs", "dir\\other", "a/"] {
+            assert !is_safe_plugin_relative_path(path)
+        }
+    }
+}
+
+test "hook prompts keep attribution aligned after skipping blank IDs" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed } {
+        let one = HookPromptFragment.from_single_hook("a ' \" < b & c","run&\"")
+        let skipped = HookPromptFragment.from_single_hook("discard"," \n")
+        let two = HookPromptFragment.from_single_hook("last","b")
+        two.metadata = ContentItemMetadata.command_hook()
+        let message = build_hook_prompt_message([move one,move skipped,move two])
+        assert message is .Some(.Message { role, .. }) && role == "user"
+        if message is .Some(.Message { content, internal_chat_message_metadata_passthrough, .. }) {
+            assert content.len() == 2
+            assert content[0] is .InputText { text } && text == "<hook_prompt hook_run_id=\"run&amp;&quot;\">a ' \" &lt; b &amp; c</hook_prompt>"
+            assert internal_chat_message_metadata_passthrough is .Some(meta) &&
+                meta.content_item_metadata is .Some(entries) && entries.len() == 2 && entries[1] == ContentItemMetadata.command_hook()
+            let parsed = parse_hook_prompt_message(.Some("id"),content)?
+            assert parsed is .Some(prompt) && prompt.id == "id" && prompt.fragments.len() == 2 &&
+                prompt.fragments[0].text == "a ' \" < b & c" && prompt.fragments[0].hook_run_id == "run&\""
+        }
+        assert parse_hook_prompt_message(.None,[])? is .None
+        assert parse_hook_prompt_fragment("<hook_prompt hook_run_id='x'>&#x1f680;<![CDATA[<&>]]></hook_prompt>") is .Some(fragment) &&
+            fragment.text == "\u{1f680}<&>"
+        for xml in ["<a/>", "<x hook_run_id='x'/>", "<x hook_run_id='y'>bad</other>", "<a hook_run_id='a'>&custom;</a>",
+                    "<a hook_run_id='a'>&#xD800;</a>", "<a hook_run_id=' '>text</a>", "<a hook_run_id='a'>&#0;</a>"] {
+            assert parse_hook_prompt_fragment(xml) is .None
+        }
+    }
+}
+
+test "legacy command events retain turn IDs and only complete terminal states" {
+    let msg = std.json.decode<EventMsg>(r#"{"type":"item_completed","thread_id":"deadbeef-dead-4fee-baaa-deadbeefdead","turn_id":"t","completed_at_ms":15,"item":{"type":"CommandExecution","id":"id","command":["echo"],"cwd":"file:///tmp/sub","parsed_cmd":[],"source":"agent","status":"completed"}}"#)?
+    let events = msg.as_legacy_events(false)
+    assert events.len() == 1
+    assert events[0] is .ExecCommandEnd(e) && e.call_id == "id" && e.turn_id == "t" &&
+        e.completed_at_ms == 15 && e.status == .Completed && e.exit_code == 0
+    let reasoning = TurnItem.Reasoning(ReasoningItem { id:"r", summary_text:["summary"], raw_content:["raw"] })
+    assert reasoning.id() == "r"
+    assert reasoning.as_legacy_events(false).len() == 1
+    assert reasoning.as_legacy_events(true).len() == 2
+}
+
+test "agent moderation is targeted at the complete item, not every text part" {
+    let agent = AgentMessageItem { id:"a", content:[.Text { text:"first" },.Text { text:"last" }] }
+    assert agent.as_legacy_events().len() == 2
+    agent.moderation = .Some(AgentMessageModeration { moderated:true })
+    let events = agent.as_legacy_events()
+    assert events.len() == 1 && events[0] is .AgentMessage(msg) && msg.message == "firstlast" &&
+        msg.moderation is .Some(decision) && decision.moderated && decision.item_id == "a"
+}
