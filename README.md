@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood f84bacd](https://github.com/lee101/rust2blood/commit/f84bacd496253fb5105005d609c9771659a0dd14)
+To regenerate the libraries, use [rust2blood fe953da](https://github.com/lee101/rust2blood/commit/fe953da3cc8d781ebb2c6ea78dd76f910b4ae528)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -138,7 +138,7 @@ capability tokens. Neither check certifies every JWT input or server integration
 
 ## Client and streaming
 
-The [Blood client](crates/codex_client/client.blood) builds provider requests,
+The [Blood client](crates/codex_client/lib.blood) builds provider requests,
 converts HTTP endpoints to WebSocket URLs and implements the retry loop.
 The CLI now uses its SSE decoder. It handles a split UTF-8 byte-order mark,
 CRLF across reads and multiple data lines without buffering the full stream.
@@ -172,15 +172,19 @@ applies to unstructured fallback text, not the structured message.
 
 `make client-parity` compiles the upstream Rust provider, retry, SSE and
 telemetry modules against an offline HTTP fixture. It checks seven endpoint
-cases, 432 retry decisions and ten event streams against a separate Blood
-consumer. It requires cached Cargo dependencies from the reference checkout.
-The Rust HTTP re-exports are not yet fully available, so `codex-client`
-remains pending in the workspace audit.
+cases, 432 retry decisions, ten event streams and 52 byte streams against
+a separate Blood consumer. It requires cached Cargo dependencies from the
+reference checkout. The Linux translation links the same HTTP types in
+both packages. The separate `ProtocolRetry` adapter remains a partial
+binding to the larger Codex protocol.
 
 Provider requests go directly to the [Blood HTTP transport](crates/codex_http_client/transport.blood).
 `make client_consumer` tests this path on loopback: the server returns 429
 with `Retry-After: 0`, then checks that a fresh GET reaches the same path
-with the new attempt header. No API key or external server is required.
+with the new attempt header. The same test runs `execute_with_retry`,
+checks dispatch and request telemetry, and consumes UTF-8 events with
+`SseStream`. Heartbeats alone must not keep a stream alive. No API key
+or external server is required.
 
 Supply a `RetryDriver` that creates a new request per attempt, provides a
 jitter factor in `[0.9, 1.1)` and reads `now_ns` from the same monotonic
@@ -1125,7 +1129,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach f84bacd496253fb5105005d609c9771659a0dd14
+git -C ../rust2blood checkout --detach fe953da3cc8d781ebb2c6ea78dd76f910b4ae528
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1798,9 +1802,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [73 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [74 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 72 local libraries include codex-http-client (Linux), codex-git-attribution, codex-agent-message-board-host,
+The 73 local libraries include codex-client (Linux), codex-http-client (Linux), codex-git-attribution, codex-agent-message-board-host,
 codex-message-history (64-bit macOS and GNU/Linux), codex-keyring-store (GNU/Linux), codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),

@@ -38,6 +38,14 @@ EVENTS = [
     ["data: \n", "data: next\n\n"],
     ["da", "ta: split\r\n", "da", "ta: across\r\n\r\n"],
 ]
+FRAME = "data: café\r\ndata: 未完成 🧭\r\n\r\ndata: ok\n\n".encode()
+BYTE_STREAMS = [
+    *[[list(FRAME[:i]), list(FRAME[i:])] for i in range(len(FRAME) + 1)],
+    [[b] for b in FRAME],
+    [list(FRAME), [240, 159]],
+    [list(FRAME) + [255]],
+    [[195], [39]],
+]
 
 
 def oracle(stage, root):
@@ -64,6 +72,7 @@ tokio={version="1", features=["rt","macros","time","sync"]}
     inputs = [f"provider\t{base}\t{path}" for base, path in PROVIDERS]
     inputs += [f"retry\t{status}" for status in STATUS]
     inputs += ["events\t" + json.dumps(chunks) for chunks in EVENTS]
+    inputs += ["bytes\t" + json.dumps(chunks) for chunks in BYTE_STREAMS]
     result = subprocess.run(
         ["cargo", "run", "--offline", "--quiet", "--target-dir", "target"],
         cwd=stage,
@@ -102,6 +111,8 @@ def stage_consumer(stage, *, executable=False):
         for line in Path("package.blood").read_text().splitlines()
         if any(f'name: "{dep}"' in line for dep in direct)
     ]
+    if executable:
+        dependencies.append('Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }')
     entry = 'entry: "consumer.main",' if executable else ""
     (package / "package.blood").write_text(
         f'Package {{ name: "consumer", {entry} deps: [\n'
@@ -164,10 +175,30 @@ test "provider endpoints" {
     }}
     assert count == expected.len()
 }}""")
+    code.append("""priv fn check_bytes(move parts: Vec<Vec<u8>>, valid: bool, expected: Vec<str>) -> bool {
+    let utf8 = codex_client.Utf8Chunks.new()
+    let decoder = codex_client.SseDecoder.new()
+    let actual = Vec.new<str>()
+    for part in move parts {
+        let text = utf8.feed(std.bytes.Bytes.from_vec(move part))
+        let at = 0u64
+        loop {
+            let .Some(event) = decoder.next(text,mut at) else { break }
+            actual.push(move event)
+        }
+    }
+    utf8.complete() == valid && actual == expected
+}
+test "eventsource byte split boundaries and malformed UTF-8" {""")
+    for parts in BYTE_STREAMS:
+        valid, events = next(rows)
+        code.append(f"    assert check_bytes({literal(parts)},{literal(valid)},{literal(events)})")
+    code.append("}")
     (package / "tests.blood").write_text("\n".join(code) + "\n")
     subprocess.run([blood, "test"], cwd=package, check=True)
     print(
-        f"Matched {len(PROVIDERS)} provider cases, {len(STATUS) * 24} retry decisions and {len(EVENTS)} event streams"
+        f"Matched {len(PROVIDERS)} provider cases, {len(STATUS) * 24} retry decisions, "
+        f"{len(EVENTS)} event streams and {len(BYTE_STREAMS)} byte streams"
     )
 
 

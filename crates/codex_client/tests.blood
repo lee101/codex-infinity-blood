@@ -142,6 +142,46 @@ test "SSE handles split lines, comments, empty data and multiple events" {
     }
 }
 
+test "transport UTF-8 survives every byte boundary without replacing split scalars" {
+    let value = "data: café 未完成 🧭\r\n\r\n"
+    let raw = std.bytes.of_str(value)
+    for split in 0..raw.len()+1 {
+        let d = Utf8Chunks.new()
+        let a = std.bytes.Bytes.new()
+        a.push_bytes(raw[0..split])
+        let b = std.bytes.Bytes.new()
+        b.push_bytes(raw[split..raw.len()])
+        let text = d.feed(move a)
+        text.push(d.feed(move b))
+        assert d.complete() && text == value
+    }
+    let d = Utf8Chunks.new()
+    let text = ""
+    for byte in raw { text.push(d.feed(std.bytes.Bytes.from_vec([byte]))) }
+    assert d.complete() && text == value
+    assert d.feed(std.bytes.Bytes.from_vec([240,159])) == "" && !d.complete()
+    assert d.feed(std.bytes.Bytes.from_vec([167,173])) == "🧭" && d.complete()
+    assert d.feed(std.bytes.Bytes.from_vec([97,98,99,255,97])) == "abc"
+    assert d.feed(std.bytes.Bytes.from_vec([97])) == "" && !d.complete()
+}
+
+priv struct NoDispatch { observed: bool = false }
+impl RequestTelemetry<str> for NoDispatch {
+    fn on_request(mut t: Self, attempt: u64, status: Option<u64>, error: Option<str>, duration_ms: u64) {
+        t.observed = true
+    }
+}
+test "dispatch hook defaults to no-op and retry trace has stable labels" {
+    let t = NoDispatch {}
+    t.on_dispatch()
+    assert !t.observed
+    t.on_request(0,.Some(200),.None,1)
+    assert t.observed
+    let event = record_retry(3,45,.RemoteCompactionV2)
+    assert event.attempt == 3 && event.delay_ms == 45
+    assert event.layer == "stream" && event.operation == "remote_compaction_v2"
+}
+
 priv struct Channel { step: u64 = 0, messages: u64 = 0, cancel: bool = false }
 impl EventChannel for Channel {
     fn now_ms(c: Self) -> u64 { c.step * 10 }

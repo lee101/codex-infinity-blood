@@ -2,7 +2,50 @@ namespace consumer
 
 priv struct Attempts { sent: u64 = 0, waits: u64 = 0 }
 
-pub fn main() -> u8 needs { std.sys.Net, std.sys.Clock, std.sys.Env } {
+priv struct Trace { sent: u64 = 0, codes: Vec<u64> = [], failures: u64 = 0, valid: bool = true }
+impl codex_client.RequestTelemetry<codex_http_client.http_errors.TransportError> for Trace {
+    fn on_dispatch(mut t: Self) { t.sent += 1 }
+    fn on_request(mut t: Self, attempt: u64, status: Option<u64>, error: Option<codex_http_client.http_errors.TransportError>, duration_ms: u64) {
+        if t.sent != attempt+1 || t.codes.len() != attempt { t.valid = false }
+        t.codes.push(status ?? 0)
+        if error is .Some(.Http { status:429, .. }) { t.failures += 1 }
+    }
+}
+
+priv fn native(provider: codex_client.Provider) -> u8 needs { codex_http_client.transport.HttpTransport, codex_http_client.transport.Driver, std.sys.Clock, std.sys.Random, std.tasks.Tasks } {
+    let t = Trace {}
+    let delays = Vec.new<u64>()
+    let reply = codex_client.execute_with_retry(provider.retry.to_policy(),mut t,
+        { attempt =>
+            let req = provider.build_request("GET","native")
+            req.headers.push(codex_http_client.request_body.Header { name:"X-Attempt", value:std.bytes.of_str("$attempt") })
+            req.response_body_limit_bytes = .Some(8)
+            move req
+        },
+        { move record =>
+            if record.layer == "http" && record.operation == "request" && record.attempt == 1 {
+                delays.push(record.delay_ms)
+            }
+        })
+    let .Ok(r) = reply else { return 7 }
+    if r.status != 200 || (r.body.to_str() ?? "") != "accepted" { return 8 }
+    if !t.valid || t.codes != [429,200] || t.failures != 1 || t.sent != 2 || delays != [0] { return 9 }
+    let received = Vec.new<str>()
+    let live = codex_http_client.transport.HttpTransport.stream(provider.build_request("GET","events")) catch { _ => { return 10 } }
+    let s = codex_client.SseStream.open(move live,provider.stream_idle_timeout_ms)
+    codex_client.SseStream.forward(move s,{ move msg =>
+        if move msg is .Ok(data) { received.push(move data); return true }
+        false
+    })
+    if received != ["first","未\n完成"] { return 11 }
+    let background = codex_http_client.transport.HttpTransport.stream(provider.build_request("GET","idle")) catch { _ => { return 12 } }
+    let idle = codex_client.SseStream.open(move background,400)
+    defer codex_client.SseStream.close(move idle)
+    if !(idle.next() is .Some(.Err(.Timeout))) || !(idle.next() is .None) { return 13 }
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Net, std.sys.Clock, std.sys.Env, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, std.sys.Dns } {
     let args = std.os.args()
     if args.len() != 1 { return 1 }
     let url = std.url.parse(args[0]) catch { _ => { return 2 } }
@@ -48,6 +91,14 @@ pub fn main() -> u8 needs { std.sys.Net, std.sys.Clock, std.sys.Env } {
         let .Ok(reply) = result else { return 4 }
         if state.sent != 2 || state.waits != 1 || reply.status != 200 { return 5 }
         if (reply.body.to_str() ?? "") != "accepted" { return 6 }
+        let t = codex_http_client.transport.ReqwestTransport.new()
+        defer codex_http_client.transport.ReqwestTransport.close(move t)
+        provide { http.DnsLookup, http.Client.Reactor(http.ClientReactorConfig { allow_http:true, allow_private_ips:true, read_chunk_bytes:1 }),
+            codex_http_client.transport.SingleHop, codex_http_client.transport.Using(t) } {
+            let code = native(provider)
+            if code != 0 { return code }
+            if http.ClientReactorCtrl.open_body_count() != 0 { return 14 }
+        }
     }
     0
 }

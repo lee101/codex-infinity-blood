@@ -15,6 +15,7 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-client",
     "codex-http-client",
     "codex-git-attribution",
     "codex-agent-message-board-host",
@@ -163,10 +164,17 @@ def libraries(root, compiler):
             yield HTTP_DIR, unit["source"], HTTP_MANIFEST, deps
             continue
         manifest = f'Package {{\n    name: "{ns}"\n    version: "0.1.0"\n'
-        if deps:
+        package_deps = deps
+        if ns == "codex_client":
+            if deps != ["codex_http_client"]:
+                raise ValueError("Unexpected client dependencies")
+            # protocol_retry.blood is a separate, CLI-only adapter. Keep it
+            # available without counting its incomplete protocol as translated.
+            package_deps = ["codex_protocol", "codex_response_debug_context", "codex_async_utils", *deps]
+        if package_deps:
             manifest += "    deps: [\n"
-            for dep in deps:
-                manifest += f'        Dep {{ name: "{dep}", caps: [] }}\n'
+            for dep in package_deps:
+                manifest += f'        Dep {{ name: "{dep}", caps: {caps_for(dep)} }}\n'
             if ns == "codex_utils_image":
                 manifest += '        Dep { name: "image", source: .Blood }\n'
             manifest += "    ]\n"
@@ -179,12 +187,16 @@ def libraries(root, compiler):
         if ns == "codex_response_debug_context":
             if deps:
                 raise ValueError("Unexpected response context dependencies")
-            caps = "[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]"
+            caps = caps_for("codex_http_client")
             manifest += '    deps: [\n        Dep { name: "codex_http_client", caps: ' + caps + ' }\n    ]\n'
-            manifest += f"    caps: {caps}\n}}\n"
-        else:
-            manifest += "    caps: []\n}\n"
+        manifest += f"    caps: {caps_for(ns)}\n}}\n"
         yield Path("crates", ns), unit["source"], manifest, deps
+
+
+def caps_for(namespace):
+    if namespace in {"codex_http_client", "codex_response_debug_context", "codex_client"}:
+        return "[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]"
+    return "[]"
 
 
 def experimental_inventory(root, compiler):

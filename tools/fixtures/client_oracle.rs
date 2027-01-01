@@ -122,22 +122,35 @@ async fn main() {
                 }
                 println!("{}", serde_json::json!(results));
             }
-            "events" => {
-                let chunks: Vec<String> = serde_json::from_str(value).unwrap();
-                let source = futures::stream::iter(chunks.into_iter().map(|s| Ok(s.into_bytes())));
+            "events" | "bytes" => {
+                let chunks: Vec<Vec<u8>> = if kind == "events" {
+                    let parts: Vec<String> = serde_json::from_str(value).unwrap();
+                    parts.into_iter().map(String::into_bytes).collect()
+                } else {
+                    serde_json::from_str(value).unwrap()
+                };
+                let source = futures::stream::iter(chunks.into_iter().map(Ok));
                 let (tx, mut rx) = tokio::sync::mpsc::channel(1);
                 sse::sse_stream(Box::pin(source), Duration::from_secs(5), tx);
                 let mut events = vec![];
+                let mut valid = true;
                 while let Some(event) = rx.recv().await {
                     match event {
                         Ok(data) => events.push(data),
+                        Err(StreamError::Stream(e)) if kind == "bytes" && e.starts_with("UTF8 error:") => {
+                            valid = false;
+                        }
                         Err(StreamError::Stream(e)) => {
                             assert_eq!(e, "stream closed before completion")
                         }
                         Err(StreamError::Timeout) => panic!("unexpected timeout"),
                     }
                 }
-                println!("{}", serde_json::json!(events));
+                if kind == "bytes" {
+                    println!("{}", serde_json::json!([valid, events]));
+                } else {
+                    println!("{}", serde_json::json!(events));
+                }
             }
             _ => unreachable!(),
         }
