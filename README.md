@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood fe953da](https://github.com/lee101/rust2blood/commit/fe953da3cc8d781ebb2c6ea78dd76f910b4ae528)
+To regenerate the libraries, use [rust2blood fd7674b](https://github.com/lee101/rust2blood/commit/fd7674bbe979e84540d91c37815e2aad0fca8be2)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -135,6 +135,28 @@ On Linux, `make websocket-auth-parity` runs 70 comparisons against the
 upstream Rust library with cached Cargo dependencies, memfd and /proc/self/fd.
 The standalone OpenSSL probe also exercises both accepted and rejected
 capability tokens. Neither check certifies every JWT input or server integration.
+
+## WebSocket client
+
+The Linux [WebSocket library](crates/codex_websocket_client/) connects
+directly, through HTTP or HTTPS CONNECT, or through SOCKS5. It validates
+the upgrade, handles fragmented messages and ping/pong, and checks network
+policy while dialing and during reads and writes. The direct loopback API
+requires both a loopback URI and a loopback address. It never dials the
+non-loopback addresses in a mixed DNS response.
+
+See the [standalone consumer](tools/websocket_exchange.blood.in) for a
+complete example. Supply a host lookup and proxy resolver, set deadlines
+in nanoseconds, and release the connection and connector. The API uses an
+owned connection with `send` and `next`, not Rust's split sink and stream.
+The public Blood TLS implementation is pre-alpha, TLS 1.3 only. This
+library is not a switch of the production transport.
+
+- `make websocket_consumer` exercises local connections, nested TLS, proxy
+  authentication, revocation during a blocked read, and cookie refresh
+  after a rejected handshake. It generates temporary test certificates.
+- `make websocket-parity` also builds the original client from `CODEX_RS`
+  with offline Cargo and runs the common scenarios against both clients.
 
 ## Client and streaming
 
@@ -1129,7 +1151,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach fe953da3cc8d781ebb2c6ea78dd76f910b4ae528
+git -C ../rust2blood checkout --detach fd7674bbe979e84540d91c37815e2aad0fca8be2
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1802,9 +1824,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [74 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [75 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 73 local libraries include codex-client (Linux), codex-http-client (Linux), codex-git-attribution, codex-agent-message-board-host,
+The 74 local libraries include codex-websocket-client (Linux), codex-client (Linux), codex-http-client (Linux), codex-git-attribution, codex-agent-message-board-host,
 codex-message-history (64-bit macOS and GNU/Linux), codex-keyring-store (GNU/Linux), codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),

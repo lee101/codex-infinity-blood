@@ -1,0 +1,63 @@
+namespace codex_websocket_client
+
+test "loopback requires a valid ws or wss origin and a literal loopback or localhost" {
+    for url in ["ws://localhost:8080","ws://LOCALHOST:8080","wss://127.3.2.1/","ws://[::1]:8080"] {
+        assert is_loopback_destination(url)
+    }
+    for url in ["ws://relay.example:8080","ws://192.0.2.1:8080","ws://[2001:db8::1]:8080","/missing-host",
+                "ws://localhost.example/","ws://localhost@remote.example/","ws://[::ffff:127.0.0.1]/","https://localhost/"] {
+        assert !is_loopback_destination(url)
+    }
+}
+
+test "mixed answer sets retain the first family and interleave the rest without re-resolving" {
+    let records: Vec<str> = ["192.0.2.1","192.0.2.2","unusable","::1","2001:db8::2","127.0.0.1"]
+    let .Ok(order) = try ordered_addresses(records,123,false) else { assert false; return }
+    assert order.len() == 5
+    assert order[0].text() == "192.0.2.1:123"
+    assert order[1].text() == "[::1]:123"
+    assert order[2].text() == "192.0.2.2:123"
+    assert order[3].is_v6()
+    assert order[4].text() == "127.0.0.1:123"
+    let .Ok(local) = try ordered_addresses(records,123,true) else { assert false; return }
+    assert local.len() == 2 && local[0].is_v6() && local[1].is_v4()
+    assert (try ordered_addresses(["203.0.113.1"],123,true)) is .Err(.NonLoopback)
+    assert (try ordered_addresses([],123,false)) is .Err(.Resolve)
+}
+
+test "CONNECT defaults, IPv6 authority and proxy credentials" {
+    let .Ok(proxy) = try parse_proxy("https://example.org") else { assert false; return }
+    assert proxy.secure && proxy.port == 443
+    let .Ok(plain) = try parse_proxy("http://example.org") else { assert false; return }
+    assert !plain.secure && plain.port == 80
+    let .Ok(custom) = try parse_proxy("https://test:p%40ss@localhost:8181") else { assert false; return }
+    assert custom.secure && custom.port == 8181
+    let target = http.ws_parse_url("wss://[::1]:1234/a?b")?
+    assert tunneling(custom,target) == "CONNECT [::1]:1234 HTTP/1.1\r\nHost: [::1]:1234\r\nProxy-Connection: Keep-Alive\r\nProxy-Authorization: Basic dGVzdDpwQHNz\r\n\r\n"
+    let .Ok(socks) = try parse_proxy("socks5://example.org") else { assert false; return }
+    assert socks.socks && socks.port == 1080
+    assert (try parse_proxy("ftp://example.org")) is .Err(.UnsupportedProxyScheme)
+    assert (try parse_proxy("https://")) is .Err(.InvalidProxy)
+}
+
+test "proxy bypass matches on label boundaries, not suffix text" {
+    assert excluded("127.0.0.1",8080,"127.0.0.1")
+    assert excluded("[::1]",8080,"example.com, ::1")
+    assert excluded("example.com",8080,".example.com")
+    assert excluded("a.example.com",8080," localhost, .EXAMPLE.COM ")
+    assert !excluded("notexample.com",8080,"example.com")
+    assert !excluded("192.0.2.1",8080,"2.1")
+    assert excluded("example.org",8080,"*")
+    assert excluded("example.org",8080,"example.org:8080")
+    assert !excluded("example.org",443,"example.org:8080")
+    assert excluded("[::1]",443,"[::1]:443")
+    assert !excluded("[::1]",443,"[::1]:444")
+}
+
+test "HTTP rejection details are not policy denials" {
+    assert network_policy_denial(.Policy(.Revoked)) == .Some(.Revoked)
+    assert network_policy_denial(.ProxyRejected(407)) is .None
+    let r = Response { status:401, headers:[("X-Request-Id","id")], body:[] }
+    assert r.header("x-request-id") == .Some("id")
+    assert network_policy_denial(.Http(move r)) is .None
+}

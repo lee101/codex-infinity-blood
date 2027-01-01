@@ -71,7 +71,7 @@ def pem_cases(exe, stage, fixtures):
     probe(exe, {PRIMARY: stage / "missing", FALLBACK: root}, "Failed to read", PRIMARY)
 
 
-def tls_server_context(stage):
+def tls_server_context(stage, *, extra_names=""):
     def generate(*args):
         subprocess.run(["openssl", *args], cwd=stage, check=True, capture_output=True, timeout=15)
 
@@ -81,7 +81,7 @@ def tls_server_context(stage):
              "-keyout", "ca.key", "-out", "ca.pem")
     generate("req", *p256, "-subj", "/CN=localhost", "-keyout", "site.key", "-out", "site.csr")
     (stage / "site.ext").write_text(
-        "basicConstraints=critical,CA:FALSE\nsubjectAltName=IP:127.0.0.1,DNS:localhost\n"
+        f"basicConstraints=critical,CA:FALSE\nsubjectAltName=IP:127.0.0.1,DNS:localhost{extra_names}\n"
         "extendedKeyUsage=serverAuth\nkeyUsage=critical,digitalSignature\n"
     )
     generate("x509", "-req", "-CA", "ca.pem", "-CAkey", "ca.key", "-in", "site.csr",

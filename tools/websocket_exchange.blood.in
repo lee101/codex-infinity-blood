@@ -1,0 +1,124 @@
+namespace consumer
+
+// Keep DNS inside the fixture, including the intentional rebinding test.
+priv layer Lookup: http.HostLookup {
+    fn resolve(host: str) -> Vec<str> fails { http.FetchError } {
+        if host == "localhost" { return ["192.0.2.1","::1","127.0.0.1"] }
+        if host == "127.0.0.1" || host == "fixture.chatgpt.com" { return ["127.0.0.1"] }
+        fail .NoAddress { host:host.clone() }
+    }
+}
+
+priv fn handshake_error(mode: str, error: codex_websocket_client.WebSocketError) -> u8 {
+    match error {
+        .Http(response) => if mode == "reject" && response.status == 429 && response.header("X-Fixture") == .Some("rejected") { 0 } else { 2 },
+        .Protocol(_) => if mode == "bad-key" { 0 } else { 3 },
+        .ProxyRejected(status) => if mode == "proxy-denied" && status == 407 { 0 } else { 4 },
+        .NonLoopback => if mode == "local-denied" { 0 } else { 5 },
+        .Tls => if mode == "untrusted" { 0 } else { 6 },
+        .Timeout => if mode == "timeout" { 0 } else { 7 },
+        .Policy(.Unavailable) => if mode == "denied" { 0 } else { 8 },
+        .Io => 9,
+        .Connect => 10,
+        .InvalidReply => 11,
+        .Resolve => 12,
+        _ => 13,
+    }
+}
+
+priv fn dialogue(mut conn: codex_websocket_client.WebSocketConnection, response: codex_websocket_client.Response, mode: str,
+    policy: codex_http_client.network_policy.NetworkPolicy) -> u8
+    needs { std.sys.Net, std.sys.Clock, std.sys.Poll, std.sys.Random, std.tasks.Tasks } {
+    if response.status != 101 || response.header("x-fixture") != .Some("ok") { return 14 }
+    if mode == "revoke" || mode == "blocked" {
+        if mode == "revoke" {
+            policy.invalidate()
+            let sent = try conn.send(.Text("blocked"))
+            if !(sent is .Err(.Policy(.Revoked))) { return 15 }
+        }
+        let start = std.sys.Clock.now()
+        let next = scope {
+            let task = fork {
+                if mode == "blocked" { std.sys.Clock.sleep(std.time.millis(60)); policy.invalidate() }
+            }
+            let result = try conn.next()
+            let _ = std.tasks.Task.join_ok(move task)
+            move result
+        }
+        if !(next is .Err(.Policy(.Revoked))) { return 16 }
+        if !((try conn.next()) is .Ok(.None)) { return 17 }
+        if std.sys.Clock.now()-start > 1500000000 { return 18 }
+        return 0
+    }
+    if mode == "limit" {
+        conn.send(.Text("start")) catch { _ => { return 41 } }
+        let next = try conn.next()
+        return if next is .Err(.Protocol(.TooLarge { .. })) { 0 } else { 19 }
+    }
+    if mode == "cookies" {
+        if conn.routing_affinity() is .None { return 20 }
+    } else if conn.routing_affinity() is .Some(_) { return 21 }
+    let first = conn.next() catch { _ => { return 22 } }
+    if !(first is .Some(.Text("hi"))) { return 23 }
+    conn.send(.Text("hello")) catch { _ => { return 24 } }
+    let ping = conn.next() catch { _ => { return 25 } }
+    if !(ping is .Some(.Ping(data)) && data == [42u8]) { return 26 }
+    let text = conn.next() catch { _ => { return 27 } }
+    if !(text is .Some(.Text("hello"))) { return 28 }
+    conn.send(.Binary([0,255,1])) catch { _ => { return 29 } }
+    let binary = conn.next() catch { _ => { return 30 } }
+    if !(binary is .Some(.Binary(bytes)) && bytes == [0u8,255u8,1u8]) { return 31 }
+    let close = conn.next() catch { _ => { return 32 } }
+    if !(close is .Some(.Close(.Status { code:1000, .. }))) { return 33 }
+    if !((try conn.next()) is .Ok(.None)) { return 34 }
+    0
+}
+
+priv fn run(mode: str, uri: str) -> u8
+    needs { std.os.Libc, http.HostLookup, codex_http_client.factory.Resolver, std.tasks.Tasks, std.sys.Fs, std.sys.Net,
+        std.sys.Clock, std.sys.Env, std.sys.Poll, std.sys.Random, std.sys.TlsRoots } {
+    let controller = codex_http_client.network_policy.NetworkPolicyController.new()
+    defer codex_http_client.network_policy.NetworkPolicyController.close(move controller)
+    let policy = controller.policy()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move policy)
+    if mode != "denied" && !controller.publish(policy.revision(),.Unrestricted) { return 35 }
+    let base = codex_http_client.factory.HttpClientFactory.new(.RespectSystemProxy)
+    let bound = codex_http_client.factory.HttpClientFactory.with_network_policy(move base,policy)
+    let factory = codex_http_client.factory.HttpClientFactory.with_chatgpt_cookies(move bound,["pref=1"]) catch { _ => { return 36 } }
+    defer codex_http_client.factory.HttpClientFactory.close(move factory)
+    let tls_mode: codex_websocket_client.WebSocketTlsMode = if mode == "default" { .TungsteniteDefault } else { .ExplicitCodexTls }
+    let connector = codex_websocket_client.WebSocketConnector.new_with_tls_mode(factory,move tls_mode) catch { e => {
+        if mode == "invalid-ca" && e is .CustomCa { return 0 }
+        return 37
+    } }
+    let live = codex_websocket_client.WebSocketConnector.with_tcp_nodelay(move connector)
+    defer codex_websocket_client.WebSocketConnector.close(move live)
+    let config = codex_websocket_client.WebSocketConfig { connect_timeout_ns:5000000000, io_timeout_ns:3000000000 }
+    if mode == "limit" { config.client.max_message_bytes = 8 }
+    if mode == "timeout" { config.connect_timeout_ns = 120000000 }
+    let request = codex_websocket_client.Request { uri:uri.clone(), headers:[("X-Test","ok")] }
+    if mode == "cookies" {
+        let rejected = codex_websocket_client.Request { uri:"${uri}/refresh" }
+        match move try live.connect(rejected,config) {
+            .Ok((c,r)) => { codex_websocket_client.WebSocketConnection.abort(move c); return 38 },
+            .Err(.Http(response)) => if response.status != 429 { return 39 },
+            .Err(_) => return 40,
+        }
+    }
+    let direct = mode == "local" || mode == "local-denied"
+    let result = if direct { try live.connect_loopback_direct(request,config) } else { try live.connect(request,config) }
+    match move result {
+        .Err(e) => handshake_error(mode,e),
+        .Ok((conn,response)) => {
+            let status = dialogue(mut conn,response,mode,policy)
+            codex_websocket_client.WebSocketConnection.abort(move conn)
+            status
+        },
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Net, std.sys.Clock, std.sys.Env, std.sys.Poll, std.sys.Random, std.sys.TlsRoots } {
+    let args = std.os.args()
+    if args.len() != 2 { return 1 }
+    provide { std.os.Libc, std.tasks.PoolTasks, Lookup, codex_websocket_client.EnvironmentProxy } { run(args[0],args[1]) }
+}

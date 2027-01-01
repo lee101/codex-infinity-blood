@@ -1,0 +1,816 @@
+namespace codex_websocket_client
+
+pub struct Request {
+    pub uri: str
+    pub headers: Vec<(str,str)> = []
+    pub protocol: Option<str> = .None
+}
+
+pub struct WebSocketConfig {
+    pub client: http.WsClientConfig = http.WsClientConfig { max_frame_bytes:16777216, max_message_bytes:67108864, max_header_bytes:65536 }
+    pub connect_timeout_ns: u64 = 30000000000
+    pub io_timeout_ns: u64 = 300000000000
+}
+
+pub struct Response {
+    pub status: u16
+    pub headers: Vec<(str,str)>
+    pub body: Vec<u8>
+}
+
+pub fn Response.header(response: Response, name: str) -> Option<str> {
+    for pair in response.headers {
+        let (key,value) = pair
+        if std.text.eq_ignore_ascii_case(key,name) { return .Some(value.clone()) }
+    }
+    .None
+}
+
+// Do not derive Show for headers, request URLs, proxy credentials or HTTP
+// error bodies. Keep policy errors distinguishable from network failures.
+pub enum WebSocketError {
+    InvalidUrl, NonLoopback, InvalidProxy, UnsupportedProxyScheme, Resolve, Connect, Io,
+    Tls, CustomCa, Timeout, Cancelled, Entropy, HeaderTooLarge, InvalidReply,
+    Closed, AbnormalClose, ProxyRejected(u16), Http(Response), Protocol(http.WsError),
+    Policy(codex_http_client.network_policy.NetworkPolicyDenied),
+}
+
+pub fn network_policy_denial(error: WebSocketError) -> Option<codex_http_client.network_policy.NetworkPolicyDenied> {
+    if error is .Policy(reason) { return .Some(reason) }
+    .None
+}
+
+pub enum WebSocketTlsMode { ExplicitCodexTls, Rustls(tls.TrustStore), TungsteniteDefault }
+
+pub struct WebSocketConnector {
+    priv factory: codex_http_client.factory.HttpClientFactory
+    priv roots: Option<std.sync.Shared<tls.TrustStore>>
+    priv nodelay: bool
+}
+
+priv fn configured_roots() -> tls.TrustStore needs { std.sys.Env, std.sys.Fs, std.sys.TlsRoots } fails { WebSocketError } {
+    let config = codex_http_client.build_rustls_client_config_with_custom_ca() catch { _ => { fail .CustomCa } }
+    provide { codex_http_client.Trust(config) } {
+        tls.TrustStore.system() catch { _ => { fail .Tls } }
+    }
+}
+
+pub fn WebSocketConnector.new_with_tls_mode(factory: codex_http_client.factory.HttpClientFactory, move mode: WebSocketTlsMode) -> WebSocketConnector
+    needs { std.sys.Env, std.sys.Fs, std.sys.TlsRoots } fails { WebSocketError } {
+    let roots: Option<std.sync.Shared<tls.TrustStore>> = match move mode {
+        .ExplicitCodexTls => .Some(std.sync.Shared.new(configured_roots()?)),
+        .Rustls(store) => .Some(std.sync.Shared.new(move store)),
+        .TungsteniteDefault => .None,
+    }
+    WebSocketConnector { factory:factory.share(), roots, nodelay:false }
+}
+
+pub fn WebSocketConnector.new(factory: codex_http_client.factory.HttpClientFactory) -> WebSocketConnector
+    needs { std.sys.Env, std.sys.Fs, std.sys.TlsRoots } fails { WebSocketError } {
+    WebSocketConnector.new_with_tls_mode(factory,.ExplicitCodexTls)?
+}
+
+pub fn WebSocketConnector.close(move c: WebSocketConnector) {
+    codex_http_client.factory.HttpClientFactory.close(move c.factory)
+    if move c.roots is .Some(roots) { std.sync.Shared.release(move roots) }
+}
+
+pub fn WebSocketConnector.with_tcp_nodelay(move c: WebSocketConnector) -> WebSocketConnector {
+    c.nodelay = true
+    move c
+}
+
+pub fn WebSocketConnector.with_account_binding(c: WebSocketConnector, account: codex_http_client.network_policy.NetworkPolicy) -> Option<WebSocketConnector> {
+    let policy = c.factory.network_policy()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move policy)
+    let .Some(bound) = move policy.with_account_binding(account) else { return .None }
+    defer codex_http_client.network_policy.NetworkPolicy.close(move bound)
+    let factory = codex_http_client.factory.HttpClientFactory.with_network_policy(c.factory.share(),bound)
+    let roots: Option<std.sync.Shared<tls.TrustStore>> = match c.roots {
+        .Some(r) => .Some(r.share()),
+        .None => .None,
+    }
+    .Some(WebSocketConnector { factory, roots, nodelay:c.nodelay })
+}
+
+pub layer EnvironmentProxy: codex_http_client.factory.Resolver {
+    fn blocking() -> bool { false }
+    fn cached(normalized: str) -> Option<codex_http_client.proxy.Decision> { .None }
+    fn resolve(normalized: str) -> Option<codex_http_client.proxy.Decision> { .Some(.Unavailable) }
+}
+
+priv fn environment() -> Map<str,str> needs { std.sys.Env } {
+    let env = Map.new<str,str>()
+    for key in codex_http_client.proxy.environment_names() {
+        if std.sys.Env.var_non_empty(key) is .Some(value) { env.insert(key.clone(),value.clone()) }
+    }
+    move env
+}
+
+priv fn route_for(c: WebSocketConnector, url: std.url.Url, endpoint: http.Url, local: bool, env: Map<str,str>) -> Option<ProxyEndpoint>
+    needs { codex_http_client.factory.Resolver, std.tasks.Tasks } fails { WebSocketError } {
+    if local { return .None }
+    let route = c.factory.resolve_proxy_route_async(url,env) catch { _ => { fail .Cancelled } }
+    if route is .TransportDefault { return select_proxy(endpoint,codex_http_client.proxy.route(env,url.scheme,.Unavailable))? }
+    select_proxy(endpoint,route)?
+}
+
+priv fn clock_seconds() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns/1000000000 }
+
+priv fn request_headers(factory: codex_http_client.factory.HttpClientFactory, request: Request) -> Vec<(str,str)> needs { std.sys.Clock } {
+    let headers = request.headers.clone()
+    for pair in headers {
+        let (key,value) = pair
+        if std.text.eq_ignore_ascii_case(key,"cookie") { return move headers }
+    }
+    if factory.cookie_header(request.uri,clock_seconds()) is .Some(cookie) {
+        headers.push(("Cookie",std.text.from_utf8_lossy(cookie.value)))
+    }
+    move headers
+}
+
+priv fn start_client(c: WebSocketConnector, request: Request, endpoint: http.Url, config: WebSocketConfig) -> http.WsClient
+    needs { std.sys.Random, std.sys.Clock } fails { WebSocketError } {
+    let host = if endpoint.port == http.default_port(endpoint.scheme) { endpoint.host.clone() }
+        else { "${endpoint.host}:${endpoint.port}" }
+    let bytes = std.sys.Random.bytes(16) catch { _ => { fail .Entropy } }
+    if bytes.len() != 16 { fail .Entropy }
+    let nonce = [0u8;16]
+    for i in 0u64..16u64 { nonce[i] = bytes[i] }
+    let headers = request_headers(c.factory,request)
+    http.WsClient.connect(host,endpoint.target,nonce,headers,request.protocol,config.client) catch { e => { fail .Protocol(move e) } }
+}
+
+priv fn mask() -> [u8;4] needs { std.sys.Random } fails { WebSocketError } {
+    let bytes = std.sys.Random.bytes(4) catch { _ => { fail .Entropy } }
+    if bytes.len() != 4 { fail .Entropy }
+    [bytes[0],bytes[1],bytes[2],bytes[3]]
+}
+
+priv fn flush(mut client: http.WsClient, mut wire: Wire, until: u64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { WebSocketError } {
+    loop {
+        if client.has_tx() {
+            let size = client.tx_view().len()
+            wire.write(client.tx_view(),until)?
+            client.consume_tx(size)
+        }
+        if !client.has_pending_reply() || !client.encode_next_reply(mask()?) { return }
+    }
+}
+
+priv struct Upgraded {
+    response: Response
+    affinity: Option<codex_http_client.cookies.RoutingPin>
+    client: http.WsClient
+    events: Vec<http.WsEvent>
+}
+
+priv fn upgrade(c: WebSocketConnector, uri: str, move client: http.WsClient, mut wire: Wire, cap: u64, until: u64) -> Upgraded
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { WebSocketError } {
+    flush(mut client,mut wire,until)?
+    let raw = std.bytes.Bytes.new()
+    let head = read_head(mut wire,mut raw,cap,until)?
+    let response = Response { status:head.status, headers:[], body:[] }
+    let cookies = Vec.new<str>()
+    for line in std.text.split(head.headers,"\r\n") {
+        let pair = std.text.split_once(line,":") catch { _ => { continue } }
+        let name = std.text.ascii_lower_str(pair.before)
+        let value = pair.after.trim().clone()
+        if name == "set-cookie" { cookies.push(value.clone()) }
+        response.headers.push((move name,move value))
+    }
+    let now = clock_seconds()
+    if head.status != 101 {
+        c.factory.store_cookies(uri,cookies,now)
+        response.body.push_bytes(raw.view_of()[head.body_start..raw.len()])
+        fail .Http(move response)
+    }
+    // Keep any frames that arrived with the upgrade. The protocol engine
+    // validates the accept key and subprotocol before we persist cookies.
+    let events = Vec.new<http.WsEvent>()
+    client.receive(raw,mut events) catch { e => { fail .Protocol(move e) } }
+    if events.is_empty() || !(events[0] is .Opened { .. }) { fail .InvalidReply }
+    c.factory.store_cookies(uri,cookies,now)
+    let affinity = codex_http_client.cookies.RoutingPin.capture(uri,cookies,now) catch { _ => { fail .Entropy } }
+    flush(mut client,mut wire,until)?
+    Upgraded { response, affinity, client, events }
+}
+
+priv fn dial(c: WebSocketConnector, request: Request, endpoint: http.Url, config: WebSocketConfig, local: bool,
+    proxy: Option<ProxyEndpoint>, proxy_tls: Option<tls.Client>, until: u64, mut pending: Option<Wire>) -> Upgraded
+    needs { std.os.Libc, http.HostLookup, std.sys.Net, std.sys.Poll, std.sys.Clock,
+        std.sys.TlsRoots, std.sys.Random } fails { WebSocketError } {
+    guard_deadline(until)?
+    let client = start_client(c,request,endpoint,config)?
+    let transport = open_socket(c,endpoint,proxy,proxy_tls,local,until)?
+    let wire = Wire { transport, origin:.None, rx:std.bytes.Bytes.new(), tx:std.bytes.Bytes.new() }
+    negotiate(c,endpoint,proxy,mut wire,until) catch { e => { drop_wire(.Some(move wire)); fail move e } }
+    let opened = upgrade(c,request.uri,move client,mut wire,config.client.max_header_bytes,until) catch { e => {
+        drop_wire(.Some(move wire))
+        fail move e
+    } }
+    drop_wire(std.mem.replace(mut pending,.Some(move wire)))
+    move opened
+}
+
+pub struct WebSocketConnection {
+    priv permit: codex_http_client.network_policy.NetworkPermit
+    priv wire: Option<Wire>
+    priv client: http.WsClient
+    priv events: Vec<http.WsEvent>
+    priv at: u64
+    priv affinity: Option<codex_http_client.cookies.RoutingPin>
+    priv timeout_ns: u64
+    priv terminated: bool
+}
+
+pub fn WebSocketConnection.routing_affinity(c: WebSocketConnection) -> view Option<codex_http_client.cookies.RoutingPin> { c.affinity }
+
+priv fn connect_with_route(c: WebSocketConnector, request: Request, config: WebSocketConfig, local: bool) -> (WebSocketConnection,Response)
+    needs { std.os.Libc, http.HostLookup, codex_http_client.factory.Resolver, std.tasks.Tasks, std.sys.Net, std.sys.Poll, std.sys.Clock,
+        std.sys.TlsRoots, std.sys.Random, std.sys.Env, std.sys.Fs } fails { WebSocketError } {
+    let endpoint = http.ws_parse_url(request.uri) catch { _ => { fail .InvalidUrl } }
+    if local && !is_loopback_destination(request.uri) { fail .NonLoopback }
+    let url = std.url.parse(request.uri) catch { _ => { fail .InvalidUrl } }
+    let policy = c.factory.network_policy()
+    defer codex_http_client.network_policy.NetworkPolicy.close(move policy)
+    let permit = policy.acquire(url) catch { denied => { fail .Policy(denied) } }
+    let until = std.u64.saturating_add(std.sys.Clock.now(),config.connect_timeout_ns)
+    let env = if local { Map.new<str,str>() } else { environment() }
+    let routed = permit.run() { => try route_for(c,url,endpoint,local,env) } catch { denied => {
+        codex_http_client.network_policy.NetworkPermit.close(move permit)
+        fail .Policy(denied)
+    } }
+    let proxy = match move routed {
+        .Ok(v) => move v,
+        .Err(e) => { codex_http_client.network_policy.NetworkPermit.close(move permit); fail move e },
+    }
+    let proxy_tls = proxy_client(c,proxy) catch { e => {
+        codex_http_client.network_policy.NetworkPermit.close(move permit)
+        fail move e
+    } }
+    defer close_client(move proxy_tls)
+    let pending: Option<Wire> = .None
+    let result = permit.run() { => try dial(c,request,endpoint,config,local,proxy,proxy_tls,until,mut pending) } catch { denied => {
+        drop_wire(move pending)
+        codex_http_client.network_policy.NetworkPermit.close(move permit)
+        fail .Policy(denied)
+    } }
+    let opened = match move result {
+        .Ok(v) => move v,
+        .Err(e) => {
+            drop_wire(move pending)
+            codex_http_client.network_policy.NetworkPermit.close(move permit)
+            fail move e
+        },
+    }
+    let connection = WebSocketConnection { permit, wire:move pending, client:move opened.client, events:move opened.events,
+        at:1, affinity:move opened.affinity, timeout_ns:config.io_timeout_ns, terminated:false }
+    (move connection,move opened.response)
+}
+
+pub fn WebSocketConnector.connect(c: WebSocketConnector, request: Request, config: WebSocketConfig) -> (WebSocketConnection,Response)
+    needs { std.os.Libc, http.HostLookup, codex_http_client.factory.Resolver, std.tasks.Tasks, std.sys.Net, std.sys.Poll, std.sys.Clock,
+        std.sys.TlsRoots, std.sys.Random, std.sys.Env, std.sys.Fs } fails { WebSocketError } {
+    connect_with_route(c,request,config,false)?
+}
+
+pub fn WebSocketConnector.connect_loopback_direct(c: WebSocketConnector, request: Request, config: WebSocketConfig) -> (WebSocketConnection,Response)
+    needs { std.os.Libc, http.HostLookup, std.tasks.Tasks, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.TlsRoots,
+        std.sys.Random, std.sys.Env, std.sys.Fs } fails { WebSocketError } {
+    provide { EnvironmentProxy } { connect_with_route(c,request,config,true)? }
+}
+
+pub enum Message { Text(str), Binary(Vec<u8>), Ping(Vec<u8>), Pong(Vec<u8>), Close(http.WsClose) }
+
+priv fn encode(mut client: http.WsClient, message: Message, key: [u8;4]) fails { http.WsError } {
+    match message {
+        .Text(value) => client.send_text(value,key)?,
+        .Binary(value) => client.send_binary(value,key)?,
+        .Ping(value) => client.send_ping(value,key)?,
+        .Pong(value) => client.send_pong(value,key)?,
+        .Close(reason) => client.close(reason,key)?,
+    }
+}
+
+priv fn send_one(mut client: http.WsClient, mut wire: Wire, message: Message, until: u64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { WebSocketError } {
+    let key = mask()?
+    encode(mut client,message,key) catch { e => { fail .Protocol(move e) } }
+    flush(mut client,mut wire,until)?
+}
+
+pub fn WebSocketConnection.send(mut c: WebSocketConnection, message: Message)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.tasks.Tasks } fails { WebSocketError } {
+    c.permit.check() catch { denied => { drop_wire(c.wire.take()); fail .Policy(denied) } }
+    let .Some(wire) = move c.wire.take() else { fail .Closed }
+    let until = std.u64.saturating_add(std.sys.Clock.now(),c.timeout_ns)
+    let permit = c.permit.share()
+    defer codex_http_client.network_policy.NetworkPermit.close(move permit)
+    let result = permit.run() { => try send_one(mut c.client,mut wire,message,until) } catch { denied => {
+        drop_wire(.Some(move wire))
+        fail .Policy(denied)
+    } }
+    if move result is .Err(e) { drop_wire(.Some(move wire)); fail move e }
+    drop_wire(std.mem.replace(mut c.wire,.Some(move wire)))
+}
+
+priv fn read_one(mut client: http.WsClient, mut wire: Wire, mut events: Vec<http.WsEvent>, mut at: u64, until: u64) -> Message
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { WebSocketError } {
+    let raw = std.bytes.Bytes.new()
+    loop {
+        while at < events.len() {
+            let event = std.mem.replace(mut events[at],http.WsEvent.Pong([]))
+            at += 1
+            match move event {
+                .Opened { .. } => continue,
+                .Message(.Text(value)) => return .Text(move value),
+                .Message(.Binary(value)) => return .Binary(move value),
+                .Ping(value) => return .Ping(move value),
+                .Pong(value) => return .Pong(move value),
+                .Closed(.Clean(reason)) => return .Close(move reason),
+                .Closed(.Abnormal) => fail .AbnormalClose,
+            }
+        }
+        events.clear()
+        at = 0
+        raw.clear()
+        if wire.read(mut raw,until)? == 0 { fail .AbnormalClose }
+        client.receive(raw,mut events) catch { e => { fail .Protocol(move e) } }
+        flush(mut client,mut wire,until)?
+    }
+}
+
+pub fn WebSocketConnection.next(mut c: WebSocketConnection) -> Option<Message>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.tasks.Tasks } fails { WebSocketError } {
+    if c.terminated { return .None }
+    c.terminated = true
+    c.permit.check() catch { denied => { drop_wire(c.wire.take()); fail .Policy(denied) } }
+    let .Some(wire) = move c.wire.take() else { return .None }
+    let until = std.u64.saturating_add(std.sys.Clock.now(),c.timeout_ns)
+    let permit = c.permit.share()
+    defer codex_http_client.network_policy.NetworkPermit.close(move permit)
+    let result = permit.run() { => try read_one(mut c.client,mut wire,mut c.events,mut c.at,until) } catch { denied => {
+        drop_wire(.Some(move wire))
+        fail .Policy(denied)
+    } }
+    let message = match move result {
+        .Ok(v) => move v,
+        .Err(e) => { drop_wire(.Some(move wire)); fail move e },
+    }
+    if message is .Close(_) { drop_wire(.Some(move wire)) }
+    else {
+        c.terminated = false
+        drop_wire(std.mem.replace(mut c.wire,.Some(move wire)))
+    }
+    .Some(move message)
+}
+
+pub fn WebSocketConnection.abort(move c: WebSocketConnection) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    drop_wire(move c.wire)
+    codex_http_client.network_policy.NetworkPermit.close(move c.permit)
+}
+
+pub fn WebSocketConnection.close(move c: WebSocketConnection)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.tasks.Tasks } fails { WebSocketError } {
+    defer WebSocketConnection.abort(move c)
+    if c.client.phase() is .Open { c.send(.Close(http.WsClose.normal()))? }
+}
+
+// Resolve once, filter *addresses* as well as the original hostname for
+// direct loopback calls, then race the two families on a single poller.
+priv fn bare_host(host: str) -> str {
+    if host.len() > 2 && host.starts_with("[") && host.ends_with("]") {
+        return host[1..host.len()-1].clone()
+    }
+    host.clone()
+}
+
+priv fn loopback_ip(ip: std.sys.IpAddr) -> bool {
+    match ip {
+        .V4(addr) => addr.octets()[0] == 127,
+        .V6(addr) => addr == std.sys.Ipv6Addr.LOCALHOST,
+    }
+}
+
+pub fn is_loopback_destination(uri: str) -> bool {
+    let endpoint = http.ws_parse_url(uri) catch { _ => { return false } }
+    if endpoint.host == "localhost" { return true }
+    let addr = std.sys.SocketAddr.parse_ip(bare_host(endpoint.host),endpoint.port) catch { _ => { return false } }
+    loopback_ip(addr.ip())
+}
+
+priv fn ordered_addresses(values: Vec<str>, port: u16, local: bool) -> Vec<std.sys.SocketAddr> fails { WebSocketError } {
+    let primary = Vec.new<std.sys.SocketAddr>()
+    let alternate = Vec.new<std.sys.SocketAddr>()
+    for raw in values {
+        let address = std.sys.SocketAddr.parse_ip(raw,port) catch { _ => { continue } }
+        if local && !loopback_ip(address.ip()) { continue }
+        if primary.is_empty() || primary[0].is_v4() == address.is_v4() { primary.push(address) }
+        else { alternate.push(address) }
+    }
+    if primary.is_empty() {
+        if local { fail .NonLoopback }
+        fail .Resolve
+    }
+    if alternate.is_empty() { return move primary }
+    let out = Vec.new<std.sys.SocketAddr>()
+    let i = 0u64
+    while i < primary.len() || i < alternate.len() {
+        if i < primary.len() { out.push(primary[i]) }
+        if i < alternate.len() { out.push(alternate[i]) }
+        i += 1
+    }
+    move out
+}
+
+priv fn drain_attempts(move fds: Vec<std.os.Fd>) needs { std.sys.Net } {
+    Vec.drain_with<std.os.Fd>(move fds, |move fd: std.os.Fd| { std.sys.Net.close_quiet(move fd) })
+}
+
+priv fn race(addresses: Vec<std.sys.SocketAddr>, until: u64) -> std.os.Fd
+    needs { std.sys.Clock, std.sys.Net, std.sys.Poll } fails { WebSocketError } {
+    let poll = std.sys.Poll.open() catch { _ => { fail .Io } }
+    defer { std.sys.Poll.close(mut poll) ?? () }
+    let fds = Vec.new_linear<std.os.Fd>()
+    defer drain_attempts(move fds)
+    let ids = Vec.new<u64>()
+    let ready = Vec.new<std.sys.PollEvent>()
+    let next = 0u64
+    let stagger = 0u64
+    loop {
+        guard_deadline(until)?
+        let now = std.sys.Clock.now()
+        if next < addresses.len() && (ids.is_empty() || now >= stagger) {
+            let id = next
+            next += 1
+            let result = std.sys.Net.connect_start(addresses[id]) catch { _ => { stagger = 0; continue } }
+            match move result {
+                .Connected { fd } => return move fd,
+                .InProgress { fd } => {
+                    let token = std.sys.Token { raw:id }
+                    std.sys.Poll.register_fd(mut poll,fd.borrow(),token,std.sys.Interest.of(.Writable)) catch { _ => {
+                        std.sys.Net.close_quiet(move fd)
+                        fail .Io
+                    } }
+                    fds.push_linear(move fd)
+                    ids.push(id)
+                    stagger = std.u64.saturating_add(now,250000000)
+                },
+            }
+        }
+        if ids.is_empty() { fail .Connect }
+        let wake = if next < addresses.len() && stagger < until { stagger } else { until }
+        let status = http.poll.wait_until(mut poll,mut ready,.Some(wake),.Some(10000000)) catch { _ => { fail .Io } }
+        if status is .Cancelled { fail .Cancelled }
+        if !(status is .Ready) { continue }
+        for event in ready {
+            for i in 0..ids.len() {
+                if ids[i] != event.token.raw { continue }
+                let _ = ids.swap_remove(i) catch { _ => { fail .Io } }
+                let fd = fds.swap_remove(i) catch { _ => { fail .Io } }
+                std.sys.Poll.deregister_fd(mut poll,fd.borrow()) ?? ()
+                std.sys.Net.connect_finish(fd) catch { _ => {
+                    std.sys.Net.close_quiet(move fd)
+                    stagger = 0
+                    break
+                } }
+                return move fd
+            }
+        }
+    }
+}
+
+priv fn tcp(host: str, port: u16, local: bool, nodelay: bool, until: u64) -> std.os.Fd
+    needs { std.os.Libc, http.HostLookup, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { WebSocketError } {
+    guard_deadline(until)?
+    let answers = http.HostLookup.resolve(host) catch { _ => { fail .Resolve } }
+    let addresses = ordered_addresses(answers,port,local)?
+    let fd = race(addresses,until)?
+    if nodelay {
+        let _ = std.os.Libc.setsockopt(fd.borrow().raw_fd(),std.os.IPPROTO_TCP,std.os.TCP_NODELAY,
+            std.os.SockOpt { value:1 },4) catch { _ => { std.sys.Net.close_quiet(move fd); fail .Io } }
+    }
+    move fd
+}
+
+priv struct Credentials { user: str, password: str }
+priv struct ProxyEndpoint { host: str, port: u16, secure: bool, socks: bool, auth: Option<Credentials> }
+
+priv fn unescape(value: str) -> str fails { WebSocketError } {
+    let decoded = ""
+    std.url.decode_component(value,mut decoded) catch { _ => { fail .InvalidProxy } }
+    move decoded
+}
+
+priv fn parse_proxy(raw: str) -> ProxyEndpoint fails { WebSocketError } {
+    let url = std.url.parse(raw.trim()) catch { _ => { fail .InvalidProxy } }
+    let socks = url.scheme == "socks5" || url.scheme == "socks5h"
+    if !socks && url.scheme != "http" && url.scheme != "https" { fail .UnsupportedProxyScheme }
+    let secure = url.scheme == "https"
+    let port: u16 = match url.port { .Some(n) => n, .None => if secure { 443 } else if socks { 1080 } else { 80 } }
+    if port == 0 || url.host.is_empty() || url.host.contains("\\") { fail .InvalidProxy }
+    let auth: Option<Credentials> = .None
+    if !url.userinfo.is_empty() {
+        let parts = std.text.splitn(url.userinfo,":",2)
+        let user = unescape(parts[0])?
+        let password = if parts.len() == 2 { unescape(parts[1])? } else { "" }
+        auth = .Some(Credentials { user, password })
+    }
+    ProxyEndpoint { host:url.host.clone(), port, secure, socks, auth }
+}
+
+priv fn exclusion_host(token: str, port: u16) -> Option<str> {
+    if token.starts_with("[") {
+        let i = std.text.find(token,"]") catch { _ => { return .None } }
+        if i+1 == token.len() { return .Some(bare_host(token)) }
+        if token.byte(i+1) != 58 { return .None }
+        let n = std.text.parse_u64(token[i+2..token.len()]) catch { _ => { return .None } }
+        if n != port.to_u64() { return .None }
+        return .Some(token[1..i].clone())
+    }
+    if (try std.text.split_once(token,":")) is .Ok(pair) && !pair.after.contains(":") {
+        let n = std.text.parse_u64(pair.after) catch { _ => { return .None } }
+        if n != port.to_u64() { return .None }
+        return .Some(pair.before.clone())
+    }
+    .Some(token.clone())
+}
+
+priv fn excluded(host: str, port: u16, exclusions: str) -> bool {
+    let bare = bare_host(host)
+    if exclusions.trim() == "*" { return true }
+    for rule in std.text.split(exclusions,",") {
+        let .Some(value) = exclusion_host(std.text.ascii_lower_str(rule.trim()),port) else { continue }
+        let suffix = std.text.strip_prefix(value,".") ?? value.clone()
+        if suffix.is_empty() { continue }
+        if bare == suffix { return true }
+        if bare.ends_with(".${suffix}") && http.parse_ip(bare) is .None { return true }
+    }
+    false
+}
+
+priv fn select_proxy(endpoint: http.Url, route: codex_http_client.tls_fallback.Route) -> Option<ProxyEndpoint> fails { WebSocketError } {
+    if route is .Proxy { url, no_proxy } {
+        if no_proxy is .Some(rules) && excluded(endpoint.host,endpoint.port,rules) { return .None }
+        return .Some(parse_proxy(url)?)
+    }
+    if route is .TransportDefault { fail .InvalidProxy }
+    .None
+}
+
+priv fn tunneling(proxy: ProxyEndpoint, endpoint: http.Url) -> str {
+    let authority = "${endpoint.host}:${endpoint.port}"
+    let out = "CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n"
+    out.push("Proxy-Connection: Keep-Alive\r\n")
+    if proxy.auth is .Some(auth) {
+        let basic = std.enc.base64_str("${auth.user}:${auth.password}",.Standard)
+        out.push("Proxy-Authorization: Basic ${basic}\r\n")
+    }
+    out.push("\r\n")
+    move out
+}
+
+// The outer socket may already be TLS to an HTTPS proxy. Run the origin's
+// verified TLS session *inside* that channel only after a successful CONNECT.
+priv struct Wire {
+    transport: http.Socket
+    origin: Option<tls.Session>
+    rx: std.bytes.Bytes
+    tx: std.bytes.Bytes
+}
+
+priv fn guard_deadline(until: u64) needs { std.sys.Clock } fails { WebSocketError } {
+    if std.tasks.scope_cancelled() { fail .Cancelled }
+    if std.sys.Clock.now() >= until { fail .Timeout }
+}
+
+priv fn drop_session(move previous: Option<tls.Session>) {
+    if move previous is .Some(session) { tls.Session.abort(move session) }
+}
+
+priv fn drop_wire(move active: Option<Wire>) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    match move active {
+        .Some(wire) => {
+            let Wire { transport, origin, .. } = move wire
+            drop_session(move origin)
+            http.Socket.close_before(move transport,0)
+        },
+        .None => {},
+    }
+}
+
+priv fn flush_bytes(mut socket: http.Socket, data: [u8], until: u64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { WebSocketError } {
+    if data.len() == 0 { return }
+    guard_deadline(until)?
+    socket.write_all(data,until) catch { _ => { guard_deadline(until)?; fail .Io } }
+}
+
+priv fn receive_bytes(mut socket: http.Socket, mut out: std.bytes.Bytes, until: u64) -> u64
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { WebSocketError } {
+    guard_deadline(until)?
+    socket.read(mut out,16384,until) catch { _ => { guard_deadline(until)?; fail .Io } }
+}
+
+priv fn Wire.write(mut wire: Wire, data: [u8], until: u64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { WebSocketError } {
+    let .Some(session) = move wire.origin.take() else { return flush_bytes(mut wire.transport,data,until)? }
+    wire.tx.clear()
+    wire.tx.reserve(tls.sealed_len(data.len()))
+    let result = session.seal(data,mut wire.tx)
+    drop_session(std.mem.replace(mut wire.origin,.Some(move session)))
+    if result is .Err(_) { fail .Tls }
+    flush_bytes(mut wire.transport,wire.tx,until)?
+}
+
+priv fn Wire.read(mut wire: Wire, mut out: std.bytes.Bytes, until: u64) -> u64
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { WebSocketError } {
+    let start = out.len()
+    loop {
+        let .Some(session) = move wire.origin.take() else { return receive_bytes(mut wire.transport,mut out,until)? }
+        wire.tx.clear()
+        let result = try session.open(mut wire.rx,mut out,mut wire.tx)
+        drop_session(std.mem.replace(mut wire.origin,.Some(move session)))
+        let .Ok(opened) = result else { fail .Tls }
+        flush_bytes(mut wire.transport,wire.tx,until)?
+        match opened {
+            .NeedMore => if receive_bytes(mut wire.transport,mut wire.rx,until)? == 0 { fail .AbnormalClose },
+            .PeerClosed => return 0,
+            .Data => if out.len() > start { return out.len()-start },
+            .Handled => {},
+        }
+    }
+}
+
+priv fn seed() -> [u8;32] needs { std.sys.Random } fails { WebSocketError } {
+    let entropy = std.sys.Random.bytes(32) catch { _ => { fail .Entropy } }
+    if entropy.len() != 32 { fail .Entropy }
+    let bytes = tls.array32(entropy)
+    std.mem.volatile_zero(mut entropy)
+    bytes
+}
+
+priv fn proxy_client(c: WebSocketConnector, proxy: Option<ProxyEndpoint>) -> Option<tls.Client>
+    needs { std.sys.Env, std.sys.Fs, std.sys.TlsRoots } fails { WebSocketError } {
+    let .Some(server) = proxy else { return .None }
+    if !server.secure { return .None }
+    let name = tls.ServerName.parse(bare_host(server.host)) catch { _ => { fail .InvalidProxy } }
+    let roots = if c.roots is .Some(configured) { configured.share() } else { std.sync.Shared.new(configured_roots()?) }
+    .Some(tls.Client.from_shared(move name,move roots,["http/1.1"],[]))
+}
+
+priv fn close_client(move client: Option<tls.Client>) {
+    if move client is .Some(inner) { tls.Client.close(move inner) }
+}
+
+priv fn tls_client(c: WebSocketConnector, host: str) -> tls.Client needs { std.sys.TlsRoots } fails { WebSocketError } {
+    let name = tls.ServerName.parse(bare_host(host)) catch { _ => { fail .InvalidUrl } }
+    let roots = if c.roots is .Some(configured) {
+        configured.share()
+    } else {
+        let system = tls.TrustStore.system() catch { _ => { fail .Tls } }
+        std.sync.Shared.new(move system)
+    }
+    tls.Client.from_shared(move name,move roots,["http/1.1"],[])
+}
+
+priv fn start_origin(c: WebSocketConnector, host: str, mut wire: Wire, until: u64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.TlsRoots, std.sys.Random } fails { WebSocketError } {
+    let random = seed()?
+    let client = tls_client(c,host)?
+    let state = client.handshake(random,std.sys.Clock.wall())
+    tls.Client.close(move client)
+    std.mem.volatile_zero(mut random)
+    loop {
+        wire.tx.clear()
+        let step = tls.TlsHandshake.step(move state,mut wire.rx,mut wire.tx) catch { _ => { fail .Tls } }
+        match move step {
+            .NeedMore { hs } => {
+                flush_bytes(mut wire.transport,wire.tx,until) catch { e => { let _ = tls.TlsHandshake.abort(move hs); fail e } }
+                let n = receive_bytes(mut wire.transport,mut wire.rx,until) catch { e => { let _ = tls.TlsHandshake.abort(move hs); fail e } }
+                if n == 0 { let _ = tls.TlsHandshake.abort(move hs); fail .Tls }
+                state = move hs
+            },
+            .Established { session, peer } => {
+                drop_session(std.mem.replace(mut wire.origin,.Some(move session)))
+                flush_bytes(mut wire.transport,wire.tx,until)?
+                return
+            },
+        }
+    }
+}
+
+priv fn read_head(mut wire: Wire, mut raw: std.bytes.Bytes, cap: u64, until: u64) -> http.ReplyHead
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { WebSocketError } {
+    let cursor = 0u64
+    while raw.len() < cap {
+        let n = wire.read(mut raw,until)?
+        if n == 0 { fail .InvalidReply }
+        while cursor+4 <= raw.len() && !std.bytes.eq(raw.view_of()[cursor..cursor+4],b"\r\n\r\n") { cursor += 1 }
+        if cursor+4 > raw.len() { continue }
+        if cursor+4 > cap { fail .HeaderTooLarge }
+        return http.parse_reply_head(raw,true) catch { _ => { fail .InvalidReply } }
+    }
+    fail .HeaderTooLarge
+}
+
+priv fn open_socket(c: WebSocketConnector, endpoint: http.Url, proxy: Option<ProxyEndpoint>, proxy_tls: Option<tls.Client>, local: bool, until: u64) -> http.Socket
+    needs { std.os.Libc, http.HostLookup, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.TlsRoots, std.sys.Random } fails { WebSocketError } {
+    if proxy is .Some(server) {
+        if server.secure {
+            let random = seed()?
+            let .Some(client) = proxy_tls else { fail .Tls }
+            let fd = tcp(server.host,server.port,false,c.nodelay,until)?
+            let hs = tls.io.Handshake.from_client_manual(client,move fd,random,std.sys.Clock.wall())
+            std.mem.volatile_zero(mut random)
+            return http.Socket.handshake(move hs,until) catch { _ => { guard_deadline(until)?; fail .Tls } }
+        }
+        let fd = tcp(server.host,server.port,false,c.nodelay,until)?
+        return http.Socket.from_fd(move fd) catch { _ => { fail .Io } }
+    }
+    let fd = tcp(endpoint.host,endpoint.port,local,c.nodelay,until)?
+    http.Socket.from_fd(move fd) catch { _ => { fail .Io } }
+}
+
+priv fn negotiate(c: WebSocketConnector, endpoint: http.Url, proxy: Option<ProxyEndpoint>, mut wire: Wire, until: u64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.TlsRoots, std.sys.Random } fails { WebSocketError } {
+    if proxy is .Some(server) {
+        if server.socks { socks_connect(mut wire,server,endpoint,until)? }
+        else {
+            wire.write(tunneling(server,endpoint),until)?
+            let raw = std.bytes.Bytes.new()
+            let reply = read_head(mut wire,mut raw,8192,until)?
+            if reply.status < 200 || reply.status >= 300 { fail .ProxyRejected(reply.status) }
+            if reply.body_start != raw.len() { fail .InvalidReply }
+        }
+    }
+    if endpoint.scheme == .Https { start_origin(c,endpoint.host,mut wire,until)? }
+}
+
+priv fn socks_read(mut wire: Wire, size: u64, until: u64) -> std.bytes.Bytes
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { WebSocketError } {
+    let out = std.bytes.Bytes.with_capacity(size)
+    while out.len() < size {
+        guard_deadline(until)?
+        let remaining = size-out.len()
+        let n = wire.transport.read(mut out,remaining,until) catch { _ => { guard_deadline(until)?; fail .Io } }
+        if n == 0 { fail .InvalidReply }
+    }
+    move out
+}
+
+priv fn socks_request(endpoint: http.Url) -> std.bytes.Bytes fails { WebSocketError } {
+    let request = std.bytes.Bytes.new()
+    request.push_bytes([5u8,1u8,0u8])
+    let host = bare_host(endpoint.host)
+    if (try std.sys.Ipv4Addr.parse(host)) is .Ok(v4) {
+        request.push_byte(1)
+        request.push_bytes(v4.octets())
+    } else if (try std.sys.Ipv6Addr.parse(host)) is .Ok(v6) {
+        request.push_byte(4)
+        request.push_bytes(v6.octets())
+    } else {
+        if host.len() > 255 { fail .InvalidUrl }
+        request.push_byte(3)
+        request.push_byte(host.len().to_u8())
+        request.push_str(host)
+    }
+    request.push_u16_be(endpoint.port)
+    move request
+}
+
+priv fn socks_connect(mut wire: Wire, proxy: ProxyEndpoint, endpoint: http.Url, until: u64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { WebSocketError } {
+    if proxy.auth is .Some(_) { wire.write([5u8,2u8,0u8,2u8],until)? }
+    else { wire.write([5u8,1u8,0u8],until)? }
+    let choice = socks_read(mut wire,2,until)?
+    if choice.byte(0) != 5 { fail .InvalidReply }
+    if choice.byte(1) == 2 {
+        let .Some(auth) = proxy.auth else { fail .InvalidProxy }
+        if auth.user.len() > 255 || auth.password.len() > 255 { fail .InvalidProxy }
+        let packet = std.bytes.Bytes.new()
+        defer { packet.zeroize() }
+        packet.push_byte(1)
+        packet.push_byte(auth.user.len().to_u8())
+        packet.push_str(auth.user)
+        packet.push_byte(auth.password.len().to_u8())
+        packet.push_str(auth.password)
+        wire.write(packet,until)?
+        let reply = socks_read(mut wire,2,until)?
+        if reply.byte(0) != 1 || reply.byte(1) != 0 { fail .ProxyRejected(407) }
+    } else if choice.byte(1) != 0 { fail .ProxyRejected(407) }
+    let request = socks_request(endpoint)?
+    wire.write(request,until)?
+    let reply = socks_read(mut wire,4,until)?
+    if reply.byte(0) != 5 || reply.byte(2) != 0 { fail .InvalidReply }
+    if reply.byte(1) != 0 { fail .Connect }
+    let size: u64 = match reply.byte(3) {
+        1 => 4,
+        3 => socks_read(mut wire,1,until)?.byte(0).to_u64(),
+        4 => 16,
+        _ => fail .InvalidReply,
+    }
+    let _ = socks_read(mut wire,size+2,until)?
+}

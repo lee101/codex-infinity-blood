@@ -1,0 +1,38 @@
+"""Build a real consumer against selected public Blood packages, without the CLI."""
+
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from libraries import caps_for
+
+
+def build_consumer(stage, blood, source, *direct, registry=(), libc=False):
+    for name in ("workspace.blood", "package.lock"):
+        shutil.copyfile(name, stage / name)
+    pending = list(direct)
+    grants = {}
+    while pending:
+        name = pending.pop()
+        source_dir = Path("crates", name)
+        if (stage / source_dir).exists():
+            continue
+        shutil.copytree(source_dir, stage / source_dir, ignore=shutil.ignore_patterns("*tests.blood"))
+        for line in (source_dir / "package.blood").read_text().splitlines():
+            if match := re.search(r'Dep \{ name: "([^"]+)"', line):
+                dep = match[1]
+                if "source: .Blood" in line:
+                    grants[dep] = line
+                else:
+                    pending.append(dep)
+    deps = [f'    Dep {{ name: "{name}", caps: {caps_for(name)} }}' for name in direct]
+    deps.extend(grants[name] for name in registry)
+    native = "ffi: Ffi { symbols: [] }, " if libc else ""
+    (stage / "package.blood").write_text(
+        'Package { name: "consumer", entry: "consumer.main", ' + native + "deps: [\n"
+        + "\n".join(deps) + "\n] }\n"
+    )
+    shutil.copyfile(Path(__file__).with_name(source), stage / "main.blood")
+    subprocess.run([blood, "build", "-o", "probe"], cwd=stage, check=True)
+    return stage / "probe"

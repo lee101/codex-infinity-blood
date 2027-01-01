@@ -16,6 +16,7 @@ def stage_image_lock(stage):
 
 ROOTS = [
     "codex-client",
+    "codex-websocket-client",
     "codex-http-client",
     "codex-git-attribution",
     "codex-agent-message-board-host",
@@ -177,6 +178,8 @@ def libraries(root, compiler):
                 manifest += f'        Dep {{ name: "{dep}", caps: {caps_for(dep)} }}\n'
             if ns == "codex_utils_image":
                 manifest += '        Dep { name: "image", source: .Blood }\n'
+            if ns == "codex_websocket_client":
+                manifest += "".join(line for line in HTTP_MANIFEST.splitlines(keepends=True) if "Dep {" in line)
             manifest += "    ]\n"
         if ns in ("codex_utils_critical_path", "codex_diagnostics", "codex_turn_milestones"):
             manifest += "    test_caps: [.Scheduler]\n"
@@ -194,7 +197,7 @@ def libraries(root, compiler):
 
 
 def caps_for(namespace):
-    if namespace in {"codex_http_client", "codex_response_debug_context", "codex_client"}:
+    if namespace in {"codex_http_client", "codex_response_debug_context", "codex_client", "codex_websocket_client"}:
         return "[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]"
     return "[]"
 

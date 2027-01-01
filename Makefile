@@ -50,7 +50,10 @@ generate:
 	python3 tools/fuzzy_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 check:
 	$(BLOOD) check
-.PHONY: native-library-parity client-parity http-probe-parity
+.PHONY: native-library-parity client-parity http-probe-parity websocket-parity
+websocket-parity:
+	python3 tools/websocket_consumer.py "$(BLOOD)" "$(CODEX_RS)"
+
 http-probe-parity:
 	python3 tools/http_probe.py "$(CODEX_RS)" "$(BLOOD)" $(if $(RUST_HTTP_PROBE),--rust-probe "$(RUST_HTTP_PROBE)")
 
@@ -64,7 +67,7 @@ test: unit consumers integration
 unit:
 	$(BLOOD) test $(TEST_ARGS)
 
-CONSUMERS := http_consumer live_transport client_consumer uds_consumer cargo_bin_consumer headers_consumer
+CONSUMERS := http_consumer live_transport client_consumer websocket_consumer uds_consumer cargo_bin_consumer headers_consumer
 .PHONY: $(CONSUMERS)
 consumers: $(CONSUMERS)
 $(CONSUMERS):
