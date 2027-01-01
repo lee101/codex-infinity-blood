@@ -1,0 +1,5 @@
+Package {
+    name: "codex_git_attribution"
+    version: "0.1.0"
+    caps: []
+}

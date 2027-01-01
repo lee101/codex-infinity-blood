@@ -15,6 +15,7 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-git-attribution",
     "codex-agent-message-board-host",
     "codex-message-history",
     "codex-keyring-store",

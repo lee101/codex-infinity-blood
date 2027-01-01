@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 6c53bb4](https://github.com/lee101/rust2blood/commit/6c53bb49a42b291caf5d250a70ea168df59661d3)
+To regenerate the libraries, use [rust2blood f6a387b](https://github.com/lee101/rust2blood/commit/f6a387bb33c103f9d16e05619874b783da3921c1)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -40,6 +40,25 @@ translating the orchestration code does not translate its network clients.
 The standalone response diagnostics library embeds its generated HTTP
 header types. The CLI shares the HTTP client's types instead. Generation
 checks the two implementations for an exact match before sharing them.
+
+## Git attribution
+
+The [attribution extension](crates/codex_git_attribution/) contributes
+instructions when a workspace's commit and pull-request preference changes.
+It does not edit commits or pull requests. Register the lifecycle and prompt
+hooks with `install`. The runtime must scope credentials to the current
+thread, bind the captured account's network policy before building a client,
+and enforce the resolver's single five-second deadline across all I/O.
+
+Thread startup can prefetch the preference. The first turn or thread shutdown
+takes exclusive ownership of that task. Ordinary failures disable attribution
+for one turn. A timeout disables it for 30 seconds, without replacing a
+resolved preference for the same account generation. Use an atomic compare
+and exchange for the thread cache and a separate store for each turn.
+
+`make attribution-parity` tests the pinned Rust renderer, legacy markers
+and cache replacement rules against Blood. Lifecycle tests use an offline
+runtime, not a live account or settings server.
 
 ## Agent message-board host
 
@@ -85,7 +104,13 @@ Use `join` for one agent name and `resolve` for a relative or absolute reference
 `ThreadId.from_string` reads hyphenated, simple, braced and UUID URN forms;
 new IDs use UUIDv7. Use `ThreadId.as_uuid()` with the graph store and
 `ThreadId.from_u128(hi,lo)` for a split 128-bit value.
-`make protocol-identity-parity` checks both consumers against the upstream
+`SessionId.from_thread` and `SessionId.to_thread` preserve the UUID bits.
+`ContextWindowId` preserves the original rollout text or generated allocation
+when decoding. Call `validated()` before restoring it: only UUIDv7 strings
+and allocations with the `window` salt pass. This keeps the ordinal intact
+even when the displayed ID omits it.
+
+`make protocol-identity-parity` checks all three consumers against the upstream
 Rust modules. These helpers do not implement the full protocol.
 
 `ResponseItemId` accepts legacy strings and preserves generator allocations
@@ -1100,7 +1125,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 6c53bb49a42b291caf5d250a70ea168df59661d3
+git -C ../rust2blood checkout --detach f6a387bb33c103f9d16e05619874b783da3921c1
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1752,9 +1777,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [71 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [72 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 70 local libraries include codex-agent-message-board-host,
+The 71 local libraries include codex-git-attribution, codex-agent-message-board-host,
 codex-message-history (64-bit macOS and GNU/Linux), codex-keyring-store (GNU/Linux), codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),

@@ -1,4 +1,4 @@
-"""Compare the two protocol identity consumers against unmodified upstream Rust modules."""
+"""Compare protocol identity consumers against unmodified upstream Rust modules."""
 
 import json
 import os
@@ -17,8 +17,9 @@ def compile_oracles(stage, root):
     project.mkdir()
     root = Path(root).resolve()
     target = Path(os.environ.get("CARGO_TARGET_DIR", project / "target")).resolve()
-    for name in ["thread_id", "agent_path"]:
+    for name in ["thread_id", "agent_path", "session_id", "context_window_id", "context_window_id_tests"]:
         shutil.copyfile(root / "protocol/src" / f"{name}.rs", project / f"{name}.rs")
+    for name in ["thread_id", "agent_path", "window_id"]:
         source = Path(__file__).with_name(f"{name}_oracle.rs")
         shutil.copyfile(source, project / source.name)
     shutil.copyfile(root / "Cargo.lock", project / "Cargo.lock")
@@ -32,7 +33,11 @@ path="agent_path_oracle.rs"
 [[bin]]
 name="thread-id-oracle"
 path="thread_id_oracle.rs"
+[[bin]]
+name="window-id-oracle"
+path="window_id_oracle.rs"
 [dependencies]
+codex-utils-model-facing-id={path=MODEL_FACING_PATH}
 uuid={version="1",features=["v7"]}
 schemars="0.8.22"
 serde={version="1",features=["derive","rc"]}
@@ -42,7 +47,7 @@ ts-rs={version="11",features=["uuid-impl","serde-json-impl","no-serde-warnings"]
 pretty_assertions="1.4.1"
 [profile.dev]
 debug=0
-""")
+""".replace("MODEL_FACING_PATH", json.dumps(str(root / "utils/model-facing-id"))))
     for action in ("test", "build"):
         subprocess.run(
             ["cargo", action, "--offline", "--quiet", "--target-dir", target],
@@ -137,6 +142,26 @@ def compare_ids(oracle, probe):
     print(f"Matched {len(cases)} ThreadId cases ({expected.count('invalid')} rejected)")
 
 
+def compare_windows(oracle, probe):
+    cases = id_cases()
+    for salt in ["window", "Window", "item", "", "猫"]:
+        for n in [0, 42, 999, 1000, 2**64 - 1]:
+            cases.append(json.dumps({"salt": salt, "ordinal": n, "value": n}))
+    cases.extend([
+        '"01937C2B3D1678E1A46DA1A0C83E4139"',
+        '"urn:uuid:01937c2b-3d16-78e1-a46d-a1a0c83e4139"',
+        '{"salt":"window","ordinal":1}',
+        '{"salt":"window","ordinal":-1,"value":2}',
+        '{"salt":"window","ordinal":1,"value":2,"unknown":true}',
+        '{"salt":"window","ordinal":1,"value":2,"value":3}',
+    ])
+    data = "\n".join(cases)
+    for case, want, got in zip(cases, run(oracle, data), run(probe, data), strict=True):
+        if want != got:
+            raise AssertionError((case, want, got))
+    print(f"Matched {len(cases)} SessionId and ContextWindowId cases")
+
+
 if __name__ == "__main__":
     root, blood = sys.argv[1:]
     with tempfile.TemporaryDirectory() as tmp:
@@ -144,3 +169,4 @@ if __name__ == "__main__":
         binaries = compile_oracles(stage, root)
         compare_paths(binaries / "agent-path-oracle", consumer(stage, blood, "agent_path"))
         compare_ids(binaries / "thread-id-oracle", consumer(stage, blood, "thread_id"))
+        compare_windows(binaries / "window-id-oracle", consumer(stage, blood, "window_id"))

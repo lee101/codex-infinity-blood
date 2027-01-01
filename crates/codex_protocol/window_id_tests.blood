@@ -1,0 +1,31 @@
+namespace codex_protocol
+
+test "session and thread IDs round trip all version bits, unlike restored windows" {
+    let thread = ThreadId.from_u128(0x01937c2b3d1648e1,0xa46da1a0c83e4139)
+    let session = SessionId.from_thread(thread)
+    assert session.to_thread() == thread
+    assert std.json.decode<SessionId>(std.json.encode(thread))? == session
+    assert std.json.encode(session) == std.json.encode(thread)
+    assert ContextWindowId.parse("$session") is .None
+    let .Ok(parsed) = SessionId.from_string("$session") else { assert false; return }
+    assert parsed == session
+}
+
+test "rollout text remains lossless until UUIDv7 validation" {
+    let raw = "01937C2B3D1678E1A46DA1A0C83E4139"
+    let id = std.json.decode<ContextWindowId>(std.json.encode(raw))?
+    assert "$id" == raw && id.allocation() is .None
+    assert id.validated() == .Some(.Text("01937c2b-3d16-78e1-a46d-a1a0c83e4139"))
+    let old = std.json.decode<ContextWindowId>(r#""opaque""#)?
+    assert std.json.encode(old) == r#""opaque""# && old.validated() is .None
+}
+
+test "only window allocations restore and the ordinal survives serialization" {
+    let json = r#"{"salt":"window","ordinal":1234,"value":42}"#
+    let window = std.json.decode<ContextWindowId>(json)?
+    assert "$window" == "window042" && window.validated() == .Some(window.clone())
+    let .Some(id) = window.allocation() else { assert false; return }
+    assert id.ordinal() == 1234 && std.json.encode(window) == json
+    let item = std.json.decode<ContextWindowId>(json.replace("window","item"))?
+    assert item.allocation() is .None && item.validated() is .None
+}

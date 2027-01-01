@@ -1,0 +1,178 @@
+namespace codex_git_attribution
+
+priv struct State {
+    generation: u64 = 1
+    now: u64 = 0
+    thread: Option<Policy> = .None
+    turn: Option<Policy> = .None
+    job: Option<Prewarm> = .None
+    joined: u64 = 0
+    aborted: u64 = 0
+    requests: u64 = 0
+    resets: u64 = 0
+    refreshed: u64 = 0
+    swaps: u64 = 0
+}
+
+test "world state only emits a developer fragment on policy transitions" {
+    let on = section(true,.Absent)
+    let .Some(f) = on.fragment else { assert false; return }
+    assert on.id == "git_attribution" && f.role == "developer"
+    assert f.start_marker == "<git_attribution>" && f.end_marker == "</git_attribution>"
+    assert f.text == ENABLED_INSTRUCTIONS
+    assert section(true,.Unknown).fragment is .None
+    assert section(true,.Enabled).fragment is .None
+    assert section(false,.Absent).fragment is .None
+    assert section(false,.Other).fragment is .None
+    let off = section(false,.Unknown)
+    let .Some(reset) = off.fragment else { assert false; return }
+    assert reset.text == DISABLED_INSTRUCTIONS
+    let marked = "　${f.start_marker}${f.text}${f.end_marker}　"
+    assert on.matches_retained("developer",marked) && !off.matches_retained("developer",marked)
+    assert off.matches_legacy("developer",marked) && !off.matches_legacy("user",marked)
+    assert !on.matches_legacy("developer",LEGACY_COMMIT_ATTRIBUTION_INSTRUCTIONS)
+    assert off.matches_legacy("developer",LEGACY_COMMIT_ATTRIBUTION_INSTRUCTIONS)
+}
+
+priv layer Offline(st: std.sync.Mutex<State>, mode: str): Runtime {
+    fn now_ns() -> u64 { st.with { s => s.now } }
+    fn generation() -> u64 { st.with { s => s.generation } }
+    fn uses_backend() -> bool { mode != "local" }
+    fn reset_recovery() { st.with { mut s => s.resets += 1 } }
+    fn capture_backend_auth(deadline: u64) -> bool { mode != "local" }
+    fn bind_account_policy() -> bool { mode != "unbound" }
+    fn build_client(deadline: u64) -> bool { mode != "build" }
+    fn user_settings(deadline: u64) -> Settings {
+        st.with { mut s =>
+            s.requests += 1
+            if mode == "timeout" || mode == "race" { s.now = deadline }
+            if mode == "switch" && s.requests == 1 {
+                s.generation += 1
+                return .Enabled(false)
+            }
+            if mode == "failure" { return .Failed }
+            if mode == "reject" || (mode == "recover" && s.requests == 1) { return .Unauthorized }
+            .Enabled(true)
+        }
+    }
+    fn recover_if_available(deadline: u64) -> bool {
+        st.with { mut s =>
+            s.refreshed += 1
+            if mode != "recover" { return false }
+            s.generation += 1
+            true
+        }
+    }
+    fn thread_policy() -> Option<Policy> { st.with { s => s.thread } }
+    fn turn_policy() -> Option<Policy> { st.with { s => s.turn } }
+    fn set_turn_policy(p: Policy) { st.with { mut s => s.turn = .Some(p) } }
+    fn compare_exchange_thread(expected: Option<Policy>, policy: Policy) -> bool {
+        st.with { mut s =>
+            s.swaps += 1
+            if mode == "race" && s.swaps == 1 {
+                s.thread = .Some(Policy { generation:1,enabled:true })
+            }
+            if s.thread != expected { return false }
+            s.thread = .Some(policy)
+            true
+        }
+    }
+    fn spawn_prewarm(resolver: Resolver, generation: u64) {
+        st.with { mut s => s.job = .Some(Prewarm { generation, task:42 }) }
+    }
+    fn take_prewarm() -> Option<Prewarm> {
+        st.with { mut s =>
+            let job = s.job
+            s.job = .None
+            job
+        }
+    }
+    fn abort_and_join(task: u64) { st.with { mut s => s.aborted += 1 } }
+    fn join(task: u64) -> Result<Option<Policy>,str> {
+        st.with { mut s => s.joined += 1 }
+        if mode == "expired" { return .Ok(.Some(Policy { generation:1,enabled:false,retry_at_ns:.Some(0) })) }
+        if mode == "cancel" { return .Err("cancelled") }
+        if mode == "missing" { return .Ok(.None) }
+        .Ok(.Some(Policy { generation:1,enabled:true }))
+    }
+}
+
+priv fn run(st: std.sync.Mutex<State>, mode: str) -> bool {
+    provide { Offline(st,mode) } {
+        let ext = Extension {}
+        return ext.contribute_world_state(.Absent).enabled
+    }
+}
+
+priv fn lifecycle(st: std.sync.Mutex<State>, mode: str, consume: bool) {
+    provide { Offline(st,mode) } {
+        let ext = Extension {}
+        ext.on_thread_start()
+        if mode == "stale" { st.with { mut s => s.generation += 1 } }
+        if consume { let _ = ext.contribute_world_state(.Absent) }
+        ext.on_thread_stop()
+    }
+}
+
+test "auth refresh advances recovery while unrelated account changes reset it" {
+    for mode in ["switch","recover"] {
+        let st = std.sync.Mutex.new(State {})
+        assert run(st,mode)
+        assert run(st,mode)
+        let s = std.sync.Mutex.into_inner(move st)
+        assert s.requests == 2 && s.thread == .Some(Policy { generation:2, enabled:true })
+        if mode == "switch" { assert s.resets == 2 && s.refreshed == 0 }
+        else { assert s.resets == 1 && s.refreshed == 1 }
+    }
+}
+
+test "transient failure is scoped to one turn and rejected recovery stops" {
+    for mode in ["reject","failure","build","unbound"] {
+        let st = std.sync.Mutex.new(State {})
+        assert !run(st,mode)
+        assert !run(st,"ok")
+        assert st.with { s => s.thread is .None && s.turn is .Some(_) }
+        st.with { mut s => s.turn = .None }
+        assert run(st,"ok")
+        let s = std.sync.Mutex.into_inner(move st)
+        if mode == "reject" { assert s.refreshed == 1 }
+        if mode == "unbound" || mode == "build" { assert s.requests == 1 }
+    }
+}
+
+test "timeout disables for thirty seconds across turns but not at deadline" {
+    let st = std.sync.Mutex.new(State {})
+    assert !run(st,"timeout")
+    assert st.with { s => s.now == 5000000000 && s.turn is .None }
+    st.with { mut s => s.now = 34999999999 }
+    assert !run(st,"ok")
+    st.with { mut s => s.now += 1 }
+    assert run(st,"ok")
+    let s = std.sync.Mutex.into_inner(move st)
+    assert s.requests == 2 && s.swaps == 2
+}
+
+test "a timed out lookup cannot overwrite a concurrently resolved preference" {
+    let st = std.sync.Mutex.new(State {})
+    assert !run(st,"race")
+    assert run(st,"ok")
+    let s = std.sync.Mutex.into_inner(move st)
+    assert s.requests == 1 && s.swaps == 1
+    let old = Policy { generation:1, enabled:false }
+    assert !old.supersedes(.Some(Policy { generation:2,enabled:true }))
+}
+
+test "only one consumer can take a prewarm task; stale work is cancelled" {
+    for mode in ["ok","stale","expired","cancel","missing","shutdown","local"] {
+        let st = std.sync.Mutex.new(State {})
+        lifecycle(st,mode,mode != "shutdown")
+        let s = std.sync.Mutex.into_inner(move st)
+        assert s.job is .None
+        if mode == "local" { assert s.aborted == 0 && s.joined == 0 && s.requests == 0 }
+        else if mode == "shutdown" || mode == "stale" { assert s.aborted == 1 && s.joined == 0 }
+        else { assert s.joined == 1 && s.aborted == 0 }
+        if mode == "expired" || mode == "cancel" || mode == "stale" { assert s.requests == 1 }
+        else { assert s.requests == 0 }
+        if mode == "missing" { assert s.turn is .Some(_) && s.thread is .None }
+    }
+}

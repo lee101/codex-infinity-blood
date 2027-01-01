@@ -1,0 +1,29 @@
+namespace window_id_probe
+
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random } fails { std.sys.IoError, std.Malformed, std.os.Errno } {
+    let fresh = codex_protocol.ContextWindowId.new_uuid_v7()?
+    assert fresh.validated() == .Some(fresh.clone())
+    for id in [codex_protocol.SessionId.new()?, codex_protocol.SessionId.default()?] {
+        let uuid = id.to_thread().as_uuid()
+        assert ((uuid.hi >> 12) & 15) == 7 && (uuid.lo >> 62) == 2
+    }
+    let input = std.sys.Stdio.read_all_bytes(1048576)?.to_str()?
+    for line in input.split("\n") {
+        let session = "null"
+        if (try std.json.decode<codex_protocol.SessionId>(line)) is .Ok(id) {
+            assert codex_protocol.SessionId.from_thread(id.to_thread()) == id
+            session = std.json.encode(id)
+        }
+        let stored = "null"
+        let valid = "null"
+        let ordinal = "null"
+        let display = "null"
+        if (try std.json.decode<codex_protocol.ContextWindowId>(line)) is .Ok(window) {
+            stored = std.json.encode(window)
+            valid = std.json.encode(window.validated())
+            display = std.json.encode("$window")
+            if window.allocation() is .Some(id) { ordinal = std.json.encode(id.ordinal()) }
+        }
+        std.sys.Stdio.write_out("[$session,$stored,$valid,$ordinal,$display]\n")?
+    }
+}
