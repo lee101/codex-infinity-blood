@@ -131,7 +131,7 @@ priv fn failure_case(label:str) -> str needs { std.sys.Clock, std.sys.Random } {
         encode(error.requires_http_fallback()),encode(retry is .Some(_)),encode(error.to_error_event(.Some("test"))),
         encode(codex_protocol.get_error_message_ui(error))])
 }
-priv fn run(op:str, data:str) -> str needs { std.sys.Clock, std.sys.Random } fails { std.json.Bad } {
+priv fn run(op:str, data:str) -> str needs { std.sys.Clock, std.sys.Random, std.sys.Env } fails { std.json.Bad } {
     match op {
         "error" => failure_case(std.json.decode<str>(data)?),
         "limit" => {
@@ -145,6 +145,14 @@ priv fn run(op:str, data:str) -> str needs { std.sys.Clock, std.sys.Random } fai
             }
             encode(std.text.show(limit))
         },
+        "shell_output" => {
+            let raw = codex_protocol.StreamOutput<Vec<u8>> {
+                text:std.json.decode<Vec<u8>>(data)?, truncated_after_lines:.Some(42),
+            }
+            let result = raw.from_utf8_lossy()
+            pack([encode(result.text),encode(result.truncated_after_lines)])
+        },
+        "format" => encode(codex_protocol.format_with_separators(std.json.decode<i64>(data)?)),
         "budget" => budget(std.json.decode<Batch>(data)?)?,
         "prefixes" => encode(codex_protocol.format_allow_prefixes(std.json.decode<Vec<Vec<str>>>(data)?)),
         "objective" => failure(codex_protocol.validate_thread_goal_objective(std.json.decode<str>(data)?)),
@@ -287,7 +295,7 @@ priv fn run(op:str, data:str) -> str needs { std.sys.Clock, std.sys.Random } fai
         _ => "invalid operation",
     }
 }
-pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random } fails { std.sys.IoError, std.Malformed } {
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
     let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
     for line in std.text.lines(input) {
         let pair = std.text.split_once(line," ") catch { _ => { continue } }

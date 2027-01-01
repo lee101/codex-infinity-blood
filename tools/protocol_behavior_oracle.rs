@@ -276,6 +276,17 @@ fn run(op: &str, input: &str) -> serde_json::Result<Value> {
             };
             json!(info.to_string())
         }
+        "shell_output" => {
+            let raw = codex_protocol::exec_output::StreamOutput {
+                text: serde_json::from_str::<Vec<u8>>(input)?,
+                truncated_after_lines: Some(42),
+            };
+            let result = raw.from_utf8_lossy();
+            json!([result.text, result.truncated_after_lines])
+        }
+        "format" => json!(codex_protocol::num_format::format_with_separators(
+            serde_json::from_str(input)?
+        )),
         "budget" => budget(serde_json::from_str(input)?),
         "prefixes" => json!(format_allow_prefixes(serde_json::from_str(input)?)),
         "objective" => json!(validate_thread_goal_objective(serde_json::from_str(input)?).err()),

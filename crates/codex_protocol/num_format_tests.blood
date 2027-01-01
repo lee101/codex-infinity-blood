@@ -1,0 +1,26 @@
+namespace codex_protocol
+
+test "integer display handles the full signed range and system fallback" {
+    provide { std.sys.Env.Empty } {
+        assert format_with_separators(std.i64.MIN) == "-9,223,372,036,854,775,808"
+        assert format_with_separators(std.i64.MAX) == "9,223,372,036,854,775,807"
+        assert format_with_separators(0) == "0"
+    }
+    assert format_with_separators_for_locale(-1000,"C.UTF-8") == "-1,000"
+    assert format_with_separators_for_locale(123456789,"en_IN.UTF-8@euro") == "12,34,56,789"
+    assert format_with_separators_for_locale(12345,"de_CH:de") == "12'345"
+    assert format_with_separators_for_locale(12345,"fr-FR") == "12\u{202f}345"
+    assert format_with_separators_for_locale(12345,"fr-ca") == "12\u{a0}345"
+}
+test "locale grouping thresholds, signs and digit overrides" {
+    let spain = NumberFormat.for_locale("es")
+    assert spain.format(1000) == "1000"
+    assert spain.format(-10000) == "-10.000"
+    assert NumberFormat.for_locale("es-MX").format(1000) == "1,000"
+    assert NumberFormat.for_locale("ar-EG").format(-1023) == "\u{61c}-\u{661}\u{66c}\u{660}\u{662}\u{663}"
+    assert NumberFormat.for_locale("ar-EG-u-nu-latn").format(-1023) == "\u{200e}-1,023"
+    assert NumberFormat.for_locale("zh-Hant-u-nu-hanidec").format(1023) == "\u{4e00},\u{3007}\u{4e8c}\u{4e09}"
+    assert NumberFormat.for_locale("hi-IN-u-nu-deva").format(10) == "\u{967}\u{966}"
+    assert NumberFormat.for_locale("ee").format(10000) == "10000"
+    assert NumberFormat.for_locale("ee").format(100000) == "100,000"
+}

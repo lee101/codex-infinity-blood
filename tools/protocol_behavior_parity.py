@@ -2,6 +2,7 @@
 
 import itertools
 import json
+import os
 import random
 import subprocess
 import sys
@@ -104,7 +105,52 @@ def hook_cases():
         yield "hook", [{"hookRunId": run_id, "text": text}, {"hookRunId": "two", "text": "more"}]
 
 
+def shell_output_cases():
+    yield b""
+    yield b"\x93\x94 test \x96 dash"
+    yield b"\x8f\x90\x88 test"
+    yield b"Output: caf\xe9"
+    yield b"\xff\xfe\xfd"
+    yield b"\xef\xbb\xbfok"
+    yield b"\xef\xbb\xbf\xff"
+    yield b"\x1b[35m\x93test\x94\x1b[0m"
+    yield b"\x81\x30\x81\x30\x90\x30\x81\x30"
+    samples = [
+        ("\u043f\u0440\u0438\u043c\u0435\u0440 \u043a\u043e\u043c\u0430\u043d\u0434\u044b, \u041c\u043e\u0441\u043a\u0432\u0430", "cp1251 cp866 iso8859_5 koi8_u"),
+        ("Espa\u00f1ol 1\u00aa caf\u00e9 \u00a9 2026", "latin1 cp1252 cp1254 cp1258"),
+        ("Wiadomo\u015b\u0107 z Polski", "cp1250 iso8859_2"),
+        ("Yeni ba\u011flant\u0131 a\u00e7\u0131ld\u0131.", "cp1254"),
+        ("\u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac \u03b4\u03bf\u03ba\u03b9\u03bc\u03ae", "cp1253 iso8859_7"),
+        ("Lietuvi\u0173 kalba", "cp1257 iso8859_13"),
+        ("\u0627\u0644\u0633\u0644\u0627\u0645 \u0639\u0644\u064a\u0643\u0645", "cp1256 iso8859_6"),
+        ("\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd!", "cp1255 iso8859_8"),
+        ("\u0e20\u0e32\u0e29\u0e32\u0e44\u0e17\u0e22 \u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35", "cp874"),
+        ("\u65e5\u672c\u8a9e\u306e\u51fa\u529b\uff1a\u3053\u3093\u306b\u3061\u306f\u4e16\u754c", "shift_jis euc_jp"),
+        ("\u4e2d\u6587\u8f93\u51fa\uff0c\u6b22\u8fce\u60a8\u3002", "gbk gb18030"),
+        ("\u7e41\u9ad4\u4e2d\u6587\uff0c\u6b61\u8fce\uff01", "big5"),
+        ("\ud55c\uad6d\uc5b4 \uc548\ub155\ud558\uc138\uc694", "euc_kr"),
+    ]
+    for text, codecs in samples:
+        for codec in ("utf-8 utf-16-le utf-16-be " + codecs).split():
+            prefix = {"utf-16-le": b"\xff\xfe", "utf-16-be": b"\xfe\xff"}.get(codec, b"")
+            raw = prefix + text.encode(codec)
+            yield raw
+            yield raw[:-1]
+            yield b"[cmd] " + raw + b"\n"
+    for pair in range(65536):
+        yield pair.to_bytes(2, "big")
+    for byte in range(128, 256):
+        for sample in [bytes([byte]), bytes([byte, byte]), b"a" + bytes([byte]) + b"b"]:
+            yield sample
+    rng = random.Random(891)
+    for _ in range(4800):
+        size = rng.choice([2, 3, 5, 8, 15, 20, 40, 64])
+        yield rng.randbytes(size)
+
+
 def cases():
+    for raw in shell_output_cases():
+        yield "shell_output", list(raw)
     seeds = {name: payload for name, (_, payload) in catalog().items()}
     for label in [
         "TurnAborted", "SessionBudgetExceeded", "Stream", "WebsocketMessageTooLarge",
@@ -205,12 +251,35 @@ def cases():
         yield "search", [a, b]
 
 
-def differences(rust, blood):
-    rows = list(dict.fromkeys(op + " " + compact(obj) for op, obj in cases()))
+def format_environments():
+    # The Rust formatter caches sys_locale's first choice for the entire process.
+    locales = """
+        C C.UTF-8 en en_US.UTF-8 de_AT fr_FR de_DE de_CH:fr_CA en-IN es es-AR
+        fr-CA fr-CH fr-FR@euro it-CH ar ar_EG.UTF-8 ar-MA ar-LB-u-nu-latn
+        es-419 es-US pt-PT pt-BR ta-SG it es-MX hi-IN hi-u-nu-deva ko-KR
+        ar-SA-u-nu-latn ar-EG-u-nu-beng af az-Cyrl nl sv fi eu ee be mr ks sd fa
+        zh-Hant-u-nu-hanidec fa-u-nu-latn te-u-nu-telu ur-IN nb nn-NO ja-JP
+        ar-u-nu-arab ff-Adlm-GN hu-HU my nqo ne no pt-CV ps ru-Cyrl-UA pl-PL
+        ur-IN-u-nu-latn sr-Latn sv-SE th-u-nu-thai sl ar-DZ-u-nu-arab he-IL
+        km-u-nu-khmr zh-Hans-CN fil-PH tr-TR es-BO en-FR en-CH ks-u-nu-latn
+        ps-u-nu-latn zh-Hans-CN-u-nu-hanidec xx-ZZ fr-u-nu-xxxx uk-UA bn-BD
+    """.split()
+    locales.extend("en-u-nu-" + name for name in (
+        "adlm arab arabext beng cakm deva gujr guru hanidec hmnp java khmr knda laoo "
+        "latn mlym mong mtei mymr nkoo olck orya tamldec telu thai tibt vaii"
+    ).split())
+    for i, locale in enumerate(locales):
+        key = "LANGUAGE" if ":" in locale else ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")[i % 4]
+        env = dict(os.environ, LANGUAGE="", LC_ALL="", LC_MESSAGES="", LANG="en-US")
+        env[key] = locale
+        yield f"{key}={locale}", env
+
+
+def compare_batch(rust, blood, rows, env=None, label=""):
     payload = ("\n".join(rows) + "\n").encode()
 
     def run(path):
-        lines = subprocess.check_output([path], input=payload, timeout=120).decode().split("\n")
+        lines = subprocess.check_output([path], input=payload, env=env, timeout=120).decode().split("\n")
         if len(lines) != len(rows) + 1 or lines[-1]:
             raise ValueError(f"{path} returned the wrong number of rows")
         return lines[:-1]
@@ -226,10 +295,27 @@ def differences(rust, blood):
         else:
             matched = equivalent(json.loads(want), json.loads(got))
         if not matched:
-            failures.append((row, want, got))
+            failures.append((row + label, want, got))
     if missing := {row.split(" ", 1)[0] for row in rows} - counts.keys():
         raise ValueError(f"no valid inputs for {sorted(missing)}")
     return failures, len(rows), counts
+
+
+def differences(rust, blood):
+    rows = list(dict.fromkeys(op + " " + compact(obj) for op, obj in cases()))
+    failures, total, counts = compare_batch(rust, blood, rows)
+    numbers = [
+        f"format {n}" for n in [
+            -(2**63), -12345678901, -9999, -1, 0, 1, 999, 1000, 10000, 100000,
+            12345678, 1234567890, 2**63 - 1,
+        ]
+    ]
+    for label, env in format_environments():
+        failed, size, accepted = compare_batch(rust, blood, numbers, env, " " + label)
+        failures.extend(failed)
+        total += size
+        counts.update(accepted)
+    return failures, total, counts
 
 
 def main(stage, root, compiler):

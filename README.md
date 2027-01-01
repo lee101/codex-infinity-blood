@@ -230,6 +230,18 @@ budgets. The budget cases compare the actual serialized calls and byte
 counts, including how truncating one call affects other items in its cell.
 It also checks hook prompt XML, typed error categories and UI messages,
 and projects turn items to legacy begin/end events with the original IDs.
+Integer formatting is compared in fresh processes with different locale
+settings. Byte-decoding cases include common Windows code pages, CJK
+multibyte input, UTF-16 byte-order marks and malformed command output.
+
+* Use `format_with_separators(n)` to follow the process environment, or
+  reuse `NumberFormat.for_locale("en-IN")` for repeated formatting with
+  an explicit locale. The [integer profiles](crates/codex_protocol/decimal_data.blood)
+  include script-specific digits and minimum grouping lengths.
+* `StreamOutput<Vec<u8>>.from_utf8_lossy()` preserves the truncation marker.
+  Valid UTF-8 takes the direct path. For other input the native detector
+  ranks encodings without a domain hint, as the Rust shell decoder does.
+  This is a best-effort display conversion, not a lossless binary codec.
 
 * Use `CallToolResult.as_function_call_output_payload(.PreserveBoth)` for
   structured and unstructured output together. Encrypted text blocks take

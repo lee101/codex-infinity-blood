@@ -1,0 +1,31 @@
+namespace codex_protocol
+
+test "UTF-8, Cyrillic codepages, Latin text, and smart quotes" {
+    let sample = "\u{43f}\u{440}\u{438}\u{43c}\u{435}\u{440}"
+    assert bytes_to_string_smart(b"") == ""
+    assert bytes_to_string_smart(b"\xd0\xbf\xd1\x80\xd0\xb8\xd0\xbc\xd0\xb5\xd1\x80") == sample
+    assert bytes_to_string_smart(b"\xef\xf0\xe8\xec\xe5\xf0") == sample
+    assert bytes_to_string_smart(b"\xaf\xe0\xa8\xac\xa5\xe0") == sample
+    assert bytes_to_string_smart(b"\x93\x94 test \x96 dash") == "\u{201c}\u{201d} test \u{2013} dash"
+    assert bytes_to_string_smart(b"Output: caf\xe9") == "Output: caf\u{e9}"
+    assert bytes_to_string_smart(b"caf\xe9") == "caf\u{e9}"
+    assert !prefer_windows_quotes(b"\x8f\x90\x88 test")
+    assert prefer_windows_quotes(b"\x93cmd\x94 \x96 \x91test\x92")
+}
+test "UTF BOM handling and strict invalid fallback preserve truncation metadata" {
+    assert bytes_to_string_smart(b"\xef\xbb\xbfok") == "\u{feff}ok"
+    assert bytes_to_string_smart(b"\xff\xfeZ\x00\x3d\xd8\x80\xde") == "Z\u{1f680}"
+    assert bytes_to_string_smart(b"\xfe\xff\x00Z\xd8\x3d\xde\x80") == "Z\u{1f680}"
+    assert bytes_to_string_smart(b"\xff\xfe\xfd") == "\u{fffd}\u{fffd}\u{fffd}"
+    let stream = StreamOutput<Vec<u8>> { text:b"caf\xe9".to_vec(), truncated_after_lines:.Some(8) }
+    let result = stream.from_utf8_lossy()
+    assert result.text == "caf\u{e9}" && result.truncated_after_lines == .Some(8)
+}
+test "multibyte tables handle level one, supplementary, and combining characters" {
+    assert decode_cjk(.Gbk,b"\xd6\xd0\xce\xc4") == "\u{4e2d}\u{6587}"
+    assert decode_cjk(.Gbk,b"\x90\x30\x81\x30") == "\u{10000}"
+    assert decode_cjk(.Big5,b"\x88\x62") == "\u{ca}\u{304}"
+    assert decode_cjk(.EucKr,b"\xc7\xd1\xb1\xb9") == "\u{d55c}\u{ad6d}"
+    assert decode_cjk(.EucJp,b"\xc6\xfc\xcb\xdc") == "\u{65e5}\u{672c}"
+    assert decode_cjk(.ShiftJis,b"\x93\xfa\x96\x7b") == "\u{65e5}\u{672c}"
+}
