@@ -296,6 +296,20 @@ def cases():
     for raw in shell_output_cases():
         yield "shell_output", list(raw)
     seeds = {name: payload for name, (_, payload) in catalog().items()}
+    for name, op in [
+        ("ResponseInputItem", "project_response"), ("SessionSource", "source_name"),
+        ("ModelInfo", "preset"), ("FinalOutput", "final_output"),
+    ]:
+        for obj in seeds[name]:
+            yield op, obj
+    for mode, limit, multiplier in itertools.product(
+        ["bytes", "tokens"], [-(2**63), -1, 0, 1, 2, 9, 101, 4097, 2**53 + 1, 2**63 - 1],
+        [-2.0, 0.0, 0.1, 0.5, 1.0, 2.5, 1e20],
+    ):
+        yield "truncation", [{"mode": mode, "limit": limit}, multiplier]
+    for visibility in ["list", "hide", "none"]:
+        for upgrade in [None, {"model": "replacement", "migration_markdown": "markdown"}]:
+            yield "preset", {**seeds["ModelInfo"][0], "visibility": visibility, "upgrade": upgrade}
     for label in [
         "TurnAborted", "SessionBudgetExceeded", "Stream", "WebsocketMessageTooLarge",
         "ContentFilter", "ResponseIncomplete", "RateLimitExceeded", "ContextWindowExceeded",
@@ -454,6 +468,11 @@ def differences(rust, blood):
             12345678, 1234567890, 2**63 - 1,
         ]
     ]
+    for cached, reasoning in [(0, 0), (5000, 239), (1, -7)]:
+        numbers.append("final_output " + compact({"token_usage": {
+            "input_tokens": 1234567, "cached_input_tokens": cached, "output_tokens": 567890,
+            "reasoning_output_tokens": reasoning, "total_tokens": 1802457,
+        }}))
     for label, env in format_environments():
         failed, size, accepted = compare_batch(rust, blood, numbers, env, " " + label)
         failures.extend(failed)

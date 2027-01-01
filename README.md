@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 419e7af](https://github.com/lee101/rust2blood/commit/419e7afbfcb6770f892ff1c9b626ed551f891fac)
+To regenerate the libraries, use [rust2blood d19d91a](https://github.com/lee101/rust2blood/commit/d19d91a8c8efa9e1c73290632e9716c903629990)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -220,7 +220,17 @@ boundaries to reject internal messages and unrepresentable paths.
 typed JSON output and rejection behavior using the [same inputs](tools/fixtures/protocol_wire.jsonl)
 across 459 types. It uses the pinned Rust checkout offline. This is wire
 coverage, **not** evidence that every protocol operation or the agent loop
-has been ported. The standalone audit still counts the package as pending.
+is equivalent. The standalone audit also links `codex-protocol` and its
+dependencies, verifies each checked-in module against the pinned translation,
+and rejects a changed upstream source tree, including embedded prompts.
+
+For example, `ResponseItem.from_input(move item)` projects typed request
+items into the conversation history, including MCP tool results.
+`ModelPreset.from_info(move info)` produces picker metadata. Retain individual
+prompts across catalog refreshes with `ModelMessages.cached_prompt(kind,pool)`
+and close each shared handle after use. `FinalOutput.render_local()` formats
+the usage summary with the caller's environment; use `render(fmt)` to
+supply a specific locale instead.
 
 `make protocol-behavior-parity` compares the [Rust reference](tools/protocol_behavior_oracle.rs)
 with a [Blood consumer](tools/protocol_behavior_consumer.blood.in) on the
@@ -1344,7 +1354,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 419e7afbfcb6770f892ff1c9b626ed551f891fac
+git -C ../rust2blood checkout --detach d19d91a8c8efa9e1c73290632e9716c903629990
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -2017,7 +2027,7 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [82 of 182 packages](PORTS.md) pass the standalone
+reference checkout, [83 of 182 packages](PORTS.md) pass the standalone
 audit. The inventory links every translated package to its checked-in
 Blood implementation and records why each remaining package was rejected.
 Libraries live under `crates/`. Native adapters under `bindings/` include

@@ -81,6 +81,7 @@ test: unit consumers integration
 
 unit:
 	$(BLOOD) test $(TEST_ARGS)
+	PYTHONPATH=. python3 tests/library_units.py
 
 CONSUMERS := http_consumer live_transport client_consumer websocket_consumer filesystem_consumer search_consumer bwrap_consumer pty_consumer plugin_host_consumer voice_consumer uds_consumer cargo_bin_consumer headers_consumer
 .PHONY: $(CONSUMERS)

@@ -267,7 +267,6 @@ pub enum PermissionIntersectionError {
     UnsupportedPath(str),
 }
 
-@derive(std.Eq)
 pub struct ProfileWorkspaceRoot {
     pub value:codex_utils_path_uri.PathUri
 }

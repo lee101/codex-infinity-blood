@@ -560,6 +560,26 @@ fn run(op: &str, input: &str) -> serde_json::Result<Value> {
                     .map(|tier| model.service_tier_for_request(Some(tier.into()))))
             ])
         }
+        "source_name" => json!(serde_json::from_str::<SessionSource>(input)?.to_string()),
+        "final_output" => {
+            let output: codex_protocol::protocol::FinalOutput = serde_json::from_str(input)?;
+            json!(output.to_string())
+        }
+        "project_response" => {
+            let item: codex_protocol::models::ResponseInputItem = serde_json::from_str(input)?;
+            json!(ResponseItem::from(item))
+        }
+        "preset" => {
+            let info: ModelInfo = serde_json::from_str(input)?;
+            json!(codex_protocol::openai_models::ModelPreset::from(info))
+        }
+        "truncation" => {
+            let (config, multiplier): (codex_protocol::openai_models::TruncationPolicyConfig, f64) =
+                serde_json::from_str(input)?;
+            let policy = codex_protocol::protocol::TruncationPolicy::from(config);
+            let scaled = policy * multiplier;
+            json!([policy, scaled, scaled.token_budget(), scaled.byte_budget()])
+        }
         "usage" => {
             let (usage, window): (TokenUsage, i64) = serde_json::from_str(input)?;
             let first = TokenUsageInfo::new_or_append(&None, &usage, true, Some(window));

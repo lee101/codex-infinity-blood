@@ -25,6 +25,7 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-protocol",
     "codex-realtime-webrtc",
     "codex-plugin-host",
     "codex-utils-pty",
@@ -104,6 +105,7 @@ EXPECTED = {
     "codex-install-context",
     "codex-utils-home-dir",
     "codex-utils-absolute-path",
+    "codex-utils-redacted-string",
 }
 
 
@@ -187,8 +189,8 @@ def libraries(root, compiler):
         if ns == "codex_client":
             if deps != ["codex_http_client"]:
                 raise ValueError("Unexpected client dependencies")
-            # protocol_retry.blood is a separate, CLI-only adapter. Keep it
-            # available without counting its incomplete protocol as translated.
+            # protocol_retry.blood is an additional CLI adapter, outside
+            # the transport binding's own Cargo graph.
             package_deps = ["codex_protocol", "codex_response_debug_context", "codex_async_utils", *deps]
         if package_deps:
             manifest += "    deps: [\n"
@@ -242,14 +244,37 @@ def experimental_inventory(root, compiler):
     ], text=True)
 
 
+def library_files(namespace, source, http_sources):
+    """Reassemble native multi-file packages without changing their code."""
+    source = portable_source(namespace, source, http_sources)
+    header = f"namespace {namespace}\n"
+    marker = "// blood unit: "
+    if not source.startswith(header + marker):
+        return {"lib.blood": source}
+    units = {}
+    for part in source[len(header):].split(marker)[1:]:
+        name, sep, body = part.partition("\n")
+        if (
+            not sep or not re.fullmatch(r"[a-z][a-z0-9_]*\.blood", name)
+            or name == "package.blood" or name.endswith("tests.blood")
+            or name in units or not body.strip() or not body.endswith("\n")
+        ):
+            raise ValueError(f"Invalid compiler unit for {namespace}: {name!r}")
+        units[name] = header + body
+    if "lib.blood" not in units:
+        raise ValueError(f"Missing library entry for {namespace}")
+    return units
+
+
 def stage_libraries(root, compiler, stage):
     queued = []
     http_sources = dict(http_library(root, compiler))
     for directory, source, manifest, _ in libraries(root, compiler):
-        source = portable_source(directory.name, source, http_sources)
+        files = library_files(directory.name, source, http_sources)
+        files["package.blood"] = manifest
         dest = Path(stage) / directory
         dest.mkdir(parents=True)
-        for name, data in [("lib.blood", source), ("package.blood", manifest)]:
+        for name, data in files.items():
             (dest / name).write_text(data)
             queued.append((dest / name, directory / name))
     for destination, data in http_sources.items():

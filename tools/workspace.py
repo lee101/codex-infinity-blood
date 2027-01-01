@@ -18,7 +18,7 @@ from libraries import (
     experimental_inventory,
     http_library,
     libraries,
-    portable_source,
+    library_files,
 )
 
 root, compiler, blood = sys.argv[1:4]
@@ -158,10 +158,16 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
     edges = {}
     originals = {}
     for directory, source, manifest, deps in libraries(root, compiler):
-        if (directory / "package.blood").read_text() != manifest or (
-            directory / "lib.blood"
-        ).read_text() != portable_source(directory.name, source, http_sources):
-            raise SystemExit(f"Stale generated package {directory}")
+        files = library_files(directory.name, source, http_sources)
+        files["package.blood"] = manifest
+        if len(files) > 2:
+            actual = {p.name for p in directory.glob("*.blood") if not p.name.endswith("tests.blood")}
+            if actual != set(files):
+                raise SystemExit(f"Unexpected module set for {directory}: {sorted(actual ^ set(files))}")
+        for filename, body in files.items():
+            path = directory / filename
+            if path.read_text() != body:
+                raise SystemExit(f"Stale generated library file {path}")
         originals[directory.name] = source
         edges[directory.name] = deps
     for ns, path in committed.items():

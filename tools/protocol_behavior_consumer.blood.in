@@ -348,6 +348,24 @@ priv fn run(op:str, data:str) -> str needs { std.sys.Clock, std.sys.Random, std.
             pack([encode(model.resolved_context_window()),encode(model.usable_context_window()),
                 encode(model.auto_compact_token_limit()),encode(model.computer_use_review_required()),encode(tiers)])
         },
+        "source_name" => encode(std.text.show(std.json.decode<codex_protocol.SessionSource>(data)?)),
+        "final_output" => encode(std.json.decode<codex_protocol.FinalOutput>(data)?.render_local()),
+        "project_response" => {
+            let item = std.json.decode<codex_protocol.ResponseInputItem>(data)?
+            encode(codex_protocol.ResponseItem.from_input(move item))
+        },
+        "preset" => {
+            let model = std.json.decode<codex_protocol.ModelInfo>(data)?
+            encode(codex_protocol.ModelPreset.from_info(move model))
+        },
+        "truncation" => {
+            let fields = std.json.decode<Vec<std.json.Value>>(data)?
+            assert fields.len() == 2
+            let policy = codex_protocol.TruncationPolicy.from_config(
+                std.json.decode<codex_protocol.TruncationPolicyConfig>(fields[0].encode())?)
+            let scaled = policy.mul(std.json.decode<f64>(fields[1].encode())?)
+            pack([encode(policy),encode(scaled),encode(scaled.token_budget()),encode(scaled.byte_budget())])
+        },
         "usage" => {
             let fields = std.json.decode<Vec<std.json.Value>>(data)?
             assert fields.len() == 2

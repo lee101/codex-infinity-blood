@@ -1,0 +1,77 @@
+namespace codex_protocol
+
+test "protocol defaults bind the generated thread and session to one UUID" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed } {
+        let meta = SessionMeta.default()?
+        assert meta.session_id.to_thread() == meta.id
+        assert meta.source == .VSCode && meta.history_mode == .Legacy
+        assert meta.selected_capability_roots.is_empty()
+        assert !ContextCompactionItem.default()?.id.is_empty()
+    }
+    assert ToolResultLogConfig.default().max_bytes == 2048
+    assert BaseInstructions.default().text == BASE_INSTRUCTIONS_DEFAULT
+    assert FunctionCallOutputBody.default() == .Text("")
+    assert ReviewDecision.default() == .Denied { rejection:"denied" }
+    assert ReviewOutputEvent.default().findings.is_empty()
+}
+
+test "source names and final output preserve display contracts" {
+    let source = SessionSource.SubAgent(.ThreadSpawn {
+        parent_thread_id:ThreadId.from_u128(0,0), depth:4,
+        agent_path:.None, agent_nickname:.Some("Fox"), agent_role:.None,
+    })
+    assert std.text.show(source) == "subagent_thread_spawn_00000000-0000-0000-0000-000000000000_d4"
+    assert std.text.show(SessionSource.Internal(.Guardian)) == "internal_guardian"
+    assert std.text.show(RequestId.Integer(-7)) == "-7"
+    assert std.text.show(McpAuthStatus.NotLoggedIn) == "Not logged in"
+    let usage = TokenUsage.default()
+    usage.input_tokens = 4399
+    usage.cached_input_tokens = 1357
+    usage.output_tokens = 2001
+    usage.reasoning_output_tokens = 232
+    let output = FinalOutput { token_usage:move usage }
+    assert std.text.show(output) == "Token usage: total=5,043 input=3,042 (+ 1,357 cached) output=2,001 (reasoning 232)"
+    assert output.render(NumberFormat.for_locale("de-DE")) == "Token usage: total=5.043 input=3.042 (+ 1.357 cached) output=2.001 (reasoning 232)"
+}
+
+test "policy parse and scaling preserve rounding and conversion boundaries" {
+    assert TruncationPolicy.from_config(TruncationPolicyConfig { mode:.Tokens, limit:-1 }) == .Tokens(std.u64.MAX)
+    assert TruncationPolicy.Bytes(3).mul(0.5) == .Bytes(2)
+    assert TruncationPolicy.Tokens(30).mul(-1.3) == .Tokens(0)
+    assert TruncationPolicy.Tokens(std.u64.MAX).mul(2.0) == .Tokens(std.u64.MAX)
+    assert ThreadHistoryMode.parse("legacy") is .Ok(.Legacy)
+    assert ThreadHistoryMode.parse("LEGACY") is .Err("unknown thread history mode `LEGACY`")
+    assert RateLimitReachedType.parse("rate_limit_reached") is .Ok(.RateLimitReached)
+    assert RateLimitReachedType.parse("foo") is .Err("unknown rate limit reached type: foo")
+    assert NetworkSandboxPolicy.parse(r#""enabled""#)? == .Enabled
+    let policy = SandboxPolicy.parse(r#"{"type":"danger-full-access"}"#)?
+    assert policy is .DangerFullAccess
+    let fs = FileSystemSandboxPolicy.parse(r#"{"kind":"restricted","entries":[]}"#)?
+    assert fs.entries.is_empty()
+}
+
+test "wire projections normalize response input and output items" {
+    let item = ResponseInputItem.Message { role:"user", content:[.InputText { text:"hello" }], phase:.None }
+    let converted = ResponseItem.from_input(move item)
+    assert std.json.encode(converted) == r#"{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}"#
+    let payload = DynamicToolCallOutputContentItem.InputImage { image_url:"data:image/png;base64,AQ==" }
+    let image = FunctionCallOutputContentItem.from_dynamic(move payload)
+    assert image is .InputImage { detail:.Some(_), .. }
+    assert NetworkPermissions.from_policy(.Restricted).enabled == .Some(false)
+}
+
+test "shared model prompts live until the final cached handle is closed" {
+    let pool = codex_utils_cached_str.StringPool.new()
+    let model = ModelMessages { persistent_instructions:.Some(BASE_INSTRUCTIONS_DEFAULT) }
+    let first = model.cached_prompt(.PersistentInstructions,pool)
+    let second = model.cached_prompt(.PersistentInstructions,pool)
+    assert pool.len() == 1
+    if move first is .Some(value) { codex_utils_cached_str.CodexCachedStr.close(move value) }
+    assert pool.len() == 1
+    if move second is .Some(value) {
+        assert std.text.show(value) == BASE_INSTRUCTIONS_DEFAULT
+        codex_utils_cached_str.CodexCachedStr.close(move value)
+    }
+    assert pool.len() == 0
+    codex_utils_cached_str.StringPool.close(move pool)
+}
