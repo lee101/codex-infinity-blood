@@ -1,0 +1,105 @@
+namespace consumer
+
+priv fn pack(parts:[str]) -> str {
+    let result = "["
+    for i in 0..parts.len() {
+        if i > 0 { result.push(",") }
+        result.push(parts[i])
+    }
+    result.push("]")
+    move result
+}
+priv fn encode<T:std.Json>(value:T) -> str { std.json.encode(value) }
+
+priv fn feature_key(f:Option<codex_features.Feature>) -> str {
+    if f is .Some(value) { return encode(value.key()) }
+    "null"
+}
+priv fn snapshot(s:codex_features.Features) -> str {
+    let enabled = Vec.new<str>()
+    for f in s.enabled_features() { enabled.push(f.key()) }
+    let notices = Vec.new<str>()
+    for n in s.legacy_feature_usages() {
+        notices.push(pack([encode(n.alias),encode(n.feature.key()),encode(n.summary),encode(n.details)]))
+    }
+    pack([encode(enabled),pack(notices),encode(s.subagent_async_messages_enabled),encode(s.async_messages_in_code_mode),
+        encode(s.defer_image_generation_enabled()),encode(s.image_generation_animation_enabled()),
+        encode(s.service_tier_enabled("flex")),encode(s.service_tier_enabled("ultrafast")),encode(s.service_tier_enabled("fast")),
+        encode(s.apps_enabled_for_auth(true)),encode(s.apps_enabled_for_auth(false)),encode(s.plugin_recommendations_enabled()),
+        encode(s.use_legacy_landlock()),feature_key(codex_features.FeaturePolicy.Production.first_disallowed(s))])
+}
+priv fn view_text(x:Option<view str>) -> str {
+    if x is .Some(value) { return encode(value) }
+    "null"
+}
+priv fn catalog() -> str {
+    let rows = Vec.new<str>()
+    for spec in codex_features.FEATURES {
+        let stage = spec.id.stage()
+        let label = match stage {
+            .Experimental { .. } => "experimental", .UnderDevelopment => "dev", .Removed => "removed",
+            .Deprecated => "deprecated", .Stable => "stable",
+        }
+        rows.push(pack([encode(spec.id.key()),encode(spec.id.default_enabled()),encode(label),
+            view_text(stage.experimental_menu_name()),view_text(stage.experimental_menu_description()),
+            view_text(stage.experimental_announcement()),encode(codex_features.FeaturePolicy.Production.allows(spec.id))]))
+    }
+    pack([pack(rows),encode(codex_features.legacy_feature_keys()),snapshot(codex_features.Features.with_defaults())])
+}
+priv fn run(op:str,data:str) -> str fails { std.json.Bad } {
+    match op {
+        "catalog" => catalog(),
+        "lookup" => {
+            let key = std.json.decode<str>(data)?
+            pack([feature_key(codex_features.canonical_feature_for_key(key)),feature_key(codex_features.feature_for_key(key)),
+                encode(codex_features.is_known_feature_key(key)),encode(codex_features.feature_toggle_field(key))])
+        },
+        "map" => {
+            let entries = std.json.decode<Map<str,bool>>(data)?
+            let s = codex_features.Features.default()
+            s.apply_map(entries)
+            s.apply_map(entries)
+            s.normalize_dependencies()
+            snapshot(s)
+        },
+        "config" => {
+            let settings = std.json.decode<codex_features.FeaturesToml>(data)?
+            pack([encode(settings),encode(settings.entries())])
+        },
+        "sources" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 5
+            let base = codex_features.FeatureConfigSource {
+                features:std.json.decode<Option<codex_features.FeaturesToml>>(parts[0].encode())?,
+                experimental_use_unified_exec_tool:std.json.decode<Option<bool>>(parts[2].encode())?,
+            }
+            let profile = codex_features.FeatureConfigSource {
+                features:std.json.decode<Option<codex_features.FeaturesToml>>(parts[1].encode())?,
+                experimental_use_unified_exec_tool:std.json.decode<Option<bool>>(parts[3].encode())?,
+            }
+            let overrides = codex_features.FeatureOverrides { web_search_request:std.json.decode<Option<bool>>(parts[4].encode())? }
+            snapshot(codex_features.Features.from_sources(base,profile,overrides))
+        },
+        "warning" => {
+            let fields = std.json.decode<Vec<std.json.Value>>(data)?
+            assert fields.len() == 3
+            let table = std.json.decode<Map<str,std.json.Value>>(fields[0].encode())?
+            let flags = std.json.decode<Map<str,bool>>(fields[2].encode())?
+            let s = codex_features.Features.with_defaults()
+            s.apply_map(flags)
+            encode(codex_features.unstable_features_warning_event(
+                .Some(move table),std.json.decode<bool>(fields[1].encode())?,s,"fixture.toml"))
+        },
+        _ => "!",
+    }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line," ") catch { _ => { continue } }
+        let output = run(pair.before,pair.after) catch { _ => "!" }
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

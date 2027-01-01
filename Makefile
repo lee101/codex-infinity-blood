@@ -55,6 +55,10 @@ check:
 provider-info-parity:
 	python3 tools/provider_info_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
+.PHONY: features-parity
+features-parity:
+	python3 tools/features_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 voice-parity:
 	python3 tools/voice_consumer.py "$(BLOOD)" "$(CODEX_RS)"
 

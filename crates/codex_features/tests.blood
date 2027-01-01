@@ -1,0 +1,93 @@
+namespace codex_features
+
+test "feature catalog indices and Linux defaults cover every flag once" {
+    let defaults = Features.with_defaults()
+    let enabled = defaults.enabled_features()
+    let seen = Map.new<Feature,bool>()
+    let policy = FeaturePolicy.Production
+    assert FEATURES.len() == 266
+    for spec in FEATURES {
+        assert !seen.contains(spec.id)
+        seen.insert(spec.id,true)
+        assert canonical_feature_for_key(spec.key) == .Some(spec.id)
+        assert feature_for_key(spec.key) == .Some(spec.id)
+        assert spec.id.key() == spec.key && spec.id.stage() == spec.stage
+        assert spec.id.default_enabled() == spec.default_enabled && defaults.enabled(spec.id) == spec.default_enabled
+        assert policy.allows(spec.id)
+    }
+    assert policy.first_disallowed(defaults) is .None
+    for i in 1..enabled.len() { assert enabled[i-1] < enabled[i] }
+    assert feature_for_key("nonexistent") is .None
+    assert legacy_feature_keys().len() == 10
+    assert is_known_feature_key("tool_registry") && feature_for_key("tool_registry") is .None
+}
+
+test "direct bitset toggles can reach the last flag without modifying neighbors" {
+    let s = Features.default()
+    for spec in FEATURES {
+        s.enable(spec.id)
+        assert s.enabled_features() == [spec.id]
+        s.disable(spec.id)
+        assert !s.enabled(spec.id)
+    }
+    s.enable(.CodeModeOnly)
+    s.normalize_dependencies()
+    assert s.enabled(.CodeMode)
+    assert s.service_tier_enabled("flex")
+    assert !s.service_tier_enabled("ultrafast")
+    assert s.persistent_execution_enabled(.Some(.Persistent))
+    assert !s.persistent_execution_enabled(.None)
+}
+
+test "source precedence and retained async settings are independent" {
+    let base = std.json.decode<FeatureConfigSource>(r#"{"experimental_use_unified_exec_tool":false,"features":{"unified_exec":true,"send_message_to_user_async":{"root_agent":true,"subagents":true,"direct_only":false}}}"#)?
+    let profile = std.json.decode<FeatureConfigSource>(r#"{"features":{"web_search_request":true,"send_message_to_user_async":false,"code_mode_only":true,"code_mode":{"enabled":false}}}"#)?
+    let f = Features.from_sources(base,profile,FeatureOverrides { web_search_request:.Some(false) })
+    assert f.enabled(.UnifiedExec) && f.enabled(.CodeModeOnly) && f.enabled(.CodeMode)
+    assert !f.enabled(.WebSearchRequest) && !f.enabled(.SendMessageToUserAsync)
+    assert f.subagent_async_messages_enabled && f.async_messages_in_code_mode
+}
+
+test "aliases record sorted notices once and leave canonical image generation authoritative" {
+    let entries = std.json.decode<Map<str,bool>>(r#"{"telepathy":true,"image_generation":false,"imagegenext":true,"connectors":true,"shell_zsh_fork":true}"#)?
+    let s = Features.default()
+    s.apply_map(entries)
+    s.apply_map(entries)
+    assert s.enabled(.Chronicle) && s.apps_enabled_for_auth(true) && !s.apps_enabled_for_auth(false)
+    assert !s.enabled(.ImageGeneration) && !s.enabled(.ShellZshFork)
+    assert s.legacy_feature_usages().len() == 4
+    assert s.legacy_feature_usages()[0].alias == "connectors"
+    assert s.legacy_feature_usages()[3].alias == "telepathy"
+}
+
+test "structured guardian limits enforce sum and transcript budgets" {
+    for text in [
+        r#"{"guardianv2":{"max_action_tokens":99}}"#,
+        r#"{"guardianv2":{"transcript":{"max_message_entry_tokens":501,"max_message_transcript_tokens":500}}}"#,
+        r#"{"guardianv2":{"review_threshold":1.001}}"#,
+        r#"{"guardianv3":{"shadow_variant_split":{"dedicated_turn":255,"persistent":101}}}"#,
+        r#"{"guardianv3":{"housekeeper":{"batch_limit":{"mode":"messages","limit":0}}}}"#,
+        r#"{"unknown":{"enabled":true}}"#,
+        r#"{"code_mode":{"unknown":false}}"#,
+        r#"{"runtime_agent_instances":{"mode":"invalid"}}"#,
+    ] {
+        assert (try std.json.decode<FeaturesToml>(text)) is .Err(_)
+    }
+    let config = std.json.decode<FeaturesToml>(r#"{"guardianv3":{"shadow_enabled":true,"shadow_variant_split":{"dedicated_turn":5,"persistent":95}},"guardianv2":{"thread_context":false,"max_action_tokens":100}}"#)?
+    let entries = config.entries()
+    assert entries.get("guardianv2.thread_context")? == false
+    assert entries.get("guardianv3.shadow_enabled")?
+    assert !entries.contains("guardianv3")
+    assert std.json.decode<FeaturesToml>(std.json.encode(config))? == config
+}
+
+test "unstable warning contains only active explicitly enabled canonical flags" {
+    let effective = std.json.decode<Map<str,std.json.Value>>(r#"{"cli_resume_account_check":true,"unified_exec":true,"unknown":true}"#)?
+    let f = Features.with_defaults()
+    assert unstable_features_warning_event(.Some(effective.clone()),false,f,"test.toml") is .None
+    f.enable(.CliResumeAccountCheck)
+    let .Some(e) = unstable_features_warning_event(.Some(move effective),false,f,"test.toml") else { assert false; return }
+    let .Warning(warning) = e.msg else { assert false; return }
+    assert warning.message.starts_with("Under-development features enabled: cli_resume_account_check.")
+    assert warning.message.ends_with("in test.toml.")
+}

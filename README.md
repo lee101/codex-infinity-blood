@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 4c24383](https://github.com/lee101/rust2blood/commit/4c243834f1418ae327602872f1ecc6419e534a4e)
+To regenerate the libraries, use [rust2blood eb105ea](https://github.com/lee101/rust2blood/commit/eb105eac18d35746a5ccfe125723be0c6f073975)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -40,6 +40,22 @@ translating the orchestration code does not translate its network clients.
 The standalone response diagnostics library embeds its generated HTTP
 header types. The CLI shares the HTTP client's types instead. Generation
 checks the two implementations for an exact match before sharing them.
+
+## Feature flags
+
+The [feature library](crates/codex_features/) has 266 flags and ten legacy
+aliases. It stores enabled flags in five 64-bit words. Use
+`Features.with_defaults()` for Linux defaults (no bundled Statsig key),
+not `Features.default()`, which starts empty. `Features.from_sources`
+applies the base config, profile and explicit overrides in that order,
+then normalizes dependencies such as code-mode-only requiring code mode.
+
+Decode a feature table's JSON representation into `FeaturesToml`; this
+library validates the structured settings, not raw TOML syntax. Check
+`legacy_feature_usages()` for migration notices or use
+`unstable_features_warning_event` for the typed protocol warning.
+`make features-parity` compares the catalog, individual toggles, mixed
+layers, warnings and invalid input against the Rust package.
 
 ## Provider configuration
 
@@ -1372,7 +1388,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 4c243834f1418ae327602872f1ecc6419e534a4e
+git -C ../rust2blood checkout --detach eb105eac18d35746a5ccfe125723be0c6f073975
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -2045,7 +2061,7 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [84 of 182 packages](PORTS.md) pass the standalone
+reference checkout, [85 of 182 packages](PORTS.md) pass the standalone
 audit. The inventory links every translated package to its checked-in
 Blood implementation and records why each remaining package was rejected.
 Libraries live under `crates/`. Native adapters under `bindings/` include
