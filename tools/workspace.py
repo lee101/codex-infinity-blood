@@ -99,6 +99,16 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
     ):
         raise SystemExit("Malformed workspace report")
     names = [row[1] for row in rows if row[0] == "candidate"]
+    if "codex-bwrap" in names:
+        from bwrap_consumer import verify_launcher
+
+        # The aggregate exposes a callable adapter; only a dedicated Linux
+        # executable may install its native sandbox service. Link and run
+        # that executable separately, not inside the TLS probe.
+        verify_launcher(root, compiler)
+        manifest.write_text(manifest.read_text().replace(
+            "symbols: [", 'symbols: ["bwrap_main", ', 1
+        ))
     if not names or len({row[1] for row in rows}) != len(rows):
         raise SystemExit("Missing candidates or duplicate package")
     metadata = json.loads(

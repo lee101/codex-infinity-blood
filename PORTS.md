@@ -1,8 +1,8 @@
 # Cargo workspace port status
 
-**78 of 182** packages passed the standalone translation and link audit. **104** still need work. A passing translation does not prove runtime equivalence.
+**79 of 182** packages passed the standalone translation and link audit. **103** still need work. A passing translation does not prove runtime equivalence.
 
-Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 0073ee8d51](https://github.com/lee101/rust2blood/tree/0073ee8d51994bdc146c4c246dc226247ab0151b)
+Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood 3677c20d05](https://github.com/lee101/rust2blood/tree/3677c20d0563672d3715476cf835a54a86fde7fa)
 
 Rebuild this snapshot with `make port-status`. The audit uses the OpenSSL adapter. It checks Cargo membership, portable sources, linking and a TLS runtime probe.
 
@@ -39,6 +39,7 @@ Counts show how many package reports name each dependency, not how many will pas
 - [`codex-attachment-store`](crates/codex_attachment_store/)
 - [`codex-backend-openapi-models`](crates/codex_backend_openapi_models/)
 - [`codex-build-info`](crates/codex_build_info/)
+- [`codex-bwrap`](bindings/codex_bwrap/)
 - [`codex-client`](crates/codex_client/)
 - [`codex-collaboration-mode-templates`](crates/codex_collaboration_mode_templates/)
 - [`codex-connectors-extension`](crates/codex_connectors_extension/)
@@ -134,7 +135,6 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-arg0` | codex-apply-patch, codex-exec-server, codex-linux-sandbox, codex-sandboxing, codex-utils-pty |
 | `codex-aws-auth` | External dependencies |
 | `codex-backend-client` | codex-api, codex-features, codex-login, codex-model-provider, codex-protocol, codex-runtime-agent-instance |
-| `codex-bwrap` | unsupported custom build script |
 | `codex-chatgpt` | codex-connectors, codex-core, codex-features, codex-login, codex-model-provider, codex-runtime-agent-instance |
 | `codex-cli` | codex-api, codex-app-server, codex-app-server-daemon, codex-app-server-protocol, codex-app-server-test-client, codex-arg0, codex-cloud-config, codex-config, codex-core, codex-core-plugins, codex-exec, codex-exec-server, codex-exec-server-cli, codex-execpolicy, codex-extension-api, codex-features, codex-git-utils, codex-history, codex-login, codex-mcp, codex-memories-write, codex-model-provider, codex-models-manager, codex-network-proxy, codex-protocol, codex-responses-api-proxy, codex-rmcp-client, codex-rollout, codex-rollout-trace, codex-sandboxing, codex-skills-extension, codex-state, codex-tcp-tunnel, codex-thread-store, codex-tui, codex-utils-cli |
 | `codex-cloud-client` | External dependencies |
