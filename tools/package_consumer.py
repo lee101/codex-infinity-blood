@@ -9,8 +9,6 @@ from libraries import caps_for
 
 
 def build_consumer(stage, blood, source, *direct, registry=(), libc=False):
-    for name in ("workspace.blood", "package.lock"):
-        shutil.copyfile(name, stage / name)
     pending = list(direct)
     grants = {}
     while pending:
@@ -26,6 +24,14 @@ def build_consumer(stage, blood, source, *direct, registry=(), libc=False):
                     grants[dep] = line
                 else:
                     pending.append(dep)
+    if grants:
+        for filename in ("workspace.blood", "package.lock"):
+            shutil.copyfile(filename, stage / filename)
+    else:
+        workspace = Path("workspace.blood").read_text()
+        (stage / "workspace.blood").write_text(
+            re.sub(r"    grants: \[\n.*?\n    \]\n", "", workspace, flags=re.DOTALL)
+        )
     deps = [f'    Dep {{ name: "{name}", caps: {caps_for(name)} }}' for name in direct]
     deps.extend(grants[name] for name in registry)
     native = "ffi: Ffi { symbols: [] }, " if libc else ""

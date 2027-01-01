@@ -1,0 +1,52 @@
+namespace codex_windows_sandbox_test_support
+
+test "guard locks are persistent across releases and do not truncate" {
+    provide { std.sys.MemFs } {
+        let path = "/codex-windows-sandbox-integration-test.lock"
+        std.sys.Fs.write(path,[1u8])?
+        let competing = std.sys.Fs.open(path,.ReadWrite)?
+        defer std.sys.Fs.close_quiet(move competing)
+        let guard = WindowsSandboxAccountTestGuard.acquire_in("/")?
+        let busy = try std.sys.Fs.lock(competing,.ExclusiveNonBlocking)
+        WindowsSandboxAccountTestGuard.close(move guard)
+        assert busy is .Err(_)
+        std.sys.Fs.lock(competing,.ExclusiveNonBlocking)?
+        assert std.sys.Fs.read(path)? == [1u8]
+    }
+}
+
+test "install compares blocks before replacing a live helper and cleans stale staging files" {
+    provide { std.sys.MemFs } {
+        let guard = WindowsSandboxAccountTestGuard.acquire_in("/")?
+        defer WindowsSandboxAccountTestGuard.close(move guard)
+        let data = Vec.new<u8>()
+        for i in 0u64..17000u64 { data.push((i%251).to_u8()) }
+        std.sys.Fs.write("/first",data)?
+        std.sys.Fs.write("/second",[7u8])?
+        let setup = "/resources/codex-windows-sandbox-setup.exe"
+        let runner = "/resources/codex-command-runner.exe"
+        guard.stage_helpers("/resources","/first","/second")?
+        let same = std.sys.Fs.stat(setup)?.inode
+        guard.stage_helpers("/resources","/first","/second")?
+        assert std.sys.Fs.stat(setup)?.inode == same
+        data[16999] = 255
+        std.sys.Fs.write("/first",data)?
+        let pending = "/resources/codex-windows-sandbox-setup.staging"
+        std.sys.Fs.write(pending,[1u8])?
+        guard.stage_helpers("/resources","/first","/second")?
+        assert std.sys.Fs.read(setup)? == data
+        assert std.sys.Fs.read(runner)? == [7u8]
+        assert !std.sys.Fs.exists(pending)?
+        assert (try guard.stage_helpers("/resources","/missing","/second")) is .Err(_)
+        assert std.sys.Fs.read(setup)? == data
+    }
+}
+
+test "missing application data directory never locks an unrelated working directory" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        match move try WindowsSandboxAccountTestGuard.acquire() {
+            .Err(e) => assert e.kind is .NotFound,
+            .Ok(guard) => { WindowsSandboxAccountTestGuard.close(move guard); assert false },
+        }
+    }
+}

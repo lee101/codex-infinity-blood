@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood fd7674b](https://github.com/lee101/rust2blood/commit/fd7674bbe979e84540d91c37815e2aad0fca8be2)
+To regenerate the libraries, use [rust2blood 04f249f](https://github.com/lee101/rust2blood/commit/04f249f2911f1ad46334d8de63058cf934e1bc1c)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -135,6 +135,24 @@ On Linux, `make websocket-auth-parity` runs 70 comparisons against the
 upstream Rust library with cached Cargo dependencies, memfd and /proc/self/fd.
 The standalone OpenSSL probe also exercises both accepted and rejected
 capability tokens. Neither check certifies every JWT input or server integration.
+
+## File notifications and staged test helpers
+
+The [file watcher](crates/codex_file_watcher/) uses the Linux kernel
+notification queue. Subscribers have independent exclusions and get sorted,
+deduplicated batches. Register missing paths before they exist, and keep
+the returned registration open. A receiver can poll, wait until a monotonic
+deadline, throttle or debounce. Filesystem events are drained on demand;
+there is no background Tokio task.
+
+The [sandbox test guard](crates/codex_windows_sandbox_test_support/) locks
+the same file as the Rust test runner and installs changed helper binaries
+by staging and renaming them. Both Windows source modules are checked even
+when translating on Linux. The portable lock and copy code is tested on
+Linux, not yet on a Windows runner.
+
+`make filesystem_consumer` tests both libraries in a fresh temporary directory
+with real kernel events, symlinks and two competing processes.
 
 ## WebSocket client
 
@@ -1151,7 +1169,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach fd7674bbe979e84540d91c37815e2aad0fca8be2
+git -C ../rust2blood checkout --detach 04f249f2911f1ad46334d8de63058cf934e1bc1c
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1824,9 +1842,9 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [75 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [77 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 74 local libraries include codex-websocket-client (Linux), codex-client (Linux), codex-http-client (Linux), codex-git-attribution, codex-agent-message-board-host,
+The 76 local libraries include codex-file-watcher (Linux), codex-windows-sandbox-test-support (tested on Linux), codex-websocket-client (Linux), codex-client (Linux), codex-http-client (Linux), codex-git-attribution, codex-agent-message-board-host,
 codex-message-history (64-bit macOS and GNU/Linux), codex-keyring-store (GNU/Linux), codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),

@@ -1,0 +1,125 @@
+namespace codex_file_watcher
+
+priv fn tracked(w: FileWatcher) -> Vec<WatchPath> {
+    w.state.with_mutex { mut s =>
+        let out = Vec.new<WatchPath>()
+        for sub in s.subscribers { for item in sub.watches { out.push(item.actual.clone()) } }
+        move out
+    }
+}
+
+test "duplicate registrations retain both scopes and release exactly their own watches" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/project")?
+        let w = FileWatcher.noop()
+        defer FileWatcher.close(move w)
+        let (sub,rx) = w.add_subscriber()
+        defer Receiver.close(move rx)
+        let root = WatchPath { path:"/project" }
+        let tree = WatchPath { path:"/project", recursive:true }
+        let first = sub.register_paths([root.clone(),root.clone(),tree.clone()])
+        let other = sub.register_paths([root.clone()])
+        assert !first.registration_succeeded()
+        assert tracked(w).len() == 2
+        w.notify_paths(["/project/f/g","/project/f","/project/f/g","/other"])
+        let one = rx.try_recv()
+        assert one is .Some(e) && e.paths == ["/project/f","/project/f/g"]
+        WatchRegistration.close(move first)
+        assert tracked(w) == [root]
+        w.notify_paths(["/project/f/g","/project/a"])
+        let two = rx.try_recv()
+        assert two is .Some(e) && e.paths == ["/project/a"]
+        FileWatcherSubscriber.close(move sub)
+        assert tracked(w).is_empty()
+        WatchRegistration.close(move other)
+        assert rx.try_recv() is .None
+    }
+}
+
+test "missing paths follow the nearest existing ancestor and preserve the user's spelling" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/tree")?
+        let w = FileWatcher.noop()
+        defer FileWatcher.close(move w)
+        let (sub,rx) = w.add_subscriber()
+        defer FileWatcherSubscriber.close(move sub)
+        defer Receiver.close(move rx)
+        let leaf = "/tree/a/b"
+        let registration = sub.register_paths([WatchPath { path:leaf.clone(), recursive:true }])
+        defer WatchRegistration.close(move registration)
+        assert tracked(w) == [WatchPath { path:"/tree" }]
+        std.sys.Fs.make_dir_all("/tree/a")?
+        w.notify_paths(["/tree/a"])
+        assert tracked(w) == [WatchPath { path:"/tree/a" }]
+        assert rx.try_recv() is .None
+        std.sys.Fs.make_dir_all(leaf)?
+        w.notify_paths(["/tree/a"])
+        let event = rx.try_recv()
+        assert event is .Some(e) && e.paths == [leaf.clone()]
+        assert tracked(w)[0].recursive
+        w.notify_paths(["/tree/a/b/changed"])
+        assert rx.try_recv() is .Some(e) && e.paths == ["/tree/a/b/changed"]
+        std.sys.Fs.remove_tree(leaf)?
+        w.notify_paths(["/tree/a"])
+        assert rx.try_recv() is .Some(e) && e.paths == [leaf]
+        w.notify_paths(["/tree/a"])
+        assert rx.try_recv() is .None
+    }
+}
+
+test "only matching subscribers see each side of a rename across staging boundaries" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/app/live")?
+        let w = FileWatcher.noop()
+        defer FileWatcher.close(move w)
+        let (sub,rx) = w.add_subscriber_excluding(["/app/.stage"])
+        defer FileWatcherSubscriber.close(move sub)
+        defer Receiver.close(move rx)
+        let all = sub.register_paths([WatchPath { path:"/app", recursive:true }])
+        defer WatchRegistration.close(move all)
+        let (visible,other) = w.add_subscriber()
+        defer FileWatcherSubscriber.close(move visible)
+        defer Receiver.close(move other)
+        let only = visible.register_paths([WatchPath { path:"/app/live" }])
+        w.notify_paths(["/app/.stage/tmp","/app/.stage","/apps/live"])
+        assert rx.try_recv() is .None
+        assert other.try_recv() is .None
+        w.notify_paths(["/app/.stage/config","/app/live/config","/app/.stage2"])
+        assert rx.try_recv() is .Some(e) && e.paths == ["/app/.stage2","/app/live/config"]
+        assert other.try_recv() is .Some(e) && e.paths == ["/app/live/config"]
+        w.notify_paths(["/app"])
+        assert other.try_recv() is .Some(e) && e.paths == ["/app"]
+        WatchRegistration.close(move only)
+        w.notify_paths(["/app/live/file"])
+        assert other.try_recv() is .None
+    }
+}
+
+test "throttle and debounce flush pending events once on shutdown" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Fs.make_dir_all("/repo")?
+        let w = FileWatcher.noop()
+        defer FileWatcher.close(move w)
+        let (left,a) = w.add_subscriber()
+        let (right,b) = w.add_subscriber()
+        let first = left.register_paths([WatchPath { path:"/repo" }])
+        defer WatchRegistration.close(move first)
+        let second = right.register_paths([WatchPath { path:"/repo" }])
+        defer WatchRegistration.close(move second)
+        let debounced = DebouncedWatchReceiver.new(move a,1000000000)
+        defer DebouncedWatchReceiver.close(move debounced)
+        let limited = ThrottledWatchReceiver.new(move b,1000)
+        defer ThrottledWatchReceiver.close(move limited)
+        w.notify_paths(["/repo/z"])
+        assert limited.recv() is .Some(e) && e.paths == ["/repo/z"]
+        w.notify_paths(["/repo/a","/repo/b"])
+        FileWatcherSubscriber.close(move left)
+        FileWatcherSubscriber.close(move right)
+        std.sys.Clock.Test.advance(std.time.millis(1))
+        assert debounced.recv() is .Some(e) && e.paths == ["/repo/a","/repo/b","/repo/z"]
+        assert debounced.recv() is .None
+        assert limited.recv() is .Some(e) && e.paths == ["/repo/a","/repo/b"]
+        std.sys.Clock.Test.advance(std.time.millis(1))
+        assert limited.recv() is .None
+    }
+}

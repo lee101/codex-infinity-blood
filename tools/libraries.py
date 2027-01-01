@@ -15,8 +15,10 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-file-watcher",
     "codex-client",
     "codex-websocket-client",
+    "codex-windows-sandbox-test-support",
     "codex-http-client",
     "codex-git-attribution",
     "codex-agent-message-board-host",
@@ -197,6 +199,10 @@ def libraries(root, compiler):
 
 
 def caps_for(namespace):
+    if namespace == "codex_file_watcher":
+        return "[.Clock, .Fs, .Scheduler]"
+    if namespace == "codex_windows_sandbox_test_support":
+        return "[.Fs]"
     if namespace in {"codex_http_client", "codex_response_debug_context", "codex_client", "codex_websocket_client"}:
         return "[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]"
     return "[]"

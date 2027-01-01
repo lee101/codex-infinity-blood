@@ -1,0 +1,74 @@
+namespace consumer
+
+priv fn await_path(rx: codex_file_watcher.Receiver, path: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    let deadline = std.sys.Clock.now()+1500000000
+    while std.sys.Clock.now() < deadline {
+        let .Some(batch) = rx.recv_before(deadline) else { return false }
+        for name in batch.paths { if name == path { return true } }
+    }
+    false
+}
+
+priv fn watch(root: str) -> u8 needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let w = codex_file_watcher.FileWatcher.new()?
+    defer codex_file_watcher.FileWatcher.close(move w)
+    let base = std.path.join(root,"work")
+    let skip = std.path.join(base,"staging")
+    let (sub,rx) = w.add_subscriber_excluding([skip.clone()])
+    defer codex_file_watcher.Receiver.close(move rx)
+    defer codex_file_watcher.FileWatcherSubscriber.close(move sub)
+    let top = codex_file_watcher.WatchPath { path:base.clone(), recursive:true }
+    let original = sub.register_paths([top.clone()])
+    if !original.registration_succeeded() { codex_file_watcher.WatchRegistration.close(move original); return 2 }
+    codex_file_watcher.WatchRegistration.close(move original)
+    let again = sub.register_paths([top])
+    defer codex_file_watcher.WatchRegistration.close(move again)
+    if !again.registration_succeeded() { return 3 }
+    let temp = std.path.join(skip,"tmp")
+    std.sys.Fs.write(temp,[1u8])?
+    if rx.try_recv() is .Some(_) { return 4 }
+    let live = std.path.join(base,"live")
+    std.sys.Fs.rename(temp,live)?
+    if !await_path(rx,live) { return 5 }
+    let child = std.path.join(base,"new")
+    std.sys.Fs.make_dir_all(child)?
+    if !await_path(rx,child) { return 6 }
+    let file = std.path.join(child,"changed")
+    std.sys.Fs.write(file,[1u8])?
+    if !await_path(rx,file) { return 7 }
+    let (pending,reader) = w.add_subscriber()
+    defer codex_file_watcher.Receiver.close(move reader)
+    defer codex_file_watcher.FileWatcherSubscriber.close(move pending)
+    let leaf = std.path.join(base,"nested/leaf")
+    let future = pending.register_paths([codex_file_watcher.WatchPath { path:leaf.clone() }])
+    defer codex_file_watcher.WatchRegistration.close(move future)
+    if !future.registration_succeeded() { return 8 }
+    std.sys.Fs.make_dir_all(leaf)?
+    if !await_path(reader,leaf) { return 9 }
+    let ready = std.path.join(leaf,"example")
+    std.sys.Fs.write(ready,[3u8])?
+    if !await_path(reader,ready) { return 10 }
+    let link = std.path.join(root,"link")
+    let (alias,observer) = w.add_subscriber_excluding([std.path.join(link,"staging")])
+    defer codex_file_watcher.FileWatcherSubscriber.close(move alias)
+    defer codex_file_watcher.Receiver.close(move observer)
+    let aliased = alias.register_paths([codex_file_watcher.WatchPath { path:link.clone(), recursive:true }])
+    defer codex_file_watcher.WatchRegistration.close(move aliased)
+    std.sys.Fs.write(temp,[2u8])?
+    if observer.try_recv() is .Some(_) { return 11 }
+    std.sys.Fs.write(file,[3u8])?
+    if !await_path(observer,std.path.join(link,"new/changed")) { return 12 }
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.len() != 1 { return 1 }
+    if args[0] == "stage" {
+        let guard = codex_windows_sandbox_test_support.WindowsSandboxAccountTestGuard.acquire()?
+        defer codex_windows_sandbox_test_support.WindowsSandboxAccountTestGuard.close(move guard)
+        guard.stage_helpers("resources","setup","runner")?
+        return 0
+    }
+    watch(args[0])?
+}

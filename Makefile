@@ -67,7 +67,7 @@ test: unit consumers integration
 unit:
 	$(BLOOD) test $(TEST_ARGS)
 
-CONSUMERS := http_consumer live_transport client_consumer websocket_consumer uds_consumer cargo_bin_consumer headers_consumer
+CONSUMERS := http_consumer live_transport client_consumer websocket_consumer filesystem_consumer uds_consumer cargo_bin_consumer headers_consumer
 .PHONY: $(CONSUMERS)
 consumers: $(CONSUMERS)
 $(CONSUMERS):
