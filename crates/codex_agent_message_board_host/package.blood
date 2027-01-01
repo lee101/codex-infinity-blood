@@ -1,0 +1,5 @@
+Package {
+    name: "codex_agent_message_board_host"
+    version: "0.1.0"
+    caps: []
+}

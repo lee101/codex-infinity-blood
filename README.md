@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 8e32396](https://github.com/lee101/rust2blood/commit/8e32396298a7eb3d39df860d75b03348e38694fb)
+To regenerate the libraries, use [rust2blood 6c53bb4](https://github.com/lee101/rust2blood/commit/6c53bb49a42b291caf5d250a70ea168df59661d3)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -40,6 +40,24 @@ translating the orchestration code does not translate its network clients.
 The standalone response diagnostics library embeds its generated HTTP
 header types. The CLI shares the HTTP client's types instead. Generation
 checks the two implementations for an exact match before sharing them.
+
+## Agent message-board host
+
+The [Blood board host](crates/codex_agent_message_board_host/) selects the
+backend, checks agent membership and path ownership, and routes notifications
+without starting a turn. A connected agent must match both the board ID and
+the canonical database path captured when the connection opened. Remote
+notices have a 1,024-byte limit including author and recipient paths.
+
+Bind `BoardRegistry` to the configured namespace and manager. Bind
+`BoardRuntime` per operation, keeping the existing thread alive from lookup
+through delivery. Lookup must never start or restore a thread. The runtime
+still supplies the clock, storage cleanup and actual message delivery.
+
+`make board-host-parity` compares 128 configurations, 16 connection
+membership cases, five formatted previews and 160 delivery decisions with
+the pinned Rust code. The fixtures record dispatch without sending messages
+or opening live boards.
 
 ## Copying between environments
 
@@ -1077,7 +1095,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 8e32396298a7eb3d39df860d75b03348e38694fb
+git -C ../rust2blood checkout --detach 6c53bb49a42b291caf5d250a70ea168df59661d3
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1728,9 +1746,10 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [70 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
+reference checkout, [71 of 182 packages](PORTS.md) pass the standalone audit, including the fuzzy matcher
 with a generated character table and the TLS provider with the OpenSSL adapter.
-The 69 local libraries include codex-message-history (64-bit GNU/Linux), codex-keyring-store (GNU/Linux), codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
+The 70 local libraries include codex-agent-message-board-host,
+codex-message-history (64-bit GNU/Linux), codex-keyring-store (GNU/Linux), codex-ollama (GNU/Linux), codex-plugin (Linux), codex-lmstudio (GNU/Linux), codex-user-input (Linux), codex-otel-trace-websocket (Linux), codex-utils-git-discovery (Linux), codex-user-verification (Linux), codex-agent-graph-store (Unix), codex-mermaid, codex-multi-env-copy-file, codex-utils-image, codex-websocket-auth (Linux/macOS), codex-response-debug-context,
 codex-connectors-extension, codex-utils-oss,
 codex-home, codex-execpolicy-rules (Unix target),
 codex-http-headers-helper (Unix target),

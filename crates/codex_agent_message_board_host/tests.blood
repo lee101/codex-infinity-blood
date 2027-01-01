@@ -1,0 +1,132 @@
+namespace codex_agent_message_board_host
+
+priv fn root_id() -> std.Uuid { std.Uuid.parse("abcdef01-0000-0000-0000-000000000001") ?? std.Uuid.nil() }
+priv fn child_id() -> std.Uuid { std.Uuid.parse("abcdef01-0000-0000-0000-000000000002") ?? std.Uuid.nil() }
+
+priv fn connected(key: u8) -> Connection {
+    Connection { identity:root_id(), database:.Some([key]) }
+}
+
+priv fn config(choices: u64) -> BoardConfig {
+    BoardConfig { enabled:(choices & 1) != 0, mcp:(choices & 2) != 0,
+        multi_agent_v2:(choices & 4) != 0, ephemeral:(choices & 8) != 0,
+        in_memory:(choices & 16) != 0, remote:(choices & 32) != 0 }
+}
+
+priv fn post(text: str, truncated: bool) -> PostPreview {
+    PostPreview { author:"/root", channel:"news", message_id:root_id(), thread_id:child_id(),
+        preview:text.clone(), truncated }
+}
+
+priv layer Runtime(mode: str): BoardRuntime {
+    fn lookup(id: std.Uuid) -> Actor fails { HostError } {
+        if mode == "inactive" { fail .ThreadNotFound(id) }
+        if mode == "broken" { fail .Internal("lookup failed") }
+        let connection: Option<Connection> = .None
+        if mode == "linked" { connection = .Some(connected(1)) }
+        if mode == "other" { connection = .Some(connected(2)) }
+        let path: Option<str> = .None
+        if id == child_id() && mode != "no path" { path = .Some("/root/child") }
+        let tree = if mode == "foreign" || mode == "linked" { child_id() } else { root_id() }
+        Actor { id, tree, connection:move connection, path:move path,
+              uses_v2_runtime:mode != "legacy", disable_native_tools:mode == "disabled" }
+    }
+    fn resolve(a: Actor, path: str) -> std.Uuid fails { HostError } {
+        if mode == "linked" { fail .Internal("connected path must bypass tree lookup") }
+        if path == "/root" || mode == "stale" { return root_id() }
+        child_id()
+    }
+    fn current_time(a: Actor) -> (i64,u32) fails { HostError } { (100,567) }
+    fn submit(a: Actor, msg: Communication) fails { HostError } {
+        if mode == "inject" || msg.trigger_turn || msg.author != "/root" ||
+           msg.recipient != "/root/child" || !msg.content.starts_with("Message Type: CHANNEL_POST\n") {
+            fail .Internal("unexpected submission")
+        }
+    }
+    fn inject(a: Actor, msg: Communication) fails { HostError } {
+        if mode != "inject" || msg.trigger_turn { fail .Internal("unexpected injection") }
+    }
+    fn delete_boards(ids: Vec<std.Uuid>) -> Result<(),str> {
+        if ids == [root_id(),child_id()] { return .Ok(()) }
+        .Err("database failed")
+    }
+}
+
+priv fn deliver(h: LocalBoardHost, mode: str, text: str) -> NotificationDelivery fails { HostError } {
+    provide { Runtime(mode) } { return h.notify(child_id(),post(text,false))? }
+}
+
+test "board selection respects opt in, ephemeral mode and explicit connections" {
+    assert config(0).backend(true) == .Some(.Connected)
+    assert config(13).backend(false) is .None
+    assert config(3).backend(false) is .None
+    assert config(14).backend(false) == .Some(.Mcp)
+    assert config(61).backend(false) == .Some(.Remote)
+    assert config(29).backend(false) == .Some(.InMemory)
+    assert config(5).backend(false) == .Some(.Local)
+}
+
+test "only live members owning their registered paths may receive notices or use the clock" {
+    let h = local_board_host(root_id())
+    assert deliver(h,"ok","body")? == .Accepted
+    assert deliver(h,"inactive","body")? == .SkippedInactive
+    assert (try deliver(h,"broken","body")) is .Err(.Internal(_))
+    for mode in ["foreign","stale","no path","linked"] {
+        assert (try deliver(h,mode,"body")) is .Err(.InvalidRequest(_))
+        provide { Runtime(mode) } {
+            assert (try h.current_time(child_id())) is .Err(.InvalidRequest(_))
+        }
+    }
+    provide { Runtime("ok") } {
+        assert h.agent_path(root_id())? == "/root"
+        assert h.resolve_agent("/root/child")? == child_id()
+        assert h.current_time(child_id())? == (100,567)
+    }
+}
+
+test "connected boards require matching opened database and identity across trees" {
+    let factory = BoardFactory {}
+    let .Some((_,h)) = factory.start(config(0),root_id(),root_id(),.Some(connected(1))) else { assert false; return }
+    let closed = Connection { identity:root_id(), database:.None }
+    assert !closed.same_board(closed)
+    assert !connected(1).same_board(Connection { identity:child_id(), database:.Some([1]) })
+    provide { Runtime("linked") } {
+        let path = h.agent_path(child_id())?
+        assert path == "/root/abcdef01000000000000000000000002"
+        assert h.resolve_agent(path)? == child_id()
+        assert (try h.resolve_agent("/root/not-a-uuid")) is .Err(.InvalidRequest(_))
+    }
+    assert deliver(h,"other","body")? == .SkippedInactive
+    assert deliver(h,"ok","body")? == .SkippedInactive
+}
+
+test "MCP uses injection only for native-enabled v2 recipients" {
+    let factory = BoardFactory {}
+    let .Some((_,h)) = factory.start(config(6),root_id(),root_id(),.None) else { assert false; return }
+    for mode in ["inject","disabled","legacy"] {
+        assert deliver(h,mode,"body")? == .Accepted
+    }
+}
+
+test "remote budget counts UTF8 bytes of paths and content and leaves local host unrestricted" {
+    let factory = BoardFactory {}
+    let local = local_board_host(root_id())
+    assert factory.receiver(false,.Some(local.clone())) is .None
+    assert factory.receiver(true,.None) is .None
+    let .Some(remote) = factory.receiver(true,.Some(local.clone())) else { assert false; return }
+    let base = post("",false).notification_text().len() + "/root".len() + "/root/child".len()
+    let text = "é"
+    while text.len() + base < 1024 { text.push("a") }
+    assert deliver(remote,"ok",text)? == .Accepted
+    text.push("x")
+    assert (try deliver(remote,"ok",text)) is .Err(.InvalidRequest("remote board notice exceeds the context budget"))
+    assert deliver(local,"ok",text)? == .Accepted
+    assert post("tail",true).notification_text().ends_with("tail\n[Use read_post for the rest.]")
+}
+
+test "cleanup operates independently of installation and maps storage errors" {
+    provide { Runtime("ok") } {
+        delete_agent_message_boards([root_id(),child_id()])?
+        assert (try delete_agent_message_boards([])) is .Err(.Internal("failed to delete agent message boards: database failed"))
+    }
+}
