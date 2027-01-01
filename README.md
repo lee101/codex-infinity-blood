@@ -248,6 +248,13 @@ multibyte input, UTF-16 byte-order marks and malformed command output.
   `resolve_access`, the matcher also enforces deny globs. Validate managed
   restrictions with `validate_managed_deny_read` before using a selected
   profile. The policy helpers evaluate rules; they do not install an OS sandbox.
+* Use `resolve_for_enforcement(cwd, projection)` to build local root plans,
+  or `resolve_for_linux_mounts` to also collect unassigned reads. The
+  [host comparison](tools/protocol_behavior_parity.py) creates temporary
+  worktrees, gitdir pointers, dangling links and cycles; it checks the
+  resulting plans, legacy fallbacks and effective profile intersections.
+  A failed or unsupported intersection is not permission to use either
+  input unchanged. These tests run on Linux, not on macOS Seatbelt.
 * Use `CallToolResult.as_function_call_output_payload(.PreserveBoth)` for
   structured and unstructured output together. Encrypted text blocks take
   precedence; raw authentication challenges are not for model input.

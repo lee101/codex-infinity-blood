@@ -181,7 +181,76 @@ priv fn permissions(f:Files) -> str {
           policy_wire(materialized),policy_wire(approved),pack(access)])
 }
 
-priv fn run(op:str, data:str) -> str needs { std.sys.Clock, std.sys.Random, std.sys.Env } fails { std.json.Bad } {
+@derive(std.Json)
+priv struct LocalFiles {
+    cwd:str,
+    paths:Vec<str>,
+    policy:codex_protocol.RawFileSystemSandboxPolicy,
+    other:codex_protocol.RawFileSystemSandboxPolicy,
+    network:codex_protocol.NetworkSandboxPolicy,
+}
+
+priv fn roots(items:[codex_protocol.WritableRoot]) -> str {
+    let values = Vec.new<str>()
+    for root in items {
+        values.push(pack([encode(root.root), encode(root.read_only_subpaths), encode(root.protected_entries),
+                          encode(root.protected_metadata_names)]))
+    }
+    pack(values)
+}
+priv fn enforcement(plan:codex_protocol.ResolvedFileSystemPermissions) -> str {
+    pack([encode(plan.has_full_disk_read_access), encode(plan.has_full_disk_write_access),
+          encode(plan.include_platform_defaults), encode(plan.readable_roots), roots(plan.writable_roots),
+          encode(plan.unreadable_roots), encode(plan.unreadable_globs), encode(plan.glob_scan_max_depth)])
+}
+
+priv fn host_permissions(f:LocalFiles) -> str needs { std.sys.Env, std.sys.Fs } {
+    let fs = f.policy.resolve() catch { _ => { return "null" } }
+    let other = f.other.resolve() catch { _ => { return "null" } }
+    let cwd = f.cwd.clone()
+    let profile = codex_protocol.PermissionProfile.from_runtime_permissions(fs,f.network)
+    let second = codex_protocol.PermissionProfile.from_runtime_permissions(other,.Restricted)
+    let read = try fs.local_read_path_matcher(cwd)
+    let grants = fs.get_writable_roots_with_cwd(cwd)
+    let access = Vec.new<str>()
+    for path in f.paths {
+        let writable = false
+        for grant in grants { if grant.is_path_writable(path) { writable = true; break } }
+        let allowed = if read is .Ok(check) { encode(check.can_read_path(path)) } else { "null" }
+        access.push(pack([
+            encode(fs.resolve_access_for_local_path_with_cwd(path,cwd)), encode(fs.can_write_local_path_with_cwd(path,cwd)),
+            allowed, encode(codex_protocol.forbidden_agent_metadata_write(path,cwd,fs)),
+            encode(fs.has_explicit_non_write_entry_for_local_path_with_cwd(path,cwd)), encode(writable),
+            encode(fs.allows_reopening(cwd,path,cwd,.Read)), encode(fs.allows_reopening(cwd,path,cwd,.Write)),
+        ]))
+    }
+    let plans = Vec.new<str>()
+    for proj in [codex_protocol.FileSystemPolicyProjection.Native,.PreserveMutableRoots,.LinuxMounts,.PreSandboxExecutable] {
+        plans.push(match try fs.resolve_for_enforcement(cwd,proj) {
+            .Ok(plan) => enforcement(plan), .Err(_) => "null",
+        })
+    }
+    let linux = match try fs.resolve_for_linux_mounts(cwd,.None) {
+        .Ok((plan,unassigned)) => pack([enforcement(plan),encode(unassigned)]), .Err(_) => "null",
+    }
+    let legacy = codex_protocol.compatibility_sandbox_policy_for_permission_profile(profile,cwd)
+    let local = match try profile.to_legacy_sandbox_policy(cwd) { .Ok(p) => encode(p), .Err(_) => "null" }
+    let template = match try profile.to_legacy_sandbox_policy_template() { .Ok(p) => encode(p), .Err(_) => "null" }
+    let compatibility = pack([encode(profile.legacy_sandbox_policy_label(cwd)), local, template, encode(legacy),
+        encode(codex_protocol.remote_compatibility_sandbox_policy(profile,cwd)), roots(legacy.get_writable_roots_with_cwd(cwd)),
+        encode(fs.needs_direct_runtime_enforcement(f.network,cwd))])
+    let intersection = match try codex_protocol.intersect_effective_permission_profiles(profile,second,cwd) {
+        .Ok(value) => encode(value),
+        .Err(.PlatformDefaults) => encode("platform"),
+        .Err(.ExternalSandbox) => encode("external"),
+        .Err(.UnsupportedPath(_)) => encode("unsupported"),
+    }
+    pack([pack(access),roots(grants),pack(plans),linux,compatibility,intersection,
+        encode(fs.get_configured_readable_roots_with_cwd(cwd)),encode(fs.configured_writable_roots_with_cwd(cwd)),
+        encode(fs.is_semantically_equivalent_to(other,cwd))])
+}
+
+priv fn run(op:str, data:str) -> str needs { std.sys.Clock, std.sys.Random, std.sys.Env, std.sys.Fs } fails { std.json.Bad } {
     match op {
         "error" => failure_case(std.json.decode<str>(data)?),
         "limit" => {
@@ -194,6 +263,13 @@ priv fn run(op:str, data:str) -> str needs { std.sys.Clock, std.sys.Random, std.
                 rate_limit_reached_type:std.json.decode<Option<codex_protocol.RateLimitReachedType>>(fields[3].encode())?,
             }
             encode(std.text.show(limit))
+        },
+        "host_permissions" => host_permissions(std.json.decode<LocalFiles>(data)?),
+        "denied_path" => {
+            let path = std.json.decode<str>(data)?
+            match try codex_protocol.resolve_denied_path(path) {
+                .Ok(value) => encode(value), .Err(_) => "null",
+            }
         },
         "permissions" => permissions(std.json.decode<Files>(data)?),
         "windows_scan" => {
@@ -354,7 +430,7 @@ priv fn run(op:str, data:str) -> str needs { std.sys.Clock, std.sys.Random, std.
         _ => "invalid operation",
     }
 }
-pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
     for line in std.text.lines(input) {
         let pair = std.text.split_once(line," ") catch { _ => { continue } }

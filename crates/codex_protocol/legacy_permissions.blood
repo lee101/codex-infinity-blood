@@ -1,14 +1,11 @@
 namespace codex_protocol
 
 priv fn metadata_gitdir(file:codex_utils_absolute_path.AbsolutePathBuf) -> Option<codex_utils_absolute_path.AbsolutePathBuf> needs { std.sys.Fs } {
-    let raw = std.sys.Fs.read_regular_bounded(file.display(),1048576) catch { _ => { return .None } }
-    let text = raw.to_str() catch { _ => { return .None } }
-    let parts = std.text.split_once(text,":") catch { _ => { return .None } }
-    if parts.before.trim() != "gitdir" || parts.after.trim().is_empty() { return .None }
-    let .Some(parent) = file.parent() else { return .None }
-    let gitdir = parent.join_literal(parts.after.trim().clone())
-    let _ = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(gitdir.as_path())) catch { _ => { return .None } }
-    .Some(move gitdir)
+    let pointer = git_pointer_target(file) catch { _ => { return .None } }
+    let .Some(target) = pointer else { return .None }
+    let .Some(gitdir) = codex_utils_absolute_path.AbsolutePathBuf.from_wire_path(target) else { return .None }
+    if !target_exists(gitdir) { return .None }
+    .Some(gitdir.clone())
 }
 priv fn protected_subpaths(root:codex_utils_absolute_path.AbsolutePathBuf, protect_missing_codex:bool) -> Vec<codex_utils_absolute_path.AbsolutePathBuf> needs { std.sys.Fs } {
     let paths:Vec<codex_utils_absolute_path.AbsolutePathBuf> = []

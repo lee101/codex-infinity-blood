@@ -168,6 +168,85 @@ def permission_cases():
             yield [path, depth]
 
 
+def host_cases(base):
+    def path(value, access="read", skip=False):
+        return {"path": {"type": "path", "path": str(value)}, "access": access,
+                **({"missing_path_behavior": "skip"} if skip else {})}
+
+    def special(kind, access, **fields):
+        return dict(path=dict(type="special", value={"kind": kind, **fields}), access=access)
+
+    def policy(*rules):
+        return dict(kind="restricted", entries=list(rules))
+
+    def glob(pattern):
+        return dict(path=dict(type="glob_pattern", pattern=pattern), access="deny")
+
+    work = base / "work"
+    private = base / "private"
+    other = base / "other"
+    for d in [work / "src", work / ".git", private / "keys", other / "src",
+              base / "scratch", base / "home", base / "repo", base / "links"]:
+        d.mkdir(parents=True)
+    (work / "src/file").write_text("ok")
+    (work / ".agents").symlink_to("../private/keys")
+    (work / "alias").symlink_to("src")
+    (private / "nested").symlink_to("../work/src")
+    (other / ".git").write_text("gitdir: ../private/keys\n")
+    (base / "repo/.codex").symlink_to("missing/path")
+    (base / "links/loop1").symlink_to("loop2")
+    (base / "links/loop2").symlink_to("loop1")
+    (base / "links/first").symlink_to("second/../third")
+    (base / "links/second").symlink_to("../work/src")
+    (base / "links/third").symlink_to("../private")
+    root = special("root", "read")
+    project = special("project_roots", "write")
+    env = special("tmpdir", "write")
+    tmp = special("slash_tmp", "write")
+    left = policy(root, path(work, "write"), path(work / "src/file", "deny"))
+    presets = [
+        policy(), policy(root), policy(root, project), left, policy(path(work)), policy(path(work, "write")),
+        policy(root, path(base, "write")), policy(root, path(work, "write"), env, tmp),
+        policy(root, path(work, "write"), path(work / ".git", skip=True)),
+        policy(root, path(work, "write"), path(work / "src"), path(work / "src/file", "write")),
+        policy(root, path(other, "write"), path(private, "write")),
+        policy(root, path(work, "write"), path(private, "write")),
+        policy(root, path(work / ".agents"), path(private, "write")),
+        policy(root, path(work / "alias", "write"), path(work / "src/file", "deny")),
+        policy(root, path(work / "nonexistent", "write")),
+        policy(path(work, "deny"), path(work / "src", "write")),
+        policy(root, path(private, "write"), special("inherited_metadata", "deny", source=str(work / ".agents"))),
+        policy(root, path(private, "write"), special("inherited_metadata", "deny", source=str(other / ".git"))),
+        policy(root, path(base / "repo", "write")), policy(root, env), policy(root, tmp), policy(root, env, tmp),
+        policy(root, project, glob("**/keys"), glob("secret"), glob("**/keys")),
+        policy(root, glob("~/**"), path(private, "deny")), policy(root, glob("[b-a]")),
+        policy(special("minimal", "read"), path(work, "write")),
+        policy(special("root", "deny"), path(work, "read")),
+        {"kind": "unrestricted"}, {"kind": "external-sandbox"},
+    ]
+    names = [work, work / ".git/config", work / ".agents", work / "src", work / "src/file",
+             work / "secret", other, private, private / "keys", base / "scratch", "src/file", ".codex"]
+    for i, fs in enumerate(presets):
+        for second in [left, presets[(i + 3) % len(presets)]]:
+            yield "host_permissions", dict(cwd=str(work), paths=list(map(str, names)), policy=fs, other=second,
+                                           network="enabled" if i % 2 else "restricted")
+    for name in [
+        "work", "work/alias", "work/alias/file", "work/.agents", "work/.agents/child",
+        "missing/a", "work/../missing", "missing/../dir", "repo/.codex",
+        "links/first", "links/first/child", "links/loop1", "links/loop2/key",
+        "work/src/file/child", "work/src/file/.", "work/src/file/", "private/nested/..",
+    ]:
+        yield "denied_path", str(base) + "/" + name
+
+
+def compare_host(rust, blood):
+    with tempfile.TemporaryDirectory() as folder:
+        base = Path(folder).resolve()
+        rows = list(dict.fromkeys(op + " " + compact(obj) for op, obj in host_cases(base)))
+        env = dict(os.environ, HOME=str(base / "home"), TMPDIR=str(base / "scratch"))
+        return compare_batch(rust, blood, rows, env)
+
+
 def shell_output_cases():
     yield b""
     yield b"\x93\x94 test \x96 dash"
@@ -380,7 +459,10 @@ def differences(rust, blood):
         failures.extend(failed)
         total += size
         counts.update(accepted)
-    return failures, total, counts
+    failed, size, accepted = compare_host(rust, blood)
+    failures.extend(failed)
+    counts.update(accepted)
+    return failures, total + size, counts
 
 
 def main(stage, root, compiler):

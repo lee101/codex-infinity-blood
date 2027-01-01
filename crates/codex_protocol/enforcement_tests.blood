@@ -1,0 +1,96 @@
+namespace codex_protocol
+
+priv fn host_literal(path:str, mode:FileSystemAccessMode) -> FileSystemSandboxEntry fails { codex_utils_path_uri.PathUriParseError } {
+    FileSystemSandboxEntry.new(.Path { path:codex_utils_path_uri.PathUri.parse("file://${path}")? },mode)
+}
+test "legacy projection is lossless only for representable templates" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let workspace = PermissionProfile.workspace_write()?
+        let legacy = workspace.to_legacy_sandbox_policy_template()?
+        assert legacy == SandboxPolicy.new_workspace_write_policy()
+        let fs = FileSystemSandboxPolicy.read_only()
+        fs.entries.push(host_literal("/other",.Write)?)
+        let custom = PermissionProfile.from_runtime_permissions(fs,.Restricted)
+        assert (try custom.to_legacy_sandbox_policy_template()) is .Err(_)
+        assert (try custom.to_legacy_sandbox_policy("/work")) is .Err(_)
+        assert remote_compatibility_sandbox_policy(custom,"/work") is .WorkspaceWrite { writable_roots, .. } &&
+            writable_roots.len() == 1 && writable_roots[0].as_path() == "/other"
+        assert fs.needs_direct_runtime_enforcement(.Restricted,"/work")
+    }
+}
+test "real grants cannot override a direct denial; protected names match components" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/work/src")?
+        let fs = FileSystemSandboxPolicy.restricted([host_literal("/work",.Write)?, host_literal("/work/src",.Deny)?])
+        let enlarged = fs.with_additional_writable_roots("/work",[codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked("/work/src")?])?
+        assert enlarged.resolve_access_for_local_path_with_cwd("src/bin","/work") == .Deny
+        let plan = fs.resolve_for_enforcement("/work",.Native)?
+        assert plan.writable_roots.len() == 1
+        assert plan.writable_roots[0].is_path_writable("/work/.gitignore")
+        assert !plan.writable_roots[0].is_path_writable("/work/.git/config")
+        assert !plan.writable_roots[0].is_path_writable("/workspace/file")
+        assert !plan.writable_roots[0].is_path_writable("/work/src/file")
+        assert forbidden_agent_metadata_write(".codex/config.toml","/work",fs) == .Some(".codex")
+    }
+}
+test "unresolved deny paths retain missing tails and reject unresolved parent traversal" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/work/src")?
+        assert resolve_denied_path("/work/missing/future")? == "/work/missing/future"
+        assert (try resolve_denied_path("/work/missing/../unsafe")) is .Err(_)
+        let fs = FileSystemSandboxPolicy.restricted([host_literal("/work",.Write)?, host_literal("/work/src",.Deny)?])
+        let (plan,entries) = fs.resolve_for_seatbelt("/work",[])?
+        assert plan.unreadable_roots.len() == 1
+        let denied = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked("/work/src")?
+        let nested = denied.join_literal("inside")
+        assert !entries.allows_grant(denied,denied)
+        assert !entries.allows_grant(nested,codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked("/outside")?)
+        assert entries.allows_grant(nested,nested)
+    }
+}
+test "permission intersection rejects external, unbound and unsupported rules" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let read = PermissionProfile.read_only()
+        let external = PermissionProfile.External { network:.Enabled }
+        assert (try intersect_effective_permission_profiles(external,read,"/work")) is .Err(.ExternalSandbox)
+        let unresolved = PermissionProfile.workspace_write()?
+        assert (try intersect_effective_permission_profiles(read,unresolved,"/work")) is .Err(.UnsupportedPath(_))
+        let minimal = PermissionProfile.from_runtime_permissions(
+            FileSystemSandboxPolicy.restricted([FileSystemSandboxEntry.new(.Special { value:.Minimal },.Read)]),.Enabled)
+        assert (try intersect_effective_permission_profiles(minimal,read,"/work")) is .Err(.PlatformDefaults)
+        let denied = PermissionProfile.from_runtime_permissions(
+            FileSystemSandboxPolicy.restricted([FileSystemSandboxEntry.new(.Special { value:.Tmpdir },.Deny)]),.Restricted)
+        assert (try intersect_effective_permission_profiles(denied,read,"/work")) is .Err(.UnsupportedPath(_))
+    }
+}
+test "effective intersection restricts both network and nested file access" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/work/src")?
+        let parent = PermissionProfile.from_runtime_permissions(FileSystemSandboxPolicy.restricted([
+            host_literal("/work",.Write)?, host_literal("/work/src/secret",.Deny)?,
+        ]),.Enabled)
+        let child = PermissionProfile.from_runtime_permissions(FileSystemSandboxPolicy.restricted([
+            host_literal("/work/src",.Write)?,
+        ]),.Restricted)
+        let effective = intersect_effective_permission_profiles(parent,child,"/work")?
+        assert effective.network_sandbox_policy() == .Restricted
+        let fs = effective.file_system_sandbox_policy()
+        assert !fs.can_write_local_path_with_cwd("/work/sibling","/work")
+        assert fs.can_write_local_path_with_cwd("/work/src/ok","/work")
+        assert !fs.can_read_local_path_with_cwd("/work/src/secret","/work")
+        assert !fs.can_write_local_path_with_cwd("/work/src/.aws/config","/work")
+    }
+}
+test "missing optional reads and Linux mount plans keep unassigned reads distinct" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/work")?
+        std.sys.Fs.make_dir_all("/docs")?
+        let fs = FileSystemSandboxPolicy.restricted([
+            host_literal("/work",.Write)?, host_literal("/docs",.Read)?,host_literal("/absent",.Write)?,
+        ])
+        let (mounts,extra) = fs.resolve_for_linux_mounts("/work",.None)?
+        assert mounts.writable_roots.len() == 1
+        assert extra.len() == 1 && extra[0].as_path() == "/docs"
+        assert fs.resolve_for_enforcement("/work",.Native)?.writable_roots.len() == 2
+    }
+}

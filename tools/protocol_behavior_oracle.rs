@@ -319,6 +319,118 @@ fn permissions(f: Files) -> Value {
     ])
 }
 
+fn roots(roots: &[codex_protocol::protocol::WritableRoot]) -> Value {
+    Value::Array(
+        roots
+            .iter()
+            .map(|r| {
+                json!([
+                    r.root,
+                    r.read_only_subpaths,
+                    r.protected_entries,
+                    r.protected_metadata_names
+                ])
+            })
+            .collect(),
+    )
+}
+
+fn enforcement(plan: codex_protocol::permissions::ResolvedFileSystemPermissions) -> Value {
+    json!([
+        plan.has_full_disk_read_access,
+        plan.has_full_disk_write_access,
+        plan.include_platform_defaults,
+        plan.readable_roots,
+        roots(&plan.writable_roots),
+        plan.unreadable_roots,
+        plan.unreadable_globs,
+        plan.glob_scan_max_depth
+    ])
+}
+
+#[derive(Deserialize)]
+struct LocalFiles {
+    cwd: String,
+    paths: Vec<String>,
+    policy: codex_protocol::permissions::RawFileSystemSandboxPolicy,
+    other: codex_protocol::permissions::RawFileSystemSandboxPolicy,
+    network: codex_protocol::permissions::NetworkSandboxPolicy,
+}
+
+fn host_permissions(f: LocalFiles) -> Value {
+    use codex_protocol::PermissionIntersectionError;
+    use codex_protocol::models::PermissionProfile;
+    use codex_protocol::permissions::*;
+    let Ok(fs) = FileSystemSandboxPolicy::try_from(f.policy) else {
+        return Value::Null;
+    };
+    let Ok(other) = FileSystemSandboxPolicy::try_from(f.other) else {
+        return Value::Null;
+    };
+    let cwd = std::path::Path::new(&f.cwd);
+    let profile = PermissionProfile::from_runtime_permissions(&fs, f.network);
+    let second =
+        PermissionProfile::from_runtime_permissions(&other, NetworkSandboxPolicy::Restricted);
+    let read = fs.local_read_path_matcher(cwd).ok();
+    let grants = fs.get_writable_roots_with_cwd(cwd);
+    let access = f
+        .paths
+        .iter()
+        .map(|name| {
+            let path = std::path::Path::new(name);
+            json!([
+                fs.resolve_access_for_local_path_with_cwd(path, cwd),
+                fs.can_write_local_path_with_cwd(path, cwd),
+                read.as_ref().map(|m| m(path)),
+                forbidden_agent_metadata_write(path, cwd, &fs),
+                fs.has_explicit_non_write_entry_for_local_path_with_cwd(path, cwd),
+                grants.iter().any(|g| g.is_path_writable(path)),
+                fs.allows_reopening(cwd, path, cwd, FileSystemAccessMode::Read),
+                fs.allows_reopening(cwd, path, cwd, FileSystemAccessMode::Write)
+            ])
+        })
+        .collect::<Vec<_>>();
+    let plans = [
+        FileSystemPolicyProjection::Native,
+        FileSystemPolicyProjection::PreserveMutableRoots,
+        FileSystemPolicyProjection::LinuxMounts,
+        FileSystemPolicyProjection::PreSandboxExecutable,
+    ]
+    .map(|p| fs.resolve_for_enforcement(cwd, p).ok().map(enforcement));
+    let linux = fs
+        .resolve_for_linux_mounts(cwd, None)
+        .ok()
+        .map(|(plan, other)| (enforcement(plan), other));
+    let legacy = compatibility_sandbox_policy_for_permission_profile(&profile, cwd);
+    let compatibility = json!([
+        profile.legacy_sandbox_policy_label(cwd),
+        profile.to_legacy_sandbox_policy(cwd).ok(),
+        profile.to_legacy_sandbox_policy_template().ok(),
+        legacy,
+        remote_compatibility_sandbox_policy(&profile, cwd),
+        roots(&legacy.get_writable_roots_with_cwd(cwd)),
+        fs.needs_direct_runtime_enforcement(f.network, cwd)
+    ]);
+    let intersection =
+        match codex_protocol::intersect_effective_permission_profiles(&profile, &second, cwd) {
+            Ok(value) => json!(value),
+            Err(PermissionIntersectionError::PlatformDefaults) => json!("platform"),
+            Err(PermissionIntersectionError::ExternalSandbox) => json!("external"),
+            Err(PermissionIntersectionError::UnsupportedPath(_)) => json!("unsupported"),
+        };
+    json!([
+        access,
+        roots(&grants),
+        plans,
+        linux,
+        compatibility,
+        intersection,
+        fs.get_configured_readable_roots_with_cwd(cwd),
+        fs.configured_writable_roots_with_cwd(cwd),
+        fs.is_semantically_equivalent_to(&other, cwd)
+    ])
+}
+
 fn run(op: &str, input: &str) -> serde_json::Result<Value> {
     Ok(match op {
         "error" => failure_case(serde_json::from_str(input)?),
@@ -340,6 +452,13 @@ fn run(op: &str, input: &str) -> serde_json::Result<Value> {
                 )?)),
             };
             json!(info.to_string())
+        }
+        "host_permissions" => host_permissions(serde_json::from_str(input)?),
+        "denied_path" => {
+            let name: String = serde_json::from_str(input)?;
+            json!(
+                codex_protocol::permissions::resolve_denied_path(std::path::Path::new(&name)).ok()
+            )
         }
         "permissions" => permissions(serde_json::from_str(input)?),
         "windows_scan" => {
