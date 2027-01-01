@@ -1,0 +1,6 @@
+Package {
+    name: "codex_utils_pty"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["socketpair", "getsockopt", "send", "pipe2", "open", "close", "dup2", "fcntl", "close_range", "read", "write", "poll", "posix_openpt", "grantpt", "unlockpt", "ptsname_r", "ioctl", "setsid", "setpgid", "getpgid", "getpid", "getppid", "prctl", "signal", "kill", "waitpid", "pidfd_open", "pidfd_send_signal", "_Fork", "chdir", "execve", "_exit", "tcgetattr", "sigprocmask", "access", "getuid"] }
+    caps: [.Clock, .Env, .Fs, .Process, .Scheduler]
+}

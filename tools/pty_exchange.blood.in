@@ -1,0 +1,49 @@
+namespace consumer
+
+priv fn exercise(args: Vec<str>) -> codex_utils_pty.Output
+    needs { codex_utils_pty.Linux, std.sys.Process, std.sys.Clock, std.sys.Fs }
+    fails { std.os.Errno }
+{
+    let mode = args[0]
+    let cmd = codex_utils_pty.Command.new(args[1])
+    cmd.current_dir(args[2])
+    cmd.args(args.slice(3,args.len()))
+    cmd.env("PATH","bin:/usr/bin:/bin")
+    cmd.env("KEY","spaces and = signs")
+    cmd.arg0("probe-arg")
+    cmd.process_mode(.NewSession)
+    cmd.descriptor_policy(.Explicit)
+    if mode == "raw" { cmd.arg_bytes([255u8,252u8]) }
+    if mode == "large" { cmd.env("PAD","a".repeat(100000)) }
+    if mode == "tty-helper" {
+        cmd.terminal(codex_utils_pty.TerminalSize { rows:30, cols:80 },.Attached([]))
+        return codex_utils_pty.Child.communicate(cmd.spawn_with_helper()?,[],65536,5000)?
+    }
+    if mode == "tty" {
+        let p = codex_utils_pty.spawn_pty_process(args[1],args.slice(3,args.len()),args[2],
+            Map.new<str,str>(),.Some("probe-arg"),codex_utils_pty.TerminalSize { rows:30, cols:80 },.Attached([]))?
+        let child = p.take_child()
+        defer codex_utils_pty.SpawnedProcess.close(move p)
+        let .Some(c) = move child else { fail std.os.Errno { code:5 } }
+        return codex_utils_pty.Child.communicate(move c,[],65536,5000)?
+    }
+    if mode == "helper" || mode == "large" {
+        cmd.terminate_on_parent_death()
+        return codex_utils_pty.Child.communicate(cmd.spawn_with_helper()?,[],65536,5000)?
+    }
+    codex_utils_pty.Child.communicate(cmd.spawn()?,[],65536,5000)?
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    provide { codex_utils_pty.Linux } {
+        if codex_utils_pty.init_spawn_helper() is .Some(status) { return status }
+        let args = std.os.args()
+        if args.len() < 3 { return 2 }
+        let result = try exercise(args)
+        match result {
+            .Ok(out) => std.sys.Stdio.write_out("[${out.status},${std.json.encode(out.stdout)},${std.json.encode(out.stderr)}]\n")?,
+            .Err(e) => std.sys.Stdio.write_out("[${e.code}]\n")?,
+        }
+        0
+    }
+}

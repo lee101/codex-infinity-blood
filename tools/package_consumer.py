@@ -32,7 +32,10 @@ def build_consumer(stage, blood, source, *direct, registry=(), libc=False):
         (stage / "workspace.blood").write_text(
             re.sub(r"    grants: \[\n.*?\n    \]\n", "", workspace, flags=re.DOTALL)
         )
-    deps = [f'    Dep {{ name: "{name}", caps: {caps_for(name)} }}' for name in direct]
+    deps = []
+    for name in direct:
+        permission = ", allow_ffi: true" if name == "codex_utils_pty" else ""
+        deps.append(f'    Dep {{ name: "{name}", caps: {caps_for(name)}{permission} }}')
     deps.extend(grants[name] for name in registry)
     native = "ffi: Ffi { symbols: [] }, " if libc else ""
     (stage / "package.blood").write_text(

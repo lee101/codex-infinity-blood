@@ -1,0 +1,1293 @@
+namespace codex_utils_pty
+
+// Linux/glibc ABI. Only a process-owning entry point can install this
+// service. Do not wire it into untrusted plugin or sandboxed guest code.
+pub shareable extern service Linux {
+    fn socket_pair(domain: i32, kind: i32, protocol: i32, @ptr mut pair: [i32]) -> i32 fails { std.os.Errno } = "socketpair"
+    fn peer(fd: i32, level: i32, name: i32, @ptr mut data: [i32], @ptr mut len: [u32]) -> i32 fails { std.os.Errno } = "getsockopt"
+    fn send(fd: i32, bytes: [u8], flags: i32) -> i64 fails { std.os.Errno } = "send"
+    fn make_pipe(@ptr mut pair: [i32], flags: i32) -> i32 fails { std.os.Errno } = "pipe2"
+    fn executable(path: std.ffi.CStr, mode: i32) -> i32 fails { std.os.Errno } = "access"
+    fn uid() -> u32 = "getuid"
+    fn open(path: std.ffi.CStr, flags: i32, ...mode: u32) -> i32 fails { std.os.Errno } = "open"
+    fn close(fd: i32) -> i32 = "close"
+    fn duplicate(src: i32, dst: i32) -> i32 fails { std.os.Errno } = "dup2"
+    fn flags(fd: i32, op: i32, ...arg: i32) -> i32 fails { std.os.Errno } = "fcntl"
+    fn cloexec(start: u32, end: u32, flags: i32) -> i32 fails { std.os.Errno } = "close_range"
+    fn read(fd: i32, mut data: [u8]) -> i64 fails { std.os.Errno } = "read"
+    fn write(fd: i32, data: [u8]) -> i64 fails { std.os.Errno } = "write"
+    fn poll(@ptr mut files: [PollFd], n: u64, ms: i32) -> i32 fails { std.os.Errno } = "poll"
+    fn open_terminal(flags: i32) -> i32 fails { std.os.Errno } = "posix_openpt"
+    fn grant(fd: i32) -> i32 fails { std.os.Errno } = "grantpt"
+    fn unlock(fd: i32) -> i32 fails { std.os.Errno } = "unlockpt"
+    fn terminal_name(fd: i32, mut path: [u8]) -> i32 = "ptsname_r"
+    fn set_size(fd: i32, request: u64, size: WindowSize) -> i32 fails { std.os.Errno } = "ioctl"
+    fn settings(fd: i32, @ptr mut out: [u32]) -> i32 fails { std.os.Errno } = "tcgetattr"
+    fn mask(how: i32, @ptr set: [u64], old: u64) -> i32 fails { std.os.Errno } = "sigprocmask"
+    fn configure(fd: i32, request: u64, ...arg: i32) -> i32 fails { std.os.Errno } = "ioctl"
+    fn set_session() -> i32 fails { std.os.Errno } = "setsid"
+    fn set_group(pid: i32, pgid: i32) -> i32 fails { std.os.Errno } = "setpgid"
+    fn get_group(pid: i32) -> i32 fails { std.os.Errno } = "getpgid"
+    fn pid() -> i32 = "getpid"
+    fn parent() -> i32 = "getppid"
+    fn on_death(option: i32, signal: u64, b: u64, c: u64, d: u64) -> i32 fails { std.os.Errno } = "prctl"
+    fn signal(sig: i32, handler: u64) -> u64 = "signal"
+    fn kill(pid: i32, sig: i32) -> i32 fails { std.os.Errno } = "kill"
+    fn wait(pid: i32, @ptr mut status: [i32], options: i32) -> i32 fails { std.os.Errno } = "waitpid"
+    fn open_pid(pid: i32, flags: u32) -> i32 fails { std.os.Errno } = "pidfd_open"
+    fn signal_pid(fd: i32, sig: i32, info: u64, flags: u32) -> i32 fails { std.os.Errno } = "pidfd_send_signal"
+    fn fork_child() -> i32 fails { std.os.Errno } = "_Fork"
+    fn chdir(dir: std.ffi.CStr) -> i32 fails { std.os.Errno } = "chdir"
+    fn exec(path: std.ffi.CStr, @ptr argv: [u64], @ptr env: [u64]) -> i32 fails { std.os.Errno } = "execve"
+    fn exit(status: i32) = "_exit"
+}
+
+@repr(C)
+pub struct PollFd { fd: i32, events: i16, revents: i16 = 0 }
+@repr(C)
+pub struct WindowSize { rows: u16, cols: u16, x: u16 = 0, y: u16 = 0 }
+
+pub struct TerminalSize { pub rows: u16 = 24, pub cols: u16 = 80 }
+pub enum ProcessMode { Inherit, NewGroup, NewSession }
+pub enum DescriptorPolicy { Inherit, Explicit }
+pub enum SpawnFallback { Compatible, ReturnError }
+pub enum ProcessSignal { Interrupt }
+pub enum ChildStdin { Piped, Null, File(i32) }
+pub enum ChildFds { Inherited(Vec<i32>), Attached(Vec<i32>) }
+
+pub const DEFAULT_OUTPUT_BYTES_CAP: u64 = 1048576
+pub fn ChildFds.as_slice(f: ChildFds) -> [i32] {
+    match f { .Inherited(files) => files.view_of(), .Attached(files) => files.view_of() }
+}
+pub fn attach_fds(mut cmd: Command, files: Vec<i32>) {
+    cmd.keep.append_copy(files)
+}
+
+pub fn conpty_supported() -> bool { false }
+
+priv fn err(code: i32) -> std.os.Errno { std.os.Errno { code } }
+priv fn bad_string(s: Vec<u8>) -> bool {
+    for c in s { if c == 0 { return true } }
+    false
+}
+priv struct Pair { key: Vec<u8>, value: Vec<u8> }
+
+// A command starts with an empty environment. Unix byte paths, env and
+// argv never round-trip through a Unicode decoder.
+pub struct Command {
+    priv program: Vec<u8>
+    priv arguments: Vec<Vec<u8>> = []
+    priv argv0: Option<Vec<u8>> = .None
+    priv env_entries: Vec<Pair> = []
+    priv cwd: Vec<u8> = [46]
+    priv mode: ProcessMode = .Inherit
+    priv policy: DescriptorPolicy = .Inherit
+    priv compatibility: SpawnFallback = .Compatible
+    priv input: ChildStdin = .Piped
+    priv keep: Vec<i32> = []
+    priv death_signal: bool = false
+    priv invalid: bool = false
+    priv terminal: Option<TerminalSize> = .None
+    priv portable: bool = false
+}
+
+pub fn Command.raw(program: Vec<u8>) -> Command {
+    Command { program:program.clone(), invalid:bad_string(program) }
+}
+pub fn Command.new(program: str) -> Command { Command.raw(std.bytes.of_str(program)) }
+pub fn Command.arg_bytes(mut cmd: Command, value: Vec<u8>) {
+    if bad_string(value) { cmd.invalid = true }
+    cmd.arguments.push(value.clone())
+}
+pub fn Command.arg(mut cmd: Command, value: str) { cmd.arg_bytes(std.bytes.of_str(value)) }
+pub fn Command.args(mut cmd: Command, values: Vec<str>) { for value in values { cmd.arg(value) } }
+pub fn Command.arg0_bytes(mut cmd: Command, value: Vec<u8>) {
+    if bad_string(value) { cmd.invalid = true }
+    cmd.argv0 = .Some(value.clone())
+}
+pub fn Command.arg0(mut cmd: Command, value: str) { cmd.arg0_bytes(std.bytes.of_str(value)) }
+pub fn Command.env_bytes(mut cmd: Command, key: Vec<u8>, value: Vec<u8>) {
+    if key.is_empty() || bad_string(key) || bad_string(value) { cmd.invalid = true }
+    for byte in key { if byte == 61 { cmd.invalid = true } }
+    for i in 0..cmd.env_entries.len() {
+        if cmd.env_entries[i].key == key { cmd.env_entries[i].value = value.clone(); return }
+    }
+    cmd.env_entries.push(Pair { key:key.clone(), value:value.clone() })
+}
+pub fn Command.env(mut cmd: Command, key: str, value: str) {
+    cmd.env_bytes(std.bytes.of_str(key),std.bytes.of_str(value))
+}
+pub fn Command.envs(mut cmd: Command, values: Map<str,str>) {
+    for key in values.keys() {
+        if (try values.get(key)) is .Ok(value) { cmd.env(key,value) }
+    }
+}
+pub fn Command.current_dir_bytes(mut cmd: Command, dir: Vec<u8>) {
+    if bad_string(dir) { cmd.invalid = true }
+    cmd.cwd = dir.clone()
+}
+pub fn Command.current_dir(mut cmd: Command, dir: str) { cmd.current_dir_bytes(std.bytes.of_str(dir)) }
+pub fn Command.process_mode(mut cmd: Command, mode: ProcessMode) { cmd.mode = mode.clone() }
+pub fn Command.stdin(mut cmd: Command, input: ChildStdin) { cmd.input = input.clone() }
+pub fn Command.descriptor_policy(mut cmd: Command, policy: DescriptorPolicy) { cmd.policy = policy.clone() }
+pub fn Command.fallback(mut cmd: Command, fallback: SpawnFallback) { cmd.compatibility = fallback.clone() }
+pub fn Command.terminal(mut cmd: Command, size: TerminalSize, descriptors: ChildFds) {
+    cmd.terminal = .Some(size.clone())
+    cmd.mode = .NewSession
+    cmd.policy = .Explicit
+    cmd.portable = descriptors is .Attached(_) || descriptors.as_slice().len() == 0
+    cmd.keep = match descriptors { .Inherited(fds) => fds.clone(), .Attached(fds) => fds.clone() }
+}
+pub fn Command.terminate_on_parent_death(mut cmd: Command) { cmd.death_signal = true }
+
+pub fn Command.preserve_fds(mut cmd: Command, files: Vec<i32>) needs { Linux } {
+    cmd.keep.clear()
+    for fd in files {
+        if fd <= 2 { continue }
+        let flags = Linux.flags(fd,1,0) catch { _ => { continue } }
+        if (flags & 1) == 0 { cmd.keep.push(fd) }
+    }
+}
+pub fn Command.inherit_fds(mut cmd: Command, files: Vec<i32>) { cmd.keep = files.clone() }
+
+priv fn validate(cmd: Command) needs { Linux } fails { std.os.Errno } {
+    if cmd.invalid { fail err(22) }
+    if cmd.program.is_empty() { fail err(2) }
+    if cmd.input is .File(fd) {
+        if fd < 0 { fail err(9) }
+        let _ = Linux.flags(fd,1,0)?
+    }
+    for fd in cmd.keep {
+        if fd <= 2 { fail err(22) }
+        let _ = Linux.flags(fd,1,0)?
+    }
+}
+
+priv fn candidates(cmd: Command) -> Vec<Vec<u8>> {
+    for b in cmd.program { if b == 47 { return [cmd.program.clone()] } }
+    let path = std.bytes.of_str("/bin:/usr/bin")
+    for pair in cmd.env_entries {
+        if pair.key == std.bytes.of_str("PATH") { path = pair.value.clone(); break }
+    }
+    let result = Vec.new<Vec<u8>>()
+    let start = 0u64
+    for i in 0..path.len()+1 {
+        if i == path.len() || path[i] == 58 {
+            let file = Vec.new<u8>()
+            for j in start..i { file.push(path[j]) }
+            if start != i { file.push(47) }
+            file.append_copy(cmd.program)
+            result.push(move file)
+            start = i+1
+        }
+    }
+    move result
+}
+
+pub linear struct Child {
+    priv pid: i32
+    priv status: Option<i32> = .None
+    priv input: i32
+    priv stdout: i32
+    priv stderr: i32
+    priv group: bool
+    priv terminal: bool
+    priv portable_status: bool
+    priv eof_pending: u8 = 0
+    priv turn: bool = false
+}
+
+priv struct Ends {
+    input: i32 = -1
+    output: i32 = -1
+    error: i32 = -1
+    reader: i32 = -1
+    writer: i32 = -1
+    diagnostic: i32 = -1
+    report: i32 = -1
+    control: i32 = -1
+}
+
+priv fn release(mut fd: i32) needs { Linux } {
+    if fd < 0 { return }
+    let value = fd
+    fd = -1
+    let _ = Linux.close(value)
+}
+
+priv fn cleanup(mut f: Ends) needs { Linux } {
+    release(mut f.input)
+    release(mut f.output)
+    release(mut f.error)
+    release(mut f.reader)
+    release(mut f.writer)
+    release(mut f.diagnostic)
+    release(mut f.report)
+    release(mut f.control)
+}
+
+// A parent with closed stdio can get a pipe numbered 0, 1 or 2. Move
+// only the descriptors we created; never duplicate a preserved file in
+// the parent, which could inadvertently drop a POSIX record lock.
+priv fn above_stdio(fd: i32) -> i32 needs { Linux } fails { std.os.Errno } {
+    if fd > 2 { return fd }
+    defer { let _ = Linux.close(fd) }
+    Linux.flags(fd,1030,3)?
+}
+priv fn nonblocking(fd: i32) needs { Linux } fails { std.os.Errno } {
+    let flags = Linux.flags(fd,3,0)?
+    let _ = Linux.flags(fd,4,flags | 2048)?
+}
+priv fn pipe_pair() -> (i32,i32) needs { Linux } fails { std.os.Errno } {
+    let pair = [-1i32,-1i32]
+    let _ = Linux.make_pipe(mut pair,524288)?
+    let read_end = above_stdio(pair[0]) catch { e => { let _ = Linux.close(pair[1]); fail move e } }
+    let write_end = above_stdio(pair[1]) catch { e => { let _ = Linux.close(read_end); fail move e } }
+    (read_end,write_end)
+}
+priv fn resize_fd(fd: i32, size: TerminalSize) needs { Linux } fails { std.os.Errno } {
+    let _ = Linux.set_size(fd,21524,WindowSize { rows:size.rows, cols:size.cols })?
+}
+
+priv fn prepare_ends(mut f: Ends, cmd: Command) needs { Linux } fails { std.os.Errno } {
+    if cmd.terminal is .Some(size) {
+        f.reader = above_stdio(Linux.open_terminal(524288 | 256 | 2)?)?
+        let _ = Linux.grant(f.reader)?
+        let _ = Linux.unlock(f.reader)?
+        let name: [u8;128] = [0;128]
+        let rc = Linux.terminal_name(f.reader,mut name)
+        if rc != 0 { fail err(rc) }
+        let len = 0u64
+        while len < 128 && name[len] != 0 { len += 1 }
+        if len >= 128 { fail err(36) }
+        provide { std.mem.Arena } {
+            let slave = std.ffi.CStr.from_bytes(name[0..len]) catch { _ => { fail err(22) } }
+            f.input = above_stdio(Linux.open(slave,524288 | 256 | 2,0)?)?
+        }
+        resize_fd(f.input,size)?
+        nonblocking(f.reader)?
+        f.writer = Linux.flags(f.reader,1030,3)?
+    } else {
+        if cmd.input is .Piped {
+            let (r,w) = pipe_pair()?
+            f.input = r
+            f.writer = w
+            nonblocking(w)?
+        } else if cmd.input is .Null {
+            f.input = above_stdio(Linux.open(c"/dev/null",524288,0)?)?
+        }
+        let (r,w) = pipe_pair()?
+        f.reader = r
+        f.output = w
+        nonblocking(r)?
+        let (e,d) = pipe_pair()?
+        f.diagnostic = e
+        f.error = d
+        nonblocking(e)?
+    }
+    let (c,p) = pipe_pair()?
+    f.control = c
+    f.report = p
+}
+
+pub fn set_parent_death_signal(parent: i32) needs { Linux } fails { std.os.Errno } {
+    if parent <= 0 { fail err(22) }
+    let _ = Linux.on_death(1,9,0,0,0)?
+    if Linux.parent() != parent { fail err(3) }
+}
+pub fn detach_from_tty() needs { Linux } fails { std.os.Errno } { let _ = Linux.set_session()? }
+pub fn set_process_group() needs { Linux } fails { std.os.Errno } { let _ = Linux.set_group(0,0)? }
+
+priv fn make_inheritable(fds: [i32]) needs { Linux } fails { std.os.Errno } {
+    for fd in fds {
+        if fd <= 2 { fail err(22) }
+        let _ = Linux.flags(fd,2,0)?
+    }
+}
+
+pub fn close_inherited_fds_except(fds: [i32]) needs { Linux } fails { std.os.Errno } {
+    // CLOSE_RANGE_CLOEXEC closes ambient descriptors at exec, not before
+    // the setup result has been sent. Fail closed on unsupported kernels.
+    let _ = Linux.cloexec(3,std.u32.MAX,4)?
+    make_inheritable(fds)?
+}
+
+priv fn child_terminal() needs { Linux } fails { std.os.Errno } {
+    let _ = Linux.signal(1,0)
+    let _ = Linux.signal(2,0)
+    let _ = Linux.signal(3,0)
+    let _ = Linux.signal(15,0)
+    let _ = Linux.signal(17,0)
+    let _ = Linux.signal(14,0)
+    let mask: [u64;16] = [0;16]
+    let _ = Linux.mask(2,mask,0)?
+    let _ = Linux.signal(20,0)
+    let _ = Linux.signal(21,0)
+    let _ = Linux.signal(22,0)
+    let _ = Linux.configure(0,21518,0)?
+}
+
+priv fn setup_child(f: Ends, cmd: Command, parent: i32, cwd: std.ffi.CStr)
+    needs { Linux } fails { std.os.Errno }
+{
+    let input = if cmd.input is .File(fd) && f.input < 0 { fd } else { f.input }
+    let _ = Linux.duplicate(input,0)?
+    if input == 0 { let _ = Linux.flags(0,2,0)? }
+    let _ = Linux.duplicate(if f.output < 0 { f.input } else { f.output },1)?
+    let _ = Linux.duplicate(if f.error < 0 { f.input } else { f.error },2)?
+    if cmd.mode is .NewSession { detach_from_tty()? }
+    else if cmd.mode is .NewGroup { set_process_group()? }
+    if cmd.death_signal { set_parent_death_signal(parent)? }
+    let _ = Linux.signal(13,0)
+    if cmd.terminal is .Some(_) { child_terminal()? }
+    if cmd.policy is .Explicit { close_inherited_fds_except(cmd.keep)? }
+    else { make_inheritable(cmd.keep)? }
+    let _ = Linux.chdir(cwd)?
+}
+
+priv fn replace_image(paths: [std.ffi.CStr], argv: [u64], env: [u64], mut shell: [u64], compatible: bool)
+    -> i32 needs { Linux }
+{
+    let code = 2i32
+    for path in paths {
+        let rc = Linux.exec(path,argv,env) catch { e => {
+            if e.code == 8 && compatible {
+                shell[1] = path.as_ptr()
+                let _ = Linux.exec(c"/bin/sh",shell,env) catch { reason => { return reason.code } }
+                return 5
+            }
+            if e.code == 13 { code = 13; continue }
+            if e.code == 2 || e.code == 20 { continue }
+            return e.code
+        } }
+        return 5
+    }
+    code
+}
+
+priv fn report_error(fd: i32, code: i32) needs { Linux } {
+    let bytes = [code.to_u8()]
+    loop {
+        let _ = Linux.write(fd,bytes) catch { e => {
+            if e.code == 4 { continue }
+            break
+        } }
+        break
+    }
+    Linux.exit(127)
+}
+
+// The multi-threaded parent constructs all strings, PATH candidates and
+// pointer arrays before _Fork. This branch cannot allocate, log, unwind
+// into the task scheduler or run user callbacks.
+@budget(max_heap_allocs: 0)
+priv fn child_branch(f: Ends, cmd: Command, parent: i32, cwd: std.ffi.CStr,
+    paths: [std.ffi.CStr], argv: [u64], env: [u64], mut shell: [u64]) needs { Linux }
+{
+    setup_child(f,cmd,parent,cwd) catch { e => { report_error(f.report,e.code); return } }
+    let code = replace_image(paths,argv,env,mut shell,cmd.compatibility is .Compatible)
+    report_error(f.report,code)
+}
+
+priv fn c_string(text: Vec<u8>) -> std.ffi.CStr needs { std.mem.Arena } fails { std.os.Errno } {
+    std.ffi.CStr.from_bytes(text) catch { _ => { fail err(22) } }
+}
+
+priv fn launch(f: Ends, cmd: Command, handoff: i32) -> i32 needs { Linux } fails { std.os.Errno } {
+    provide { std.mem.Arena } {
+        let argv = Vec.new<u64>()
+        if cmd.argv0 is .Some(value) { argv.push(c_string(value)?.as_ptr()) }
+        else { argv.push(c_string(cmd.program)?.as_ptr()) }
+        let shell: Vec<u64> = [c"/bin/sh".as_ptr(),0]
+        for arg in cmd.arguments {
+            let ptr = c_string(arg)?.as_ptr()
+            argv.push(ptr)
+            shell.push(ptr)
+        }
+        argv.push(0)
+        shell.push(0)
+        let environment = Vec.new<u64>()
+        for pair in cmd.env_entries {
+            let text = pair.key.clone()
+            text.push(61)
+            text.append_copy(pair.value)
+            environment.push(c_string(text)?.as_ptr())
+        }
+        environment.push(0)
+        let search = Vec.new<std.ffi.CStr>()
+        for path in candidates(cmd) { search.push(c_string(path)?) }
+        let dir = c_string(cmd.cwd)?
+        if handoff >= 0 {
+            let _ = Linux.chdir(dir)?
+            // A prefix distinguishes target exec from a helper which died
+            // before attempting it. No fallback may replay a started target.
+            let n = Linux.send(handoff,[0u8],16384)?
+            if n != 1 { fail err(5) }
+            let code = replace_image(search,argv,environment,mut shell,cmd.compatibility is .Compatible)
+            return code
+        }
+        let parent = Linux.pid()
+        let pid = Linux.fork_child()?
+        if pid == 0 {
+            child_branch(f,cmd,parent,dir,search,argv,environment,mut shell)
+            Linux.exit(127)
+            fail err(5)
+        }
+        pid
+    }
+}
+
+priv fn wait_status(pid: i32, block: bool) -> Option<i32> needs { Linux } fails { std.os.Errno } {
+    let status = [0i32]
+    loop {
+        let n = Linux.wait(pid,mut status,if block { 0 } else { 1 }) catch { e => {
+            if e.code == 4 { continue }
+            fail move e
+        } }
+        if n == 0 { return .None }
+        if n != pid { fail err(10) }
+        let value = status[0]
+        if (value & 127) == 0 { return .Some((value >> 8) & 255) }
+        if (value & 127) != 127 { return .Some(-(value & 127)) }
+    }
+}
+
+priv fn verify_exec(fd: i32, pid: i32) needs { Linux } fails { std.os.Errno } {
+    let reason = [0u8]
+    loop {
+        let n = Linux.read(fd,mut reason) catch { e => {
+            if e.code == 4 { continue }
+            let _ = Linux.kill(pid,9) ?? -1
+            let ignored = try wait_status(pid,true)
+            fail move e
+        } }
+        if n == 0 { return }
+        let ignored = try wait_status(pid,true)
+        fail err(reason[0].to_i32())
+    }
+}
+
+priv fn spawn_native(cmd: Command, setup: Command) -> Child needs { Linux } fails { std.os.Errno } {
+    let f = Ends {}
+    errdefer cleanup(mut f)
+    prepare_ends(mut f,cmd)?
+    let pid = launch(f,setup,-1)?
+    release(mut f.report)
+    release(mut f.input)
+    release(mut f.output)
+    release(mut f.error)
+    verify_exec(f.control,pid)?
+    release(mut f.control)
+    Child { pid, input:f.writer, stdout:f.reader, stderr:f.diagnostic, group:!(cmd.mode is .Inherit),
+        terminal:cmd.terminal is .Some(_), portable_status:cmd.portable }
+}
+
+pub fn Command.spawn(cmd: Command) -> Child needs { Linux } fails { std.os.Errno } {
+    validate(cmd)?
+    spawn_native(cmd,cmd)?
+}
+
+pub enum OutputStream { Stdout, Stderr }
+pub struct Chunk { pub stream: OutputStream, pub bytes: Vec<u8> }
+pub struct Output {
+    pub status: i32
+    pub stdout: Vec<u8>
+    pub stderr: Vec<u8>
+    pub truncated: bool = false
+}
+
+pub fn Child.id(c: Child) -> Option<u32> {
+    if c.status is .Some(_) { return .None }
+    .Some(c.pid.to_u32())
+}
+pub fn Child.has_exited(c: Child) -> bool { c.status is .Some(_) }
+pub fn Child.exit_code(c: Child) -> Option<i32> {
+    let .Some(status) = c.status else { return .None }
+    if status < 0 { return .Some(if c.portable_status { 1i32 } else { 128-status }) }
+    .Some(status)
+}
+pub fn Child.signal_number(c: Child) -> Option<i32> {
+    if c.status is .Some(status) && status < 0 { return .Some(-status) }
+    .None
+}
+pub fn Child.try_wait(mut c: Child) -> Option<i32> needs { Linux } fails { std.os.Errno } {
+    if c.status is .None { c.status = wait_status(c.pid,false)? }
+    c.exit_code()
+}
+
+pub fn Child.resize(c: Child, size: TerminalSize) needs { Linux } fails { std.os.Errno } {
+    if !c.terminal || c.stdout < 0 { fail err(25) }
+    resize_fd(c.stdout,size)?
+}
+
+pub fn Child.stdout_open(c: Child) -> bool { c.stdout >= 0 }
+pub fn Child.stderr_open(c: Child) -> bool { c.stderr >= 0 }
+pub fn Child.can_read(c: Child) -> bool { c.stdout >= 0 || c.stderr >= 0 }
+pub fn Child.can_write(c: Child) -> bool { c.input >= 0 && c.eof_pending == 0 }
+
+priv fn close_input(mut c: Child) needs { Linux } {
+    release(mut c.input)
+    c.eof_pending = 0
+}
+
+priv fn write_some(fd: i32, bytes: [u8]) -> u64 needs { Linux, std.sys.Process } fails { std.os.Errno } {
+    if bytes.len() == 0 { return 0 }
+    let guard = std.sys.ignore_sigpipe_scoped()?
+    defer std.sys.SigpipeGuard.restore(move guard)
+    loop {
+        let n = Linux.write(fd,bytes) catch { e => {
+            if e.code == 4 { continue }
+            if e.code == 11 { return 0 }
+            fail move e
+        } }
+        return n.to_u64()
+    }
+}
+pub fn Child.write(mut c: Child, bytes: [u8]) -> u64 needs { Linux, std.sys.Process } fails { std.os.Errno } {
+    if !c.can_write() { fail err(32) }
+    let n = write_some(c.input,bytes) catch { e => {
+        if e.code == 32 || e.code == 5 { close_input(mut c) }
+        fail move e
+    } }
+    n
+}
+
+priv fn send_eof(mut c: Child) needs { Linux, std.sys.Process } {
+    if c.eof_pending == 0 { return }
+    let attrs: [u32;32] = [0;32]
+    let _ = Linux.settings(c.input,mut attrs) catch { _ => { close_input(mut c); return } }
+    // Linux x86-64 and AArch64: c_cc starts at byte 17, VEOF is slot 4.
+    let eof = ((attrs[5] >> 8) & 255).to_u8()
+    if eof == 0 { close_input(mut c); return }
+    let bytes = [10u8,eof]
+    let sent = write_some(c.input,bytes[2-c.eof_pending.to_u64()..2]) catch { _ => {
+        close_input(mut c)
+        return
+    } }
+    c.eof_pending -= sent.to_u8()
+    if c.eof_pending == 0 { close_input(mut c) }
+}
+pub fn Child.close_stdin(mut c: Child) needs { Linux, std.sys.Process } {
+    if c.input < 0 { return }
+    if !c.portable_status { close_input(mut c); return }
+    if c.eof_pending == 0 { c.eof_pending = 2 }
+    send_eof(mut c)
+}
+
+priv fn read_chunk(mut fd: i32, stream: OutputStream, capacity: u64) -> Option<Chunk> needs { Linux } fails { std.os.Errno } {
+    if fd < 0 { return .None }
+    let bytes = Vec.filled<u8>(capacity,0)
+    loop {
+        let n = Linux.read(fd,mut bytes) catch { e => {
+            if e.code == 4 { continue }
+            if e.code == 11 { return .None }
+            release(mut fd)
+            // A Linux PTY master reports EIO once the last slave closes.
+            if e.code == 5 { return .None }
+            fail move e
+        } }
+        if n == 0 { release(mut fd); return .None }
+        bytes.truncate(n.to_u64())
+        return .Some(Chunk { stream:stream.clone(), bytes:move bytes })
+    }
+}
+
+priv fn wait_io(c: Child, writing: bool, timeout_ms: i32) -> (bool,bool) needs { Linux } fails { std.os.Errno } {
+    let input = if writing || c.eof_pending > 0 { c.input } else { -1i32 }
+    let fds = [PollFd { fd:c.stdout, events:1 },PollFd { fd:c.stderr, events:1 },PollFd { fd:input, events:4 }]
+    let _ = Linux.poll(mut fds,3,timeout_ms) catch { e => {
+        if e.code == 4 { return (false,false) }
+        fail move e
+    } }
+    (fds[0].revents != 0,fds[1].revents != 0)
+}
+
+// Poll both endpoints together, alternating the winning stream when both
+// have data. Waiting for stdout alone deadlocks stderr-heavy children.
+pub fn Child.read_next(mut c: Child, timeout_ms: i32) -> Option<Chunk>
+    needs { Linux, std.sys.Process } fails { std.os.Errno }
+{
+    if timeout_ms < 0 { fail err(22) }
+    let (out,diag) = wait_io(c,false,timeout_ms)?
+    if c.eof_pending > 0 { send_eof(mut c) }
+    if diag && (c.turn || !out) {
+        c.turn = false
+        return read_chunk(mut c.stderr,.Stderr,16384)?
+    }
+    if out {
+        c.turn = true
+        return read_chunk(mut c.stdout,.Stdout,16384)?
+    }
+    .None
+}
+
+pub fn Child.try_read_stream(mut c: Child, stream: OutputStream) -> Option<Chunk>
+    needs { Linux } fails { std.os.Errno }
+{
+    if stream is .Stdout { return read_chunk(mut c.stdout,.Stdout,16384)? }
+    read_chunk(mut c.stderr,.Stderr,16384)?
+}
+
+pub fn Child.kill(mut c: Child) needs { Linux } fails { std.os.Errno } {
+    if c.has_exited() { return }
+    let _ = Linux.kill(c.pid,9) catch { e => { if e.code != 3 { fail move e }; -1i32 } }
+    c.status = wait_status(c.pid,true)?
+}
+
+pub fn Child.close(move c: Child) needs { Linux } {
+    release(mut c.input)
+    release(mut c.stdout)
+    release(mut c.stderr)
+    if !c.has_exited() {
+        if c.group { let _ = Linux.kill(-c.pid,9) ?? -1 }
+        let _ = Linux.kill(c.pid,9) ?? -1
+        let _ = try wait_status(c.pid,true)
+    }
+    let Child { .. } = move c
+}
+
+pub fn Child.wait(mut c: Child) -> i32 needs { Linux, std.sys.Process } fails { std.os.Errno } {
+    c.close_stdin()
+    while !c.has_exited() {
+        if std.tasks.scope_cancelled() { fail err(125) }
+        let _ = c.read_next(20)?
+        let _ = c.try_wait()?
+    }
+    c.exit_code() ?? -1
+}
+
+priv fn append_limited(mut destination: Vec<u8>, chunk: Vec<u8>, limit: u64) -> bool {
+    let count = std.num.min(limit-destination.len(),chunk.len())
+    if count == chunk.len() { destination.append_copy(chunk); return false }
+    for i in 0..count { destination.push(chunk[i]) }
+    true
+}
+
+pub fn Child.communicate(move c: Child, input: Vec<u8>, max_per_stream: u64, timeout_ms: u64) -> Output
+    needs { Linux, std.sys.Clock, std.sys.Process } fails { std.os.Errno }
+{
+    defer Child.close(move c)
+    let output = Output { status:-1, stdout:[], stderr:[] }
+    let start = std.sys.Clock.now()
+    let sent = 0u64
+    while c.can_read() || !c.has_exited() {
+        if std.tasks.scope_cancelled() { fail err(125) }
+        if timeout_ms != 0 && (std.sys.Clock.now()-start)/1000000 >= timeout_ms { fail err(110) }
+        if c.can_write() && sent < input.len() {
+            let n = c.write(input[sent..input.len()]) catch { e => {
+                if e.code != 32 && e.code != 5 { fail move e }
+                0u64
+            } }
+            sent += n
+        }
+        if c.can_write() && sent == input.len() { c.close_stdin() }
+        let writing = c.can_write() && sent < input.len()
+        if c.read_next(if writing { 0 } else { 10 })? is .Some(chunk) {
+            if chunk.stream is .Stdout {
+                if append_limited(mut output.stdout,chunk.bytes,max_per_stream) { output.truncated = true }
+            } else if append_limited(mut output.stderr,chunk.bytes,max_per_stream) { output.truncated = true }
+        } else if writing {
+            let _ = wait_io(c,true,10)?
+        }
+        // Pin the process-group id while descendants still hold an output
+        // pipe. A deadline can then terminate them without signaling a reused id.
+        if !c.can_read() { let _ = c.try_wait()? }
+    }
+    output.status = c.exit_code() ?? -1
+    move output
+}
+pub fn Child.wait_with_output(move c: Child) -> Output
+    needs { Linux, std.sys.Clock, std.sys.Process } fails { std.os.Errno }
+{
+    Child.communicate(move c,[],std.u64.MAX,0)?
+}
+
+pub const CANCELLATION_TERMINATION_GRACE_PERIOD_MS: u64 = 50
+
+priv fn group_id(pid: u32) -> i32 needs { Linux } fails { std.os.Errno } {
+    if pid <= 1 || pid > 2147483647 { fail err(22) }
+    let id = pid.to_i32()
+    if id == Linux.get_group(0)? { fail err(22) }
+    id
+}
+
+priv fn signal_group(pid: u32, signal: i32) -> bool needs { Linux } fails { std.os.Errno } {
+    let id = group_id(pid)?
+    let _ = Linux.kill(-id,signal) catch { e => {
+        if e.code == 3 { return false }
+        fail move e
+    } }
+    true
+}
+pub fn terminate_process_group(pid: u32) -> bool needs { Linux } fails { std.os.Errno } {
+    signal_group(pid,15)?
+}
+pub fn kill_process_group(pid: u32) needs { Linux } fails { std.os.Errno } {
+    let _ = signal_group(pid,9)?
+}
+pub fn interrupt_process_group(pid: u32) needs { Linux } fails { std.os.Errno } {
+    let _ = signal_group(pid,2)?
+}
+pub fn kill_process_group_by_pid(pid: u32) needs { Linux } fails { std.os.Errno } {
+    if pid <= 1 || pid > 2147483647 { fail err(22) }
+    let group = Linux.get_group(pid.to_i32()) catch { e => {
+        if e.code == 3 { return }
+        fail move e
+    } }
+    kill_process_group(group.to_u32())?
+}
+pub fn kill_child_process_group(c: Child) needs { Linux } fails { std.os.Errno } {
+    if c.id() is .Some(pid) { kill_process_group_by_pid(pid)? }
+}
+
+priv fn pause_until(start: u64, grace_ms: u64) -> bool needs { std.sys.Clock } {
+    let elapsed = (std.sys.Clock.now()-start)/1000000
+    if elapsed >= grace_ms { return false }
+    std.sys.Clock.sleep(std.time.millis(std.num.min(10u64,grace_ms-elapsed).to_i64()))
+    true
+}
+pub fn wait_for_process_group_exit(pid: u32, grace_ms: u64) needs { Linux, std.sys.Clock } {
+    let start = std.sys.Clock.now()
+    while (signal_group(pid,0) ?? false) && pause_until(start,grace_ms) {}
+}
+
+priv fn wait_pidfd(mut c: Child, fd: i32, grace_ms: u64) -> bool needs { Linux, std.sys.Clock } {
+    let start = std.sys.Clock.now()
+    loop {
+        let _ = try c.try_wait()
+        if (try Linux.signal_pid(fd,0,0,4)) is .Err(e) && e.code == 3 { return true }
+        if !pause_until(start,grace_ms) { return false }
+    }
+}
+
+// PIDFD_SIGNAL_PROCESS_GROUP (Linux 6.9+) lets the leader be reaped
+// before the grace period ends without risking a reused numeric id.
+pub fn try_terminate_process_group_via_pidfd(mut leader: Child, grace_ms: u64) -> bool
+    needs { Linux, std.sys.Clock } fails { std.os.Errno }
+{
+    if !leader.group || leader.has_exited() || leader.pid <= 1 { fail err(22) }
+    let fd = Linux.open_pid(leader.pid,0) catch { _ => { return false } }
+    defer { let _ = Linux.close(fd) }
+    if (try Linux.signal_pid(fd,0,0,4)) is .Err(_) { return false }
+    let _ = Linux.signal_pid(fd,15,0,4) catch { _ => { return false } }
+    if !wait_pidfd(mut leader,fd,grace_ms) {
+        let _ = Linux.signal_pid(fd,9,0,4) catch { e => {
+            if e.code == 3 { return true }
+            fail move e
+        } }
+        let _ = wait_pidfd(mut leader,fd,1000)
+    }
+    true
+}
+
+priv fn signal_child(c: Child, signal: i32) needs { Linux } fails { std.os.Errno } {
+    if c.has_exited() || c.pid <= 1 { return }
+    if c.group { let _ = signal_group(c.pid.to_u32(),signal)?; return }
+    let _ = Linux.kill(c.pid,signal) catch { e => {
+        if e.code == 3 { return }
+        fail move e
+    } }
+}
+pub fn Child.signal(c: Child, signal: ProcessSignal) needs { Linux } fails { std.os.Errno } {
+    if signal is .Interrupt { signal_child(c,2)? }
+}
+pub fn Child.request_terminate(c: Child) needs { Linux } fails { std.os.Errno } {
+    signal_child(c,15)?
+}
+pub fn Child.terminate(mut c: Child) needs { Linux } fails { std.os.Errno } {
+    if c.has_exited() { return }
+    signal_child(c,9)?
+    c.status = wait_status(c.pid,true)?
+}
+pub fn Child.wait_for_graceful_termination(mut c: Child, grace_ms: u64)
+    needs { Linux, std.sys.Clock } fails { std.os.Errno }
+{
+    if c.has_exited() { return }
+    if c.group {
+        // On older kernels keep the owned leader unreaped through escalation.
+        wait_for_process_group_exit(c.pid.to_u32(),grace_ms)
+    } else {
+        let start = std.sys.Clock.now()
+        while c.try_wait()? is .None && pause_until(start,grace_ms) {}
+    }
+    c.terminate()?
+}
+pub fn Child.terminate_gracefully(mut c: Child) needs { Linux, std.sys.Clock } fails { std.os.Errno } {
+    if c.has_exited() { return }
+    let grace = CANCELLATION_TERMINATION_GRACE_PERIOD_MS
+    if c.group && try_terminate_process_group_via_pidfd(mut c,grace)? { return }
+    c.request_terminate()?
+    c.wait_for_graceful_termination(grace)?
+}
+
+priv const HELPER_ARG: str = "--codex-run-as-process-setup"
+priv const ENV_LIMIT: u64 = 8388608
+
+priv fn read_exact(fd: i32, mut bytes: [u8]) needs { Linux } fails { std.os.Errno } {
+    let at = 0u64
+    let length = bytes.len()
+    while at < length {
+        let n = Linux.read(fd,mut bytes[at..length]) catch { e => {
+            if e.code == 4 { continue }
+            fail move e
+        } }
+        if n == 0 { fail err(5) }
+        at += n.to_u64()
+    }
+}
+priv fn decode_word(b: [u8]) -> u32 {
+    b[0].to_u32() | (b[1].to_u32() << 8) | (b[2].to_u32() << 16) | (b[3].to_u32() << 24)
+}
+priv fn child_environment(fd: i32, mut cmd: Command) needs { Linux } fails { std.os.Errno } {
+    let header: [u8;4] = [0;4]
+    read_exact(fd,mut header)?
+    let size = decode_word(header).to_u64()
+    if size > ENV_LIMIT { fail err(7) }
+    let bytes = Vec.filled<u8>(size,0)
+    read_exact(fd,mut bytes)?
+    let start = 0u64
+    for end in 0..size+1 {
+        if end < size && bytes[end] != 0 { continue }
+        if end > start {
+            let mid = start
+            while mid < end && bytes[mid] != 61 { mid += 1 }
+            if mid >= end || mid == start { fail err(22) }
+            cmd.env_bytes(bytes.slice(start,mid),bytes.slice(mid+1,end))
+        }
+        start = end+1
+    }
+}
+
+priv fn helper_dispatch(args: Vec<std.bytes.Bytes>, fd: i32) -> i32 needs { Linux } fails { std.os.Errno } {
+    if args.len() < 8 { fail err(22) }
+    let parent = std.num.parse_i32(args[2].to_str() ?? "") ?? 0
+    if parent <= 0 || parent != Linux.parent() { fail err(22) }
+    let setup = args[3].to_str() ?? ""
+    let preserve = args[4].to_str() catch { _ => { fail err(22) } }
+    let cmd = Command.raw(std.bytes.Bytes.into_vec(args[6].clone()))
+    cmd.current_dir_bytes(std.bytes.Bytes.into_vec(args[5].clone()))
+    cmd.arg0_bytes(std.bytes.Bytes.into_vec(args[7].clone()))
+    for i in 8..args.len() { cmd.arg_bytes(std.bytes.Bytes.into_vec(args[i].clone())) }
+    for entry in preserve.split(",") {
+        if entry.is_empty() { continue }
+        let number = std.num.parse_i32(entry) ?? 0
+        if number <= 2 || number == fd { fail err(22) }
+        cmd.keep.push(number)
+    }
+    validate(cmd)?
+    let _ = Linux.flags(fd,2,1)?
+    detach_from_tty()?
+    if setup == "pipe" { set_parent_death_signal(parent)? }
+    else if setup == "pty" { child_terminal()? }
+    else { fail err(22) }
+    close_inherited_fds_except(cmd.keep)?
+    child_environment(fd,mut cmd)?
+    validate(cmd)?
+    let _ = Linux.signal(13,0)
+    launch(Ends {},cmd,fd)?
+}
+
+// Call from main before creating task pools. Dispatch is only accepted
+// over a Unix control socket originating in the immediate parent.
+pub fn init_spawn_helper() -> Option<u8> needs { Linux, std.sys.Env } {
+    let args = std.os.args_bytes()
+    if args.is_empty() || (args[0].to_str() ?? "") != HELPER_ARG { return .None }
+    if args.len() < 2 { return .Some(127) }
+    let fd = std.num.parse_i32(args[1].to_str() ?? "") ?? -1
+    if fd <= 2 { return .Some(127) }
+    let cred: [i32;3] = [0;3]
+    let len = [12u32]
+    let _ = Linux.peer(fd,1,17,mut cred,mut len) catch { _ => { return .Some(127) } }
+    if len[0] != 12 || cred[0] != Linux.parent() { return .Some(127) }
+    let code = helper_dispatch(args,fd) catch { e => {
+        let _ = Linux.send(fd,[0u8],16384) ?? -1
+        e.code
+    } }
+    let body = std.bytes.Bytes.new()
+    body.push_u32_le(code.to_u32())
+    let _ = Linux.send(fd,body.view_of(),16384) ?? -1
+    let _ = Linux.close(fd)
+    .Some(127)
+}
+
+priv fn socket_pair() -> (i32,i32) needs { Linux } fails { std.os.Errno } {
+    let pair = [0i32,0i32]
+    let _ = Linux.socket_pair(1,524289,0,mut pair)?
+    let a = above_stdio(pair[0]) catch { e => { let _ = Linux.close(pair[1]); fail move e } }
+    let b = above_stdio(pair[1]) catch { e => { let _ = Linux.close(a); fail move e } }
+    (a,b)
+}
+priv fn encode_env(cmd: Command) -> std.bytes.Bytes fails { std.os.Errno } {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_u32_le(0)
+    for pair in cmd.env_entries {
+        if bytes.len()+pair.key.len()+pair.value.len()+2 > ENV_LIMIT+4 { fail err(7) }
+        bytes.push_bytes(pair.key)
+        bytes.push_byte(61)
+        bytes.push_bytes(pair.value)
+        bytes.push_byte(0)
+    }
+    bytes.put_u32_le(0,(bytes.len()-4).to_u32())
+    move bytes
+}
+
+priv fn handshake(fd: i32, payload: [u8]) needs { Linux, std.sys.Clock } fails { std.os.Errno } {
+    let cursor = 0u64
+    let started = std.sys.Clock.now()
+    let message: [u8;6] = [0;6]
+    let n = 0u64
+    while n < 6 {
+        if std.tasks.scope_cancelled() { fail err(125) }
+        if std.sys.Clock.now()-started > 10000000000 { fail err(110) }
+        let events = if cursor < payload.len() { 5i16 } else { 1i16 }
+        let files = [PollFd { fd, events }]
+        let ready = Linux.poll(mut files,1,20) catch { e => {
+            if e.code == 4 { continue }
+            fail move e
+        } }
+        if ready == 0 { continue }
+        if (files[0].revents & 4) != 0 && cursor < payload.len() {
+            let sent = Linux.send(fd,payload[cursor..payload.len()],16384) catch { e => {
+                if e.code == 4 || e.code == 11 { continue }
+                // A setup failure may close the socket before consuming the
+                // environment. Prefer its specific errno to EPIPE.
+                cursor = payload.len()
+                0i64
+            } }
+            cursor += sent.to_u64()
+        }
+        if (files[0].revents & 25) != 0 {
+            let got = Linux.read(fd,mut message[n..6]) catch { e => {
+                if e.code == 4 || e.code == 11 { continue }
+                if n == 5 { break }
+                fail move e
+            } }
+            if got == 0 { break }
+            n += got.to_u64()
+        }
+    }
+    if n == 1 && message[0] == 0 && cursor == payload.len() { return }
+    if n == 5 && message[0] == 0 { fail err(decode_word(message[1..5]).to_i32()) }
+    fail err(5)
+}
+
+// Use only from an executable that calls init_spawn_helper at entry.
+// A failure after handing control to the target is never retried.
+pub fn Command.spawn_with_helper(cmd: Command) -> Child
+    needs { Linux, std.sys.Clock } fails { std.os.Errno }
+{
+    validate(cmd)?
+    let tty = cmd.terminal is .Some(_)
+    if !(cmd.mode is .NewSession) || !(cmd.policy is .Explicit)
+        || (tty == cmd.death_signal) || cmd.compatibility is .ReturnError { return cmd.spawn()? }
+    let data = encode_env(cmd)?
+    let (peer,control) = socket_pair() catch { _ => { return cmd.spawn()? } }
+    defer release(mut peer)
+    defer release(mut control)
+    nonblocking(peer)?
+    let helper = Command.new("/proc/self/exe")
+    let names = Vec.new<str>()
+    for fd in cmd.keep { names.push("$fd") }
+    let mode = if tty { "pty" } else { "pipe" }
+    helper.args([HELPER_ARG,"$control","${Linux.pid()}",mode,std.text.join(names,",")])
+    helper.arg_bytes(cmd.cwd)
+    helper.arg_bytes(cmd.program)
+    helper.arg_bytes(cmd.argv0.clone() ?? cmd.program.clone())
+    for arg in cmd.arguments { helper.arg_bytes(arg) }
+    helper.stdin(cmd.input)
+    helper.descriptor_policy(.Explicit)
+    helper.inherit_fds(cmd.keep)
+    helper.keep.push(control)
+    let child = spawn_native(cmd,helper) catch { _ => {
+        release(mut peer)
+        release(mut control)
+        return cmd.spawn()?
+    } }
+    release(mut control)
+    handshake(peer,data.view_of()) catch { e => {
+        Child.close(move child)
+        fail move e
+    } }
+    move child
+}
+
+pub enum Control { Resize(TerminalSize), Interrupt, Terminate, Graceful(u64), Kill }
+
+pub struct ProcessHandle {
+    priv writer: std.sync.Channel<Vec<u8>>
+    priv control: std.sync.Channel<Control>
+    priv status: std.sync.Atomic<i32>
+    priv terminal: bool
+}
+
+pub struct SpawnedProcess {
+    pub session: ProcessHandle
+    pub stdout_rx: std.sync.Channel<Vec<u8>>
+    pub stderr_rx: std.sync.Channel<Vec<u8>>
+    pub exit_rx: std.sync.Channel<i32>
+    priv child: std.sync.Mutex<Option<Child>>
+}
+
+pub struct ProcessDriver {
+    pub writer_tx: std.sync.Channel<Vec<u8>>
+    pub control_tx: std.sync.Channel<Control>
+    pub stdout_rx: std.sync.Channel<Vec<u8>>
+    pub stderr_rx: std.sync.Channel<Vec<u8>>
+    pub exit_rx: std.sync.Channel<i32>
+    pub terminal: bool
+}
+
+pub fn ProcessDriver.new(terminal: bool) -> ProcessDriver {
+    ProcessDriver { writer_tx:std.sync.Channel.new<Vec<u8>>(128),
+        control_tx:std.sync.Channel.unbounded<Control>(),
+        stdout_rx:std.sync.Channel.new<Vec<u8>>(128), stderr_rx:std.sync.Channel.new<Vec<u8>>(128),
+        exit_rx:std.sync.Channel.new<i32>(1), terminal }
+}
+pub fn spawn_from_driver(move driver: ProcessDriver) -> SpawnedProcess {
+    from_driver(move driver,.None)
+}
+priv fn from_driver(move driver: ProcessDriver, move child: Option<Child>) -> SpawnedProcess {
+    let session = ProcessHandle { writer:move driver.writer_tx, control:move driver.control_tx,
+        status:std.sync.Atomic.new(-1i32), terminal:driver.terminal }
+    SpawnedProcess { session:move session, stdout_rx:move driver.stdout_rx,
+        stderr_rx:move driver.stderr_rx, exit_rx:move driver.exit_rx, child:std.sync.Mutex.new(move child) }
+}
+
+pub fn SpawnedProcess.from_child(move child: Child) -> SpawnedProcess {
+    let driver = ProcessDriver.new(child.terminal)
+    if !child.can_write() { driver.writer_tx.close() }
+    if child.terminal { driver.stderr_rx.close() }
+    from_driver(move driver,.Some(move child))
+}
+pub fn SpawnedProcess.take_child(p: SpawnedProcess) -> Option<Child> {
+    p.child.with { mut value => value.take() }
+}
+pub fn SpawnedProcess.drive(p: SpawnedProcess) -> i32
+    needs { Linux, std.sys.Clock, std.sys.Process } fails { std.os.Errno }
+{
+    let .Some(child) = p.take_child() else { fail err(22) }
+    drive_child(move child,p)?
+}
+
+pub fn ProcessHandle.writer_sender(s: ProcessHandle) -> std.sync.Sink<Vec<u8>> { s.writer.sink() }
+pub fn ProcessHandle.has_exited(s: ProcessHandle) -> bool { s.status.load(.Acquire) != -1 }
+pub fn ProcessHandle.exit_code(s: ProcessHandle) -> Option<i32> {
+    let value = s.status.load(.Acquire)
+    if value == -1 { return .None }
+    .Some(value)
+}
+pub fn ProcessHandle.write(s: ProcessHandle, move input: Vec<u8>) -> Result<(),std.sync.SendError<Vec<u8>>> {
+    s.writer.try_send(move input)
+}
+pub fn ProcessHandle.close_stdin(s: ProcessHandle) { s.writer.close() }
+priv fn request(s: ProcessHandle, move control: Control) -> bool {
+    !s.has_exited() && s.control.try_send(move control) is .Ok(_)
+}
+pub fn ProcessHandle.resize(s: ProcessHandle, size: TerminalSize) -> bool {
+    s.terminal && request(s,.Resize(size.clone()))
+}
+pub fn ProcessHandle.signal(s: ProcessHandle, signal: ProcessSignal) -> bool {
+    signal is .Interrupt && request(s,.Interrupt)
+}
+pub fn ProcessHandle.request_terminate(s: ProcessHandle) -> bool { request(s,.Terminate) }
+pub fn ProcessHandle.terminate_gracefully(s: ProcessHandle) -> bool {
+    request(s,.Graceful(CANCELLATION_TERMINATION_GRACE_PERIOD_MS))
+}
+pub fn ProcessHandle.terminate(s: ProcessHandle) -> bool { request(s,.Kill) }
+pub fn ProcessHandle.next_control(s: ProcessHandle) -> Result<Control,std.sync.TryRecvError> { s.control.try_recv() }
+pub fn ProcessHandle.next_input(s: ProcessHandle) -> Result<Vec<u8>,std.sync.TryRecvError> { s.writer.try_recv() }
+
+pub fn SpawnedProcess.report_exit(p: SpawnedProcess, code: i32) {
+    p.session.status.store(code,.Release)
+    let _ = p.exit_rx.try_send(code)
+    p.exit_rx.close()
+    p.session.writer.close()
+    p.session.control.close()
+}
+pub fn SpawnedProcess.close(move p: SpawnedProcess) needs { Linux } {
+    if std.sync.Mutex.into_inner(move p.child) is .Some(child) { Child.close(move child) }
+    p.stdout_rx.close()
+    p.stderr_rx.close()
+    p.exit_rx.close()
+    p.session.writer.close()
+    p.session.control.close()
+    std.sync.Channel.release(move p.session.writer)
+    std.sync.Channel.release(move p.session.control)
+    std.sync.Channel.release(move p.stdout_rx)
+    std.sync.Channel.release(move p.stderr_rx)
+    std.sync.Channel.release(move p.exit_rx)
+}
+
+pub fn combine_output_receivers(stdout: std.sync.Channel<Vec<u8>>, stderr: std.sync.Channel<Vec<u8>>) -> Vec<Vec<u8>> {
+    let out = Vec.new<Vec<u8>>()
+    loop {
+        let before = out.len()
+        if stdout.try_recv() is .Ok(data) { out.push(data.clone()) }
+        if stderr.try_recv() is .Ok(data) { out.push(data.clone()) }
+        if out.len() == before { break }
+    }
+    move out
+}
+
+priv fn controls(mut c: Child, handle: ProcessHandle) needs { Linux, std.sys.Clock } fails { std.os.Errno } {
+    for _ in 0..64 {
+        let .Ok(next) = handle.next_control() else { break }
+        match next {
+            .Resize(size) => c.resize(size)?,
+            .Interrupt => c.signal(.Interrupt)?,
+            .Terminate => c.request_terminate()?,
+            .Graceful(grace) => {
+                if grace == CANCELLATION_TERMINATION_GRACE_PERIOD_MS { c.terminate_gracefully()? }
+                else { c.request_terminate()?; c.wait_for_graceful_termination(grace)? }
+            },
+            .Kill => c.terminate()?,
+        }
+        if c.has_exited() { break }
+    }
+}
+priv fn queue_bytes(ch: std.sync.Channel<Vec<u8>>, move bytes: Vec<u8>) -> Vec<u8> {
+    if ch.is_closed() || bytes.is_empty() { return [] }
+    let result = ch.try_send(move bytes)
+    if result is .Err(.Full { item }) { return item.clone() }
+    []
+}
+
+// Drive this on a scoped worker after take_child. Each tick processes
+// control messages even when a slow output consumer fills its queue.
+// Dropping one stream (closing its receiver) keeps draining that fd.
+pub fn drive_child(move c: Child, p: SpawnedProcess) -> i32
+    needs { Linux, std.sys.Clock, std.sys.Process } fails { std.os.Errno }
+{
+    defer Child.close(move c)
+    defer p.stdout_rx.close()
+    defer p.stderr_rx.close()
+    errdefer p.report_exit(255)
+    let pending = Vec.new<u8>()
+    let offset = 0u64
+    let out = Vec.new<u8>()
+    let diag = Vec.new<u8>()
+    loop {
+        if std.tasks.scope_cancelled() { fail err(125) }
+        let forced = false
+        if !c.has_exited() {
+            controls(mut c,p.session)?
+            forced = c.has_exited()
+            if forced { out.clear(); diag.clear() }
+        }
+        if !c.has_exited() && c.can_write() {
+            if offset >= pending.len() {
+                match p.session.next_input() {
+                    .Ok(data) => { pending = data.clone(); offset = 0 },
+                    .Err(.Closed) => c.close_stdin(),
+                    .Err(.Empty) => {},
+                }
+            }
+            if offset < pending.len() {
+                let n = c.write(pending[offset..pending.len()]) catch { e => {
+                    if e.code != 32 && e.code != 5 { fail move e }
+                    p.session.writer.close()
+                    0u64
+                } }
+                offset += n
+            }
+        }
+        if !out.is_empty() { out = queue_bytes(p.stdout_rx,move out) }
+        if !diag.is_empty() { diag = queue_bytes(p.stderr_rx,move diag) }
+        if forced { break }
+        let writing = offset < pending.len() && c.can_write()
+        if out.is_empty() && diag.is_empty() {
+            if c.read_next(if writing { 0 } else { 10 })? is .Some(chunk) {
+                if chunk.stream is .Stdout { out = queue_bytes(p.stdout_rx,chunk.bytes.clone()) }
+                else { diag = queue_bytes(p.stderr_rx,chunk.bytes.clone()) }
+            } else if writing { let _ = wait_io(c,true,10)? }
+        } else {
+            // Backpressure on only one stream must not starve its sibling.
+            if out.is_empty() && c.stdout_open() {
+                if c.try_read_stream(.Stdout)? is .Some(chunk) { out = queue_bytes(p.stdout_rx,chunk.bytes.clone()) }
+            }
+            if diag.is_empty() && c.stderr_open() {
+                if c.try_read_stream(.Stderr)? is .Some(chunk) { diag = queue_bytes(p.stderr_rx,chunk.bytes.clone()) }
+            }
+            std.sys.Clock.sleep(std.time.millis(1))
+        }
+        if c.stdout < 0 && out.is_empty() { p.stdout_rx.close() }
+        if c.stderr < 0 && diag.is_empty() { p.stderr_rx.close() }
+        if !c.can_read() && out.is_empty() && diag.is_empty() {
+            if c.try_wait()? is .Some(_) { break }
+        }
+    }
+    let code = c.exit_code() ?? 255
+    p.report_exit(code)
+    code
+}
+
+priv fn common_command(program: str, args: Vec<str>, cwd: str, env: Map<str,str>, arg0: Option<str>, files: Vec<i32>) -> Command {
+    let cmd = Command.new(program)
+    cmd.current_dir(cwd)
+    cmd.args(args)
+    cmd.envs(env)
+    if arg0 is .Some(name) { cmd.arg0(name) }
+    cmd.process_mode(.NewSession)
+    cmd.descriptor_policy(.Explicit)
+    cmd.inherit_fds(files)
+    move cmd
+}
+pub fn spawn_pipe_process(program: str, args: Vec<str>, cwd: str, env: Map<str,str>, arg0: Option<str>, files: Vec<i32>)
+    -> SpawnedProcess needs { Linux } fails { std.os.Errno }
+{
+    let cmd = common_command(program,args,cwd,env,arg0,files)
+    cmd.terminate_on_parent_death()
+    SpawnedProcess.from_child(cmd.spawn()?)
+}
+pub fn spawn_pipe_process_no_stdin(program: str, args: Vec<str>, cwd: str, env: Map<str,str>, arg0: Option<str>, files: Vec<i32>)
+    -> SpawnedProcess needs { Linux } fails { std.os.Errno }
+{
+    let cmd = common_command(program,args,cwd,env,arg0,files)
+    cmd.terminate_on_parent_death()
+    cmd.stdin(.Null)
+    SpawnedProcess.from_child(cmd.spawn()?)
+}
+
+priv fn shell() -> str needs { Linux, std.sys.Fs } {
+    let uid = Linux.uid()
+    let lines = std.sys.Fs.read_text("/etc/passwd") ?? ""
+    for line in lines.split("\n") {
+        let fields = line.split(":")
+        if fields.len() == 7 && fields[2] == "$uid" && fields[6].starts_with("/") { return fields[6].clone() }
+    }
+    "/bin/sh"
+}
+
+priv fn terminal_program(program: str, cwd: str, env: Map<str,str>) -> str
+    needs { Linux, std.sys.Fs } fails { std.os.Errno }
+{
+    if program.is_empty() || program.contains("\x00") || cwd.contains("\x00") { fail err(22) }
+    let base = if std.path.is_abs(cwd) { cwd.clone() } else { std.path.join(std.sys.Fs.resolve(".") ?? ".",cwd) }
+    if program.starts_with("/") || program.starts_with("./") || program.starts_with("../") {
+        return if std.path.is_abs(program) { program.clone() } else { std.path.join(base,program) }
+    }
+    let path = env.get("PATH") catch { _ => { fail err(2) } }
+    for item in path.split(":") {
+        let dir = if std.path.is_abs(item) { item.clone() } else { std.path.join(base,item) }
+        let name = std.path.join(dir,program)
+        if name.contains("\x00") { fail err(22) }
+        let info = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(name)) catch { _ => { continue } }
+        provide { std.mem.Arena } {
+            let file = std.ffi.CStr.from_str(name) catch { _ => { fail err(22) } }
+            if !(info.kind is .Dir) && (try Linux.executable(file,1)) is .Ok(_) { return name.clone() }
+        }
+    }
+    fail err(2)
+}
+pub fn spawn_pty_process(program: str, args: Vec<str>, cwd: str, env: Map<str,str>, arg0: Option<str>,
+    size: TerminalSize, descriptors: ChildFds) -> SpawnedProcess
+    needs { Linux, std.sys.Fs } fails { std.os.Errno }
+{
+    let files = match descriptors { .Inherited(fds) => fds.clone(), .Attached(fds) => fds.clone() }
+    let resolved = if files.is_empty() { terminal_program(program,cwd,env)? } else { program.clone() }
+    let name = arg0.clone() ?? program.clone()
+    let cmd = common_command(resolved,args,cwd,env,.Some(name),files)
+    cmd.terminal(size,descriptors)
+    if cmd.portable && !env.contains("SHELL") { cmd.env("SHELL",shell()) }
+    SpawnedProcess.from_child(cmd.spawn()?)
+}

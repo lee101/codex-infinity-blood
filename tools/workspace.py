@@ -14,6 +14,7 @@ from libraries import (
     HTTP_DIR,
     HTTP_MANIFEST,
     HTTP_PROBE,
+    PTY_SYMBOLS,
     experimental_inventory,
     http_library,
     libraries,
@@ -99,6 +100,10 @@ with tempfile.TemporaryDirectory(dir=dest.resolve()) as temp:
     ):
         raise SystemExit("Malformed workspace report")
     names = [row[1] for row in rows if row[0] == "candidate"]
+    if "codex-utils-pty" in names:
+        manifest.write_text(manifest.read_text().replace(
+            "symbols: [", "symbols: " + json.dumps(PTY_SYMBOLS)[:-1] + ", ", 1
+        ))
     if "codex-bwrap" in names:
         from bwrap_consumer import verify_launcher
 

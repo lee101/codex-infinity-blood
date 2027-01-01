@@ -6,6 +6,16 @@ import subprocess
 from pathlib import Path
 
 
+PTY_SYMBOLS = [
+    "socketpair", "getsockopt", "send", "pipe2", "open", "close",
+    "dup2", "fcntl", "close_range", "read", "write", "poll",
+    "posix_openpt", "grantpt", "unlockpt", "ptsname_r", "ioctl", "setsid",
+    "setpgid", "getpgid", "getpid", "getppid", "prctl", "signal",
+    "kill", "waitpid", "pidfd_open", "pidfd_send_signal", "_Fork", "chdir",
+    "execve", "_exit", "tcgetattr", "sigprocmask", "access", "getuid",
+]
+
+
 def stage_image_lock(stage):
     # Isolate the pinned codec; the CLI's HTTP dependencies need unrelated grants.
     lock = Path("package.lock").read_text()
@@ -15,6 +25,7 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-utils-pty",
     "codex-file-search",
     "codex-file-watcher",
     "codex-client",
@@ -168,6 +179,8 @@ def libraries(root, compiler):
             yield HTTP_DIR, unit["source"], HTTP_MANIFEST, deps
             continue
         manifest = f'Package {{\n    name: "{ns}"\n    version: "0.1.0"\n'
+        if ns == "codex_utils_pty":
+            manifest += f'    ffi: Ffi {{ symbols: {json.dumps(PTY_SYMBOLS)} }}\n'
         package_deps = deps
         if ns == "codex_client":
             if deps != ["codex_http_client"]:
@@ -178,7 +191,8 @@ def libraries(root, compiler):
         if package_deps:
             manifest += "    deps: [\n"
             for dep in package_deps:
-                manifest += f'        Dep {{ name: "{dep}", caps: {caps_for(dep)} }}\n'
+                native = ", allow_ffi: true" if dep == "codex_utils_pty" else ""
+                manifest += f'        Dep {{ name: "{dep}", caps: {caps_for(dep)}{native} }}\n'
             if ns == "codex_utils_image":
                 manifest += '        Dep { name: "image", source: .Blood }\n'
             if ns == "codex_websocket_client":
@@ -200,6 +214,8 @@ def libraries(root, compiler):
 
 
 def caps_for(namespace):
+    if namespace == "codex_utils_pty":
+        return "[.Clock, .Env, .Fs, .Process, .Scheduler]"
     if namespace == "codex_file_search":
         return "[.Clock, .Fs, .Process, .Scheduler, .Stdio]"
     if namespace == "codex_file_watcher":

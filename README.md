@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood 3677c20](https://github.com/lee101/rust2blood/commit/3677c20d0563672d3715476cf835a54a86fde7fa)
+To regenerate the libraries, use [rust2blood a9b1090](https://github.com/lee101/rust2blood/commit/a9b10905edba204690956f66496a07c95990dbe6)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -40,6 +40,31 @@ translating the orchestration code does not translate its network clients.
 The standalone response diagnostics library embeds its generated HTTP
 header types. The CLI shares the HTTP client's types instead. Generation
 checks the two implementations for an exact match before sharing them.
+
+## Local processes and terminals
+
+The [process library](crates/codex_utils_pty/) targets x86-64 and AArch64
+GNU/Linux with glibc 2.36 or later and Linux 5.11+ for explicit descriptor
+isolation. Only grant `allow_ffi` and provide `codex_utils_pty.Linux` to a
+trusted host. Running a command **does not** sandbox it.
+
+* `Command` starts with an empty environment. Configure the child PATH,
+  working directory, process group and descriptor policy explicitly. File
+  descriptors are borrowed until spawn returns. Use `preserve_fds` for
+  inheritable files or `inherit_fds` for explicit CLOEXEC attachments.
+* Consume a linear child with `Child.communicate` for bounded stdout/stderr,
+  a timeout and automatic cleanup. For interactive use, call
+  `spawn_pipe_process` or `spawn_pty_process`, run `p.drive()` on a scoped
+  worker, then call `SpawnedProcess.close(move p)` after joining. Consume
+  or close both receivers. A full output queue does not block termination.
+* The optional self-exec path requires calling `init_spawn_helper` at
+  startup and returning its exit code when present. Only then use
+  `Command.spawn_with_helper`. The control socket carries the environment
+  separately from argv. See the [consumer](tools/pty_exchange.blood.in).
+
+`make pty-parity` compares 22 command launches with the Rust crate and
+exercises two real terminal paths. The regular tests cover pipe pressure,
+signals, descriptor inheritance, resize, cancellation deadlines and cleanup.
 
 ## Linux sandbox launcher
 
@@ -1209,7 +1234,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach 3677c20d0563672d3715476cf835a54a86fde7fa
+git -C ../rust2blood checkout --detach a9b10905edba204690956f66496a07c95990dbe6
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1882,7 +1907,7 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [79 of 182 packages](PORTS.md) pass the standalone
+reference checkout, [80 of 182 packages](PORTS.md) pass the standalone
 audit. The inventory links every translated package to its checked-in
 Blood implementation and records why each remaining package was rejected.
 Libraries live under `crates/`. Native adapters under `bindings/` include

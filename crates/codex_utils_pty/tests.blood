@@ -1,0 +1,208 @@
+namespace codex_utils_pty
+
+test "native child distinguishes setup errors and command exit 127" {
+    provide { Linux, std.sys.SystemProcess, std.sys.Clock.Live } {
+        let cmd = Command.new("/missing/executable/for/codex-pty-test")
+        if (try cmd.spawn()) is .Ok(child) {
+            Child.close(move child)
+            assert false
+        }
+        let shell = Command.new("/bin/sh")
+        shell.args(["-c","exit 127"])
+        let child = shell.spawn()?
+        let output = Child.communicate(move child,[],1024,3000)?
+        assert output.status == 127 && output.stderr.is_empty()
+    }
+}
+
+test "pipe delivers stdin, separates stderr and uses child-only environment and argv0" {
+    provide { Linux, std.sys.SystemProcess, std.sys.Clock.Live } {
+        let cmd = Command.new("sh")
+        cmd.process_mode(.NewSession)
+        cmd.descriptor_policy(.Explicit)
+        cmd.args(["-c","printf '%s/%s/%s' \"$$0\" \"$$SAMPLE\" \"$$HOME\"; cat; printf diagnostics >&2"])
+        cmd.arg0("display")
+        cmd.env("PATH","/usr/bin:/bin")
+        cmd.env("SAMPLE","first")
+        cmd.env("SAMPLE","second")
+        let child = cmd.spawn()?
+        let output = Child.communicate(move child,std.bytes.of_str("payload\n"),1024,3000)?
+        assert output.status == 0
+        assert output.stdout.to_str()? == "display/second/payload\n"
+        assert output.stderr.to_str()? == "diagnostics"
+    }
+}
+
+test "interactive PTY has a controlling terminal, size and merged output" {
+    provide { Linux, std.sys.SystemProcess, std.sys.Clock.Live } {
+        let cmd = Command.new("/bin/sh")
+        cmd.process_mode(.NewSession)
+        cmd.descriptor_policy(.Explicit)
+        cmd.args(["-c","test -t 0 && test -t 1 && test -t 2 && /bin/stty size </dev/tty; printf error >&2"])
+        cmd.terminal = .Some(TerminalSize { rows:32, cols:99 })
+        cmd.portable = true
+        let child = cmd.spawn()?
+        let output = Child.communicate(move child,[],1024,3000)?
+        assert output.status == 0
+        assert output.stdout.to_str()?.contains("32 99")
+        assert output.stdout.to_str()?.contains("error")
+        assert output.stderr.is_empty()
+    }
+}
+
+priv fn failure(cmd: Command) -> i32 needs { Linux } {
+    let result = try cmd.spawn()
+    match move result {
+        .Err(e) => e.code,
+        .Ok(child) => { Child.close(move child); 0 },
+    }
+}
+
+test "NUL rejection survives a later valid replacement and precedes launch" {
+    provide { Linux } {
+        let cmd = Command.new("/bin/true")
+        cmd.env("VALUE","bad\x00value")
+        cmd.env("VALUE","good")
+        assert failure(cmd) == 22
+        let bad = Command.new("/bin/true")
+        bad.arg("this\x00string")
+        assert failure(bad) == 22
+        let cwd = Command.new("/bin/true")
+        cwd.current_dir("/missing/codex-test/workdir")
+        assert failure(cwd) == 2
+        let fd = Command.new("/bin/true")
+        fd.inherit_fds([-1])
+        assert failure(fd) == 22
+        for group in [0u32,1u32,4294967295u32] {
+            assert (try kill_process_group(group)) is .Err(e) && e.code == 22
+        }
+    }
+}
+
+test "CLOEXEC attachments stay private unless explicitly inherited" {
+    provide { Linux, std.sys.SystemProcess, std.sys.Clock.Live } {
+        let (reader,writer) = pipe_pair()?
+        defer release(mut reader)
+        defer release(mut writer)
+        let cmd = Command.new("/bin/sh")
+        cmd.descriptor_policy(.Explicit)
+        cmd.args(["-c","test -e /proc/self/fd/$reader && test ! -e /proc/self/fd/$writer"])
+        cmd.preserve_fds([reader])
+        assert Child.communicate(cmd.spawn()?,[],16,3000)?.status != 0
+        cmd.inherit_fds([reader])
+        assert Child.communicate(cmd.spawn()?,[],16,3000)?.status == 0
+        assert (Linux.flags(reader,1,0)? & 1) == 1
+        let _ = Linux.flags(reader,2,0)?
+        cmd.preserve_fds([reader])
+        assert Child.communicate(cmd.spawn()?,[],16,3000)?.status == 0
+        assert Linux.flags(reader,1,0)? == 0
+        cmd.preserve_fds([])
+        assert Child.communicate(cmd.spawn()?,[],16,3000)?.status != 0
+    }
+}
+
+test "duplex pump drains stderr and caps retained output without closing the child's pipe" {
+    provide { Linux, std.sys.SystemProcess, std.sys.Clock.Live } {
+        let cmd = Command.new("/bin/sh")
+        cmd.process_mode(.NewGroup)
+        cmd.args(["-c","/usr/bin/head -c 262144 /dev/zero >&2; /bin/cat"])
+        let input = Vec.filled<u8>(131072,97)
+        let output = Child.communicate(cmd.spawn()?,input,1024,6000)?
+        assert output.status == 0 && output.truncated
+        assert output.stdout == Vec.filled<u8>(1024,97)
+        assert output.stderr == Vec.filled<u8>(1024,0)
+    }
+}
+
+test "explicit termination reaps process-group leaders and waits are repeatable" {
+    provide { Linux, std.sys.SystemProcess, std.sys.Clock.Live } {
+        let command = Command.new("/bin/sleep")
+        command.arg("60")
+        command.process_mode(.NewGroup)
+        let child = command.spawn()?
+        defer Child.close(move child)
+        let pid = child.id() ?? 0
+        assert pid > 1 && Linux.get_group(pid.to_i32())? == pid.to_i32()
+        child.terminate_gracefully()?
+        assert child.try_wait()? == .Some(143)
+        assert child.id() is .None && child.signal_number() == .Some(15)
+        assert child.wait()? == 143 && child.wait()? == 143
+        assert (try wait_status(pid.to_i32(),false)) is .Err(e) && e.code == 10
+    }
+}
+
+test "terminating a producer cannot deadlock behind a full output channel" {
+    provide { Linux, std.sys.SystemProcess, std.sys.Clock.Live, std.tasks.PoolTasks } {
+        let p = spawn_pipe_process_no_stdin("/usr/bin/yes",[],".",Map.new<str,str>(),.None,[])?
+        defer SpawnedProcess.close(move p)
+        assert p.session.write([]) is .Err(.Closed { .. })
+        scope {
+            let worker = fork { p.drive() ?? -1 }
+            let start = std.sys.Clock.now()
+            while p.stdout_rx.len() < 128 && std.sys.Clock.now()-start < 4000000000 {
+                std.sys.Clock.sleep(std.time.millis(1))
+            }
+            let full = p.stdout_rx.len() == 128
+            let requested = p.session.terminate()
+            let status = std.tasks.Task.join_ok(move worker)
+            assert full && requested && status == 137
+        }
+    }
+}
+
+test "driver and local pipe share bounded writer, split output and a single exit notification" {
+    provide { Linux, std.sys.SystemProcess, std.sys.Clock.Live } {
+        let p = spawn_pipe_process("/bin/cat",[],".",Map.new<str,str>(),.None,[])?
+        let child = p.take_child()
+        defer SpawnedProcess.close(move p)
+        let .Some(c) = move child else { assert false; return }
+        assert p.session.write(std.bytes.of_str("bytes")) is .Ok(_)
+        p.session.close_stdin()
+        assert drive_child(move c,p)? == 0
+        assert p.session.has_exited() && p.session.exit_code() == .Some(0)
+        assert p.exit_rx.try_recv() == .Ok(0)
+        assert p.exit_rx.try_recv() is .Err(.Closed)
+        assert combine_output_receivers(p.stdout_rx,p.stderr_rx) == [std.bytes.of_str("bytes")]
+        let driver = spawn_from_driver(ProcessDriver.new(true))
+        defer SpawnedProcess.close(move driver)
+        assert driver.session.resize(TerminalSize {})
+        assert driver.session.next_control() is .Ok(.Resize(size)) && size.rows == 24 && size.cols == 80
+        driver.report_exit(23)
+        assert driver.session.exit_code() == .Some(23) && !driver.session.terminate()
+    }
+}
+
+test "bounded output, concurrent resize and input do not block a scoped PTY worker" {
+    provide { Linux, std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemFs, std.tasks.PoolTasks } {
+        let env = Map.new<str,str>()
+        env.insert("PATH","/bin:/usr/bin")
+        let p = spawn_pty_process("sh",["-c","read line; stty size; printf 'received:%s' \"$$line\""],".",env,.None,TerminalSize {},.Attached([]))?
+        defer SpawnedProcess.close(move p)
+        assert p.session.resize(TerminalSize { rows:43, cols:105 })
+        scope {
+            let worker = fork { p.drive() ?? -1 }
+            assert p.session.write(std.bytes.of_str("ready\n")) is .Ok(_)
+            let result = p.exit_rx.recv_timeout(4000000000)
+            if result is .Err(_) { let _ = p.session.terminate() }
+            let status = std.tasks.Task.join_ok(move worker)
+            assert status == 0 && result == .Ok(0)
+            let output = Vec.new<u8>()
+            for chunk in combine_output_receivers(p.stdout_rx,p.stderr_rx) { output.append_copy(chunk) }
+            let text = output.to_str()?
+            assert text.contains("43 105") && text.contains("received:ready")
+        }
+    }
+}
+
+test "deadline releases all child endpoints and reaps the group" {
+    provide { Linux, std.sys.SystemProcess, std.sys.Clock.Live } {
+        let cmd = Command.new("/bin/sleep")
+        cmd.arg("30")
+        cmd.process_mode(.NewSession)
+        let c = cmd.spawn()?
+        let pid = c.id() ?? 0
+        let result = try Child.communicate(move c,[],1024,20)
+        assert result is .Err(e) && e.code == 110
+        assert (try wait_status(pid.to_i32(),false)) is .Err(e) && e.code == 10
+    }
+}

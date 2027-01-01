@@ -50,7 +50,10 @@ generate:
 	python3 tools/fuzzy_parity.py "$(CODEX_RS)" "$(RUST2BLOOD)"
 check:
 	$(BLOOD) check
-.PHONY: native-library-parity client-parity http-probe-parity websocket-parity file-search-parity bwrap-parity
+.PHONY: native-library-parity client-parity http-probe-parity websocket-parity file-search-parity bwrap-parity pty-parity
+pty-parity:
+	python3 tools/pty_consumer.py "$(BLOOD)" "$(CODEX_RS)"
+
 bwrap-parity:
 	python3 tools/bwrap_consumer.py "$(BLOOD)" "$(CODEX_RS)" "$(RUST2BLOOD)"
 
@@ -73,7 +76,7 @@ test: unit consumers integration
 unit:
 	$(BLOOD) test $(TEST_ARGS)
 
-CONSUMERS := http_consumer live_transport client_consumer websocket_consumer filesystem_consumer search_consumer bwrap_consumer uds_consumer cargo_bin_consumer headers_consumer
+CONSUMERS := http_consumer live_transport client_consumer websocket_consumer filesystem_consumer search_consumer bwrap_consumer pty_consumer uds_consumer cargo_bin_consumer headers_consumer
 .PHONY: $(CONSUMERS)
 consumers: $(CONSUMERS)
 $(CONSUMERS):
