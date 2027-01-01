@@ -71,9 +71,9 @@ impl std.Json for ExecutedToolCallArguments {
 @derive(std.Eq)
 pub struct ExecutedToolCall {
     pub name:str
-    pub arguments:ExecutedToolCallArguments
-    pub tool_result_sources:Option<Vec<ToolResultSource>> = .None
-    pub tool_result_metadata:ToolResultMetadata
+    priv arguments:ExecutedToolCallArguments
+    priv tool_result_sources:Option<Vec<ToolResultSource>> = .None
+    priv tool_result_metadata:ToolResultMetadata
 }
 @derive(std.Json)
 priv struct IncomingExecutedToolCall {
@@ -109,7 +109,7 @@ impl std.Json for ExecutedToolCall {
 
 @derive(std.Eq)
 pub struct ToolResultMetadata {
-    pub value:ResultObservation
+    priv value:ResultObservation
 }
 
 @derive(std.Eq)
@@ -119,13 +119,13 @@ pub enum ResultObservation {
 }
 
 pub struct ToolResultBody {
-    pub json:str
-    pub nested_call_id_json:Option<str> = .None
+    priv json:str
+    priv nested_call_id_json:Option<str> = .None
 }
 
 @derive(std.Eq)
 pub struct ToolResultSources {
-    pub value:Option<Vec<ToolResultSource>> = .None
+    priv value:Option<Vec<ToolResultSource>> = .None
 }
 
 @derive(std.Eq)

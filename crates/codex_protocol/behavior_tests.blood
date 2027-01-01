@@ -1,0 +1,215 @@
+namespace codex_protocol
+
+test "text elements preserve explicit labels and never slice a partial scalar" {
+    let text = "X\u{1f680}Y"
+    let marker = TextElement.new(ByteRange { start:1, end:5 },.None)
+    assert marker.placeholder(text) == .Some("\u{1f680}")
+    let partial = marker.map_range(|r:ByteRange| -> ByteRange { ByteRange { start:r.start, end:r.end-1 } })
+    assert partial.placeholder(text) is .None
+    partial.set_placeholder(.Some("explicit"))
+    assert partial.placeholder("") == .Some("explicit")
+    assert marker.placeholder("") is .None
+    assert BASE_INSTRUCTIONS_DEFAULT.len() == 20903
+}
+
+test "review text normalizes CRLF and defaults omitted selections to checked" {
+    let f = std.json.decode<ReviewFinding>(r#"{"title":"Title","body":"A\r\nB\n","confidence_score":0.9,"priority":2,"code_location":{"absolute_file_path":"/src/file","line_range":{"start":4,"end":9}}}"#)?
+    let review = std.json.decode<ReviewOutputEvent>(r#"{"findings":[],"overall_correctness":"","overall_explanation":"  ","overall_confidence_score":0.5}"#)?
+    assert render_review_output_text(review) == REVIEW_FALLBACK_MESSAGE
+    review.findings.push(f.clone())
+    review.overall_explanation = " OK\n"
+    assert render_review_output_text(review) == "OK\n\nReview comment:\n\n- Title \u{2014} /src/file:4-9\n  A\n  B"
+    review.findings.push(move f)
+    let block = format_review_findings_block(review.findings,.Some([false]))
+    assert block.starts_with("\nFull review comments:\n\n- [ ] Title")
+    assert block.contains("\n\n- [x] Title")
+}
+
+priv fn add_hook(kind:HookEventName, mut groups:Vec<MatcherGroup>) {
+    if kind == .Stop { groups.push(MatcherGroup { hooks:[.Prompt,.Agent] }) }
+    else { groups.push(MatcherGroup { hooks:[.Agent] }) }
+}
+test "hook traversal visits every group once and preserves order when consumed" {
+    let hooks = std.json.decode<HookEventsToml>("{}")?
+    assert hooks.is_empty()
+    hooks.matcher_groups_mut(add_hook)
+    assert !hooks.is_empty() && hooks.handler_count() == 15
+    let entries = HookEventsToml.into_matcher_groups(move hooks)
+    assert entries.len() == 14
+    let (first,_) = entries[0]
+    let (last,_) = entries[13]
+    assert first == .PreModelRequest && last == .Interrupt
+    let good = r#"{"type":"mcp_tool","server":"local","tool":"read","input":{"x":[true,4.5]}}"#
+    let bad = r#"{"type":"mcp_tool","server":"local","tool":"read","input":{"x":[{"k":null}]}}"#
+    assert (try std.json.decode<HookHandlerConfig>(good)) is .Ok(_)
+    assert (try std.json.decode<HookHandlerConfig>(bad)) is .Err(_)
+}
+
+test "shell environment filtering is ordered and reserved names cannot be reintroduced" {
+    assert EnvironmentVariablePattern.new("a*bc?").matches("abcabc\u{3bb}")
+    assert !EnvironmentVariablePattern.new("a?c").matches("abc\u{3bb}")
+    assert EnvironmentVariablePattern.new_case_insensitive("PATH_*").matches("path_suffix")
+    let vars:Vec<(str,str)> = [("HOME","/home"),("PATH","original"),("NEW_TOKEN","test"),("NODE_REPL_AUTH_TOKEN","test")]
+    let policy = ShellEnvironmentPolicy.default()
+    assert create_env_from_vars(vars,policy,.None).len() == 3
+    policy.ignore_default_excludes = false
+    policy.set_vars.insert("PATH","override")
+    policy.set_vars.insert("node_repl_auth_token","test")
+    policy.exclude.push(EnvironmentVariablePattern.new("PATH"))
+    policy.include_only.push(EnvironmentVariablePattern.new("*"))
+    let env = create_env_from_vars(vars,policy,.Some("thread"))
+    assert env.len() == 3 && env.get_view_str("PATH") == .Some("override")
+    assert env.get_view_str(CODEX_THREAD_ID_ENV_VAR) == .Some("thread")
+    set_tool_call_id_env_var(mut env,.Some("id"))
+    assert env.get_view_str(CODEX_TOOL_CALL_ID_ENV_VAR) == .Some("id")
+    set_tool_call_id_env_var(mut env,.Some("bad\u{0}id"))
+    assert !env.contains_str(CODEX_TOOL_CALL_ID_ENV_VAR)
+    let scrubbed = scrub_non_inheritable_env_vars(std.sys.EnvMap.from(vars)?)
+    assert scrubbed.entries_bytes().len() == 3
+}
+
+test "turn construction safely replaces a live fallback channel" {
+    let attr = TurnAttribution { turn_id:"t", turn_trigger:.Some("manual"), parent_turn_id:.Some("p") }
+    let start = attr.start_options()
+    start = TurnStartOptions.with_cyber_fallback(move start,.Some(CyberFallbackRequest {
+        mode:.Auto, progress:std.sync.Channel.new<CyberFallbackProgress>(1),
+    }))
+    let req = TurnInputRequest.user_input<UserInput>([])
+    req = TurnInputRequest.on_start(move req,move start)
+    assert req.start.turn_trigger == .Some("manual")
+    req = TurnInputRequest.on_start(move req,attr.start_options())
+    req = TurnInputRequest.with_responses_metadata_patch(move req,.Some(Map.new()))
+    req = TurnInputRequest.with_trace(move req,.Some(W3cTraceContext { tracestate:.Some("s") }))
+    assert req.start.cyber_fallback is .None && req.trace is .Some(_)
+    assert req.responsesapi_client_metadata.patch is .Some(_)
+    TurnInputRequest.release(move req)
+}
+
+test "plans and settings distinguish missing, explicit clear and unknown" {
+    assert AuthMode.Headers.uses_codex_backend() && !AuthMode.Headers.has_chatgpt_account()
+    assert AuthPlanType.from_raw_value("Unlisted") is .Unknown("Unlisted")
+    let plan = AuthPlanType.from_raw_value("EnT26")
+    assert plan is .Known(.Ent26)
+    assert PlanType.from_auth(plan).has_native_usd_thread_usage()
+    assert PlanType.EduPro.is_education_like() && KnownPlan.EduPro.is_workspace_account()
+    assert !PlanType.from_known(.Plus).is_workspace_account()
+    let base = CollaborationMode {
+        mode:.Default, settings:Settings { model:"m", reasoning_effort:.Some(.High), developer_instructions:.Some("rules") },
+    }
+    let updated = base.apply_mask(CollaborationModeMask {
+        name:"planner", mode:.Some(.Plan), reasoning_effort:.Some(.None),
+    })
+    assert updated.mode.allows_request_user_input()
+    assert updated.settings.developer_instructions == .Some("rules")
+    assert updated.reasoning_effort() is .None && base.reasoning_effort() is .Some(.High)
+    assert (try ProfileV2Name.parse(".invalid")) is .Err(_)
+    assert ProfileV2Name.parse("work_1-2")?.as_str() == "work_1-2"
+    assert ServiceTier.from_request_value("fast") == .Some(.Fast)
+    assert ServiceTier.Fast.request_value() == "priority"
+    assert WebSearchMode.Indexed.restrict_to(.Live) == .Indexed
+    let a = WebSearchToolConfig { location:.Some(WebSearchLocation { country:.Some("NZ") }), allowed_domains:.Some(["one"]) }
+    let b = WebSearchToolConfig { location:.Some(WebSearchLocation { city:.Some("Auckland") }), allowed_domains:.Some([]) }
+    let merged = a.merge(b)
+    assert merged.location is .Some(loc) && loc.country == .Some("NZ") && loc.city == .Some("Auckland")
+    assert merged.allowed_domains is .Some(list) && list.is_empty()
+    assert effective_windows_sandbox_type(.WindowsMxc,.Disabled) == .WindowsMxc
+    assert effective_windows_sandbox_type(.WindowsRestrictedToken,.Disabled) == .None
+}
+
+test "environment selections sort by ID while restoring the original capability order" {
+    let r = std.json.decode<SelectedCapabilityRoot>(r#"{"id":"a","location":{"type":"environment","environmentId":"z","path":"/tmp/probe"}}"#)?
+    let s = std.json.decode<SelectedCapabilityRoot>(r#"{"id":"b","location":{"type":"environment","environmentId":"a","path":"/tmp/test"}}"#)?
+    let req = TurnEnvironmentRequest {
+        environment_id:"z", cwd:codex_utils_path_uri.PathUri.parse("file:///tmp")?,
+        workspace_roots:[], config:.FromThread,
+    }
+    let other = req.clone()
+    other.environment_id = "a"
+    let selected = TurnEnvironmentSelection.select_all([move req,move other],[move r,move s])
+    assert selected[0].environment_id == "a"
+    assert !selected[0].has_same_workspace(selected[1])
+    let roots = EnvironmentCapabilityRoots.collect([
+        selected[0].selected_capability_roots.clone(), selected[1].selected_capability_roots.clone(),
+    ])
+    assert roots.len() == 2 && roots[0].id == "a" && roots[1].id == "b"
+    assert has_full_access(.Never,.Disabled,[.FromThread])
+    assert !has_full_access(.Never,.Disabled,[.Pending])
+    assert !has_full_access(.OnRequest,.Disabled,[])
+}
+
+test "approval IDs and choices are derived only when not specified" {
+    let ev = std.json.decode<ExecApprovalRequestEvent>(r#"{"call_id":"id","started_at_ms":4,"command":["echo"],"cwd":"/tmp/ctx","parsed_cmd":[]}"#)?
+    assert ev.starts_command() && ev.effective_approval_id() == "id"
+    ev.proposed_execpolicy_amendment = .Some(ExecPolicyAmendment.new(["echo"]))
+    let choices = ev.effective_available_decisions()
+    assert choices.len() == 3 && choices[1] is .ApprovedExecpolicyAmendment { .. }
+    ev.approval_id = .Some("other")
+    ev.available_decisions = .Some([])
+    assert !ev.starts_command() && ev.effective_approval_id() == "other"
+    assert ev.effective_available_decisions().is_empty()
+    let snapshot = PermissionProfileSnapshot.legacy(.Disabled)
+    assert snapshot.active_permission_profile() is .None && snapshot.profile_workspace_roots().is_empty()
+}
+
+test "MCP ingress accepts alternate spellings and plain text excludes rich forms" {
+    let ext:Map<str,std.json.Value> = Map.new()
+    ext.insert(OPENAI_STANDARD_FORM_INPUT_EXTENSION_ID.clone(),.Null)
+    ext.insert("other",.Null)
+    let client = ClientMcpExtensions.new(move ext)
+    assert client.for_mcp_servers().iter().len() == 1 && client.iter().len() == 2
+    let tool = Tool.from_mcp_value(std.json.decode<std.json.Value>(r#"{"name":"search","input_schema":{"key":"text"}}"#)?)?
+    assert tool.input_schema.is_object()
+    let note = Resource.from_mcp_value(std.json.decode<std.json.Value>(r#"{"name":"note","uri":"doc:/a","mime_type":"text/plain","size":0.125}"#)?)?
+    assert note.size is .None && note.mime_type == .Some("text/plain")
+    let rich = std.json.decode<std.json.Value>(r#"{"type":"text","text":" \ufeff [1]"}"#)?
+    let text = std.json.decode<std.json.Value>(r#"{"type":"text","text":"  value"}"#)?
+    let extra = std.json.decode<std.json.Value>(r#"{"type":"text","text":"value","extra":true}"#)?
+    assert plain_output_text(rich) is .None && plain_output_text(extra) is .None
+    assert plain_output_text(text) == .Some("  value")
+}
+
+test "guardian scopes respect namespaces and disable adaptive scoring without adding missing scopes" {
+    assert GuardianScope.for_tool(ToolName.namespaced("mcp__node_repl__","probe")) == .Some(.ComputerUse)
+    assert GuardianScope.for_tool(ToolName.plain("mcp__other__shell")) == .Some(.Mcp)
+    assert GuardianScope.for_tool(ToolName.namespaced("other","apply_patch")) is .None
+    assert GuardianScope.for_tool(ToolName.plain("exec_command")) == .Some(.Shell)
+    assert GuardianScope.for_multi_agent_tool(ToolName.namespaced("team","send_message"),.Some("team")) == .Some(.NativeTool)
+    let policy = std.json.decode<GuardianModelPolicy>("{}")?
+    policy.computer_use = .Some(.Adaptive)
+    policy.shell = .Some(.Disabled)
+    assert policy.scoring_enabled() && policy.allows_initial_cua_call()
+    policy.initial_cua_call = .Some(false)
+    assert !policy.allows_initial_cua_call()
+    policy.disable_scoring()
+    assert !policy.scoring_enabled() && policy.review_mode(.ComputerUse) == .Synchronous
+    assert policy.review_mode(.Shell) == .Disabled && policy.network is .None
+    assert policy.review_mode(.NativeTool) == .Synchronous
+}
+
+test "catalog computes effective windows, tiers, efforts and picker fallback" {
+    let model = std.json.decode<ModelInfo>(r#"{"slug":"m","display_name":"M","supported_reasoning_levels":[],"shell_type":"unified_exec","visibility":"list","supported_in_api":true,"priority":4,"support_verbosity":true,"truncation_policy":{"mode":"bytes","limit":4},"experimental_supported_tools":[]}"#)?
+    model.max_context_window = .Some(1024)
+    model.effective_context_window_percent = 95
+    assert model.resolved_context_window() == .Some(1024)
+    assert model.usable_context_window() == .Some(972)
+    assert model.auto_compact_token_limit() == .Some(921)
+    model.context_window = .Some(100)
+    model.auto_compact_token_limit = .Some(80)
+    assert model.auto_compact_token_limit() == .Some(80)
+    assert model.service_tier_for_request(.Some("priority")) is .None
+    assert model.service_tier_for_request(.Some("flex")) == .Some("flex")
+    model.supported_reasoning_levels = [ReasoningEffortPreset { effort:.High, description:"high" }]
+    assert model.resolve_reasoning_effort(.Ultra) is .High
+    assert model.resolve_reasoning_effort(.Persistent) is .Custom("disabled")
+    let preset = std.json.decode<ModelPreset>(r#"{"id":"m","model":"m","display_name":"M","description":"","default_reasoning_effort":"medium","supported_reasoning_efforts":[],"is_default":true,"show_in_picker":true,"supported_in_api":true}"#)?
+    let models:Vec<ModelPreset> = [preset.clone(),move preset]
+    models[0].show_in_picker = false
+    models[0].supported_in_api = false
+    ModelPreset.mark_default_by_picker_visibility(mut models)
+    assert !models[0].is_default && models[1].is_default
+    assert find_model(models,"missing",5) is .Err(opts) && opts.len() == 1
+    assert ModelPreset.filter_by_auth(move models,false).len() == 1
+    let programs = std.json.decode<ModelAccessPrograms>(r#"{"cyber":[]}"#)?
+    programs.cyber = [.DaybreakRed,.DaybreakBlue]
+    assert programs.requires_daybreak() && programs.select_saved(.On) == .Some(.DaybreakBlue)
+}

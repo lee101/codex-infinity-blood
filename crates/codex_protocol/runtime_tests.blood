@@ -1,0 +1,245 @@
+namespace codex_protocol
+
+test "token deltas, blend and rounding match the 12000-token baseline" {
+    let t = TokenUsage.default()
+    assert t.is_zero()
+    t.input_tokens = 100
+    t.cached_input_tokens = 9
+    t.cache_write_input_tokens = 5
+    t.output_tokens = 23
+    t.total_tokens = 12345
+    assert t.non_cached_input() == 91 && t.blended_total() == 114
+    assert t.percent_of_context_window_remaining(12000) == 0
+    assert t.percent_of_context_window_remaining(13000) == 66
+    let initial = TokenUsageInfo.new_or_append(.None,t,true,.Some(30000))
+    let next = TokenUsageInfo.new_or_append(.Some(move initial),t,false,.None)
+    assert next.model_context_window == .Some(30000)
+    assert next.total_token_usage.cache_write_input_tokens == 10
+    next.fill_to_context_window(30000)
+    assert next.total_token_usage.total_tokens == 30000 && next.last_token_usage.total_tokens == 5310
+    assert next.last_usage_includes_reasoning is .None && next.last_token_usage.cached_input() == 0
+    assert TokenUsageInfo.full_context_window(10).last_token_usage.total_tokens == 10
+    assert estimate_compaction_content_length(10) == 4
+    assert TruncationPolicy.Tokens(25).byte_budget() == 100 && TruncationPolicy.Bytes(7).token_budget() == 2
+}
+
+test "message preview and order validation handle file-only media" {
+    let event = std.json.decode<UserMessageEvent>(r#"{"message":"some context\n## My request for Codex:  go\n"}"#)?
+    assert user_message_preview(event) == .Some("go")
+    event.message = ""
+    event.audio_references = .Some([.File { file_id:"a" }])
+    event.audio_order = [.File]
+    assert user_message_preview(event) == .Some("[Audio]") && event.has_complete_audio_order()
+    event.audio_references = .Some([.Inline { audio_url:"data:test" }])
+    assert !event.has_complete_audio_order()
+    event.file_ids = .Some(["b"])
+    event.image_order = [.File]
+    assert user_message_preview(event) == .Some("[Image]") && event.has_complete_image_order()
+    event.image_order.push(.Inline)
+    assert !event.has_complete_image_order()
+    assert RealtimeVoicesList.builtin().v3.len() == 26
+}
+
+test "goal length uses Unicode characters while untrusted context names use ASCII" {
+    let objective = ""
+    for _ in 0..4000 { objective.push("\u{1f680}") }
+    assert validate_thread_goal_objective(objective) is .Ok(_)
+    objective.push("x")
+    assert validate_thread_goal_objective(objective) is .Err(_)
+    let entry = AdditionalContextEntry.new("x",.Untrusted)
+    entry = AdditionalContextEntry.with_name(move entry,"n_2")
+    assert entry.validate() is .Ok(_)
+    entry.kind = .Application
+    assert entry.validate() is .Err(_)
+    assert SessionSource.from_startup_arg(" APP-server ") is .Ok(.Mcp)
+    assert SessionSource.from_startup_arg("  ") is .Err(_)
+    let agent = SessionSource.SubAgent(.ThreadSpawn {
+        parent_thread_id:ThreadId.from_u128(0,1), depth:1, agent_path:.Some(AgentPath.root()),
+        agent_nickname:.Some("test"), agent_role:.Some("role"),
+    })
+    assert agent.is_non_root_agent() && agent.get_nickname() == .Some("test")
+    assert agent.parent_thread_id() is .Some(_) && !agent.matches_product_restriction([.Codex])
+    assert agent.matches_product_restriction([])
+    assert SessionSource.Custom("ChatGPT").matches_product_restriction([.Chatgpt])
+    assert !CodexErrorInfo.ThreadRollbackFailed.affects_turn_status()
+    assert CodexErrorInfo.ApiKeySpendLimitExceeded.is_usage_limit()
+    assert ReviewDecision.denied("sensitive").to_opaque_string() == "denied"
+}
+
+test "inter-agent transport drops internal metadata but model input keeps it" {
+    let agent = AgentPath.root().join("worker")?
+    let msg = InterAgentCommunication.new_encrypted(move agent,AgentPath.root(),[],"opaque",true)
+    msg.set_turn_id_if_missing("t")
+    msg.set_turn_id_if_missing("ignored")
+    let model = msg.to_model_input_item()
+    assert model.turn_id() == .Some("t")
+    assert model is .AgentMessage { content, .. } && content.len() == 2 &&
+        content[0] is .InputText { text } && text == "Message Type: NEW_TASK\nTask name: /root\nSender: /root/worker\nPayload:\n"
+    let input = msg.to_response_input_item()
+    assert input is .Message { content, .. } && InterAgentCommunication.is_message_content(content)
+    if input is .Message { content, .. } {
+        assert InterAgentCommunication.from_message_content(content) is .Some(restored) &&
+            restored.internal_chat_message_metadata_passthrough is .None && restored.encrypted_content == .Some("opaque")
+    }
+    let op = Op.InterruptIfNoPendingInput { turn_id:"t", reply:std.sync.Channel.new<bool>(1) }
+    assert op.kind() == "interrupt_if_no_pending_input"
+    Op.release(move op)
+    let cancel = Op.CancelPatchApproval { id:"p", turn_id:"t" }
+    assert cancel.kind() == "patch_approval"
+    Op.release(move cancel)
+}
+
+test "media labels, audio indexes and command prefix ordering" {
+    let items = local_image_content_items("/tmp/a.png","data:test",.Some(9),.High)
+    assert items.len() == 3
+    assert items[0] is .InputText { text } && text == "<image name=[Image #9] path=\"/tmp/a.png\">" &&
+        is_opening_media_label(text,items[1])
+    assert items[2] is .InputText { text } && is_closing_media_label(text,items[1])
+    let failed = local_image_content_items_with_label_number("/tmp/unsupported.bin",[],.None,.Original)
+    assert failed.len() == 1 && failed[0] is .InputText { .. }
+    let item = std.json.decode<ResponseItem>(r#"{"type":"message","role":"user","content":[{"type":"input_text","text":"note"},{"type":"input_audio","file_id":"file"}]}"#)?
+    assert item.audio_parts().len() == 1 && item.audio_references().len() == 1
+    assert item.audio_at(1) is .Some(.File { .. }) && item.audio_at(2) is .None
+    assert item.file_audio_ids()[0] == "file"
+    assert format_allow_prefixes([["z","a"],["cd"],["ab"],["a"]]) == .Some("- [\"a\"]\n- [\"ab\"]\n- [\"cd\"]\n- [\"z\", \"a\"]")
+}
+
+priv fn append_sound(mut parts:Vec<FunctionCallOutputContentItem>) {
+    parts.push(FunctionCallOutputContentItem.inline_audio("data:sound"))
+}
+test "MCP conversion preserves encrypted blocks, deduplicates plain fallbacks and strips only auth challenges" {
+    let result = std.json.decode<CallToolResult>(r#"{"content":[{"type":"text","text":"{ \"a\":1.00}"},{"type":"text","text":"hi"}],"structuredContent":{"a":1},"_meta":{"mcp/www_authenticate":"challenge","keep":1}}"#)?
+    let redacted = result.without_auth_challenge()
+    assert redacted.meta is .Some(cleaned) && cleaned.len() == 1 && cleaned.get_view("keep") is .Some(_)
+    assert result.meta is .Some(original) && original.len() == 2
+    let payload = result.as_function_call_output_payload(.PreserveBoth)
+    assert payload.content_items() is .Some(parts) && parts.len() == 2
+    assert payload.body.to_text() == .Some("{\"a\":1}\nhi")
+    assert payload.content_items_mut(append_sound) && payload.contains_audio()
+    result.content.push(std.json.decode<std.json.Value>(r#"{"type":"text","text":"opaque","_meta":{"codex/encryptedContent":true}}"#)?)
+    let sensitive = result.as_function_call_output_payload(.PreferStructured)
+    assert sensitive.content_items() is .Some(all) && all.len() == 3 && all[2] is .EncryptedContent { .. }
+    assert ToolResultBody.from_mcp_result(result) is .None
+    let image = std.json.decode<std.json.Value>(r#"{"type":"image","data":"AA==","mime_type":"image/png","_meta":{"codex/imageDetail":"low"}}"#)?
+    assert McpToolOutput.from_content_block(image)? is .Image { image_url:"data:image/png;base64,AA==", detail:.Low }
+    let fail_result = CallToolResult.from_result(.Err("bad"))
+    assert !fail_result.success() && fail_result.as_function_call_output_payload(.PreserveBoth).body.to_text() == .Some("bad")
+}
+
+test "nested tool result logs are redacted and bounded by serialized bytes, shape and depth" {
+    let result = std.json.decode<CallToolResult>(r#"{"content":[{"type":"text","text":"a\n","extra":1}],"structuredContent":{"ok":true}}"#)?
+    let captured = ToolResultBody.from_mcp_result(result)
+    assert captured is .Some(_)
+    if move captured is .Some(body) {
+        assert body.as_json() == r#"{"content":[{"type":"text","text":"a\n"}],"structuredContent":{"ok":true}}"#
+        body.set_nested_call_id("t\"1")
+        assert body.compact_bytes() == body.as_json().len()+6
+        assert std.text.show(body) == "ToolResultBody([redacted])"
+    }
+    result.structured_content = .Some(.Null)
+    assert ToolResultBody.from_mcp_result(result) is .None
+    result.structured_content = .None
+    let long_text = ""
+    for _ in 0..110000 { long_text.push("\\\n\\\n\\\n") }
+    let block = std.json.object()
+    block.push("type",.Str { value:"text" })
+    block.push("text",.Str { value:move long_text })
+    result.content = [std.json.ObjectBuilder.finish(move block)]
+    assert ToolResultBody.from_mcp_result(result) is .None
+}
+
+test "response edits move body contents and refuse unsupported metadata" {
+    let item = std.json.decode<ResponseItem>(r#"{"type":"message","role":"user","encrypted_content":"opaque","content":[{"type":"input_text","text":"hello"}]}"#)?
+    assert item.is_user_message() && item.id_prefix() == .Some("msg")
+    item.set_id(.Some(ResponseItemId.from_server("id")))
+    item.set_turn_id_if_missing("")
+    assert item.turn_id() is .None
+    item.set_turn_id_if_missing("one")
+    item.set_turn_id_if_missing("two")
+    item.set_create_time_if_missing(std.json.decode<std.json.Number>("3.5")?)
+    item.set_create_time_if_missing(std.json.decode<std.json.Number>("4")?)
+    item.clear_encrypted_content()
+    assert item.id() is .Some(id) && id.as_str() == "id" && item.turn_id() == .Some("one")
+    assert item is .Message { encrypted_content:.None, content, .. } && content.len() == 1
+    assert item.internal_chat_message_metadata_passthrough() is .Some(meta) && std.json.encode(meta.create_time) == "3.5"
+    item.clear_internal_chat_message_metadata_passthrough()
+    assert item.turn_id() is .None
+    let unsupported:ResponseItem = .Other
+    unsupported.set_id(.Some(ResponseItemId.from_server("ignored")))
+    unsupported.set_turn_id_if_missing("ignored")
+    assert unsupported.id() is .None && unsupported.turn_id() is .None
+}
+
+priv fn metadata_message(name:str) -> ResponseItem fails { std.json.Bad } {
+    let response = std.json.decode<ResponseItem>(r#"{"type":"message","role":"assistant","content":[]}"#)?
+    response.set_tool_call_cell_id("cell")
+    response.append_executed_tool_calls([ExecutedToolCall.new(name.clone(),.Null)])
+    response.mark_tool_calls_complete()
+    move response
+}
+test "tool result IDs and metadata have distinct retention and wire semantics" {
+    let id = ProtocolUuid { id:ThreadId.from_u128(0,2) }
+    let raw = std.json.decode<std.json.Value>(r#"{"openai/resource_access":[1],"other":"data"}"#)?
+    let meta = ToolResultMetadata.with_result_id(ToolResultMetadata.new(raw),.Some(id))
+    let call = ExecutedToolCall.new("call",std.json.decode<std.json.Value>(r#"{"_codex_executed_tool_call_truncated":true}"#)?)
+    assert std.json.encode(call.arguments()).contains("_codex_executed_tool_call_raw")
+    call.set_tool_result_metadata(move meta)
+    assert call.tool_result_id() == .Some(id)
+    let source = ToolResultSource { kind_name:"source", id:"s" }
+    assert call.set_tool_result_sources(ToolResultSources.new([source.clone(),move source]))
+    assert std.json.encode(call).contains(r#""tool_result_sources":[{"type":"source","id":"s"}]"#)
+    let item = metadata_message("first")?
+    item.append_executed_tool_calls([move call])
+    let original = item.clone()
+    assert item.has_same_tool_result_metadata(original) && item.has_tool_result_metadata()
+    item.retain_tool_resource_access()
+    assert !item.has_same_tool_result_metadata(original)
+    assert std.json.encode(item).contains("openai/resource_access") && !std.json.encode(item).contains("other")
+    item.clear_tool_result_metadata()
+    assert !item.has_tool_result_metadata() && any_observation(item)
+    item.clear_tool_result_ids()
+    assert !any_observation(item)
+    item.clear_executed_tool_calls()
+    assert item.executed_tool_call_metadata() is .None
+}
+test "budget accounting includes field overhead and preserves unrelated metadata" {
+    let a = metadata_message("a")?
+    let b = metadata_message("b")?
+    a.set_turn_id_if_missing("keep")
+    let baseline = a.clone()
+    baseline.clear_executed_tool_calls()
+    assert executed_tool_call_metadata_bytes(a) == std.json.encode(a).len()-std.json.encode(baseline).len()
+    let before = std.json.encode(b)
+    let calls:Vec<ExecutedToolCall> = []
+    for _ in 0..15 { calls.push(ExecutedToolCall.new("long-call",.Null)) }
+    a.append_executed_tool_calls(move calls)
+    let items = [move a,move b]
+    bound_executed_tool_calls_for_message(mut items,480)
+    let total = executed_tool_call_metadata_bytes(items[0])+executed_tool_call_metadata_bytes(items[1])
+    assert total <= 480 && items[0].turn_id() == .Some("keep")
+    assert !std.json.encode(items[0]).contains("tool_calls_complete")
+    assert !std.json.encode(items[1]).contains("tool_calls_complete")
+    assert before.contains("tool_calls_complete")
+    bound_executed_tool_calls_for_message(mut items,0)
+    assert executed_tool_call_metadata_bytes(items[0]) == 0 && executed_tool_call_metadata_bytes(items[1]) == 0
+    assert items[0].turn_id() == .Some("keep")
+}
+test "source overflow drops the entire source list and name truncation invalidates sibling completeness" {
+    let call = ExecutedToolCall.truncated("name",20,8)
+    let sources = Vec.new<ToolResultSource>()
+    for i in 0..33 { sources.push(ToolResultSource { kind_name:"doc", id:std.text.show(i) }) }
+    assert !call.set_tool_result_sources(ToolResultSources.new(move sources))
+    assert call.has_complete_inventory()
+    call.arguments = .Truncated { truncation:ExecutedToolCallTruncation {
+        original_bytes:100, max_bytes:20, original_name_bytes:.Some(25),
+    } }
+    assert !call.has_complete_inventory()
+    let a = metadata_message("a")?
+    let b = metadata_message("b")?
+    a.append_executed_tool_calls([move call])
+    let items = [move a,move b]
+    normalize_executed_tool_call_completeness(mut items)
+    for item in items {
+        assert item.executed_tool_call_metadata() is .Some(meta) && meta.tool_calls_complete is .None
+    }
+}

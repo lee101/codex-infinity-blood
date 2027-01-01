@@ -80,7 +80,7 @@ impl std.Json for UtcTimestamp {
 pub struct SeccompError { pub message:str }
 pub enum JoinFailure { Cancelled, Panicked(str) }
 @derive(std.Eq)
-pub struct EnvironmentVariablePattern { pub pattern:str }
+pub struct EnvironmentVariablePattern { pub pattern:str, pub case_insensitive:bool = false }
 
 @derive(std.Eq)
 pub enum McpToolResult { Ok(CallToolResult), Err(str) }

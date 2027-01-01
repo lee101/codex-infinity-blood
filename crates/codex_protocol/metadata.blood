@@ -11,7 +11,10 @@ pub fn ToolResultMetadata.plain(move item:Option<std.json.Value>) -> ToolResultM
 }
 pub fn ToolResultMetadata.with_result_id(move meta:ToolResultMetadata, id:Option<ProtocolUuid>) -> ToolResultMetadata {
     if meta.result_id() == id { return move meta }
-    let item = meta.captured_value()
+    let item = match move meta.value {
+        .Plain(value) => move value,
+        .Bound { value, .. } => move value,
+    }
     if id is .Some(uuid) {
         return ToolResultMetadata { value:.Bound { id:uuid, value:move item } }
     }
@@ -55,4 +58,20 @@ impl std.Json for ToolResultMetadata {
         ToolResultMetadata.plain(std.Json.from_json_at<Option<std.json.Value>>(bytes,mut at,depth)?)
     }
     fn absent() -> Self fails { std.json.Bad } { ToolResultMetadata.plain(.None) }
+}
+
+pub fn ContentItemKind.as_str(kind:ContentItemKind) -> view str { kind.value }
+impl std.Default for ContentItemMetadata {
+    fn default() -> Self { ContentItemMetadata { provenance:.Unknown } }
+}
+pub fn ContentItemMetadata.harness() -> ContentItemMetadata { ContentItemMetadata { provenance:.Harness { hook:false } } }
+pub fn ContentItemMetadata.command_hook() -> ContentItemMetadata { ContentItemMetadata { provenance:.Harness { hook:true } } }
+pub fn ContentItemMetadata.developer_instructions(from_additional_requirements:bool) -> ContentItemMetadata {
+    ContentItemMetadata { provenance:.DeveloperInstructions { from_additional_requirements } }
+}
+pub fn ContentItemMetadata.skills() -> ContentItemMetadata { ContentItemMetadata { provenance:.Skills } }
+pub fn ContentItemMetadata.agents_md() -> ContentItemMetadata { ContentItemMetadata { provenance:.AgentsMd } }
+pub fn ContentItemMetadata.user() -> ContentItemMetadata { ContentItemMetadata { provenance:.User } }
+pub fn ContentItemMetadata.tool(move ns:Option<ContentItemNamespace>) -> ContentItemMetadata {
+    ContentItemMetadata { provenance:.Tool { ns:move ns } }
 }

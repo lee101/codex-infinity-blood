@@ -192,7 +192,7 @@ impl std.Default for SandboxMode { fn default() -> Self { .ReadOnly } }
 
 @derive(std.Eq)
 pub struct ProfileV2Name {
-    pub value:str
+    priv value:str
 }
 
 @derive(std.Eq)

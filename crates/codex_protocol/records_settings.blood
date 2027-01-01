@@ -1814,7 +1814,7 @@ priv fn read_hook_handler_config_mcp_tool(bytes:[u8], mut at:u64, depth:u64) -> 
     .McpTool {
         server:move raw.server,
         tool:move raw.tool,
-        input:move raw.input,
+        input:hook_input(move raw.input)?,
         timeout_sec:move raw.timeout_sec,
         status_message:move raw.status_message,
         on_failure:move raw.on_failure,

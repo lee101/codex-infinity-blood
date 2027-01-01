@@ -222,6 +222,23 @@ across 459 types. It uses the pinned Rust checkout offline. This is wire
 coverage, **not** evidence that every protocol operation or the agent loop
 has been ported. The standalone audit still counts the package as pending.
 
+`make protocol-behavior-parity` compares the [Rust reference](tools/protocol_behavior_oracle.rs)
+with a [Blood consumer](tools/protocol_behavior_consumer.blood.in) on the
+same inputs. It covers environment filtering, model and approval settings,
+session and agent messages, token accounting, MCP conversion and tool-call
+budgets. The budget cases compare the actual serialized calls and byte
+counts, including how truncating one call affects other items in its cell.
+
+* Use `CallToolResult.as_function_call_output_payload(.PreserveBoth)` for
+  structured and unstructured output together. Encrypted text blocks take
+  precedence; raw authentication challenges are not for model input.
+* Use `ResponseItem.media_slots()` and `audio_at(index)` to inspect audio
+  without copying inline data. Use `file_audio_ids()` for file references.
+* Consume channel-bearing requests with `TurnInputRequest.release(move request)`
+  and queued operations with `Op.release(move op)` when discarding them.
+  Replacing the start options with `TurnInputRequest.on_start` releases the
+  previous fallback channel.
+
 [`codex_protocol`](crates/codex_protocol/) implements compensated rollout
 budget sums, request country normalization and tool name ordering and display.
 Check `is_omitted()` before emitting a country field: omitted and explicitly

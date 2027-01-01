@@ -1,0 +1,212 @@
+namespace consumer
+
+@derive(std.Json)
+priv struct Batch { limit:u64, rows:Vec<Row> }
+@derive(std.Json)
+priv struct Row { cell:Option<str>, turn:Option<str>, complete:bool, calls:Vec<Call> }
+@derive(std.Json)
+priv struct Call { name:str, args:std.json.Value, metadata:Option<std.json.Value>, sources:Option<Vec<str>> }
+
+priv fn pack(parts:[str]) -> str {
+    let result = "["
+    for i in 0..parts.len() {
+        if i > 0 { result.push(",") }
+        result.push(parts[i])
+    }
+    result.push("]")
+    move result
+}
+priv fn encode<T:std.Json>(value:T) -> str { std.json.encode(value) }
+priv fn failure(result:Result<(),str>) -> str {
+    if result is .Err(message) { return encode(message) }
+    "null"
+}
+priv fn budget(move batch:Batch) -> str fails { std.json.Bad } {
+    let items = Vec.new<codex_protocol.ResponseItem>()
+    for row in move batch.rows {
+        let item = std.json.decode<codex_protocol.ResponseItem>(r#"{"type":"message","role":"assistant","content":[]}"#)?
+        if row.cell is .Some(cell) { item.set_tool_call_cell_id(cell) }
+        if row.turn is .Some(turn) { item.set_turn_id_if_missing(turn) }
+        for c in move row.calls {
+            let call = codex_protocol.ExecutedToolCall.new(move c.name,move c.args)
+            if c.metadata is .Some(metadata) { call.set_tool_result_metadata(codex_protocol.ToolResultMetadata.new(metadata)) }
+            if c.sources is .Some(ids) {
+                let sources = Vec.new<codex_protocol.ToolResultSource>()
+                for id in ids { sources.push(codex_protocol.ToolResultSource { kind_name:"doc", id:id.clone() }) }
+                let _ = call.set_tool_result_sources(codex_protocol.ToolResultSources.new(move sources))
+            }
+            item.append_executed_tool_calls([move call])
+        }
+        if row.complete { item.mark_tool_calls_complete() }
+        items.push(move item)
+    }
+    codex_protocol.bound_executed_tool_calls_for_message(mut items,batch.limit)
+    codex_protocol.normalize_executed_tool_call_completeness(mut items)
+    let size = 0u64
+    for item in items { size += codex_protocol.executed_tool_call_metadata_bytes(item) }
+    assert size <= batch.limit
+    pack([encode(size),encode(items)])
+}
+priv fn environment(mode:str, filter:bool, exclude:str, include:str) -> str {
+    let vars:Vec<(str,str)> = []
+    for name in ["HOME","PATH","path","USER","TMPDIR","OTHER","TEST_SECRET","NODE_REPL_AUTH_TOKEN"] {
+        vars.push((name.clone(),"sample"))
+    }
+    let policy = codex_protocol.ShellEnvironmentPolicy.default()
+    policy.inherit = match mode { "core" => .Core, "all" => .All, _ => .None }
+    policy.ignore_default_excludes = !filter
+    if !exclude.is_empty() { policy.exclude.push(codex_protocol.EnvironmentVariablePattern.new(exclude)) }
+    if !include.is_empty() { policy.include_only.push(codex_protocol.EnvironmentVariablePattern.new_case_insensitive(include)) }
+    policy.set_vars.insert("PATH","override")
+    policy.set_vars.insert("node_repl_auth_token","test")
+    encode(codex_protocol.create_env_from_vars(vars,policy,.Some("thread")))
+}
+priv fn scope_name(scope:Option<codex_protocol.GuardianScope>) -> str {
+    let .Some(value) = scope else { return "null" }
+    encode(match value {
+        .ComputerUse => "ComputerUse", .Shell => "Shell", .FileChanges => "FileChanges",
+        .Mcp => "Mcp", .Network => "Network", .Permissions => "Permissions", .NativeTool => "NativeTool",
+    })
+}
+priv fn run(op:str, data:str) -> str fails { std.json.Bad } {
+    match op {
+        "budget" => budget(std.json.decode<Batch>(data)?)?,
+        "prefixes" => encode(codex_protocol.format_allow_prefixes(std.json.decode<Vec<Vec<str>>>(data)?)),
+        "objective" => failure(codex_protocol.validate_thread_goal_objective(std.json.decode<str>(data)?)),
+        "context" => {
+            let fields = std.json.decode<Vec<std.json.Value>>(data)?
+            assert fields.len() == 2
+            let name = std.json.decode<str>(fields[0].encode())?
+            let app = std.json.decode<bool>(fields[1].encode())?
+            let kind:codex_protocol.AdditionalContextKind = if app { .Application } else { .Untrusted }
+            let entry = codex_protocol.AdditionalContextEntry.new("test",kind)
+            failure(codex_protocol.AdditionalContextEntry.with_name(move entry,name).validate())
+        },
+        "environment" => {
+            let fields = std.json.decode<Vec<std.json.Value>>(data)?
+            assert fields.len() == 4
+            let mode = std.json.decode<str>(fields[0].encode())?
+            let filter = std.json.decode<bool>(fields[1].encode())?
+            let exclude = std.json.decode<str>(fields[2].encode())?
+            let include = std.json.decode<str>(fields[3].encode())?
+            environment(mode,filter,exclude,include)
+        },
+        "wildcard" => {
+            let fields = std.json.decode<Vec<std.json.Value>>(data)?
+            assert fields.len() == 2
+            let pattern = std.json.decode<str>(fields[0].encode())?
+            let name = std.json.decode<str>(fields[1].encode())?
+            pack([encode(codex_protocol.EnvironmentVariablePattern.new(pattern).matches(name)),
+                encode(codex_protocol.EnvironmentVariablePattern.new_case_insensitive(pattern).matches(name))])
+        },
+        "session" => match codex_protocol.SessionSource.from_startup_arg(std.json.decode<str>(data)?) {
+            .Ok(s) => pack([encode(s),encode(s.restriction_product()),encode(s.matches_product_restriction([.Codex])),
+                encode(s.is_internal()),encode(s.is_non_root_agent())]),
+            .Err(message) => encode(message),
+        },
+        "scope" => {
+            let tool = std.json.decode<codex_protocol.ToolName>(data)?
+            pack([scope_name(codex_protocol.GuardianScope.for_tool(tool)),
+                encode(codex_protocol.GuardianScope.for_multi_agent_tool(tool,.None) is .Some(_)),
+                encode(codex_protocol.GuardianScope.for_multi_agent_tool(tool,.Some("team")) is .Some(_))])
+        },
+        "guardian" => {
+            let policy = std.json.decode<codex_protocol.GuardianModelPolicy>(data)?
+            let scopes:[codex_protocol.GuardianScope;7] = [.ComputerUse,.Shell,.FileChanges,.Mcp,.Network,.Permissions,.NativeTool]
+            let before = Vec.new<codex_protocol.GuardianReviewMode>()
+            for scope in scopes { before.push(policy.review_mode(scope)) }
+            let initial = policy.allows_initial_cua_call()
+            let scoring = policy.scoring_enabled()
+            policy.disable_scoring()
+            pack([encode(before),encode(initial),encode(scoring),encode(policy),encode(policy.allows_initial_cua_call()),
+                encode(policy.scoring_enabled())])
+        },
+        "catalog" => {
+            let model = std.json.decode<codex_protocol.ModelInfo>(data)?
+            let tiers = Vec.new<Option<str>>()
+            for tier in ["priority","flex","default","unknown"] {
+                tiers.push(model.service_tier_for_request(.Some(tier.clone())))
+            }
+            pack([encode(model.resolved_context_window()),encode(model.usable_context_window()),
+                encode(model.auto_compact_token_limit()),encode(model.computer_use_review_required()),encode(tiers)])
+        },
+        "usage" => {
+            let fields = std.json.decode<Vec<std.json.Value>>(data)?
+            assert fields.len() == 2
+            let usage = std.json.decode<codex_protocol.TokenUsage>(fields[0].encode())?
+            let window = std.json.decode<i64>(fields[1].encode())?
+            let first = codex_protocol.TokenUsageInfo.new_or_append(.None,usage,true,.Some(window))
+            let second = codex_protocol.TokenUsageInfo.new_or_append(.Some(move first),usage,false,.None)
+            let filled = second.clone()
+            filled.fill_to_context_window(window)
+            pack([encode(usage.is_zero()),encode(usage.cached_input()),encode(usage.non_cached_input()),
+                encode(usage.blended_total()),encode(usage.percent_of_context_window_remaining(window)),
+                encode(second),encode(filled)])
+        },
+        "preview" => {
+            let m = std.json.decode<codex_protocol.UserMessageEvent>(data)?
+            pack([encode(codex_protocol.user_message_preview(m)),encode(m.has_complete_image_order()),encode(m.has_complete_audio_order())])
+        },
+        "review" => encode(codex_protocol.render_review_output_text(std.json.decode<codex_protocol.ReviewOutputEvent>(data)?)),
+        "agent" => {
+            let agent = std.json.decode<codex_protocol.InterAgentCommunication>(data)?
+            agent.set_turn_id_if_missing("a")
+            agent.set_turn_id_if_missing("b")
+            pack([encode(agent.to_model_input_item()),encode(agent.to_model_input_item_as_message()),encode(agent.to_response_input_item())])
+        },
+        "response" => {
+            let item = std.json.decode<codex_protocol.ResponseItem>(data)?
+            item.set_turn_id_if_missing("first")
+            item.set_turn_id_if_missing("second")
+            item.set_create_time_if_missing(std.json.decode<std.json.Number>("123")?)
+            item.clear_encrypted_content()
+            item.clear_content_item_metadata()
+            let turn = if item.turn_id() is .Some(id) { encode(id) } else { "null" }
+            pack([encode(item.item_type()),encode(item.id_prefix()),encode(item.is_user_message()),move turn,
+                encode(item.audio_references()),encode(item.file_audio_ids()),encode(item)])
+        },
+        "plan" => {
+            let plan = codex_protocol.AuthPlanType.from_raw_value(std.json.decode<str>(data)?)
+            let p = codex_protocol.PlanType.from_auth(plan)
+            pack([encode(p),encode(p.is_team_like()),encode(p.is_education_like()),encode(p.is_business_like()),
+                encode(p.is_workspace_account()),encode(p.has_native_usd_thread_usage()),encode(p.supports_thread_usage())])
+        },
+        "tool" => encode(codex_protocol.Tool.from_mcp_value(std.json.decode<std.json.Value>(data)?)?),
+        "resource" => encode(codex_protocol.Resource.from_mcp_value(std.json.decode<std.json.Value>(data)?)?),
+        "mcp" => {
+            let result = std.json.decode<codex_protocol.CallToolResult>(data)?
+            let body = "null"
+            if move codex_protocol.ToolResultBody.from_mcp_result(result) is .Some(captured) {
+                captured.set_nested_call_id("id\"1")
+                body = pack([encode(captured.as_json()),encode(captured.compact_bytes())])
+            }
+            pack([encode(result.success()),encode(result.without_auth_challenge()),
+                encode(result.as_function_call_output_payload(.PreferStructured)),
+                encode(result.as_function_call_output_payload(.PreserveBoth)),move body])
+        },
+        "mask" => {
+            let fields = std.json.decode<Vec<std.json.Value>>(data)?
+            assert fields.len() == 2
+            let current = std.json.decode<codex_protocol.CollaborationMode>(fields[0].encode())?
+            let mask = std.json.decode<codex_protocol.CollaborationModeMask>(fields[1].encode())?
+            encode(current.apply_mask(mask))
+        },
+        "search" => {
+            let fields = std.json.decode<Vec<std.json.Value>>(data)?
+            assert fields.len() == 2
+            let current = std.json.decode<codex_protocol.WebSearchToolConfig>(fields[0].encode())?
+            let update = std.json.decode<codex_protocol.WebSearchToolConfig>(fields[1].encode())?
+            encode(current.merge(update))
+        },
+        _ => "invalid operation",
+    }
+}
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line," ") catch { _ => { continue } }
+        let output = run(pair.before,pair.after) catch { _ => "!" }
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

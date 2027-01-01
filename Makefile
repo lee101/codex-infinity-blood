@@ -408,6 +408,10 @@ protocol-retry-parity:
 protocol-wire-parity:
 	python3 tools/protocol_wire_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
+.PHONY: protocol-behavior-parity
+protocol-behavior-parity:
+	python3 tools/protocol_behavior_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 .PHONY: protocol-identity-parity
 protocol-identity-parity:
 	python3 tools/protocol_identity_parity.py "$(CODEX_RS)" "$(BLOOD)"
