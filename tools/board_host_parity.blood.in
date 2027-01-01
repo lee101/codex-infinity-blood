@@ -1,0 +1,69 @@
+namespace codex_agent_message_board_host
+
+priv layer Spy(mask: u64): BoardRuntime {
+    fn lookup(id: std.Uuid) -> Actor fails { HostError } {
+        if mask & 16 != 0 { fail .ThreadNotFound(id) }
+        Actor { id, tree:root_id(), connection:.None, path:.Some("/root/child"),
+            uses_v2_runtime:(mask & 2) != 0, disable_native_tools:(mask & 4) != 0 }
+    }
+    fn resolve(a: Actor, path: str) -> std.Uuid fails { HostError } { child_id() }
+    fn current_time(a: Actor) -> (i64,u32) fails { HostError } { fail .Internal("clock") }
+    fn submit(a: Actor, msg: Communication) fails { HostError } { fail .Internal("submit") }
+    fn inject(a: Actor, msg: Communication) fails { HostError } { fail .Internal("inject") }
+    fn delete_boards(ids: Vec<std.Uuid>) -> Result<(),str> { .Err("cleanup") }
+}
+
+priv fn dispatch(mask: u64, p: PostPreview) -> str {
+    let factory = BoardFactory {}
+    let flags = if mask & 1 != 0 { 6 } else { 5 }
+    let .Some((_,local)) = factory.start(config(flags),root_id(),root_id(),.None) else { return "missing" }
+    let host = move local
+    if mask & 8 != 0 {
+        let .Some(receiver) = factory.receiver(true,.Some(host.clone())) else { return "missing" }
+        host = move receiver
+    }
+    provide { Spy(mask) } {
+        let result = host.notify(child_id(),p) catch {
+            HostError.Internal(action) => { return action.clone() },
+            HostError.InvalidRequest("remote board notice exceeds the context budget") => { return "budget" },
+            _ => { return "error" }
+        }
+        if result == .SkippedInactive { return "inactive" }
+    }
+    "no dispatch"
+}
+
+test "upstream board connection identity and database matching" {
+    let expected: Vec<bool> = @MEMBERS@
+    for mask in 0..16 {
+        let a = connected(1)
+        let b = connected(1)
+        if mask & 1 != 0 { b.identity = child_id() }
+        if mask & 2 == 0 { a.database = .None }
+        if mask & 8 != 0 { b.database = .Some([2]) }
+        if mask & 4 == 0 { b.database = .None }
+        assert a.same_board(b) == expected[mask]
+    }
+}
+
+test "upstream board backend selection" {
+    let expected: Vec<Option<BoardBackend>> = [@BACKENDS@]
+    for mask in 0..128 {
+        assert config(mask).backend(mask >= 64) == expected[mask]
+    }
+}
+
+test "upstream board notification text, budget and routing" {
+    let notices: Vec<str> = @TEXT@
+    let expected: Vec<str> = @ROUTES@
+    let sizes: Vec<u64> = [0,398,409,420,512]
+    for i in 0..sizes.len() {
+        let text = ""
+        for j in 0..sizes[i] { text.push("é") }
+        let p = post(text,sizes[i] == 409)
+        assert p.notification_text() == notices[i]
+        for mask in 0..32 {
+            assert dispatch(mask,p) == expected[mask*sizes.len()+i]
+        }
+    }
+}
