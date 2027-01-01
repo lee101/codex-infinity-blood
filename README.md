@@ -30,7 +30,7 @@ header cases, telemetry labels, 19 plugin configurations, 38 copy argument cases
 and fixture clients, not live model servers. These checks do not certify the
 full agent or replace the workspace completion gate.
 
-To regenerate the libraries, use [rust2blood a9b1090](https://github.com/lee101/rust2blood/commit/a9b10905edba204690956f66496a07c95990dbe6)
+To regenerate the libraries, use [rust2blood d69b050](https://github.com/lee101/rust2blood/commit/d69b050e3c4fcd2338d6f94540df86a8b59689b6)
 or a later version containing it. Build it with `cargo build --release --locked`
 in the rust2blood checkout. The generated libraries use Blood services:
 `PluginFiles` reads a resolved plugin path, and `ProviderSetup` connects to
@@ -65,6 +65,23 @@ trusted host. Running a command **does not** sandbox it.
 `make pty-parity` compares 22 command launches with the Rust crate and
 exercises two real terminal paths. The regular tests cover pipe pressure,
 signals, descriptor inheritance, resize, cancellation deadlines and cleanup.
+
+## Plugin IPC on Linux
+
+[codex_plugin_host](crates/codex_plugin_host/) includes typed JSON packets,
+little-endian framing (1 MiB limit) and a process-group owner. Use
+`PluginProcess.spawn` with a **trusted absolute executable** and a
+`Stop.new(timeout_ms)` token (zero disables the timeout). Immediately
+register `defer PluginProcess.release(move p)`. Use `send` and `recv` for
+request/reply, or `queue_frame`, `step` and `try_recv` to drive both pipes;
+keep polling during long operations so diagnostics drain. Call `close` to
+obtain the stable exit report. Never print the raw stderr or script errors
+without sanitizing them. This is IPC, not a JS engine or sandbox.
+
+`make plugin-host-parity` runs [one Blood consumer](tools/plugin_exchange.blood.in)
+against the Blood and Rust fixtures: startup and runtime failures, bounded
+stderr, cancellation, descendant cleanup, full-size binary frames and a
+stalled startup deadline. It also checks malformed handshakes.
 
 ## Linux sandbox launcher
 
@@ -1234,7 +1251,7 @@ the 30 continuation prompts.
 
 ```sh
 git clone https://github.com/lee101/rust2blood.git ../rust2blood
-git -C ../rust2blood checkout --detach a9b10905edba204690956f66496a07c95990dbe6
+git -C ../rust2blood checkout --detach d69b050e3c4fcd2338d6f94540df86a8b59689b6
 git clone --filter=blob:none https://github.com/lee101/codex-infinity.git ../codex-infinity
 git -C ../codex-infinity checkout --detach d4f8414efa2653d7976e0537cb85b5cf4fedd408
 export RUSTUP_TOOLCHAIN=nightly-2026-11-08
@@ -1907,7 +1924,7 @@ or full runtime parity.
 `make workspace` uses Cargo metadata and the host release settings to
 translate supported Cargo packages into a separate check package. See
 `.migration/packages.tsv` for reasons a package was skipped. On the
-reference checkout, [80 of 182 packages](PORTS.md) pass the standalone
+reference checkout, [81 of 182 packages](PORTS.md) pass the standalone
 audit. The inventory links every translated package to its checked-in
 Blood implementation and records why each remaining package was rejected.
 Libraries live under `crates/`. Native adapters under `bindings/` include

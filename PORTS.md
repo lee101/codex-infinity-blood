@@ -1,8 +1,8 @@
 # Cargo workspace port status
 
-**80 of 182** packages passed the standalone translation and link audit. **102** still need work. A passing translation does not prove runtime equivalence.
+**81 of 182** packages passed the standalone translation and link audit. **101** still need work. A passing translation does not prove runtime equivalence.
 
-Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood a9b10905ed](https://github.com/lee101/rust2blood/tree/a9b10905edba204690956f66496a07c95990dbe6)
+Source: [Codex Infinity d4f8414efa](https://github.com/lee101/codex-infinity/tree/d4f8414efa2653d7976e0537cb85b5cf4fedd408/codex-rs) · [rust2blood d69b050e3c](https://github.com/lee101/rust2blood/tree/d69b050e3c4fcd2338d6f94540df86a8b59689b6)
 
 Rebuild this snapshot with `make port-status`. The audit uses the OpenSSL adapter. It checks Cargo membership, portable sources, linking and a TLS runtime probe.
 
@@ -68,6 +68,7 @@ Counts show how many package reports name each dependency, not how many will pas
 - [`codex-ollama`](crates/codex_ollama/)
 - [`codex-otel-trace-websocket`](crates/codex_otel_trace_websocket/)
 - [`codex-plugin`](crates/codex_plugin/)
+- [`codex-plugin-host`](crates/codex_plugin_host/)
 - [`codex-process-hardening`](crates/codex_process_hardening/)
 - [`codex-protocol-test-support`](crates/codex_protocol_test_support/)
 - [`codex-response-debug-context`](crates/codex_response_debug_context/)
@@ -143,7 +144,7 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-code-mode` | codex-code-mode-protocol, codex-otel, codex-protocol |
 | `codex-code-mode-host` | codex-code-mode-protocol, codex-code-mode-runtime, codex-otel, codex-protocol |
 | `codex-code-mode-protocol` | unsupported custom build script |
-| `codex-code-mode-runtime` | codex-code-mode-protocol, codex-plugin-host, codex-protocol, codex-utils-audio |
+| `codex-code-mode-runtime` | codex-code-mode-protocol, codex-protocol, codex-utils-audio |
 | `codex-config` | codex-features, codex-file-system, codex-git-utils, codex-model-provider-info, codex-network-proxy, codex-protocol |
 | `codex-config-schema` | codex-config |
 | `codex-connectors` | codex-config, codex-login, codex-otel, codex-protocol |
@@ -186,7 +187,6 @@ The table lists direct workspace blockers where available. External dependencies
 | `codex-network-proxy` | External dependencies |
 | `codex-otel` | codex-api, codex-model-provider-info, codex-protocol |
 | `codex-plugin-archive-verification` | codex-otel |
-| `codex-plugin-host` | External dependencies |
 | `codex-plugin-materialization` | codex-api, codex-app-server-protocol, codex-config, codex-features, codex-login, codex-model-provider, codex-plugin-archive-verification, codex-runtime-agent-instance |
 | `codex-prompts` | codex-git-utils, codex-guardian-context, codex-protocol |
 | [`codex-protocol`](crates/codex_protocol/) | External dependencies |

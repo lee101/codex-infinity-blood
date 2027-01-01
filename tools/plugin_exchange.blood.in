@@ -1,0 +1,88 @@
+namespace consumer
+
+priv fn crash_report(exit:codex_plugin_host.PluginExit) -> bool {
+    let expected = Vec.filled<u8>(16384-13,120)
+    expected.push_str("probe failed\n")
+    exit.status == 42 && exit.signal is .None && exit.stderr_read_error is .None &&
+        exit.group_termination_error is .None && std.bytes.eq(exit.stderr_tail,expected) &&
+        !exit.debug().contains("probe failed")
+}
+
+priv fn exchange(mut p:codex_plugin_host.PluginProcess, stop:codex_plugin_host.Stop, mode:str, socket:str) -> u8
+    needs { codex_utils_pty.Linux, std.sys.Process, std.sys.Clock } fails { codex_plugin_host.PipeError }
+{
+    let .Some(id) = p.pid() else { return 11 }
+    let pair = p.recv(stop)?
+    if !std.bytes.eq(pair,"[${id},${id}]") || (codex_utils_pty.Linux.get_group(0) ?? -1) == id.to_i32() { return 12 }
+    if mode == "drop" {
+        p.send(socket,stop)?
+        let buf = [0u8]
+        if (codex_utils_pty.Linux.read(0,mut buf) ?? 0) != 1 { return 13 }
+        return 0
+    }
+    if mode == "crash" {
+        p.send("crash",stop)?
+        if !((try p.recv(stop)) is .Err(.Eof)) { return 14 }
+    } else {
+        for size in [0u64,1u64,8191u64,65537u64,codex_plugin_host.MAX_FRAME] {
+            let data = Vec.filled<u8>(size,255)
+            p.queue_frame(data)?
+            if !((try p.queue_frame("overlap")) is .Err(.Frame(.Backpressure))) { return 15 }
+            let echoed = p.recv(stop)?
+            if !std.bytes.eq(data,echoed) || p.writing() { return 16 }
+        }
+        p.send("spawn-descendant",stop)?
+        if !std.bytes.eq(p.recv(stop)?,"descendant-ready") { return 17 }
+    }
+    let exit = p.close() catch { _ => return 18 }
+    if mode == "crash" && !crash_report(exit) { return 19 }
+    if mode != "crash" && !(exit.signal is .Some(9)) { return 20 }
+    let again = p.close() catch { _ => return 21 }
+    if exit.status != again.status || !std.bytes.eq(exit.stderr_tail,again.stderr_tail) { return 22 }
+    if !((try p.recv(stop)) is .Err(.Eof)) { return 23 }
+    0
+}
+
+priv fn exercise(args:Vec<str>, stop:codex_plugin_host.Stop) -> u8
+    needs { codex_utils_pty.Linux, std.sys.Fs, std.sys.Process, std.sys.Clock }
+{
+    let mode = args[0]
+    if mode == "cancelled" { stop.cancel() }
+    let p = codex_plugin_host.PluginProcess.spawn(args[1],stop) catch { e => {
+        if mode == "cancelled" && e is .Launch(.Cancelled) { return 0 }
+        if e is .Handshake { source, close_result } && close_result is .Ok(report) {
+            if mode == "startup" && source is .Eof && crash_report(report) { return 0 }
+            if mode == "invalid" && source is .InvalidReady { return 0 }
+            if mode == "incomplete" && source is .Frame(.Incomplete) { return 0 }
+            if mode == "oversize" && source is .Frame(.TooLarge) { return 0 }
+            if mode == "timeout" && source is .Timeout && report.signal is .Some(9) { return 0 }
+            if mode == "cancel" && source is .Cancelled && report.signal is .Some(9) { return 0 }
+            return 24
+        }
+        return 25
+    } }
+    defer codex_plugin_host.PluginProcess.release(move p)
+    exchange(mut p,stop,mode,if args.len() == 3 { args[2] } else { "" }) ?? 26
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Fs } {
+    let args = std.os.args()
+    if args.len() < 2 { return 2 }
+    provide { codex_utils_pty.Linux, std.tasks.PoolTasks } {
+        let stop = codex_plugin_host.Stop.new(if args[0] == "timeout" { 500u64 } else { 5000u64 })
+        if args[0] == "cancel" {
+            let status = 27u8
+            scope {
+                let worker = fork {
+                    let buf = [0u8]
+                    let _ = codex_utils_pty.Linux.read(0,mut buf) ?? 0
+                    stop.cancel()
+                }
+                status = exercise(args,stop)
+                std.tasks.Task.join_ok(move worker)
+            }
+            return status
+        }
+        exercise(args,stop)
+    }
+}

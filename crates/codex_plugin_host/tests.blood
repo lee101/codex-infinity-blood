@@ -1,0 +1,102 @@
+namespace codex_plugin_host
+
+test "host packet matches the tagged camelCase wire protocol and full unsigned IDs" {
+    let json = r#"{"instance":18446744073709551615,"message":{"type":"dispatch","id":15,"export":"handle","returnMode":"maybeAsync"}}"#
+    let decoded = std.json.decode<Packet<HostMessage>>(json)?
+    assert decoded.instance == 18446744073709551615u64
+    assert decoded.message == HostMessage.Dispatch { id:15, export_name:"handle", return_mode:.MaybeAsync }
+    assert std.json.encode(decoded) == json
+    assert std.json.encode(HostMessage.Close) == r#"{"type":"close"}"#
+    assert std.json.encode(HostMessage.Initialize { source:"x\n" }) == r#"{"type":"initialize","source":"x\n"}"#
+    assert MAX_SOURCE*6+1024 <= MAX_FRAME
+}
+
+test "reply and script errors retain their data but debug output hides script text" {
+    let json = r#"{"type":"error","code":"execution_timed_out","scriptError":{"message":"sensitive","line":1,"column":null,"truncated":true}}"#
+    let decoded = std.json.decode<RuntimeMessage>(json)?
+    assert std.json.encode(decoded) == json
+    let .Error { code, script_error } = decoded else { assert false; return }
+    assert code == ErrorCode.ExecutionTimedOut
+    let .Some(report) = script_error else { assert false; return }
+    assert report.message == "sensitive" && report.column is .None
+    assert report.debug() == "PluginScriptError([redacted])"
+    let no_error = std.json.decode<RuntimeMessage>(r#"{"type":"error","code":"instance_closed"}"#)?
+    assert no_error == RuntimeMessage.Error { code:.InstanceClosed, script_error:.None }
+    assert std.json.encode(no_error) == r#"{"type":"error","code":"instance_closed","scriptError":null}"#
+}
+
+test "the envelope, typed messages and nested script errors reject foreign fields" {
+    for invalid in [
+        r#"{"instance":14,"message":{"type":"close"},"authority":"other"}"#,
+        r#"{"instance":14,"message":{"type":"initialize","source":"","thread_id":"other"}}"#,
+        r#"{"instance":14,"message":{"type":"dispatch","id":1,"export":"fn","return_mode":"sync"}}"#,
+        r#"{"instance":-1,"message":{"type":"close"}}"#,
+        r#"{"instance":1,"message":{"type":"other"}}"#,
+    ] {
+        assert (try std.json.decode<Packet<HostMessage>>(invalid)) is .Err(_)
+    }
+    for invalid in [
+        r#"{"type":"reply","id":4,"value":"hi","extra":"oops"}"#,
+        r#"{"type":"error","code":"execution_failed","scriptError":{"message":"hi","truncated":true,"id":4}}"#,
+        r#"{"type":"pending","id":1,"id":2}"#,
+    ] {
+        assert (try std.json.decode<RuntimeMessage>(invalid)) is .Err(_)
+    }
+}
+
+test "incremental binary framing handles partial headers, split payloads, empty frames and compaction" {
+    let data = codec()
+    let encoded = encode_frame([0u8,255u8,21u8])?
+    assert std.bytes.eq(encoded,[3u8,0u8,0u8,0u8,0u8,255u8,21u8])
+    data.feed(encoded[0..2])?
+    assert data.next_frame()? is .None
+    data.feed(encoded[2..6])?
+    assert data.next_frame()? is .None
+    assert (try data.finish()) is .Err(.Incomplete)
+    data.feed([21u8,0u8,0u8])?
+    assert data.next_frame()? is .Some(payload) && std.bytes.eq(payload,[0u8,255u8,21u8])
+    data.feed([0u8,0u8])?
+    assert data.next_frame()? is .Some(zero) && zero.is_empty()
+    data.finish()?
+    assert data.pending() == 0
+}
+
+test "frame limits are inclusive in both directions and reject a huge header immediately" {
+    let bytes = Vec.filled<u8>(MAX_FRAME,58)
+    let data = codec()
+    data.feed(encode_frame(bytes)?)?
+    assert data.next_frame()? is .Some(payload) && std.bytes.eq(payload,bytes)
+    data.feed([1u8,0u8,16u8,0u8])?
+    assert (try data.next_frame()) is .Err(.TooLarge)
+    bytes.push(0)
+    assert (try encode_frame(bytes)) is .Err(.TooLarge)
+    assert (try data.feed(Vec.filled<u8>(MAX_FRAME+16385,0))) is .Err(.Backpressure)
+}
+
+test "diagnostics are byte bounded, may split a scalar, and never enter debug text" {
+    let tail = Vec.filled<u8>(16380,97)
+    retain_tail(mut tail,"example")
+    assert tail.len() == STDERR_TAIL_BYTES && tail[16377] == 101
+    retain_tail(mut tail,Vec.filled<u8>(32768,120))
+    retain_tail(mut tail,"probe failed\n")
+    let report = PluginExit { status:42, signal:.None, group_termination_error:.None, stderr_tail:move tail, stderr_read_error:.None }
+    assert report.stderr_tail.len() == 16384
+    assert report.stderr_tail[0] == 120 && report.stderr_tail[16383] == 10
+    assert !report.debug().contains("probe")
+}
+
+test "relative and already cancelled launches fail before exec" {
+    provide { codex_utils_pty.Linux, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Clock.Live } {
+        let stop = Stop.new(0)
+        stop.cancel()
+        for path in ["relative","/bin/true"] {
+            match PluginProcess.spawn(path,stop) catch { e => {
+                if path == "relative" { assert e is .Launch(.RelativePath) }
+                else { assert e is .Launch(.Cancelled) }
+                continue
+            } } {
+                p => { PluginProcess.release(move p); assert false },
+            }
+        }
+    }
+}

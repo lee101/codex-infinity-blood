@@ -1,0 +1,8 @@
+namespace consumer
+
+pub fn main() -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Unix }
+    fails { std.sys.IoError }
+{
+    provide { codex_utils_pty.Linux } { codex_plugin_host.fixture_main(std.os.args())? }
+}

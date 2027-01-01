@@ -1,0 +1,380 @@
+namespace codex_plugin_host
+
+pub const HELPER_ARGUMENT: str = "--codex-ui-plugin-process"
+pub const READY: str = "codex-ui-plugin-process/3"
+pub const MAX_INSTANCES: u64 = 32
+pub const MAX_FRAME: u64 = 1048576
+pub const MAX_SOURCE: u64 = 131072
+pub const MAX_RESULT: u64 = 65536
+pub const MAX_METHOD: u64 = 1024
+pub const MAX_PENDING_PROMISES: u64 = 1024
+pub const MAX_IN_FLIGHT_TURNS: u64 = 8
+pub const MAX_SCRIPT_ERROR_BYTES: u64 = 16384
+priv const STDERR_TAIL_BYTES: u64 = 16384
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct Packet<T> { pub instance: u64, pub message: T }
+
+@derive(std.Json, std.Eq)
+pub enum ReturnMode {
+    @std.Json(rename:"sync") Sync,
+    @std.Json(rename:"maybeAsync") MaybeAsync,
+}
+@derive(std.Json, std.Eq)
+pub enum ErrorCode {
+    @std.Json(rename:"invalid_program") InvalidProgram,
+    @std.Json(rename:"invalid_result") InvalidResult,
+    @std.Json(rename:"execution_failed") ExecutionFailed,
+    @std.Json(rename:"execution_timed_out") ExecutionTimedOut,
+    @std.Json(rename:"quota_exceeded") QuotaExceeded,
+    @std.Json(rename:"instance_closed") InstanceClosed,
+}
+@derive(std.Json, std.Eq)
+@std.Json(deny_unknown_fields)
+pub struct PluginScriptError {
+    pub message: str
+    pub line: Option<u64>
+    pub column: Option<u64>
+    pub truncated: bool
+}
+pub fn PluginScriptError.debug(_e: PluginScriptError) -> str { "PluginScriptError([redacted])" }
+
+@derive(std.Json, std.Eq)
+@std.Json(tag:"type",deny_unknown_fields)
+pub enum HostMessage {
+    @std.Json(rename:"initialize") Initialize { source:str },
+    @std.Json(rename:"dispatch") Dispatch {
+        id:u64,
+        @std.Json(rename:"export") export_name:str,
+        @std.Json(rename:"returnMode") return_mode:ReturnMode,
+    },
+    @std.Json(rename:"close") Close,
+}
+
+@derive(std.Json, std.Eq)
+@std.Json(tag:"type",deny_unknown_fields)
+pub enum RuntimeMessage {
+    @std.Json(rename:"initialized") Initialized,
+    @std.Json(rename:"pending") Pending { id:u64 },
+    @std.Json(rename:"reply") Reply { id:u64, value:str },
+    @std.Json(rename:"error") Error {
+        code:ErrorCode,
+        @std.Json(rename:"scriptError") script_error:Option<PluginScriptError>,
+    },
+    @std.Json(rename:"closed") Closed,
+}
+
+pub enum FrameError { TooLarge, Incomplete, Backpressure }
+pub struct Codec { priv bytes: std.bytes.Bytes, priv offset:u64 = 0 }
+pub fn codec() -> Codec { Codec { bytes:std.bytes.Bytes.new() } }
+pub fn encode_frame(payload: [u8]) -> Vec<u8> fails { FrameError } {
+    if payload.len() > MAX_FRAME { fail .TooLarge }
+    let out = std.bytes.Bytes.new()
+    out.push_u32_le(payload.len().to_u32())
+    out.push_bytes(payload)
+    std.bytes.Bytes.into_vec(move out)
+}
+pub fn Codec.pending(c: Codec) -> u64 { c.bytes.len()-c.offset }
+pub fn Codec.feed(mut c: Codec, more: [u8]) fails { FrameError } {
+    if c.pending()+more.len() > MAX_FRAME+4+16384 { fail .Backpressure }
+    if c.offset > 0 && (c.offset > 65536 || c.offset >= c.pending()) {
+        let count = c.pending()
+        c.bytes.copy_within(0,c.offset,count)
+        c.bytes.truncate(count)
+        c.offset = 0
+    }
+    c.bytes.push_bytes(more)
+}
+pub fn Codec.next_frame(mut c: Codec) -> Option<Vec<u8>> fails { FrameError } {
+    if c.pending() < 4 { return .None }
+    let head = c.bytes.view_range(c.offset,c.offset+4)
+    let size = head[0].to_u64() | (head[1].to_u64()<<8) | (head[2].to_u64()<<16) | (head[3].to_u64()<<24)
+    if size > MAX_FRAME { fail .TooLarge }
+    if c.pending()-4 < size { return .None }
+    let payload = std.bytes.Bytes.new()
+    payload.push_bytes(c.bytes.view_range(c.offset+4,c.offset+4+size))
+    c.offset += 4+size
+    if c.offset == c.bytes.len() { c.bytes.clear(); c.offset = 0 }
+    .Some(std.bytes.Bytes.into_vec(move payload))
+}
+pub fn Codec.finish(c: Codec) fails { FrameError } { if c.pending() > 0 { fail .Incomplete } }
+
+pub struct Stop {
+    priv cancelled:std.sync.Atomic<bool>
+    priv timeout_ms:u64
+}
+pub fn Stop.new(timeout_ms:u64) -> Stop {
+    Stop { cancelled:std.sync.Atomic.new(false), timeout_ms }
+}
+pub fn Stop.cancel(s:Stop) { s.cancelled.store(true,.Release) }
+pub fn Stop.is_cancelled(s:Stop) -> bool { s.cancelled.load(.Acquire) || std.tasks.scope_cancelled() }
+
+pub enum PipeError { Cancelled, Timeout, Eof, InvalidReady, Frame(FrameError), Io(i32) }
+priv fn Stop.check(s:Stop, start:u64) needs { std.sys.Clock } fails { PipeError } {
+    if s.is_cancelled() { fail .Cancelled }
+    if s.timeout_ms != 0 && (std.sys.Clock.now()-start)/1000000 >= s.timeout_ms { fail .Timeout }
+}
+
+pub struct PluginExit {
+    pub status:i32
+    pub signal:Option<i32>
+    pub group_termination_error:Option<i32>
+    pub stderr_tail:Vec<u8>
+    pub stderr_read_error:Option<i32>
+}
+pub fn PluginExit.debug(e:PluginExit) -> str {
+    "PluginExit { status: ${e.status}, stderr_tail_bytes: ${e.stderr_tail.len()} }"
+}
+pub enum LaunchError { RelativePath, InvalidPath, Resolve(std.sys.IoError), Spawn(i32), Cancelled }
+pub enum PluginProcessError {
+    Launch(LaunchError),
+    Handshake { source:PipeError, close_result:Result<PluginExit,std.os.Errno> },
+}
+pub linear struct PluginProcess {
+    priv child:codex_utils_pty.Child
+    priv output:Codec
+    priv input:Vec<u8>
+    priv written:u64 = 0
+    priv tail:Vec<u8>
+    priv stderr_error:Option<i32> = .None
+    priv exit:Option<PluginExit> = .None
+}
+
+priv fn retain_tail(mut tail:Vec<u8>, bytes:[u8]) {
+    if bytes.len() >= STDERR_TAIL_BYTES {
+        tail.clear()
+        tail.push_bytes(bytes[bytes.len()-STDERR_TAIL_BYTES..bytes.len()])
+        return
+    }
+    let count = tail.len()+bytes.len()
+    if count > STDERR_TAIL_BYTES {
+        let keep = STDERR_TAIL_BYTES-bytes.len()
+        tail.copy_within(0,tail.len()-keep,keep)
+        tail.truncate(keep)
+    }
+    tail.push_bytes(bytes)
+}
+
+pub fn PluginProcess.pid(p:PluginProcess) -> Option<u32> { p.child.id() }
+pub fn PluginProcess.writing(p:PluginProcess) -> bool { p.written < p.input.len() }
+pub fn PluginProcess.queue_frame(mut p:PluginProcess, payload:[u8]) fails { PipeError } {
+    if p.exit is .Some(_) { fail .Eof }
+    if p.writing() { fail .Frame(.Backpressure) }
+    p.input = encode_frame(payload) catch { e => fail .Frame(move e) }
+    p.written = 0
+}
+
+// Drain both streams while flushing a pending frame. Never consume a
+// chunk unless we have space for it, even if the caller is write-heavy.
+pub fn PluginProcess.step(mut p:PluginProcess, wait_ms:i32)
+    needs { codex_utils_pty.Linux, std.sys.Process } fails { PipeError }
+{
+    if p.exit is .Some(_) { fail .Eof }
+    let n = if p.writing() {
+        p.child.write(p.input[p.written..p.input.len()]) catch { e => fail .Io(e.code) }
+    } else { 0u64 }
+    p.written += n
+    if p.output.pending() > MAX_FRAME+4 { fail .Frame(.Backpressure) }
+    let delay = if n > 0 { 0i32 } else { wait_ms }
+    let chunk = p.child.read_next(delay) catch { e => {
+        if !p.child.stderr_open() && p.child.stdout_open() { p.stderr_error = .Some(e.code); return }
+        fail .Io(e.code)
+    } }
+    if chunk is .Some(data) {
+        if data.stream is .Stderr { retain_tail(mut p.tail,data.bytes) }
+        else { p.output.feed(data.bytes) catch { e => fail .Frame(move e) } }
+    }
+}
+pub fn PluginProcess.try_recv(mut p:PluginProcess) -> Option<Vec<u8>> fails { PipeError } {
+    let frame = p.output.next_frame() catch { e => fail .Frame(move e) }
+    if frame is .None && (!p.child.stdout_open() || p.exit is .Some(_)) {
+        p.output.finish() catch { e => fail .Frame(move e) }
+        fail .Eof
+    }
+    move frame
+}
+pub fn PluginProcess.recv(mut p:PluginProcess, stop:Stop) -> Vec<u8>
+    needs { codex_utils_pty.Linux, std.sys.Clock, std.sys.Process } fails { PipeError }
+{
+    let start = std.sys.Clock.now()
+    loop {
+        stop.check(start)?
+        match p.try_recv()? {
+            .Some(data) => return move data,
+            .None => {},
+        }
+        p.step(10)?
+    }
+}
+pub fn PluginProcess.flush(mut p:PluginProcess, stop:Stop)
+    needs { codex_utils_pty.Linux, std.sys.Clock, std.sys.Process } fails { PipeError }
+{
+    let start = std.sys.Clock.now()
+    while p.writing() {
+        stop.check(start)?
+        p.step(1)?
+    }
+}
+pub fn PluginProcess.send(mut p:PluginProcess, payload:[u8], stop:Stop)
+    needs { codex_utils_pty.Linux, std.sys.Clock, std.sys.Process } fails { PipeError }
+{
+    if stop.is_cancelled() { fail .Cancelled }
+    p.queue_frame(payload)?
+    p.flush(stop)?
+}
+
+pub fn PluginProcess.close(mut p:PluginProcess) -> PluginExit
+    needs { codex_utils_pty.Linux, std.sys.Clock } fails { std.os.Errno }
+{
+    if p.exit is .Some(report) { return report.clone() }
+    let group_error:Option<i32> = .None
+    if p.child.id() is .Some(pid) {
+        if (try codex_utils_pty.kill_process_group(pid)) is .Err(e) { group_error = .Some(e.code) }
+    }
+    p.child.kill()?
+    // An escaped writer should not be able to hang cleanup indefinitely.
+    let start = std.sys.Clock.now()
+    while p.child.stderr_open() {
+        let data = p.child.try_read_stream(.Stderr) catch { e => {
+            p.stderr_error = .Some(e.code)
+            break
+        } }
+        if data is .Some(chunk) { retain_tail(mut p.tail,chunk.bytes) }
+        else if p.child.stderr_open() { std.sys.Clock.sleep(std.time.millis(1)) }
+        if std.sys.Clock.now()-start >= 1000000000 { p.stderr_error = .Some(110); break }
+    }
+    let exit = PluginExit {
+        status:p.child.exit_code() ?? -1, signal:p.child.signal_number(),
+        group_termination_error:group_error, stderr_tail:p.tail.clone(), stderr_read_error:p.stderr_error,
+    }
+    p.exit = .Some(exit.clone())
+    move exit
+}
+pub fn PluginProcess.release(move p:PluginProcess) needs { codex_utils_pty.Linux } {
+    let PluginProcess { child, .. } = move p
+    codex_utils_pty.Child.close(move child)
+}
+
+priv fn await_ready(mut p:PluginProcess, stop:Stop)
+    needs { codex_utils_pty.Linux, std.sys.Process, std.sys.Clock } fails { PipeError }
+{
+    let first = p.recv(stop)?
+    if !std.bytes.eq(first,READY) { fail .InvalidReady }
+}
+pub fn PluginProcess.spawn(program:str, stop:Stop) -> PluginProcess
+    needs { codex_utils_pty.Linux, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { PluginProcessError }
+{
+    if !program.starts_with("/") { fail .Launch(.RelativePath) }
+    let path = std.sys.Fs.resolve(program) catch { e => fail .Launch(.Resolve(move e)) }
+    let dir = std.path.parent(path) catch { _ => fail .Launch(.InvalidPath) }
+    if stop.is_cancelled() { fail .Launch(.Cancelled) }
+    let background = codex_utils_process.background_command(path)
+    let cmd = codex_utils_pty.Command.raw(std.bytes.Bytes.into_vec(background.argv[0].clone()))
+    cmd.arg(HELPER_ARGUMENT)
+    cmd.process_mode(.NewGroup)
+    cmd.descriptor_policy(.Explicit)
+    cmd.current_dir(dir)
+    let child = cmd.spawn() catch { e => fail .Launch(.Spawn(e.code)) }
+    let p = PluginProcess { child:move child, output:codec(), input:[], tail:[] }
+    if (try await_ready(mut p,stop)) is .Err(source) {
+        let closed = try p.close()
+        PluginProcess.release(move p)
+        fail .Handshake { source:source.clone(), close_result:move closed }
+    }
+    move p
+}
+
+// Cargo ships codex-plugin-test-helper as a binary, not a test target.
+priv fn fixture_error() -> std.sys.IoError { std.sys.io_of(22,"plugin fixture") }
+priv fn fixture_send(bytes:[u8]) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let frame = encode_frame(bytes) catch { _ => fail fixture_error() }
+    std.sys.Stdio.write_out(frame)?
+}
+priv fn fixture_crash() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_err_bytes(Vec.filled<u8>(131072,120))?
+    std.sys.Stdio.write_err_bytes("probe failed\n")?
+    42
+}
+priv fn park() -> u8 needs { std.sys.Clock } {
+    while !std.tasks.scope_cancelled() { std.sys.Clock.sleep(std.time.millis(100)) }
+    0
+}
+priv fn descendant(program:str, arg:[u8], socket:bool) -> std.sys.PipeChild
+    needs { std.sys.Process } fails { std.sys.IoError }
+{
+    let cmd = codex_utils_process.background_command(program)
+    let parameter = std.bytes.Bytes.new()
+    parameter.push_bytes(arg)
+    cmd.argv.push(move parameter)
+    std.sys.spawn_stdin_raw(cmd,std.sys.SpawnOptions {
+        stdin:.Pipe, stdout:.Inherit, stderr:if socket { .Inherit } else { .Null },
+        own_group:false, reset_sigpipe:true,
+    })?
+}
+priv fn fixture_loop(program:str, mut children:Vec<std.sys.PipeChild>) -> u8
+    needs { codex_utils_pty.Linux, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError }
+{
+    let frames = codec()
+    let block = Vec.filled<u8>(16384,0)
+    loop {
+        let n = codex_utils_pty.Linux.read(0,mut block) catch { e => {
+            if e.code == 4 { continue }
+            fail std.sys.io_of(e.code,"stdin")
+        } }
+        if n == 0 {
+            frames.finish() catch { _ => fail fixture_error() }
+            return 0
+        }
+        frames.feed(block[0..n.to_u64()]) catch { _ => fail fixture_error() }
+        loop {
+            let data = frames.next_frame() catch { _ => fail fixture_error() }
+            let .Some(msg) = data else { break }
+            if !msg.is_empty() && msg[0] == 47 {
+                children.push(descendant(program,msg,true)?)
+            } else if std.bytes.eq(msg,"crash") {
+                return fixture_crash()?
+            } else if std.bytes.eq(msg,"spawn-descendant") {
+                children.push(descendant(program,"--descendant",false)?)
+            } else { fixture_send(msg)? }
+        }
+    }
+}
+pub fn fixture_main(args:Vec<str>) -> u8
+    needs { codex_utils_pty.Linux, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Unix, std.sys.Fs }
+    fails { std.sys.IoError }
+{
+    let child = false
+    for i in 0..args.len() {
+        if args[i].starts_with("/") {
+            let fd = std.sys.Unix.connect(args[i])?
+            defer std.sys.Fs.close_quiet(move fd)
+            return park()
+        }
+        if args[i] == "--descendant" { child = true }
+    }
+    if child { fixture_send("descendant-ready")?; return park() }
+    let program = std.sys.Process.self_path()?
+    let name = std.path.file_name(program) ?? ""
+    let stem = std.path.with_extension(name,"") ?? name
+    if stem == "failing-plugin-probe" { return fixture_crash()? }
+    if stem == "unready-plugin-probe" {
+        let path = std.path.with_extension(program,"sock") catch { _ => fail fixture_error() }
+        let id = Vec.new<u8>()
+        id.push_u32_le(codex_utils_pty.Linux.pid().to_u32())
+        let fd = std.sys.Unix.connect(path)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd,id)?
+        return park()
+    }
+    fixture_send(READY)?
+    let group = codex_utils_pty.Linux.get_group(0) catch { e => fail std.sys.io_of(e.code,program) }
+    fixture_send("[${codex_utils_pty.Linux.pid()},${group}]")?
+    let children = Vec.new<std.sys.PipeChild>()
+    let outcome = try fixture_loop(program,mut children)
+    Vec.drain_with(move children) { move proc => std.sys.PipeChild.abort(move proc) }
+    match move outcome {
+        .Ok(status) => status,
+        .Err(e) => fail move e,
+    }
+}
