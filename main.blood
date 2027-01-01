@@ -322,6 +322,7 @@ pub fn main() -> u8 needs { std.sys.Random, std.sys.Clock, std.sys.Tty, std.sys.
     }
     if a.is_empty() || a[0] == "--help" || a[0] == "-h" {
         std.sys.Stdio.write_out(usage())?
+        std.sys.Stdio.write_out("  cib fork SOURCE --session NEW   Branch a private Blood chat into a new directory\n")?
         std.sys.Stdio.write_out("  cib diff [SCOPE]   Inspect tracked changes locally\n  cib review SCOPE [-m MODEL]   Review a Git patch (see cib review --help)\nRun cib in a terminal for Blood chat. Only cib agent starts Codex Infinity.\n")?
         std.sys.Stdio.write_out("  cib tui --file PATH [--file PATH ...] [-m MODEL]   Ask about selected files and review edits\n")?
         let names = std.text.join(codex_infinity_blood.commands.visible(), " ")
@@ -364,7 +365,7 @@ pub fn main() -> u8 needs { std.sys.Random, std.sys.Clock, std.sys.Tty, std.sys.
     }
     provide { std.tasks.PoolTasks, codex_infinity_blood.transport.Driver, codex_infinity_blood.transport.SystemProxy, codex_infinity_blood.transport.LiveResolver(), codex_infinity_blood.transport.LiveSettings() } {
         match codex_infinity_blood.commands.lookup(a[0]) {
-            .Some(.VResume) => { provide { PatchFs } { return native_chat(a)? } },
+            .Some(.VResume) | .Some(.VFork) => { provide { PatchFs } { return native_chat(a)? } },
             .Some(_) => {
                 std.sys.Stdio.eprintln("cib: unsupported native command or options. Use cib agent for Rust commands.")
                 return 2

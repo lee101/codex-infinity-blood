@@ -1270,6 +1270,31 @@ data=json.load(sys.stdin)
             self.assertEqual(resumed.returncode, 0, resumed)
             self.assertEqual(resumed.stdout, "3 two\n")
 
+            parent = session / "cib-history.json"
+            original = parent.read_bytes()
+            branch = Path(tmp) / "branch"
+            forked = call("fork", session, "--session", branch, stdin="three\n")
+            self.assertEqual(forked.returncode, 0, forked)
+            self.assertEqual(forked.stdout, "5 three\n")
+            self.assertEqual(branch.stat().st_mode & 0o077, 0)
+            self.assertEqual(call("resume", branch, stdin="four\n").stdout, "7 four\n")
+            self.assertEqual(parent.read_bytes(), original)
+            self.assertEqual(call("fork", branch, "--session", session).returncode, 2)
+            self.assertEqual(parent.read_bytes(), original)
+            untouched = Path(tmp) / "untouched"
+            copied = call("fork", session, "--session", untouched, "-m", "override")
+            self.assertEqual(copied.returncode, 0, copied)
+            saved = json.loads((untouched / "cib-history.json").read_text())
+            self.assertEqual(saved["model"], "override")
+            self.assertEqual(saved["turns"], json.loads(original)["turns"])
+            invalid = Path(tmp) / "invalid"
+            alias = Path(tmp) / "alias"
+            alias.symlink_to(session, target_is_directory=True)
+            self.assertEqual(call("fork", alias, "--session", invalid).returncode, 2)
+            parent.write_text('{"version":1,"model":"x","turns":[{"role":"user","content":"x"}]}')
+            self.assertEqual(call("fork", session, "--session", invalid).returncode, 2)
+            self.assertFalse(invalid.exists())
+
     def test_bare_terminal_without_backend_or_key(self):
         code, output = self.terminal_run(env={"PATH": "/nonexistent"}, keys=b"/quit\n")
         self.assertEqual(code, 0, output)

@@ -189,7 +189,12 @@ A quoted prompt such as `cib -m MODEL "Explain this"` runs once like
 For interactive coding, use `cib --file PATH` without a prompt. Start a
 persistent chat with `cib --session DIR` in a terminal, then run
 `cib resume DIR` to continue it. Resume requires an existing private
-Blood transcript, not a Rust session ID.
+Blood transcript, not a Rust session ID. To branch it, run
+`./cib fork DIR --session NEW_DIR`. The destination must not exist. Blood
+validates the source under its session lock and saves an independent copy
+before the first turn, preserving the model unless you pass `-m MODEL`.
+The original is not updated. Rust session IDs and the Rust session picker
+still require `cib agent fork`.
 
 `cib tui` accepts `chat` options, uses the alternate screen on
 supported terminals and shows the model and mode. You can open it
@@ -1552,7 +1557,7 @@ children. This differs from Rust's detached threads and Tokio notifications.
 filesystem lookups including repository changes and checks the Blood
 worker limit and cancellation using blocked child processes.
 
-### Message history on 64-bit GNU/Linux
+### Message history on 64-bit macOS and GNU/Linux
 
 [`codex_message_history`](crates/codex_message_history/) appends JSON lines
 to `history.jsonl` with owner-only permissions and advisory locking on the
@@ -1562,7 +1567,8 @@ rows as empty entries at their original offsets. Batches return the newest
 rows first, up to 128 rows or 64 KiB, with an oversized newest row returned
 alone. Only unchanged, uncapped histories reuse byte offsets.
 
-`make message-history-parity` compiles the upstream Rust history modules
+`make message-history-parity` compares 140 cases on Apple Silicon using
+the same generated Blood library as GNU/Linux. It compiles the upstream Rust history modules
 and the original history config declarations in isolation. It checks on-disk
 results, lock contention, metadata, individual reads and pagination in
 temporary directories. The Blood calls are synchronous; callers must arrange

@@ -166,7 +166,8 @@ priv fn error_request_id(raw: str) -> str needs { std.sys.Env } fails { std.json
             name: name.clone(), bytes: std.bytes.of_str(value.as_str()?), sensitive: false
         })
     }
-    let .Some(id) = first.preferred_request_id() else { return "" }
+    let context = codex_response_debug_context.extract_response_debug_context_from_headers(first)
+    let .Some(id) = context.request_id else { return "" }
     if id.len() > 128 { return "" }
     for c in id.chars() {
         if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57)
@@ -577,12 +578,19 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { PatchFs, codex_infinity_blood.t
     let dir = ""
     let explicit = false
     let resume = args[0] == "resume"
-    let screen = args[0] == "tui" || resume
+    let fork = args[0] == "fork"
+    let screen = args[0] == "tui" || resume || fork
     let ideas = false
     let use_global = false
     let limit: u64 = 0
     let i: u64 = 1
-    if resume {
+    if fork {
+        if args.len() < 2 || args[1].is_empty() || args[1].starts_with("-") {
+            std.sys.Stdio.eprintln("Usage: cib fork SOURCE --session NEW [chat options]")
+            return if args.len() == 2 && (args[1] == "--help" || args[1] == "-h") { 0 } else { 2 }
+        }
+        i = 2
+    } else if resume {
         if args.len() < 2 || args[1].is_empty() || args[1].starts_with("-") {
             std.sys.Stdio.eprintln("Usage: cib resume DIR [chat options]. For Rust sessions use cib agent resume.")
             return if args.len() == 2 && (args[1] == "--help" || args[1] == "-h") { 0 } else { 2 }
@@ -613,7 +621,8 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { PatchFs, codex_infinity_blood.t
     if limit > 0 && !ideas { std.sys.Stdio.eprintln("cib: --auto-next-limit requires --auto-next-idea"); return 2 }
     if ideas && limit == 0 { limit = 7 }
     if !check_endpoint() { return 2 }
-    if !check_request_key() && !((args[0] == "tui" || resume) && std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)) {
+    if fork && dir.is_empty() { std.sys.Stdio.eprintln("cib: fork requires --session NEW"); return 2 }
+    if !check_request_key() && !((args[0] == "tui" || resume || fork) && std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)) {
         std.sys.Stdio.eprintln("cib: native chat requires a nonblank OPENAI_API_KEY without invalid header characters")
         return 1
     }
@@ -632,6 +641,18 @@ pub fn native_chat(args: Vec<str>) -> u8 needs { PatchFs, codex_infinity_blood.t
     let chat = ChatContext { display: display, limit: limit, provider: move provider }
     defer ChatContext.close(move chat)
     if dir.is_empty() { return chat_loop(model, "", [], chat)? }
+    if fork {
+        if std.sys.Fs.exists(dir)? { std.sys.Stdio.eprintln("cib: fork destination already exists"); return 2 }
+        let .Some(saved) = move read_branch(args[1])? else { return 2 }
+        std.sys.Fs.create_dir_mode(dir, 448)?
+        let .Some(lock) = std.sys.Fs.try_lock_path("$dir/.cib.lock")? else { return 1 }
+        defer std.sys.Fs.Lock.release(move lock)
+        if !explicit { model = saved.model.clone() }
+        let history = move saved.turns
+        let path = "$dir/cib-history.json"
+        if !save_history(model, path, mut history)? { return 1 }
+        return chat_loop(model, path, move history, chat)?
+    }
     if !std.sys.Fs.exists(dir)? {
         if resume { std.sys.Stdio.eprintln("cib: session directory not found"); return 2 }
         std.sys.Fs.create_dir_mode(dir, 448)?
@@ -657,20 +678,42 @@ priv fn resume_chat(model: str, explicit: bool, resume: bool, path: str, chat: C
         if resume { std.sys.Stdio.eprintln("cib: no Blood history in session directory"); return 2 }
         return chat_loop(model, path, [], chat)?
     }
+    let .Some(saved) = move read_transcript(path)? else { return 2 }
+    let chosen = if explicit { model.clone() } else { saved.model.clone() }
+    chat_loop(chosen, path, move saved.turns, chat)?
+}
+
+priv fn read_branch(dir: str) -> Option<Transcript> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(dir)? { std.sys.Stdio.eprintln("cib: session directory not found"); return .None }
+    let info = std.sys.Fs.lstat(dir)?
+    if !(info.kind is .Dir) || (info.mode & 63) != 0 {
+        std.sys.Stdio.eprintln("cib: fork requires a private session directory, not a symlink")
+        return .None
+    }
+    let path = "$dir/cib-history.json"
+    if !std.sys.Fs.exists(path)? { std.sys.Stdio.eprintln("cib: no Blood history in session directory"); return .None }
+    let .Some(lock) = std.sys.Fs.try_lock_path("$dir/.cib.lock")? else {
+        std.sys.Stdio.eprintln("cib: session is already open")
+        return .None
+    }
+    defer std.sys.Fs.Lock.release(move lock)
+    read_transcript(path)?
+}
+
+priv fn read_transcript(path: str) -> Option<Transcript> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let data = codex_utils_path.read_bounded_nofollow(path, 33554432)?
     let saved = std.json.decode_bytes<Transcript>(data.view_of()) catch {
-        _ => { std.sys.Stdio.eprintln("cib: invalid transcript, original left intact"); return 2 }
+        _ => { std.sys.Stdio.eprintln("cib: invalid transcript, original left intact"); return .None }
     }
     if saved.version != 1 || saved.model.is_empty() || saved.turns.len() % 2 != 0 {
         std.sys.Stdio.eprintln("cib: unsupported or incomplete transcript")
-        return 2
+        return .None
     }
     for n in 0..saved.turns.len() {
         let role = if n % 2 == 0 { "user" } else { "assistant" }
-        if saved.turns[n].role != role { std.sys.Stdio.eprintln("cib: unexpected saved role"); return 2 }
+        if saved.turns[n].role != role { std.sys.Stdio.eprintln("cib: unexpected saved role"); return .None }
     }
-    let chosen = if explicit { model.clone() } else { saved.model.clone() }
-    chat_loop(chosen, path, move saved.turns, chat)?
+    .Some(move saved)
 }
 
 priv fn save_history(model: str, path: str, mut history: Vec<Turn>) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
