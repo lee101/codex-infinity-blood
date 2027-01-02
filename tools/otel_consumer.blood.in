@@ -1,0 +1,506 @@
+namespace consumer
+
+priv fn encode<T: std.Json>(value: T) -> str { std.json.encode(value) }
+
+priv fn parse_auth_mode(s: str) -> Option<codex_protocol.AuthMode> {
+    match s {
+        "api_key" => .Some(.ApiKey),
+        "chatgpt" => .Some(.Chatgpt),
+        "chatgpt_auth_tokens" => .Some(.ChatgptAuthTokens),
+        "headers" => .Some(.Headers),
+        "agent_identity" => .Some(.AgentIdentity),
+        "personal_access_token" => .Some(.PersonalAccessToken),
+        "bedrock_api_key" => .Some(.BedrockApiKey),
+        "bedrock_access_keys" => .Some(.BedrockAccessKeys),
+        _ => .None,
+    }
+}
+
+priv fn parse_io_kind(s: str) -> codex_otel.SecureIoErrorKind {
+    match s {
+        "permission_denied" => .PermissionDenied,
+        "not_connected" => .NotConnected,
+        "would_block" => .WouldBlock,
+        "unsupported" => .Unsupported,
+        "timed_out" => .TimedOut,
+        _ => .Other,
+    }
+}
+
+priv fn summary_json(s: codex_otel.RuntimeMetricsSummary) -> str {
+    "{\"api_calls\":[${s.api_calls.count},${s.api_calls.duration_ms}],\"iapi_tbt_ms\":${encode(s.responses_api_engine_iapi_tbt_ms)},\"iapi_ttft_ms\":${s.responses_api_engine_iapi_ttft_ms},\"inference_ms\":${s.responses_api_inference_time_ms},\"overhead_ms\":${s.responses_api_overhead_ms},\"streaming_events\":[${s.streaming_events.count},${s.streaming_events.duration_ms}],\"svc_tbt_ms\":${encode(s.responses_api_engine_service_tbt_ms)},\"svc_ttft_ms\":${s.responses_api_engine_service_ttft_ms},\"tool_calls\":[${s.tool_calls.count},${s.tool_calls.duration_ms}],\"turn_ttfm_ms\":${s.turn_ttfm_ms},\"turn_ttft_ms\":${s.turn_ttft_ms},\"websocket_calls\":[${s.websocket_calls.count},${s.websocket_calls.duration_ms}],\"websocket_events\":[${s.websocket_events.count},${s.websocket_events.duration_ms}]}"
+}
+
+priv fn exported_metric_names(exporter: codex_otel.InMemoryMetricExporter) -> Vec<str> {
+    let raw = Vec.new<str>()
+    for rm in exporter.get_finished_metrics() {
+        for sm in rm.scope_metrics {
+            for m in sm.metrics {
+                raw.push(m.name.clone())
+            }
+        }
+    }
+    raw.sort_by { a, b => a.cmp(b) }
+    let dedup = Vec.with_capacity<str>(raw.len())
+    for name in raw {
+        if dedup.is_empty() || dedup[dedup.len() - 1u64] != name {
+            dedup.push(name.clone())
+        }
+    }
+    move dedup
+}
+
+priv fn test_otel_settings() -> codex_otel.OtelSettings {
+    codex_otel.OtelSettings.default_with_factory(
+        codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault),
+        "test",
+        "codex-test",
+        "0.1.0",
+    )
+}
+
+@derive(std.Json)
+priv struct SessionTagInput {
+    auth_mode: Option<str>
+    session_source: str
+    originator: str
+    service_name: Option<str>
+    model: str
+    app_version: str
+}
+
+@derive(std.Json)
+priv struct MetricsOpInput {
+    kind: str
+    name: str
+    val: i64
+    tags: Vec<Vec<str>>
+    with_reader: bool
+    is_statsig: bool
+    consent: Option<bool>
+}
+
+@derive(std.Json)
+priv struct BufferedInput {
+    count_name: Option<str>
+    dur_name: str
+    tags: Vec<Vec<str>>
+}
+
+@derive(std.Json)
+priv struct CallbackInput {
+    initial_tp: str
+    initial_ts: Option<str>
+    callback_tp: str
+}
+
+@derive(std.Json)
+priv struct W3cInput {
+    tp: Option<str>
+    ts: Option<str>
+}
+
+@derive(std.Json)
+priv struct MemberInput {
+    member_key: str
+    pairs: Vec<Vec<str>>
+}
+
+@derive(std.Json)
+priv struct EntriesItem {
+    key: str
+    pairs: Vec<Vec<str>>
+}
+
+priv fn run(op: str, data: str, global_buf: codex_otel.BufferedMetrics) -> str needs { std.sys.Clock, std.sys.Env } fails { std.json.Bad, std.NotFound } {
+    match op {
+        "bounded_originator" => {
+            let input = std.json.decode<str>(data)?
+            encode(codex_otel.bounded_originator_tag_value(input))
+        },
+        "bounded_sku" => {
+            let input = std.json.decode<Option<str>>(data)?
+            encode(codex_otel.bounded_product_sku(input))
+        },
+        "sanitize_tag" => {
+            let input = std.json.decode<str>(data)?
+            encode(codex_otel.sanitize_metric_tag_value(input))
+        },
+        "auth_mode" => {
+            let input = std.json.decode<str>(data)?
+            let .Some(mode) = parse_auth_mode(input) else { return "!" }
+            encode(std.text.show(codex_otel.TelemetryAuthMode.from_auth_mode(mode)))
+        },
+        "decision_source" => {
+            let input = std.json.decode<str>(data)?
+            let src: codex_otel.ToolDecisionSource = match input {
+                "automated_reviewer" => .AutomatedReviewer,
+                "config" => .Config,
+                "user" => .User,
+                _ => return "!",
+            }
+            "[${encode(std.text.show(src))},${encode(src)}]"
+        },
+        "session_tags" => {
+            let arr = std.json.Value.parse(data)?
+            let auth_mode: Option<str> = match (try arr.at(0u64)) {
+                .Ok(v) => v.as_str(),
+                .Err(_) => .None,
+            }
+            let session_source = (try arr.at(1u64))?.as_str() ?? ""
+            let originator = (try arr.at(2u64))?.as_str() ?? ""
+            let service_name: Option<str> = match (try arr.at(3u64)) {
+                .Ok(v) => v.as_str(),
+                .Err(_) => .None,
+            }
+            let model = (try arr.at(4u64))?.as_str() ?? ""
+            let app_version = (try arr.at(5u64))?.as_str() ?? ""
+            let res = try codex_otel.SessionMetricTagValues {
+                auth_mode,
+                session_source,
+                originator,
+                service_name,
+                model,
+                app_version,
+            }.into_tags()
+            match res {
+                .Ok(tags) => {
+                    let out = "["
+                    for i in 0u64..tags.len() {
+                        if i > 0u64 { out.push(",") }
+                        let (k, v) = tags[i]
+                        out.push("[${encode(k)},${encode(v)}]")
+                    }
+                    out.push("]")
+                    move out
+                },
+                .Err(_) => "!",
+            }
+        },
+        "validate_span_attrs" => {
+            let pairs = std.json.decode<Vec<Vec<str>>>(data)?
+            let map = Map.new<str, str>()
+            for p in pairs {
+                if p.len() == 2u64 { map.insert(p[0].clone(), p[1].clone()) }
+            }
+            match try codex_otel.validate_span_attributes(map) {
+                .Ok(_) => "true",
+                .Err(_) => "!",
+            }
+        },
+        "validate_resource_attrs" => {
+            let pairs = std.json.decode<Vec<Vec<str>>>(data)?
+            let map = Map.new<str, str>()
+            for p in pairs {
+                if p.len() == 2u64 { map.insert(p[0].clone(), p[1].clone()) }
+            }
+            match try codex_otel.validate_resource_attributes(map) {
+                .Ok(_) => "true",
+                .Err(_) => "!",
+            }
+        },
+        "validate_tracestate_member" => {
+            let arr = std.json.Value.parse(data)?
+            let member_key = match (try arr.at(0u64)) {
+                .Ok(v) => v.as_str() ?? "",
+                .Err(_) => return "!",
+            }
+            let pairs_val = match (try arr.at(1u64)) {
+                .Ok(v) => v,
+                .Err(_) => return "!",
+            }
+            let pairs = std.json.decode<Vec<Vec<str>>>(pairs_val.encode())?
+            let fields = Map.new<str, str>()
+            for p in pairs {
+                if p.len() == 2u64 { fields.insert(p[0].clone(), p[1].clone()) }
+            }
+            match try codex_otel.validate_tracestate_member(member_key, fields) {
+                .Ok(_) => "true",
+                .Err(_) => "!",
+            }
+        },
+        "validate_tracestate_entries" => {
+            let arr = std.json.Value.parse(data)?
+            let entries = Map.new<str, Map<str, str>>()
+            let n = arr.len()
+            for i in 0u64..n {
+                let item = match (try arr.at(i)) { .Ok(v) => v, .Err(_) => return "!" }
+                let k = match (try item.at(0u64)) { .Ok(v) => v.as_str() ?? "", .Err(_) => return "!" }
+                let pv = match (try item.at(1u64)) { .Ok(v) => v, .Err(_) => return "!" }
+                let pairs = std.json.decode<Vec<Vec<str>>>(pv.encode())?
+                let fields = Map.new<str, str>()
+                for p in pairs {
+                    if p.len() == 2u64 { fields.insert(p[0].clone(), p[1].clone()) }
+                }
+                entries.insert(move k, move fields)
+            }
+            match try codex_otel.validate_tracestate_entries(entries) {
+                .Ok(_) => "true",
+                .Err(_) => "!",
+            }
+        },
+        "w3c_roundtrip" => {
+            let arr = std.json.Value.parse(data)?
+            let tp: Option<str> = match (try arr.at(0u64)) { .Ok(v) => v.as_str(), .Err(_) => .None }
+            let ts: Option<str> = match (try arr.at(1u64)) { .Ok(v) => v.as_str(), .Err(_) => .None }
+            let w3c = codex_protocol.W3cTraceContext { traceparent: move tp, tracestate: move ts }
+            let .Some(ctx) = codex_otel.context_from_w3c_trace_context(w3c) else { return "!" }
+            let .Some(out) = codex_otel.w3c_trace_context_from_context(ctx) else { return "!" }
+            "{\"traceparent\":${encode(out.traceparent)},\"tracestate\":${encode(out.tracestate)}}"
+        },
+        "callback_parent" => {
+            let arr = std.json.Value.parse(data)?
+            let initial_tp = match (try arr.at(0u64)) { .Ok(v) => v.as_str() ?? "", .Err(_) => return "!" }
+            let initial_ts: Option<str> = match (try arr.at(1u64)) { .Ok(v) => v.as_str(), .Err(_) => .None }
+            let callback_tp = match (try arr.at(2u64)) { .Ok(v) => v.as_str() ?? "", .Err(_) => return "!" }
+            let .Some(ctx) = codex_otel.context_from_trace_headers(.Some(initial_tp), initial_ts) else { return "!" }
+            let .Some(link) = codex_otel.SpanLink.from_span_context(ctx.span_context) else { return "!" }
+            let .Some(verified) = link.verified_callback_parent(callback_tp) else { return "!" }
+            let sc = verified.span_context
+            "{\"flags\":${sc.trace_flags},\"is_remote\":${encode(sc.is_remote)},\"span_id\":${encode(sc.span_id)},\"trace_id\":${encode(sc.trace_id)}}"
+        },
+        "auth_originator" => {
+            let name = std.json.decode<str>(data)?
+            encode(codex_otel.AuthStorageOriginator.from_client_name(name).as_str())
+        },
+        "secure_error_kind" => {
+            let kind = std.json.decode<str>(data)?
+            encode(codex_otel.secure_error_kind(parse_io_kind(kind)))
+        },
+        "metrics_op" => {
+            let arr = std.json.Value.parse(data)?
+            let kind = match (try arr.at(0u64)) { .Ok(v) => v.as_str() ?? "", .Err(_) => return "!" }
+            let name = match (try arr.at(1u64)) { .Ok(v) => v.as_str() ?? "", .Err(_) => return "!" }
+            let val = match (try arr.at(2u64)) { .Ok(v) => v.as_i64() ?? 0i64, .Err(_) => return "!" }
+            let tags_val = match (try arr.at(3u64)) { .Ok(v) => v, .Err(_) => return "!" }
+            let with_reader = match (try arr.at(4u64)) { .Ok(v) => v.as_bool() ?? false, .Err(_) => return "!" }
+            let is_statsig = match (try arr.at(5u64)) { .Ok(v) => v.as_bool() ?? false, .Err(_) => return "!" }
+            let consent: Option<bool> = match (try arr.at(6u64)) { .Ok(v) => v.as_bool(), .Err(_) => .None }
+            let pairs = std.json.decode<Vec<Vec<str>>>(tags_val.encode())?
+            let tags = Vec.with_capacity<(str, str)>(pairs.len())
+            for p in pairs {
+                if p.len() == 2u64 { tags.push((p[0].clone(), p[1].clone())) }
+            }
+            let exporter = codex_otel.InMemoryMetricExporter.default()
+            defer codex_otel.InMemoryMetricExporter.close(move exporter)
+            let cfg = if is_statsig {
+                let c = codex_otel.MetricsConfig.otlp("test", "codex-cli", "0.1.0", .Statsig)
+                c.debug_assertions = true
+                move c
+            } else {
+                codex_otel.MetricsConfig.in_memory("test", "codex-cli", "0.1.0", exporter.share())
+            }
+            if with_reader { cfg = cfg.with_runtime_reader() }
+            let client = codex_otel.MetricsClient.new(move cfg) catch { _ => return "!" }
+            defer codex_otel.MetricsClient.close(move client)
+            let ok = match kind {
+                "counter" => (try client.counter(name, val, tags.view_of())) is .Ok(_),
+                "counter_consent" => (try client.counter_with_analytics_consent(name, val, tags.view_of(), consent ?? true)) is .Ok(_),
+                "histogram" => (try client.histogram(name, val, tags.view_of())) is .Ok(_),
+                "gauge" => (try client.gauge(name, val, tags.view_of())) is .Ok(_),
+                "duration_ms" => {
+                    let ms = if val < 0i64 { 0i64 } else { val }
+                    (try client.record_duration(name, std.time.millis(ms), tags.view_of())) is .Ok(_)
+                },
+                "snapshot" => (try client.snapshot()) is .Ok(_),
+                _ => false,
+            }
+            if !ok { return "!" }
+            client.shutdown() catch { _ => return "!" }
+            encode(exported_metric_names(exporter))
+        },
+        "buffered_validate" => {
+            let arr = std.json.Value.parse(data)?
+            let count_name: Option<str> = match (try arr.at(0u64)) { .Ok(v) => v.as_str(), .Err(_) => .None }
+            let dur_name = match (try arr.at(1u64)) { .Ok(v) => v.as_str() ?? "", .Err(_) => return "!" }
+            let tags_val = match (try arr.at(2u64)) { .Ok(v) => v, .Err(_) => return "!" }
+            let pairs = std.json.decode<Vec<Vec<str>>>(tags_val.encode())?
+            let tags = Vec.with_capacity<(str, str)>(pairs.len())
+            for p in pairs {
+                if p.len() == 2u64 { tags.push((p[0].clone(), p[1].clone())) }
+            }
+            let ok = match count_name {
+                .Some(cn) => (try global_buf.record_operation(cn, dur_name, std.time.millis(5i64), tags.view_of())) is .Ok(_),
+                .None => (try global_buf.record_duration(dur_name, std.time.millis(5i64), tags.view_of())) is .Ok(_),
+            }
+            if ok { "true" } else { "!" }
+        },
+        "session_runtime" => {
+            let scenario = std.json.decode<str>(data)?
+            let exporter = codex_otel.InMemoryMetricExporter.default()
+            defer codex_otel.InMemoryMetricExporter.close(move exporter)
+            let cfg = codex_otel.MetricsConfig.in_memory("test", "codex-cli", "0.1.0", exporter.share())
+                .with_runtime_reader()
+            let metrics = codex_otel.MetricsClient.new(move cfg) catch { _ => return "!" }
+            let tid = codex_protocol.ThreadId.from_u128(0u64, 1u64)
+            let child = codex_protocol.ThreadId.from_u128(0u64, 2u64)
+            let root_sid = codex_protocol.SessionId.from_thread(tid)
+            let tel = codex_otel.SessionTelemetry.new(
+                tid,
+                "gpt-5.1",
+                "gpt-5.1",
+                .Some("acct-1"),
+                .None,
+                .Some(.Chatgpt),
+                "codex_cli_rs",
+                false,
+                "xterm",
+                .Cli,
+            ).with_metrics(move metrics)
+                .with_product_sku(.Some("codex"))
+            defer codex_otel.SessionTelemetry.close(move tel)
+
+            match scenario {
+                "api_and_tools" => {
+                    tel.record_api_request(
+                        1u64,
+                        .Some(200u16),
+                        .None,
+                        std.time.millis(120i64),
+                        true,
+                        .Some("authorization"),
+                        false,
+                        .None,
+                        .None,
+                        "/responses",
+                        .None,
+                        .None,
+                        .None,
+                        .None,
+                        .None,
+                    )
+                    tel.tool_result_with_tags(
+                        codex_protocol.ToolName.plain("shell"),
+                        "c1",
+                        "{}",
+                        std.time.millis(35i64),
+                        true,
+                        "ok",
+                        [],
+                        [],
+                    )
+                    tel.record_turn_ttft(std.time.millis(80i64))
+                },
+                "ws_timing" => {
+                    tel.record_websocket_request(std.time.millis(90i64), .None, true, .None)
+                    tel.record_websocket_text_event(
+                        r#"{"type":"responsesapi.websocket_timing","timing_metrics":{"responses_duration_excl_engine_and_client_tool_time_ms":42.4,"engine_service_total_ms":300,"engine_iapi_ttft_total_ms":110,"engine_service_ttft_total_ms":120,"engine_iapi_tbt_across_engine_calls_ms":12.5,"engine_service_tbt_across_engine_calls_ms":15.25}}"#,
+                        .None,
+                        std.time.millis(10i64),
+                    )
+                    tel.record_websocket_text_event("not-json", .None, std.time.millis(5i64))
+                },
+                "turn_cost_valid" => {
+                    tel.record_turn_cost("t1", "1.25", false, .Some("fast"), .Some("high"))
+                    tel.record_turn_cost("t2", "0.0000015", true, .None, .None)
+                },
+                "turn_cost_invalid" => {
+                    tel.record_turn_cost("t1", "-1.0", false, .None, .None)
+                    tel.record_turn_cost("t2", "abc", false, .None, .None)
+                },
+                "subagent_lifecycle" => {
+                    tel.record_multi_agent_spawned(root_sid, "t1", child)
+                    tel.record_multi_agent_turn_lifecycle(
+                        "t2",
+                        "child",
+                        .Interrupted {
+                            reason: .BudgetLimited,
+                            error: .Some(.ContextWindowExceeded),
+                        },
+                    )
+                    tel.record_multi_agent_stop_accepted(
+                        root_sid,
+                        child,
+                        "call-9",
+                        .Interrupt,
+                        .Some(.Running),
+                    )
+                },
+                "sse_failed" => {
+                    tel.sse_event_failed(.Some("response.failed"), std.time.millis(22i64), "boom")
+                },
+                _ => return "!",
+            }
+
+            let sum_str = match tel.runtime_metrics_summary() {
+                .Some(s) => summary_json(s),
+                .None => "null",
+            }
+            tel.shutdown_metrics() catch { _ => return "!" }
+            "{\"metrics\":${encode(exported_metric_names(exporter))},\"summary\":${sum_str}}"
+        },
+        "provider_scope" => {
+            let mode = std.json.decode<str>(data)?
+            let settings = test_otel_settings()
+            defer codex_otel.OtelSettings.close(move settings)
+            let grpc = codex_otel.OtelExporter.OtlpGrpc {
+                endpoint: "http://127.0.0.1:4317",
+                headers: Map.new<str, str>(),
+                tls: .None,
+            }
+            let res: Result<Option<codex_otel.OtelProvider>, codex_otel.OtelError> = match mode {
+                "all_none" => try codex_otel.OtelProvider.try_new(settings),
+                "traces_reject_metrics" => {
+                    settings.metrics_exporter = .Statsig
+                    try codex_otel.OtelProvider.try_new_http_traces(settings)
+                },
+                "metrics_reject_traces" => {
+                    settings.trace_exporter = .Statsig
+                    try codex_otel.OtelProvider.try_new_http_metrics(settings)
+                },
+                "traces_reject_grpc" => {
+                    settings.trace_exporter = grpc
+                    try codex_otel.OtelProvider.try_new_http_traces(settings)
+                },
+                "metrics_reject_grpc" => {
+                    settings.metrics_exporter = grpc
+                    try codex_otel.OtelProvider.try_new_http_metrics(settings)
+                },
+                "blocking_statsig_debug" => {
+                    let svc = codex_otel.BlockingHttpService {
+                        environment: "test",
+                        name: "codex-host",
+                        version: "0.1.0",
+                    }
+                    try svc.metrics(.Statsig, true)
+                },
+                _ => return "!",
+            }
+            match move res {
+                .Ok(.Some(p)) => { codex_otel.OtelProvider.close(move p); "true" },
+                .Ok(.None) => "false",
+                .Err(_) => "!",
+            }
+        },
+        "buckets_info" => {
+            let kind = std.json.decode<str>(data)?
+            let slice = match kind {
+                "additional_context" => codex_otel.additional_context_value_bytes_buckets(),
+                "tool_registrations" => codex_otel.tool_registrations_metric_buckets(),
+                "thread_tools" => codex_otel.thread_tools_metric_buckets(),
+                "thread_skills_count" => codex_otel.thread_skills_count_metric_buckets(),
+                _ => return "!",
+            }
+            let first = if slice.is_empty() { 0i64 } else { std.f64.round(slice[0]).to_i64() }
+            let last = if slice.is_empty() { 0i64 } else { std.f64.round(slice[slice.len() - 1u64]).to_i64() }
+            let mid = if slice.is_empty() { 0i64 } else { std.f64.round(slice[slice.len() / 2u64]).to_i64() }
+            "[${slice.len()},${first},${mid},${last}]"
+        },
+        _ => "!",
+    }
+}
+
+pub fn main() -> ()
+    needs { std.sys.Stdio, std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Dns, std.sys.Random, std.sys.Env, std.sys.Process, std.sys.TlsRoots }
+    fails { std.sys.IoError, std.Malformed }
+{
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    let global_buf = codex_otel.BufferedMetrics.new()
+    defer codex_otel.BufferedMetrics.close(move global_buf)
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let out = run(pair.before, pair.after, global_buf) catch { _ => "!" }
+        std.sys.Stdio.write_out(out)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

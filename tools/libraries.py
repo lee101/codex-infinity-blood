@@ -25,6 +25,12 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-prompts",
+    "codex-utils-cli",
+    "codex-otel",
+    "codex-secrets",
+    "codex-worktree",
+    "codex-skills",
     "codex-api",
     "codex-network-proxy",
     "codex-shell-command",
@@ -125,6 +131,7 @@ EXPECTED = {
     "codex-utils-home-dir",
     "codex-utils-absolute-path",
     "codex-utils-redacted-string",
+    "codex-utils-template",
 }
 
 
@@ -218,7 +225,7 @@ def libraries(root, compiler):
                 manifest += f'        Dep {{ name: "{dep}", caps: {caps_for(dep)}{native} }}\n'
             if ns == "codex_utils_image":
                 manifest += '        Dep { name: "image", source: .Blood }\n'
-            if ns in {"codex_websocket_client", "codex_tcp_tunnel", "codex_responses_api_proxy", "codex_api"}:
+            if ns in {"codex_websocket_client", "codex_tcp_tunnel", "codex_responses_api_proxy", "codex_api", "codex_otel"}:
                 manifest += "".join(line for line in HTTP_MANIFEST.splitlines(keepends=True) if "Dep {" in line)
             manifest += "    ]\n"
         if ns in ("codex_utils_critical_path", "codex_diagnostics", "codex_turn_milestones"):
@@ -229,6 +236,8 @@ def libraries(root, compiler):
             manifest += "    test_caps: [.Env]\n"
         if ns == "codex_shell_command":
             manifest += "    test_caps: [.Env, .Fs]\n"
+        if ns == "codex_worktree":
+            manifest += "    test_caps: [.Stdio]\n"
         if ns == "codex_response_debug_context":
             if deps:
                 raise ValueError("Unexpected response context dependencies")
@@ -239,6 +248,10 @@ def libraries(root, compiler):
 
 
 def caps_for(namespace):
+    if namespace == "codex_utils_cli":
+        return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]"
+    if namespace in {"codex_prompts", "codex_otel", "codex_secrets", "codex_worktree", "codex_skills"}:
+        return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]"
     if namespace == "codex_api":
         return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]"
     if namespace == "codex_network_proxy":

@@ -15,9 +15,11 @@ Open-source native Blood library port of Rust [`codex-agent-message-board-host`]
 
 ## Check & Test
 
+Standalone workspace included (`workspace.blood`); run directly from this repository:
+
 ```sh
 blood check
-blood test
+blood test codex_agent_message_board_host
 ```
 
 ## License

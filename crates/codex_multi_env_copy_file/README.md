@@ -15,9 +15,11 @@ Open-source native Blood library port of Rust [`codex-multi-env-copy-file`](http
 
 ## Check & Test
 
+Standalone workspace included (`workspace.blood`); run directly from this repository:
+
 ```sh
 blood check
-blood test
+blood test codex_multi_env_copy_file
 ```
 
 ## License

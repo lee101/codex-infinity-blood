@@ -1,0 +1,9 @@
+Package {
+    name: "codex_utils_cli"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_protocol", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_shell_command", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+}

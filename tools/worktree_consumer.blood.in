@@ -1,0 +1,235 @@
+namespace consumer
+
+priv fn parse_desktop_map(val: std.json.Value) -> Option<Map<str, std.json.Value>> {
+    let .Object { keys, values } = val else { return .None }
+    let m = Map.new<str, std.json.Value>()
+    for i in 0..keys.len() {
+        m.insert(keys[i].clone(), values[i].clone())
+    }
+    .Some(move m)
+}
+
+priv fn field_str(v: std.json.Value, key: str) -> str {
+    let f = v.get(key) catch { _ => .Null }
+    match f.as_str() {
+        .Some(s) => s.clone(),
+        .None => "",
+    }
+}
+
+priv fn field_opt_str(v: std.json.Value, key: str) -> Option<str> {
+    let f = v.get(key) catch { _ => .Null }
+    match f.as_str() {
+        .Some(s) => .Some(s.clone()),
+        .None => .None,
+    }
+}
+
+priv fn settings_json(res: Result<codex_worktree.WorktreeSettings, codex_worktree.WorktreeError>) -> str {
+    match res {
+        .Ok(s) => "{\"autoCleanup\":${std.json.encode(s.auto_cleanup_enabled)},\"keepCount\":${s.keep_count},\"ok\":true,\"root\":${std.json.encode(s.root)}}",
+        .Err(_) => "{\"ok\":false}",
+    }
+}
+
+priv fn strip_pfx(path: str, prefix: str) -> Option<str> {
+    let p = prefix.clone()
+    while p.len() > 1 && p.byte(p.len() - 1) == 47 { p = p[0..p.len() - 1].clone() }
+    if path == p { return .Some("") }
+    if path.starts_with(p) && path.len() > p.len() && path.byte(p.len()) == 47 {
+        return .Some(path[p.len() + 1..path.len()].clone())
+    }
+    .None
+}
+
+priv fn normalize_worktree(wt: codex_worktree.ManagedWorktree, wt_root: str) -> str {
+    let bucket_ok = match strip_pfx(wt.root, wt_root) {
+        .Some(rel) => {
+            let parts = Vec.new<str>()
+            for part in rel.split("/") {
+                if !part.is_empty() { parts.push(part.clone()) }
+            }
+            if parts.len() >= 1 && parts[0].len() == 4 {
+                let ok = true
+                for i in 0..4u64 {
+                    let b = parts[0].byte(i)
+                    let hex = (b >= 48 && b <= 57) || (b >= 65 && b <= 70) || (b >= 97 && b <= 102)
+                    if !hex { ok = false }
+                }
+                ok
+            } else { false }
+        },
+        .None => false,
+    }
+    let repo_name = std.path.file_name(wt.root) catch { _ => "" }
+    let cwd_rel = strip_pfx(wt.cwd, wt.root) ?? "OUTSIDE"
+    let src_root_name = std.path.file_name(wt.source_root) catch { _ => "" }
+    let wire_val = std.json.Value.parse(std.json.encode(wt)) catch { _ => .Null }
+    let wire_keys = Vec.new<str>()
+    if wire_val is .Object { keys, .. } {
+        for i in 0..keys.len() { wire_keys.push(keys[i].clone()) }
+    }
+    wire_keys.sort()
+    let branch_json = match wt.branch {
+        .Some(b) => std.json.encode(b),
+        .None => "null",
+    }
+    let keys_json = std.json.encode(wire_keys)
+    "{\"branch\":$branch_json,\"bucketOk\":${std.json.encode(bucket_ok)},\"cwdRel\":${std.json.encode(cwd_rel)},\"headShaLen\":${wt.head_sha.len()},\"repoName\":${std.json.encode(repo_name)},\"sourceRootName\":${std.json.encode(src_root_name)},\"wireKeys\":$keys_json}"
+}
+
+priv fn run_git_path(cwd: str, arg: str) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command("git")
+    std.sys.in_dir(mut cmd, cwd.clone())
+    std.sys.arg(mut cmd, "rev-parse")
+    std.sys.arg(mut cmd, "--git-path")
+    std.sys.arg(mut cmd, arg.clone())
+    cmd.stdout = .Capture
+    cmd.stderr = .Capture
+    let out = std.sys.run_bytes(cmd, 1_048_576) catch { _ => { return "" } }
+    let s = std.text.from_utf8_slice(out.stdout) catch { _ => "" }
+    s.trim().clone()
+}
+
+priv fn handle(op: str, data: std.json.Value) -> str
+    needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Random }
+{
+    if op == "settings_desktop" {
+        let home = field_str(data, "home")
+        let desktop = parse_desktop_map(data.get("desktop") catch { _ => .Null })
+        return settings_json(try codex_worktree.WorktreeSettings.from_desktop_config(home, desktop))
+    }
+    if op == "settings_cli" {
+        let home = field_str(data, "home")
+        let desktop = parse_desktop_map(data.get("desktop") catch { _ => .Null })
+        return settings_json(try codex_worktree.WorktreeSettings.for_cli(home, desktop))
+    }
+    if op == "default_base" {
+        let cwd = field_str(data, "cwd")
+        return match try codex_worktree.default_worktree_base(cwd) {
+            .Ok(b) => "{\"base\":${std.json.encode(b)},\"ok\":true}",
+            .Err(_) => "{\"ok\":false}",
+        }
+    }
+    if op == "lifecycle" {
+        let wt_root = field_str(data, "wt_root")
+        let source_cwd = field_str(data, "source_cwd")
+        let base = field_opt_str(data, "base")
+        let mgr = codex_worktree.WorktreeManager.new(codex_worktree.WorktreeSettings {
+            root: wt_root.clone(),
+            auto_cleanup_enabled: false,
+            keep_count: 15,
+        })
+        let created = match try mgr.create(codex_worktree.CreateWorktree {
+            source_cwd: source_cwd.clone(),
+            base: move base,
+        }) {
+            .Ok(wt) => move wt,
+            .Err(_) => { return "{\"createOk\":false}" },
+        }
+        let listed = mgr.list(source_cwd) catch { _ => Vec.new<codex_worktree.ManagedWorktree>() }
+        let listed_matches = !listed.is_empty() && listed[0] == created
+        let owner0: Option<str> = mgr.owner(created.root) catch { _ => .None }
+        let bind1 = (try mgr.bind_thread(created.root, "thread-1")) is .Ok(_)
+        let bind1_again = (try mgr.bind_thread(created.root, "thread-1")) is .Ok(_)
+        let owner1: Option<str> = mgr.owner(created.root) catch { _ => .None }
+        let bind2 = (try mgr.bind_thread(created.root, "thread-2")) is .Ok(_)
+        let bind_empty = (try mgr.bind_thread(created.root, "")) is .Ok(_)
+        let rm_self = (try mgr.remove(created.cwd, created.root)) is .Ok(_)
+
+        let ignored_refused = match field_opt_str(data, "ignored_file") {
+            .Some(ign) => {
+                let p = std.path.join(created.root, ign)
+                std.sys.Fs.write(p, std.bytes.of_str("ignored\n")) catch { _ => {} }
+                let r = (try mgr.remove(source_cwd, created.root)) is .Ok(_)
+                std.sys.Fs.remove(p) catch { _ => {} }
+                !r
+            },
+            .None => true,
+        }
+        let rm_ok = (try mgr.remove(source_cwd, created.root)) is .Ok(_)
+        let listed_after = match try mgr.list(source_cwd) {
+            .Ok(v) => v.len(),
+            .Err(_) => 99u64,
+        }
+        let o0 = match owner0 { .Some(s) => std.json.encode(s), .None => "null" }
+        let o1 = match owner1 { .Some(s) => std.json.encode(s), .None => "null" }
+        return "{\"bind1\":${std.json.encode(bind1)},\"bind1Again\":${std.json.encode(bind1_again)},\"bind2\":${std.json.encode(bind2)},\"bindEmpty\":${std.json.encode(bind_empty)},\"createOk\":true,\"created\":${normalize_worktree(created, wt_root)},\"ignoredRefused\":${std.json.encode(ignored_refused)},\"listedAfter\":$listed_after,\"listedLen\":${listed.len()},\"listedMatches\":${std.json.encode(listed_matches)},\"owner0\":$o0,\"owner1\":$o1,\"rmOk\":${std.json.encode(rm_ok)},\"rmSelf\":${std.json.encode(rm_self)}}"
+    }
+    if op == "create_err" {
+        let wt_root = field_str(data, "wt_root")
+        let source_cwd = field_str(data, "source_cwd")
+        let base = field_opt_str(data, "base")
+        let mgr = codex_worktree.WorktreeManager.new(codex_worktree.WorktreeSettings {
+            root: wt_root,
+            auto_cleanup_enabled: false,
+            keep_count: 15,
+        })
+        let ok = (try mgr.create(codex_worktree.CreateWorktree { source_cwd, base })) is .Ok(_)
+        return "{\"ok\":${std.json.encode(ok)}}"
+    }
+    if op == "owner_corrupt" {
+        let wt_root = field_str(data, "wt_root")
+        let source_cwd = field_str(data, "source_cwd")
+        let payload = field_str(data, "payload")
+        let mgr = codex_worktree.WorktreeManager.new(codex_worktree.WorktreeSettings {
+            root: wt_root,
+            auto_cleanup_enabled: false,
+            keep_count: 15,
+        })
+        let created = mgr.create(codex_worktree.CreateWorktree {
+            source_cwd: source_cwd.clone(),
+            base: .None,
+        }) catch { _ => { return "{\"ok\":false}" } }
+        let rel = run_git_path(created.root, "codex-thread.json")
+        let meta_path = std.path.join(created.root, rel)
+        std.sys.Fs.write(meta_path, std.bytes.of_str(payload)) catch { _ => {} }
+        let res = try mgr.owner(created.root)
+        std.sys.Fs.remove(meta_path) catch { _ => {} }
+        let _ = try mgr.remove(source_cwd, created.root)
+        return match res {
+            .Ok(v) => {
+                let ov = match v { .Some(s) => std.json.encode(s), .None => "null" }
+                "{\"ok\":true,\"owner\":$ov}"
+            },
+            .Err(_) => "{\"ok\":false}",
+        }
+    }
+    if op == "isolation" {
+        let wt_root = field_str(data, "wt_root")
+        let source_cwd = field_str(data, "source_cwd")
+        let marker_hook = field_str(data, "marker_hook")
+        let marker_fsm = field_str(data, "marker_fsm")
+        let marker_filt = field_str(data, "marker_filt")
+        let mgr = codex_worktree.WorktreeManager.new(codex_worktree.WorktreeSettings {
+            root: wt_root,
+            auto_cleanup_enabled: false,
+            keep_count: 15,
+        })
+        let created = mgr.create(codex_worktree.CreateWorktree {
+            source_cwd: source_cwd.clone(),
+            base: .None,
+        }) catch { _ => { return "{\"error\":true}" } }
+        let tracked = std.sys.Fs.read_text(std.path.join(created.root, "tracked.txt")) catch { _ => "" }
+        let _ = try mgr.remove(source_cwd, created.root)
+        let hook_ran = std.sys.Fs.exists(marker_hook) catch { _ => false }
+        let fsm_ran = std.sys.Fs.exists(marker_fsm) catch { _ => false }
+        let filt_ran = std.sys.Fs.exists(marker_filt) catch { _ => false }
+        return "{\"filtRan\":${std.json.encode(filt_ran)},\"fsmRan\":${std.json.encode(fsm_ran)},\"hookRan\":${std.json.encode(hook_ran)},\"tracked\":${std.json.encode(tracked)}}"
+    }
+    "{\"unknown\":true}"
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let raw = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        for line in std.text.lines(raw) {
+            let trimmed = line.trim()
+            if trimmed.is_empty() { continue }
+            let pair = std.text.split_once(trimmed, " ") catch { _ => { continue } }
+            let data = std.json.Value.parse(pair.after) catch { _ => .Null }
+            let out = handle(pair.before, data)
+            std.sys.Stdio.write_out(std.bytes.of_str("$out\n"))?
+        }
+    }
+}

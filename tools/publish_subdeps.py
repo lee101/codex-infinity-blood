@@ -53,14 +53,28 @@ def count_symbols(directory: Path) -> tuple[int, int, int, int]:
     return pub_types, pub_fns, tests, loc
 
 
+BLOOD_REGISTRY_DEPS = {"http", "image", "tls", "tls.io"}
+
+
+def format_dep_link(dep: str) -> str:
+    if dep in BLOOD_REGISTRY_DEPS:
+        return f"- `{dep}` (Blood registry package)"
+    return f"- `{dep}` (`https://github.com/{OWNER}/blood-{dep.replace('_', '-')}`)"
+
+
 def crate_readme(ns: str, cargo_name: str, is_binding: bool, info: dict, stats: tuple[int, int, int, int]) -> str:
     pub_types, pub_fns, tests, loc = stats
     deps_md = (
-        "\n".join(f"- `{d}` (`https://github.com/{OWNER}/blood-{d.replace('_', '-')}`)" for d in info["deps"])
+        "\n".join(format_dep_link(d) for d in info["deps"])
         if info["deps"]
         else "- None (pure Blood `std`)"
     )
     kind = "native FFI/ABI binding" if is_binding else "native Blood library"
+    workspace_note = (
+        "Standalone workspace included (`workspace.blood`); run directly from this repository:"
+        if not info["deps"]
+        else f"This crate depends on workspace/registry packages listed above; build and test inside [`codex-infinity-blood`](https://github.com/{OWNER}/codex-infinity-blood) (`blood test {ns}`):"
+    )
     return f"""# {ns} (`blood-{cargo_name}`)
 
 Open-source {kind} port of Rust [`{cargo_name}`]({UPSTREAM_URL}) from [Codex Infinity](https://github.com/{OWNER}/codex-infinity) to [Blood](https://github.com/anomalyco/blood) (`0.0.24`), maintained as part of [`codex-infinity-blood`](https://github.com/{OWNER}/codex-infinity-blood) and [`rust2blood`](https://github.com/{OWNER}/rust2blood).
@@ -78,9 +92,11 @@ Open-source {kind} port of Rust [`{cargo_name}`]({UPSTREAM_URL}) from [Codex Inf
 
 ## Check & Test
 
+{workspace_note}
+
 ```sh
 blood check
-blood test
+blood test {ns}
 ```
 
 ## License
@@ -209,6 +225,12 @@ def publish_one(rec: dict, existing: set[str], dry_run: bool) -> bool:
                 "tests.blood:generic-api-key:574\n"
                 "tests.blood:generic-api-key:575\n"
                 "tests.blood:generic-api-key:580\n"
+            )
+        if rec["namespace"] == "codex_secrets":
+            # False positives on synthetic `sk-1234...` / `alice:pw` redaction unit test fixtures
+            (stage / ".gitleaksignore").write_text(
+                "tests.blood:generic-api-key:217\n"
+                "tests.blood:curl-auth-user:223\n"
             )
         # Write standalone workspace.blood for zero-dep crates; for multi-dep crates keep package.blood clean
         if not rec["deps"]:

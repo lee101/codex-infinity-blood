@@ -34,16 +34,26 @@ def run_timed(cmd, cwd, env):
 
 
 def measure_with_rss(cmd, cwd, env):
+    # Measure exact child RSS via `/usr/bin/time -v` rather than `os.wait4`,
+    # which inherits the parent Python process's pre-exec RSS on Linux fork().
+    time_bin = shutil.which("time") or "/usr/bin/time"
+    use_gnu_time = Path(time_bin).exists() and sys.platform.startswith("linux")
+    full_cmd = [time_bin, "-v", *cmd] if use_gnu_time else cmd
     t0 = time.perf_counter_ns()
-    with subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
-        _, status, usage = os.wait4(proc.pid, 0)
+    with subprocess.Popen(full_cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+        out_b, err_b = proc.communicate()
         elapsed_ms = (time.perf_counter_ns() - t0) / 1e6
-        out = proc.stdout.read().decode(errors="replace").strip()
-        err = proc.stderr.read().decode(errors="replace").strip()
-        rc = os.waitstatus_to_exitcode(status)
+        rc = proc.returncode
+        out = out_b.decode(errors="replace").strip()
+        err = err_b.decode(errors="replace").strip()
         if rc != 0:
             raise RuntimeError(f"Command failed ({rc}): {cmd}\n{err}")
-    rss = usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+    rss = 0
+    if use_gnu_time:
+        for line in err.splitlines():
+            if "Maximum resident set size (kbytes):" in line:
+                rss = int(line.split(":")[-1].strip()) * 1024
+                break
     return {"ms": round(elapsed_ms, 3), "max_rss_bytes": rss, "stdout": out}
 
 
@@ -235,7 +245,7 @@ fn bench_features(iters: u64) -> u64 {
     let mut idx: u64 = 0;
     for i in 0..iters {
         idx = (((idx ^ i) & 0x0fffffffu64) * 2654435761u64 + 1013904223u64) & 0xffffffffu64;
-        let f = black_box(flags[((idx >> 24) % 8) as usize]);
+        let f = flags[((idx >> 24) % 8) as usize];
         if base.enabled(f) { total += 1; }
     }
     total

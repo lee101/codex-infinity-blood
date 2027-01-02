@@ -55,7 +55,25 @@ check:
 provider-info-parity:
 	python3 tools/provider_info_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
-.PHONY: features-parity file-system-parity history-parity audio-parity aws-auth-parity git-utils-parity agent-identity-parity workload-identity-parity codex-execpolicy-parity v8-poc-parity tcp-tunnel-parity responses-api-proxy-parity state-parity guardian-context-parity code-mode-protocol-parity shell-command-parity network-proxy-parity codex-api-parity
+.PHONY: features-parity file-system-parity history-parity audio-parity aws-auth-parity git-utils-parity agent-identity-parity workload-identity-parity codex-execpolicy-parity v8-poc-parity tcp-tunnel-parity responses-api-proxy-parity state-parity guardian-context-parity code-mode-protocol-parity shell-command-parity network-proxy-parity codex-api-parity secrets-parity worktree-parity skills-parity otel-parity prompts-parity utils-cli-parity
+prompts-parity:
+	python3 tools/prompts_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+utils-cli-parity:
+	python3 tools/utils_cli_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+otel-parity:
+	python3 tools/otel_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+secrets-parity:
+	python3 tools/secrets_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+worktree-parity:
+	python3 tools/worktree_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+skills-parity:
+	python3 tools/skills_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 codex-api-parity:
 	python3 tools/codex_api_parity.py "$(CODEX_RS)" "$(BLOOD)"
 

@@ -15,9 +15,11 @@ Open-source native Blood library port of Rust [`codex-collaboration-mode-templat
 
 ## Check & Test
 
+Standalone workspace included (`workspace.blood`); run directly from this repository:
+
 ```sh
 blood check
-blood test
+blood test codex_collaboration_mode_templates
 ```
 
 ## License

@@ -15,9 +15,11 @@ Open-source native FFI/ABI binding port of Rust [`codex-bwrap`](https://github.c
 
 ## Check & Test
 
+Standalone workspace included (`workspace.blood`); run directly from this repository:
+
 ```sh
 blood check
-blood test
+blood test codex_bwrap
 ```
 
 ## License

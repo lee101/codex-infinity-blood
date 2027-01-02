@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2027-01-02T10:54:45Z",
+  "timestamp_utc": "2027-01-02T11:09:42Z",
   "system": "Linux",
   "architecture": "x86_64",
   "blood": "blood 0.0.24 (store vintage #e480e909)",
@@ -19,69 +19,69 @@
     ]
   },
   "bench_runner_build_seconds": {
-    "blood": 6.158,
-    "rust": 6.593
+    "blood": 5.241,
+    "rust": 21.082
   },
   "bench_runner_binary_bytes": {
     "blood": 538968,
-    "rust": 1036456
+    "rust": 1036424
   },
   "cib_release_binary_bytes": 3729864,
   "cib_cli_cold_start": {
     "cib_version": {
-      "median_ms": 2.718
+      "median_ms": 6.399
     },
     "cib_tokens": {
-      "median_ms": 2.831
+      "median_ms": 5.775
     },
     "cib_fuzzy": {
-      "median_ms": 2.214
+      "median_ms": 5.543
     }
   },
   "microbenchmarks": {
     "fuzzy": {
       "iterations": 50000,
       "verified_checksum": -556250,
-      "blood_median_ms": 167.741,
-      "rust_median_ms": 84.851,
-      "speedup_rust_over_blood": 0.506,
-      "blood_wall_median_ms": 171.469,
-      "rust_wall_median_ms": 87.484,
-      "blood_max_rss_bytes": 15925248,
-      "rust_max_rss_bytes": 15925248
+      "blood_median_ms": 170.362,
+      "rust_median_ms": 93.45,
+      "speedup_rust_over_blood": 0.549,
+      "blood_wall_median_ms": 179.897,
+      "rust_wall_median_ms": 100.081,
+      "blood_max_rss_bytes": 1769472,
+      "rust_max_rss_bytes": 2359296
     },
     "features": {
       "iterations": 2000000,
       "verified_checksum": 1499657,
-      "blood_median_ms": 4.823,
-      "rust_median_ms": 53.437,
-      "speedup_rust_over_blood": 11.08,
-      "blood_wall_median_ms": 8.234,
-      "rust_wall_median_ms": 56.282,
-      "blood_max_rss_bytes": 15925248,
-      "rust_max_rss_bytes": 15925248
+      "blood_median_ms": 5.852,
+      "rust_median_ms": 61.798,
+      "speedup_rust_over_blood": 10.56,
+      "blood_wall_median_ms": 12.817,
+      "rust_wall_median_ms": 67.808,
+      "blood_max_rss_bytes": 1769472,
+      "rust_max_rss_bytes": 2359296
     },
     "truncate": {
       "iterations": 50000,
       "verified_checksum": 18000000,
-      "blood_median_ms": 385.481,
-      "rust_median_ms": 218.314,
-      "speedup_rust_over_blood": 0.566,
-      "blood_wall_median_ms": 388.478,
-      "rust_wall_median_ms": 221.539,
-      "blood_max_rss_bytes": 15925248,
-      "rust_max_rss_bytes": 15925248
+      "blood_median_ms": 493.704,
+      "rust_median_ms": 288.155,
+      "speedup_rust_over_blood": 0.584,
+      "blood_wall_median_ms": 501.681,
+      "rust_wall_median_ms": 294.188,
+      "blood_max_rss_bytes": 1769472,
+      "rust_max_rss_bytes": 2359296
     },
     "sigv4": {
       "iterations": 10000,
       "verified_checksum": 2380000,
-      "blood_median_ms": 166.976,
-      "rust_median_ms": 249.228,
-      "speedup_rust_over_blood": 1.493,
-      "blood_wall_median_ms": 169.847,
-      "rust_wall_median_ms": 252.388,
-      "blood_max_rss_bytes": 15925248,
-      "rust_max_rss_bytes": 15925248
+      "blood_median_ms": 164.321,
+      "rust_median_ms": 236.872,
+      "speedup_rust_over_blood": 1.442,
+      "blood_wall_median_ms": 172.274,
+      "rust_wall_median_ms": 243.936,
+      "blood_max_rss_bytes": 1769472,
+      "rust_max_rss_bytes": 2359296
     }
   }
 }

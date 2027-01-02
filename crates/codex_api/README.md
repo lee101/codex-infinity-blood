@@ -16,15 +16,17 @@ Open-source native Blood library port of Rust [`codex-api`](https://github.com/l
 - `codex_protocol` (`https://github.com/lee101/blood-codex-protocol`)
 - `codex_utils_string` (`https://github.com/lee101/blood-codex-utils-string`)
 - `codex_websocket_client` (`https://github.com/lee101/blood-codex-websocket-client`)
-- `http` (`https://github.com/lee101/blood-http`)
-- `tls` (`https://github.com/lee101/blood-tls`)
-- `tls.io` (`https://github.com/lee101/blood-tls.io`)
+- `http` (Blood registry package)
+- `tls` (Blood registry package)
+- `tls.io` (Blood registry package)
 
 ## Check & Test
 
+This crate depends on workspace/registry packages listed above; build and test inside [`codex-infinity-blood`](https://github.com/lee101/codex-infinity-blood) (`blood test codex_api`):
+
 ```sh
 blood check
-blood test
+blood test codex_api
 ```
 
 ## License

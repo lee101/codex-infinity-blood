@@ -15,9 +15,11 @@ Open-source native Blood library port of Rust [`codex-otel-trace-websocket`](htt
 
 ## Check & Test
 
+Standalone workspace included (`workspace.blood`); run directly from this repository:
+
 ```sh
 blood check
-blood test
+blood test codex_otel_trace_websocket
 ```
 
 ## License

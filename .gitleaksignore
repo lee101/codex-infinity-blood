@@ -5,3 +5,8 @@ crates/codex_network_proxy/tests.blood:generic-api-key:574
 crates/codex_network_proxy/tests.blood:generic-api-key:575
 crates/codex_network_proxy/tests.blood:generic-api-key:580
 tools/agent_identity_parity.py:private-key:12
+crates/codex_secrets/tests.blood:generic-api-key:217
+crates/codex_secrets/tests.blood:curl-auth-user:223
+tools/secrets_parity.py:aws-access-token:77
+tools/secrets_parity.py:curl-auth-user:115
+tools/secrets_parity.py:generic-api-key:134

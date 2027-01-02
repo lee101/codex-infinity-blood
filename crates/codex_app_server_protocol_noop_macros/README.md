@@ -15,9 +15,11 @@ Open-source native Blood library port of Rust [`codex-app-server-protocol-noop-m
 
 ## Check & Test
 
+Standalone workspace included (`workspace.blood`); run directly from this repository:
+
 ```sh
 blood check
-blood test
+blood test codex_app_server_protocol_noop_macros
 ```
 
 ## License

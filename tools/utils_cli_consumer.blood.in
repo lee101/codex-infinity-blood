@@ -1,0 +1,319 @@
+namespace consumer
+
+priv fn j_obj_get(v: std.json.Value, key: str) -> Option<view std.json.Value> from { v } {
+    if v is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys[i] == key { return .Some(values[i]) }
+        }
+    }
+    .None
+}
+
+priv fn j_str(v: std.json.Value) -> str {
+    if v is .Str { value } { value.clone() } else { "" }
+}
+
+priv fn j_opt_str(v: std.json.Value, key: str) -> Option<str> {
+    if j_obj_get(v, key) is .Some(val) {
+        if val is .Str { value } { return .Some(value.clone()) }
+    }
+    .None
+}
+
+priv fn j_bool(v: std.json.Value, key: str) -> bool {
+    if j_obj_get(v, key) is .Some(val) {
+        if val is .Bool { value } { return value }
+    }
+    false
+}
+
+priv fn j_opt_bool(v: std.json.Value, key: str) -> Option<bool> {
+    if j_obj_get(v, key) is .Some(val) {
+        if val is .Bool { value } { return .Some(value) }
+    }
+    .None
+}
+
+priv fn j_str_vec(v: std.json.Value) -> Vec<str> {
+    let out = Vec.new<str>()
+    if v is .List { items } {
+        for i in 0..items.len() {
+            if items[i] is .Str { value } { out.push(value.clone()) }
+        }
+    }
+    move out
+}
+
+priv fn j_field_str_vec(v: std.json.Value, key: str) -> Vec<str> {
+    if j_obj_get(v, key) is .Some(val) {
+        return j_str_vec(val)
+    }
+    Vec.new<str>()
+}
+
+priv fn parse_shared(v: std.json.Value) -> codex_utils_cli.SharedCliOptions {
+    let opts = codex_utils_cli.SharedCliOptions.default()
+    opts.images = j_field_str_vec(v, "images")
+    opts.model = j_opt_str(v, "model")
+    opts.oss = j_bool(v, "oss")
+    opts.oss_provider = j_opt_str(v, "oss_provider")
+    if j_opt_str(v, "config_profile_v2") is .Some(p) {
+        if (try codex_protocol.ProfileV2Name.parse(p)) is .Ok(prof) {
+            opts.config_profile_v2 = .Some(move prof)
+        }
+    }
+    if j_opt_str(v, "sandbox_mode") is .Some(sm) {
+        if codex_utils_cli.SandboxModeCliArg.parse(sm) is .Ok(m) {
+            opts.sandbox_mode = .Some(m)
+        }
+    }
+    opts.auto_review = j_bool(v, "auto_review")
+    opts.dangerously_bypass_approvals_and_sandbox = j_bool(v, "yolo")
+    opts.yolo2 = j_bool(v, "yolo2")
+    opts.yolo3 = j_bool(v, "yolo3")
+    opts.yolo4 = j_bool(v, "yolo4")
+    opts.bypass_hook_trust = j_bool(v, "bypass_hook_trust")
+    opts.cwd = j_opt_str(v, "cwd")
+    opts.worktree = j_bool(v, "worktree")
+    opts.add_dir = j_field_str_vec(v, "add_dir")
+    move opts
+}
+
+priv fn encode_str_vec(items: Vec<str>) -> str {
+    let out = "["
+    for i in 0..items.len() {
+        if i > 0 { out.push(",") }
+        out.push(std.json.encode<str>(items[i]))
+    }
+    out.push("]")
+    out
+}
+
+priv fn encode_opt_str(v: Option<str>) -> str {
+    match v {
+        .Some(s) => std.json.encode<str>(s),
+        .None => "null",
+    }
+}
+
+priv fn shared_to_json(o: codex_utils_cli.SharedCliOptions) -> str {
+    let sm: Option<str> = match o.sandbox_mode {
+        .Some(m) => .Some(m.as_str()),
+        .None => .None,
+    }
+    let prof: Option<str> = match o.config_profile_v2 {
+        .Some(p) => .Some("$p"),
+        .None => .None,
+    }
+    let ym = o.yolo_mode()
+    let ym_name = match ym {
+        .None => "None",
+        .Yolo => "Yolo",
+        .Yolo2 => "Yolo2",
+        .Yolo3 => "Yolo3",
+        .Yolo4 => "Yolo4",
+    }
+    let imgs = Vec.with_capacity<str>(o.images.len())
+    for s in o.images { imgs.push(s.clone()) }
+    let dirs = Vec.with_capacity<str>(o.add_dir.len())
+    for s in o.add_dir { dirs.push(s.clone()) }
+    let out = "{"
+    out.push("\"add_dir\":${encode_str_vec(dirs)},")
+    out.push("\"auto_review\":${if o.auto_review { "true" } else { "false" }},")
+    out.push("\"bypass_hook_trust\":${if o.bypass_hook_trust { "true" } else { "false" }},")
+    out.push("\"bypasses\":${if ym.bypasses_approvals_and_sandbox() { "true" } else { "false" }},")
+    out.push("\"config_profile_v2\":${encode_opt_str(prof)},")
+    out.push("\"cwd\":${encode_opt_str(o.cwd.clone())},")
+    out.push("\"full_env\":${if ym.uses_full_host_environment() { "true" } else { "false" }},")
+    out.push("\"has_env_policy\":${if ym.shell_environment_policy_override() is .Some(_) { "true" } else { "false" }},")
+    out.push("\"images\":${encode_str_vec(imgs)},")
+    out.push("\"model\":${encode_opt_str(o.model.clone())},")
+    out.push("\"no_timeouts\":${if ym.disables_command_timeouts() { "true" } else { "false" }},")
+    out.push("\"oss\":${if o.oss { "true" } else { "false" }},")
+    out.push("\"oss_provider\":${encode_opt_str(o.oss_provider.clone())},")
+    out.push("\"sandbox_mode\":${encode_opt_str(sm)},")
+    out.push("\"stream_direct\":${if ym.streams_command_output_directly() { "true" } else { "false" }},")
+    out.push("\"worktree\":${if o.worktree { "true" } else { "false" }},")
+    out.push("\"yolo\":${if o.dangerously_bypass_approvals_and_sandbox { "true" } else { "false" }},")
+    out.push("\"yolo2\":${if o.yolo2 { "true" } else { "false" }},")
+    out.push("\"yolo3\":${if o.yolo3 { "true" } else { "false" }},")
+    out.push("\"yolo4\":${if o.yolo4 { "true" } else { "false" }},")
+    out.push("\"yolo_mode\":${std.json.encode<str>(ym_name)}")
+    out.push("}")
+    out
+}
+
+priv fn dispatch(op: str, data: std.json.Value) -> str needs { std.sys.Fs } {
+    if op == "approval_mode" {
+        let s = j_str(data)
+        return match codex_utils_cli.ApprovalModeCliArg.parse(s) {
+            .Ok(arg) => {
+                let wire = match arg.to_ask_for_approval() {
+                    .OnRequest => "on-request",
+                    .Never => "never",
+                    _ => "other",
+                }
+                "{\"ok\":${std.json.encode<str>(wire)}}"
+            },
+            .Err(_) => "{\"err\":true}",
+        }
+    }
+    if op == "sandbox_mode" {
+        let s = j_str(data)
+        return match codex_utils_cli.SandboxModeCliArg.parse(s) {
+            .Ok(arg) => {
+                let wire = arg.to_sandbox_mode().wire_name()
+                "{\"ok\":${std.json.encode<str>(wire)}}"
+            },
+            .Err(_) => "{\"err\":true}",
+        }
+    }
+    if op == "format_env" {
+        let env: Option<Map<str, str>> = match j_obj_get(data, "env") {
+            .Some(ev) => match ev {
+                .Object { keys, values } => {
+                    let m = Map.new<str, str>()
+                    for i in 0..keys.len() { m.insert(keys[i].clone(), j_str(values[i])) }
+                    .Some(move m)
+                },
+                _ => .None,
+            },
+            .None => .None,
+        }
+        let vars = j_field_str_vec(data, "vars")
+        return std.json.encode<str>(codex_utils_cli.format_env_display(env, vars.view_of()))
+    }
+    if op == "resume" {
+        let name = j_opt_str(data, "name")
+        let id: Option<codex_protocol.ThreadId> = match j_opt_str(data, "id") {
+            .Some(s) => match codex_protocol.ThreadId.from_string(s) {
+                .Ok(t) => .Some(t),
+                .Err(_) => .None,
+            },
+            .None => .None,
+        }
+        let cmd = codex_utils_cli.resume_command(name.clone(), id)
+        let hint = codex_utils_cli.resume_hint(name, id)
+        return "{\"command\":${encode_opt_str(cmd)},\"hint\":${encode_opt_str(hint)}}"
+    }
+    if op == "sanitize" {
+        let s = j_str(data)
+        return std.json.encode<str>(codex_utils_cli.sanitize_terminal_text(s))
+    }
+    if op == "parse_overrides" {
+        let ov = codex_utils_cli.CliConfigOverrides { raw_overrides: j_str_vec(data) }
+        return match ov.parse_overrides() {
+            .Ok(entries) => {
+                let out = "{\"ok\":["
+                for i in 0..entries.len() {
+                    if i > 0 { out.push(",") }
+                    out.push("[${std.json.encode<str>(entries[i].0)},${entries[i].1.to_canonical_json()}]")
+                }
+                out.push("]}")
+                out
+            },
+            .Err(e) => "{\"err\":${std.json.encode<str>(e)}}",
+        }
+    }
+    if op == "legacy_keys" {
+        let ov = codex_utils_cli.CliConfigOverrides { raw_overrides: j_str_vec(data) }
+        return match ov.legacy_keys() {
+            .Ok(keys) => "{\"ok\":${encode_str_vec(keys)}}",
+            .Err(e) => "{\"err\":${std.json.encode<str>(e)}}",
+        }
+    }
+    if op == "override_usage" {
+        let raw = j_field_str_vec(data, "raw")
+        let analytics = j_opt_bool(data, "analytics")
+        let ov = codex_utils_cli.CliConfigOverrides { raw_overrides: move raw }
+        return match codex_utils_cli.OverrideUsage.capture(ov) {
+            .Ok(usage) => {
+                let events = usage.record_events(analytics, "resume", "auto_start")
+                let ev_json = "["
+                for i in 0..events.len() {
+                    if i > 0 { ev_json.push(",") }
+                    let tags_json = "["
+                    for j in 0..events[i].tags.len() {
+                        if j > 0 { tags_json.push(",") }
+                        tags_json.push("[${std.json.encode<str>(events[i].tags[j].0)},${std.json.encode<str>(events[i].tags[j].1)}]")
+                    }
+                    tags_json.push("]")
+                    ev_json.push("{\"metric\":${std.json.encode<str>(events[i].metric)},\"tags\":${tags_json}}")
+                }
+                ev_json.push("]")
+                "{\"ok\":{\"events\":${ev_json},\"explicit_entries\":${usage.explicit_entries()},\"tui_hint\":${encode_opt_str(usage.tui_migration_hint())}}}"
+            },
+            .Err(e) => "{\"err\":${std.json.encode<str>(e)}}",
+        }
+    }
+    if op == "cloud_validate" {
+        let cloud = codex_utils_cli.CloudOptions {
+            enabled: j_bool(data, "enabled"),
+            environment: j_opt_str(data, "environment"),
+        }
+        let shared = match j_obj_get(data, "shared") {
+            .Some(sv) => parse_shared(sv),
+            .None => codex_utils_cli.SharedCliOptions.default(),
+        }
+        let ov = codex_utils_cli.CliConfigOverrides { raw_overrides: j_field_str_vec(data, "overrides") }
+        let saved = j_bool(data, "use_saved_settings")
+        return match cloud.validate(shared, ov, saved) {
+            .Ok(()) => "{\"ok\":true}",
+            .Err(e) => "{\"err\":${std.json.encode<str>(e)}}",
+        }
+    }
+    if op == "shared_merge" {
+        let mode = j_opt_str(data, "mode") ?? ""
+        let base = match j_obj_get(data, "base") {
+            .Some(bv) => parse_shared(bv),
+            .None => codex_utils_cli.SharedCliOptions.default(),
+        }
+        let other = match j_obj_get(data, "other") {
+            .Some(ov) => parse_shared(ov),
+            .None => codex_utils_cli.SharedCliOptions.default(),
+        }
+        let ov = codex_utils_cli.CliConfigOverrides.default()
+        if mode == "inherit" {
+            base.inherit_exec_root_options(other)
+        } else if mode == "subcommand" {
+            base.apply_subcommand_overrides(other)
+        } else if mode == "auto_review" {
+            base.take_auto_review_config_overrides(mut ov)
+        }
+        return "{\"overrides\":${encode_str_vec(ov.raw_overrides)},\"shared\":${shared_to_json(base)}}"
+    }
+    if op == "server_startup" {
+        let args = j_field_str_vec(data, "args")
+        let raw = j_field_str_vec(data, "overrides")
+        return match codex_utils_cli.ServerStartupOptions.parse_args(args.view_of()) {
+            .Ok(opts) => {
+                let log_req = opts.log_dir_requested()
+                let ov = codex_utils_cli.CliConfigOverrides { raw_overrides: move raw }
+                let warnings = opts.apply(mut ov)
+                "{\"ok\":{\"log_dir_requested\":${if log_req { "true" } else { "false" }},\"overrides\":${encode_str_vec(ov.raw_overrides)},\"warnings\":${encode_str_vec(warnings)}}}"
+            },
+            .Err(_) => "{\"err\":true}",
+        }
+    }
+    if op == "collect_overrides" {
+        let args = j_str_vec(data)
+        return match codex_utils_cli.collect_config_overrides(args.view_of()) {
+            .Ok(ov) => "{\"ok\":${encode_str_vec(ov.raw_overrides)}}",
+            .Err(_) => "{\"err\":true}",
+        }
+    }
+    "{\"err\":\"unknown op\"}"
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let text = std.sys.Stdio.read_all_bytes(67_108_864)?.to_str()?
+    for raw_line in std.text.lines(text) {
+        let line = std.text.trim(raw_line)
+        if line.is_empty() { continue }
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let parsed = std.json.decode<std.json.Value>(pair.after) catch { _ => { continue } }
+        let out = dispatch(pair.before.clone(), parsed)
+        std.sys.Stdio.write_out(out)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

@@ -1,0 +1,11 @@
+Package {
+    name: "codex_worktree"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_git_utils", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_protocol", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_utils_process", caps: [] }
+    ]
+    test_caps: [.Stdio]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]
+}

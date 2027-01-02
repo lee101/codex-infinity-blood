@@ -1,0 +1,439 @@
+namespace consumer
+
+priv fn j_obj_get(v: std.json.Value, key: str) -> Option<view std.json.Value> from { v } {
+    if v is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys[i] == key { return .Some(values[i]) }
+        }
+    }
+    .None
+}
+
+priv fn j_str(v: std.json.Value) -> str {
+    if v is .Str { value } { value.clone() } else { "" }
+}
+
+priv fn j_opt_str(v: std.json.Value, key: str) -> Option<str> {
+    if j_obj_get(v, key) is .Some(val) {
+        if val is .Str { value } { return .Some(value.clone()) }
+    }
+    .None
+}
+
+priv fn j_bool(v: std.json.Value, key: str) -> bool {
+    if j_obj_get(v, key) is .Some(val) {
+        if val is .Bool { value } { return value }
+    }
+    false
+}
+
+priv fn j_opt_bool(v: std.json.Value, key: str) -> Option<bool> {
+    if j_obj_get(v, key) is .Some(val) {
+        if val is .Bool { value } { return .Some(value) }
+    }
+    .None
+}
+
+priv fn j_u64(v: std.json.Value, key: str) -> u64 {
+    if j_obj_get(v, key) is .Some(val) {
+        if val.as_u64() is .Some(n) { return n }
+    }
+    0
+}
+
+priv fn j_opt_u64(v: std.json.Value, key: str) -> Option<u64> {
+    if j_obj_get(v, key) is .Some(val) {
+        return val.as_u64()
+    }
+    .None
+}
+
+priv fn encode_opt_str(v: Option<str>) -> str {
+    match v {
+        .Some(s) => std.json.encode<str>(s),
+        .None => "null",
+    }
+}
+
+priv fn encode_opt_bool(v: Option<bool>) -> str {
+    match v {
+        .Some(b) => if b { "true" } else { "false" },
+        .None => "null",
+    }
+}
+
+priv fn encode_opt_u16(v: Option<u16>) -> str {
+    match v {
+        .Some(n) => "$n",
+        .None => "null",
+    }
+}
+
+priv fn fragment_to_json<F: codex_context_fragments.ContextualUserFragment>(f: F) -> str {
+    let role = codex_context_fragments.ContextualUserFragment.role(f)
+    let kind = codex_context_fragments.ContextualUserFragment.content_kind(f)
+    let markers = codex_context_fragments.ContextualUserFragment.markers(f)
+    let body_text = match codex_context_fragments.ContextualUserFragment.body(f) {
+        .InputText { text } => text,
+        _ => "",
+    }
+    let rendered_text = match codex_context_fragments.render(f) {
+        .InputText { text } => text,
+        _ => "",
+    }
+    "{\"body\":${std.json.encode<str>(body_text)},\"kind\":${std.json.encode<str>(kind)},\"markers\":[${std.json.encode<str>(markers.0)},${std.json.encode<str>(markers.1)}],\"rendered\":${std.json.encode<str>(rendered_text)},\"role\":${std.json.encode<str>(role)}}"
+}
+
+priv fn parse_transcript_format(s: str) -> codex_protocol.TranscriptFormat {
+    if s == "json" { .Json } else { .Line }
+}
+
+priv fn parse_ma_version(s: str) -> codex_protocol.MultiAgentVersion {
+    match s {
+        "disabled" => .Disabled,
+        "v1" => .V1,
+        "v3" => .V3,
+        _ => .V2,
+    }
+}
+
+priv fn parse_reviewer(s: str) -> codex_protocol.ApprovalsReviewer {
+    if s == "auto_review" { .AutoReview } else { .User }
+}
+
+priv fn parse_approval(v: std.json.Value) -> codex_protocol.AskForApproval {
+    if v is .Str { value } {
+        return match value {
+            "never" => .Never,
+            "untrusted" => .UnlessTrusted,
+            _ => .OnRequest,
+        }
+    }
+    if j_obj_get(v, "granular") is .Some(g) {
+        return .Granular(codex_protocol.GranularApprovalConfig {
+            sandbox_approval: j_bool(g, "sandbox_approval"),
+            rules: j_bool(g, "rules"),
+            skill_approval: j_bool(g, "skill_approval"),
+            request_permissions: j_bool(g, "request_permissions"),
+            mcp_elicitations: j_bool(g, "mcp_elicitations"),
+        })
+    }
+    .OnRequest
+}
+
+priv fn base_model_info() -> codex_protocol.ModelInfo fails { std.json.Bad } {
+    let json = r#"{"slug":"test-model","display_name":"Test Model","description":null,"supported_reasoning_levels":[],"shell_type":"default","visibility":"list","supported_in_api":true,"priority":0,"effective_context_window_percent":95,"supports_reasoning_summaries":false,"default_reasoning_summary":"none","support_verbosity":false,"default_verbosity":null,"apply_patch_tool_type":null,"availability_nux":null,"upgrade":null,"experimental_supported_tools":[],"truncation_policy":{"mode":"bytes","limit":10000}}"#
+    std.json.decode<codex_protocol.ModelInfo>(json)?
+}
+
+priv fn dispatch(op: str, data: std.json.Value) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if op == "constants" {
+        let out = "{"
+        out.push("\"backend_prompt\":${std.json.encode<str>(codex_prompts.BACKEND_PROMPT)},")
+        out.push("\"end_instructions\":${std.json.encode<str>(codex_prompts.END_INSTRUCTIONS)},")
+        out.push("\"extra_placeholder\":${std.json.encode<str>(codex_prompts.EXTRA_POLICY_PLACEHOLDER)},")
+        out.push("\"review_prompt\":${std.json.encode<str>(codex_prompts.REVIEW_PROMPT)},")
+        out.push("\"start_instructions\":${std.json.encode<str>(codex_prompts.START_INSTRUCTIONS)},")
+        out.push("\"summarization_prompt\":${std.json.encode<str>(codex_prompts.SUMMARIZATION_PROMPT)},")
+        out.push("\"summary_prefix\":${std.json.encode<str>(codex_prompts.SUMMARY_PREFIX)},")
+        out.push("\"tenant_placeholder\":${std.json.encode<str>(codex_prompts.TENANT_POLICY_CONFIG_PLACEHOLDER)}")
+        out.push("}")
+        return out
+    }
+    if op == "review_exit" {
+        let results = j_str(data)
+        return "{\"interrupted\":${std.json.encode<str>(codex_prompts.render_review_exit_interrupted())},\"success\":${std.json.encode<str>(codex_prompts.render_review_exit_success(results))}}"
+    }
+    if op == "review_request" {
+        let req_raw = match j_obj_get(data, "request") {
+            .Some(v) => std.json.encode(v),
+            .None => "{}",
+        }
+        let req = std.json.decode<codex_protocol.ReviewRequest>(req_raw) catch { _ => { return "{\"err\":\"bad req\"}" } }
+        let cwd_s = j_opt_str(data, "cwd") ?? "/tmp"
+        let cwd = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path(cwd_s) catch { _ => { return "{\"err\":\"bad cwd\"}" } }
+        let hint = codex_prompts.user_facing_hint(req.target)
+        let prompt_json = match codex_prompts.review_prompt(req.target, cwd) {
+            .Ok(p) => "{\"ok\":${std.json.encode<str>(p)}}",
+            .Err(_) => "{\"err\":true}",
+        }
+        let resolved_json = match codex_prompts.resolve_review_request(req, cwd) {
+            .Ok(r) => "{\"ok\":{\"hint\":${std.json.encode<str>(r.user_facing_hint)},\"prompt\":${std.json.encode<str>(r.prompt)}}}",
+            .Err(_) => "{\"err\":true}",
+        }
+        return "{\"hint\":${std.json.encode<str>(hint)},\"prompt\":${prompt_json},\"resolved\":${resolved_json}}"
+    }
+    if op == "without_update_plan" {
+        return std.json.encode<str>(codex_prompts.without_update_plan_instructions(j_str(data)))
+    }
+    if op == "realtime" {
+        let prompt: Option<Option<str>> = match j_obj_get(data, "prompt") {
+            .None => .None,
+            .Some(v) => match v {
+                .Null => .Some(.None),
+                .Str { value } => .Some(.Some(value.clone())),
+                _ => .None,
+            },
+        }
+        let config_prompt = j_opt_str(data, "config_prompt")
+        return std.json.encode<str>(codex_prompts.prepare_realtime_backend_prompt(prompt, config_prompt))
+    }
+    if op == "guardian_policy" {
+        let g = codex_prompts.GuardianPolicyInstructions.new(
+            parse_transcript_format(j_opt_str(data, "format") ?? "line"),
+            j_opt_str(data, "tenant") ?? "",
+            j_opt_str(data, "extra") ?? "",
+            j_opt_str(data, "template") ?? "",
+            j_opt_str(data, "contract") ?? "",
+        )
+        return fragment_to_json(g)
+    }
+    if op == "guardian_classifier" {
+        let g = codex_prompts.GuardianClassifierInstructions.new(
+            parse_transcript_format(j_opt_str(data, "format") ?? "line"),
+            j_opt_str(data, "instructions") ?? "",
+            j_opt_str(data, "policy") ?? "",
+            j_opt_str(data, "contract") ?? "",
+            j_opt_u64(data, "max_tokens"),
+        )
+        return fragment_to_json(g)
+    }
+    if op == "guardian_rejection" {
+        return std.json.encode<str>(codex_prompts.render_guardian_rejection(
+            j_opt_str(data, "rationale") ?? "",
+            j_opt_str(data, "instructions") ?? "",
+        ))
+    }
+    if op == "multi_agent" {
+        let kind = j_opt_str(data, "kind") ?? ""
+        let inst: codex_prompts.MultiAgentRoleInstructions = if kind == "configured" {
+            .Configured(j_opt_str(data, "text") ?? "")
+        } else if kind == "concurrency_only" {
+            codex_prompts.MultiAgentRoleInstructions.concurrency_only(
+                j_u64(data, "max_concurrency"),
+                j_bool(data, "config_tools_enabled"),
+            )
+        } else {
+            .Composed {
+                version: parse_ma_version(j_opt_str(data, "version") ?? "v2"),
+                base: j_opt_str(data, "base") ?? "",
+                omit_update_plan_instructions: j_bool(data, "omit_update_plan_instructions"),
+                max_concurrency: j_u64(data, "max_concurrency"),
+                config_tools_enabled: j_bool(data, "config_tools_enabled"),
+                tools_in_code_mode: j_bool(data, "tools_in_code_mode"),
+                wait_agent_enabled: j_bool(data, "wait_agent_enabled"),
+                expose_model_overrides: j_bool(data, "expose_model_overrides"),
+            }
+        }
+        return fragment_to_json(inst)
+    }
+    if op == "model_messages" {
+        let model_info = base_model_info() catch { _ => { return "{\"err\":\"bad base model\"}" } }
+        if j_obj_get(data, "messages") is .Some(mv) {
+            if !(mv is .Null) {
+                let raw = std.json.encode(mv)
+                if (try std.json.decode<codex_protocol.ModelMessages>(raw)) is .Ok(mm) {
+                    model_info.model_messages = .Some(move mm)
+                }
+            }
+        }
+        if j_opt_str(data, "model_ma_version") is .Some(v) {
+            model_info.multi_agent_version = .Some(parse_ma_version(v))
+        }
+        if j_opt_bool(data, "model_ma_code_mode") is .Some(b) {
+            model_info.multi_agent_tools_in_code_mode = .Some(b)
+        }
+        let rm = codex_prompts.ResolvedModelMessages.from_model(model_info)
+        let apps = rm.apps_usage_instructions(j_opt_str(data, "mcp_server_name") ?? "codex_apps")
+        let collab = rm.collaboration_modes()
+        let ma = rm.multi_agent()
+        let role_ver = parse_ma_version(j_opt_str(data, "role_version") ?? "v2")
+        let ma_roles = codex_prompts.ResolvedMultiAgentMessages.for_roles(role_ver, .Some(model_info.clone()))
+        let ar = rm.auto_review()
+        let inc = rm.incremental_tools()
+        let gp = rm.generic_plugin()
+        let sp = rm.selected_plugin()
+        let rp = rm.plugin_recommendations()
+        let budget_json = match rm.validate_description_prefix_budget() {
+            .Ok(()) => "{\"ok\":true}",
+            .Err(e) => "{\"err\":${std.json.encode<str>(e)}}",
+        }
+        let framing_json = match rm.async_compaction_framing() {
+            .Some((a, b)) => "[${std.json.encode<str>(a)},${std.json.encode<str>(b)}]",
+            .None => "null",
+        }
+        let ctx_user = codex_prompts.ApprovalPromptContext.new(.User, rm)
+        let out = "{"
+        out.push("\"apps\":{\"override\":${if apps.catalog_override { "true" } else { "false" }},\"usage\":${std.json.encode<str>(apps.usage_instructions)}},")
+        out.push("\"auto_review\":{\"deny_bps\":${encode_opt_u16(ar.deny_threshold_basis_points)},\"node_repl_policy\":${std.json.encode<str>(ar.node_repl_policy)},\"policy\":${std.json.encode<str>(ar.policy)},\"policy_template\":${std.json.encode<str>(ar.policy_template)},\"rejection\":${std.json.encode<str>(ar.rejection_instructions)},\"timeout\":${std.json.encode<str>(ar.timeout_instructions)}},")
+        out.push("\"budget\":${budget_json},")
+        out.push("\"classifier_instructions\":${std.json.encode<str>(rm.guardian_classifier_instructions())},")
+        out.push("\"cm_wait_desc\":${encode_opt_str(rm.code_mode_wait_description_override())},")
+        out.push("\"cm_wait_params\":${encode_opt_str(rm.code_mode_wait_parameters_override())},")
+        out.push("\"collab\":{\"default\":${std.json.encode<str>(collab.default.text())},\"default_ov\":${encode_opt_str(collab.default.catalog_override())},\"initial\":${encode_opt_str(collab.initial)},\"plan\":${std.json.encode<str>(collab.plan.text())},\"plan_ov\":${encode_opt_str(collab.plan.catalog_override())}},")
+        out.push("\"content_filter\":${std.json.encode<str>(rm.content_filter_guidance())},")
+        out.push("\"framing\":${framing_json},")
+        out.push("\"generic_plugin\":{\"intro\":${std.json.encode<str>(gp.intro)},\"override\":${if gp.catalog_override { "true" } else { "false" }},\"usage\":${std.json.encode<str>(gp.usage_instructions)}},")
+        out.push("\"inc\":{\"added_direct\":${std.json.encode<str>(inc.added_direct_tool_namespaces_header)},\"deferred_exec\":${std.json.encode<str>(inc.deferred_tools_exec_header)},\"deferred_search\":${std.json.encode<str>(inc.deferred_tools_search_header)},\"exec_hint\":${std.json.encode<str>(inc.exec_tools_update_hint)},\"exec_removed\":${std.json.encode<str>(inc.exec_tools_removed_definitions_header)},\"ns_cleared\":${std.json.encode<str>(inc.namespace_instructions_cleared)},\"ns_prefix\":${std.json.encode<str>(inc.namespace_instructions_prefix)},\"removed_direct\":${std.json.encode<str>(inc.removed_direct_tool_namespaces_header)},\"removed_namespaces_header\":${std.json.encode<str>(inc.removed_namespaces_header)},\"removed_tools_header\":${std.json.encode<str>(inc.removed_tools_header)},\"tool_update_hint\":${std.json.encode<str>(inc.tool_update_hint)}},")
+        out.push("\"instructions_template\":${encode_opt_str(rm.instructions_template())},")
+        out.push("\"iui\":${encode_opt_str(rm.intelligent_ui_instructions())},")
+        out.push("\"ma\":{\"explicit\":${std.json.encode<str>(ma.explicit.text())},\"hint\":${encode_opt_str(ma.hint)},\"proactive\":${std.json.encode<str>(ma.proactive.text())},\"root\":${std.json.encode<str>(ma.root.text())},\"subagent\":${std.json.encode<str>(ma.subagent.text())}},")
+        out.push("\"ma_roles\":{\"root\":${std.json.encode<str>(ma_roles.root.text())},\"subagent\":${std.json.encode<str>(ma_roles.subagent.text())},\"tools_in_code_mode\":${encode_opt_bool(ma_roles.tools_in_code_mode)}},")
+        out.push("\"persistent\":${std.json.encode<str>(rm.persistent_instructions())},")
+        out.push("\"rec_plugin\":${std.json.encode<str>(rp.intro)},")
+        out.push("\"rendered_instructions\":${std.json.encode<str>(codex_prompts.render_model_instructions(model_info))},")
+        out.push("\"req_user_input_desc\":${std.json.encode<str>(rm.request_user_input_async_description())},")
+        out.push("\"req_user_input_params\":${encode_opt_str(rm.request_user_input_async_parameters_override())},")
+        out.push("\"saved_prefix_heading\":${encode_opt_str(ctx_user.approved_command_prefix_saved_heading())},")
+        out.push("\"selected_plugin\":{\"apps\":${std.json.encode<str>(sp.apps)},\"closing\":${std.json.encode<str>(sp.closing)},\"intro\":${std.json.encode<str>(sp.intro)},\"mcp_servers\":${std.json.encode<str>(sp.mcp_servers)},\"omitted\":${std.json.encode<str>(sp.omitted)},\"search_tools\":${std.json.encode<str>(sp.search_tools)},\"skill_namespace\":${std.json.encode<str>(sp.skill_namespace)}},")
+        out.push("\"spawn_agent_desc\":${encode_opt_str(rm.multi_agent_tool_description_override("spawn_agent"))},")
+        out.push("\"spawn_agent_params\":${encode_opt_str(rm.multi_agent_tool_parameters_override("spawn_agent"))},")
+        out.push("\"token_budget_reminder\":${std.json.encode<str>(rm.token_budget_reminder_template())}")
+        out.push("}")
+        return out
+    }
+    if op == "permissions" {
+        let pspec = match j_obj_get(data, "profile") {
+            .Some(v) => v,
+            .None => { return "{\"err\":\"no profile\"}" },
+        }
+        let pkind = j_opt_str(pspec, "kind") ?? "restricted"
+        let net: codex_protocol.NetworkSandboxPolicy = if (j_opt_str(pspec, "network") ?? "restricted") == "enabled" {
+            .Enabled
+        } else {
+            .Restricted
+        }
+        let profile = if pkind == "unrestricted" {
+            codex_protocol.PermissionProfile.from_runtime_permissions(
+                codex_protocol.FileSystemSandboxPolicy.unrestricted(),
+                net,
+            )
+        } else {
+            let entries = Vec.new<codex_protocol.FileSystemSandboxEntry>()
+            entries.push(codex_protocol.FileSystemSandboxEntry.new(.Special { value: .Root }, .Read))
+            if j_obj_get(pspec, "write_paths") is .Some(wp) {
+                if wp is .List { items } {
+                    for i in 0..items.len() {
+                        if items[i] is .Str { value } {
+                            if (try codex_utils_path_uri.PathUri.parse(value)) is .Ok(u) {
+                                entries.push(codex_protocol.FileSystemSandboxEntry.new(.Path { path: move u }, .Write))
+                            }
+                        }
+                    }
+                }
+            }
+            if j_obj_get(pspec, "deny_paths") is .Some(dp) {
+                if dp is .List { items } {
+                    for i in 0..items.len() {
+                        if items[i] is .Str { value } {
+                            if (try codex_utils_path_uri.PathUri.parse(value)) is .Ok(u) {
+                                entries.push(codex_protocol.FileSystemSandboxEntry.new(.Path { path: move u }, .Deny))
+                            }
+                        }
+                    }
+                }
+            }
+            if j_obj_get(pspec, "deny_globs") is .Some(dg) {
+                if dg is .List { items } {
+                    for i in 0..items.len() {
+                        if items[i] is .Str { value } {
+                            entries.push(codex_protocol.FileSystemSandboxEntry.new(.GlobPattern { pattern: value.clone() }, .Deny))
+                        }
+                    }
+                }
+            }
+            codex_protocol.PermissionProfile.from_runtime_permissions(
+                codex_protocol.FileSystemSandboxPolicy.restricted(move entries),
+                net,
+            )
+        }
+        let approval: codex_protocol.AskForApproval = match j_obj_get(data, "approval") {
+            .Some(v) => parse_approval(v),
+            .None => .OnRequest,
+        }
+        let reviewer = parse_reviewer(j_opt_str(data, "reviewer") ?? "user")
+        let mm_opt: Option<codex_protocol.ModelMessages> = .None
+        if j_obj_get(data, "messages") is .Some(mv) {
+            if !(mv is .Null) {
+                let raw = std.json.encode(mv)
+                if (try std.json.decode<codex_protocol.ModelMessages>(raw)) is .Ok(mm) {
+                    mm_opt = .Some(move mm)
+                }
+            }
+        }
+        let rm = codex_prompts.ResolvedModelMessages.from_messages(mm_opt)
+        let ctx = codex_prompts.ApprovalPromptContext.new(reviewer, rm)
+        let policy = codex_execpolicy_rules.Policy.empty()
+        if j_obj_get(data, "prefixes") is .Some(pv) {
+            if pv is .List { items } {
+                for i in 0..items.len() {
+                    if items[i] is .List { items: row } {
+                        let toks = Vec.new<str>()
+                        for j in 0..row.len() {
+                            if row[j] is .Str { value } { toks.push(value.clone()) }
+                        }
+                        let _ = try policy.add_prefix_rule(toks, .Allow)
+                    }
+                }
+            }
+        }
+        let cwd = j_opt_str(data, "cwd") ?? "/tmp"
+        let exec_perm = j_bool(data, "exec_perm")
+        let req_perm = j_bool(data, "req_perm")
+        let path_ctx: Option<codex_protocol.FileSystemSandboxPolicyContext> = .None
+        if j_obj_get(data, "path_ctx") is .Some(pc) {
+            if !(pc is .Null) {
+                let cwd_uri_s = j_opt_str(pc, "cwd") ?? "file:///tmp"
+                if (try codex_utils_path_uri.PathUri.parse(cwd_uri_s)) is .Ok(cwd_uri) {
+                    let ws_roots = Vec.new<codex_utils_path_uri.PathUri>()
+                    if j_obj_get(pc, "workspace_roots") is .Some(wr) {
+                        if wr is .List { items } {
+                            for i in 0..items.len() {
+                                if items[i] is .Str { value } {
+                                    if (try codex_utils_path_uri.PathUri.parse(value)) is .Ok(u) {
+                                        ws_roots.push(move u)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    path_ctx = .Some(codex_protocol.FileSystemSandboxPolicyContext {
+                        cwd: move cwd_uri,
+                        workspace_roots: move ws_roots,
+                        user_home_dir: .None,
+                        temporary_directories: .None,
+                    })
+                }
+            }
+        }
+        let (inst, without) = codex_prompts.PermissionsInstructions.with_and_without_approved_prefixes(
+            profile,
+            approval,
+            ctx,
+            policy,
+            cwd,
+            path_ctx,
+            exec_perm,
+            req_perm,
+        )
+        let without_json = match without {
+            .Some(w) => fragment_to_json(w),
+            .None => "null",
+        }
+        return "{\"inst\":${fragment_to_json(inst)},\"is_empty\":${if inst.is_empty() { "true" } else { "false" }},\"without\":${without_json}}"
+    }
+    "{\"err\":\"unknown op\"}"
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
+    let text = std.sys.Stdio.read_all_bytes(67_108_864)?.to_str()?
+    for raw_line in std.text.lines(text) {
+        let line = std.text.trim(raw_line)
+        if line.is_empty() { continue }
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let parsed = std.json.decode<std.json.Value>(pair.after) catch { _ => { continue } }
+        let out = dispatch(pair.before.clone(), parsed)
+        std.sys.Stdio.write_out(out)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

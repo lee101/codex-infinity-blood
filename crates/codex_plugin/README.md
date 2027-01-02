@@ -18,9 +18,11 @@ Open-source native Blood library port of Rust [`codex-plugin`](https://github.co
 
 ## Check & Test
 
+This crate depends on workspace/registry packages listed above; build and test inside [`codex-infinity-blood`](https://github.com/lee101/codex-infinity-blood) (`blood test codex_plugin`):
+
 ```sh
 blood check
-blood test
+blood test codex_plugin
 ```
 
 ## License

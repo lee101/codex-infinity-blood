@@ -15,9 +15,11 @@ Open-source native Blood library port of Rust [`codex-utils-cargo-bin`](https://
 
 ## Check & Test
 
+Standalone workspace included (`workspace.blood`); run directly from this repository:
+
 ```sh
 blood check
-blood test
+blood test codex_utils_cargo_bin
 ```
 
 ## License

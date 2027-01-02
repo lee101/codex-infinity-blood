@@ -6,7 +6,7 @@ Open-source native Blood library port of Rust [`codex-execpolicy`](https://githu
 
 - **Blood package**: `codex_execpolicy` (`0.1.0`)
 - **Upstream Cargo crate**: `codex-execpolicy` (`0.180.0-infinity.1`, pinned at `d4f8414efa`)
-- **Public API**: 5 public types/services, 12 public functions (4378 lines of Blood)
+- **Public API**: 5 public types/services, 12 public functions (4389 lines of Blood)
 - **Unit tests**: 13 Blood `test` blocks
 
 ## Dependencies
@@ -16,9 +16,11 @@ Open-source native Blood library port of Rust [`codex-execpolicy`](https://githu
 
 ## Check & Test
 
+This crate depends on workspace/registry packages listed above; build and test inside [`codex-infinity-blood`](https://github.com/lee101/codex-infinity-blood) (`blood test codex_execpolicy`):
+
 ```sh
 blood check
-blood test
+blood test codex_execpolicy
 ```
 
 ## License

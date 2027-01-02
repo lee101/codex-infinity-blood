@@ -325,7 +325,7 @@
     "pub_types": 5,
     "pub_fns": 12,
     "tests": 13,
-    "loc": 4378,
+    "loc": 4389,
     "published": true
   },
   {
@@ -733,6 +733,33 @@
     "published": true
   },
   {
+    "namespace": "codex_otel",
+    "cargo_package": "codex-otel",
+    "repo": "lee101/blood-codex-otel",
+    "url": "https://github.com/lee101/blood-codex-otel",
+    "path": "crates/codex_otel",
+    "binding": false,
+    "deps": [
+      "codex_api",
+      "codex_http_client",
+      "codex_http_headers_helper",
+      "codex_model_provider_info",
+      "codex_protocol",
+      "codex_utils_absolute_path",
+      "codex_utils_process",
+      "codex_utils_stream_parser",
+      "codex_utils_string",
+      "http",
+      "tls",
+      "tls.io"
+    ],
+    "pub_types": 67,
+    "pub_fns": 297,
+    "tests": 21,
+    "loc": 7554,
+    "published": true
+  },
+  {
     "namespace": "codex_otel_trace_websocket",
     "cargo_package": "codex-otel-trace-websocket",
     "repo": "lee101/blood-codex-otel-trace-websocket",
@@ -794,6 +821,30 @@
     "pub_fns": 7,
     "tests": 7,
     "loc": 291,
+    "published": true
+  },
+  {
+    "namespace": "codex_prompts",
+    "cargo_package": "codex-prompts",
+    "repo": "lee101/blood-codex-prompts",
+    "url": "https://github.com/lee101/blood-codex-prompts",
+    "path": "crates/codex_prompts",
+    "binding": false,
+    "deps": [
+      "codex_collaboration_mode_templates",
+      "codex_context_fragments",
+      "codex_execpolicy_rules",
+      "codex_git_utils",
+      "codex_guardian_context",
+      "codex_protocol",
+      "codex_utils_absolute_path",
+      "codex_utils_cached_str",
+      "codex_utils_template"
+    ],
+    "pub_types": 16,
+    "pub_fns": 61,
+    "tests": 12,
+    "loc": 2990,
     "published": true
   },
   {
@@ -895,6 +946,23 @@
     "published": true
   },
   {
+    "namespace": "codex_secrets",
+    "cargo_package": "codex-secrets",
+    "repo": "lee101/blood-codex-secrets",
+    "url": "https://github.com/lee101/blood-codex-secrets",
+    "path": "crates/codex_secrets",
+    "binding": false,
+    "deps": [
+      "codex_git_utils",
+      "codex_keyring_store"
+    ],
+    "pub_types": 7,
+    "pub_fns": 28,
+    "tests": 10,
+    "loc": 1981,
+    "published": true
+  },
+  {
     "namespace": "codex_shell_command",
     "cargo_package": "codex-shell-command",
     "repo": "lee101/blood-codex-shell-command",
@@ -909,6 +977,25 @@
     "pub_fns": 48,
     "tests": 13,
     "loc": 5641,
+    "published": true
+  },
+  {
+    "namespace": "codex_skills",
+    "cargo_package": "codex-skills",
+    "repo": "lee101/blood-codex-skills",
+    "url": "https://github.com/lee101/blood-codex-skills",
+    "path": "crates/codex_skills",
+    "binding": false,
+    "deps": [
+      "codex_protocol",
+      "codex_shell_command",
+      "codex_utils_absolute_path",
+      "codex_utils_path_uri"
+    ],
+    "pub_types": 23,
+    "pub_fns": 33,
+    "tests": 12,
+    "loc": 10345,
     "published": true
   },
   {
@@ -1152,6 +1239,23 @@
     "pub_fns": 15,
     "tests": 2,
     "loc": 245,
+    "published": true
+  },
+  {
+    "namespace": "codex_utils_cli",
+    "cargo_package": "codex-utils-cli",
+    "repo": "lee101/blood-codex-utils-cli",
+    "url": "https://github.com/lee101/blood-codex-utils-cli",
+    "path": "crates/codex_utils_cli",
+    "binding": false,
+    "deps": [
+      "codex_protocol",
+      "codex_shell_command"
+    ],
+    "pub_types": 11,
+    "pub_fns": 59,
+    "tests": 15,
+    "loc": 2577,
     "published": true
   },
   {
@@ -1571,6 +1675,24 @@
     "pub_fns": 37,
     "tests": 10,
     "loc": 2160,
+    "published": true
+  },
+  {
+    "namespace": "codex_worktree",
+    "cargo_package": "codex-worktree",
+    "repo": "lee101/blood-codex-worktree",
+    "url": "https://github.com/lee101/blood-codex-worktree",
+    "path": "crates/codex_worktree",
+    "binding": false,
+    "deps": [
+      "codex_git_utils",
+      "codex_protocol",
+      "codex_utils_process"
+    ],
+    "pub_types": 5,
+    "pub_fns": 11,
+    "tests": 10,
+    "loc": 1477,
     "published": true
   },
   {

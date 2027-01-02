@@ -1,0 +1,9 @@
+Package {
+    name: "codex_secrets"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_git_utils", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_keyring_store", caps: [] }
+    ]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]
+}

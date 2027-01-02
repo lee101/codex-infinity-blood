@@ -1,0 +1,16 @@
+Package {
+    name: "codex_prompts"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_collaboration_mode_templates", caps: [] }
+        Dep { name: "codex_context_fragments", caps: [] }
+        Dep { name: "codex_execpolicy_rules", caps: [] }
+        Dep { name: "codex_git_utils", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_guardian_context", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_protocol", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_utils_absolute_path", caps: [] }
+        Dep { name: "codex_utils_cached_str", caps: [] }
+        Dep { name: "codex_utils_template", caps: [] }
+    ]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]
+}

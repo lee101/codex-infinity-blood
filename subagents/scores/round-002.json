@@ -1,0 +1,97 @@
+{
+  "round": 2,
+  "timestamp_utc": "2027-01-02T11:05:30Z",
+  "verdict": "IN_PROGRESS",
+  "packages_passing": 102,
+  "packages_verified_non_stub": 100,
+  "packages_total": 182,
+  "scores": {
+    "completeness": 52,
+    "quality": 72,
+    "performance": 58,
+    "opensource_github": 76,
+    "overall": 62
+  },
+  "round_1_deltas": {
+    "packages_passing": "+13 (89 -> 102)",
+    "packages_verified_non_stub": "+14 (86 -> 100)",
+    "completeness": "+7 (45 -> 52)",
+    "quality": "+22 (50 -> 72)",
+    "performance": "+34 (24 -> 58)",
+    "opensource_github": "+44 (32 -> 76)",
+    "overall": "+23 (39 -> 62)"
+  },
+  "verified_evidence": [
+    "cib-publish-parity HEAD 18da7adfc580b5e156a43c9832691ddd624e3d74 == git ls-remote origin refs/heads/main (PUBLIC); 9 untracked WIP tools/{secrets,utils_cli,worktree}_* files ignored per audit scope.",
+    "r2b-parity HEAD ef48991f46c2abea838849bf755c9dcd7fc036dd == git ls-remote origin refs/heads/main (PUBLIC); 7 untracked WIP src/{config,otel,prompts,secrets,skills,utils_cli,worktree}/ dirs ignored per audit scope.",
+    "codex-parity-reference/codex-rs HEAD is d4f8414efa2653d7976e0537cb85b5cf4fedd408 (182 workspace members).",
+    "PORTS.md, subdeps.json, and .migration/standalone-probe.json agree on 102/182 passing standalone translation/link packages (80 remaining); OpenSSL 3 probe release_probe_bytes=16659056, blood_build_seconds=11.0702.",
+    "blood --version is 'blood 0.0.24 (store vintage #e480e909)'; blood check passed in 0.115s (exit 0).",
+    "Full workspace blood test PASSED (exit 0): ok listed=0 picked=886 executed=400 passed=886 failed=0 skipped=0 refused=0 cached=486 (56.860s) — Round 1's 245 refused root tests are eliminated via dlopen('libcurl.so.4') in native/http_driver.c.",
+    "All 100/100 dirs in crates/ now contain test \"...\" blocks (0 zero-test crates vs 30/87 in Round 1); 641 total test \"...\" declarations across crates/ + bindings/ (only bindings/codex_bwrap and bindings/codex_utils_rustls_provider have 0).",
+    "r2b-parity cargo +1.99.1 test REGRESSED: 190 passed; 1 failed — cargo::package_contract::tests::dependency_features_ignore_order_but_not_additions panicked at src/package_contract.rs:113:13: kind.",
+    "All 20/20 committed Source::Pinned manifests in r2b-parity/src/*/sources.sha256 verified clean against codex-parity-reference/codex-rs: 549/549 files OK, 0 bad, 0 missing.",
+    "All 102/102 packages (100 crates/ + 2 bindings/) contain README.md, LICENSE, NOTICE (all updated to d4f8414efa2653d7976e0537cb85b5cf4fedd408, 0 stale), and package.blood.",
+    "5 differential parity harnesses executed from repo root with RUSTUP_TOOLCHAIN=1.99.1 all exited 0: audio (137 comparisons, 129 accepted, 8 rejected), history (52 comparisons, 42 accepted, 10 rejected), aws_auth (54 comparisons, 30 accepted, 24 rejected), file_system (124 comparisons, 77 accepted, 47 rejected), v8_poc (4 comparisons, 4 accepted, 0 rejected).",
+    "Crates Blood idiom counts across 603 .blood files (142,294 LOC): needs=1252, fails=3582, defer=435, move=8885, service=116, layer=99, allow_ffi=3 (only codex_git_utils, codex_plugin_host, codex_realtime_webrtc via codex_utils_pty).",
+    "Round 1 fixes verified in diff 9262498..18da7ad: (a) codex_history RolloutLine.from_json/from_json_at implemented + 3 O(n^2) sorts replaced with O(n log n) stable permutation sorts; (b) codex_utils_audio AudioDurationCache wired to BlockingLruCache(128), full EBML/MKV/WebM Opus parser (Xiph/fixed/EBML lacing), Xing/Info (LAME/LAV delay+padding+CRC16) and VBRI MP3 parsers; (c) codex_aws_auth AwsCredentialsProvider service layer, load_with_credentials_provider, load_with_provider_callback, sign_with_provider_at, build_credential_transport_config, credentials_provider_error, O(n log n) query sort, pre-sized SigV4 byte buffers, and policy/INI/cycle/role_arn/sso_session/credential_process validation; (d) codex_file_system read_file_stream/write_file_stream/FileSystemReadStream and bounded MAX_CONCURRENT_PROBES=256 resolve_metadata_batch.",
+    "Fresh ./cib (rebuilt Jan 2 03:30, 3,729,864 bytes stripped ELF x86-64) warmed 10-run medians: --version 3.020ms (min 1.934ms, down from 8.575ms), --help 2.189ms (down from 8.832ms), tokens 2.078ms (down from 8.870ms), fuzzy 2.166ms (down from 9.241ms); real /usr/bin/time -v peak RSS is 2,880 KiB (2,949,120 bytes).",
+    "benchmarks/linux-x86_64-vs-rust.json compares release Blood vs Rust (--opt 3 --lto thin) with verified checksums: sigv4 1.493x (166.976ms vs 249.228ms), features 11.08x (4.823ms vs 53.437ms, caveat: asymmetric black_box), fuzzy 0.506x (167.741ms vs 84.851ms), truncate 0.566x (385.481ms vs 218.314ms); bench_runner binary 538,968B vs Rust 1,036,456B.",
+    "gh repo list lee101 --limit 2000 (1,245 repos fetched): exactly 102/102 blood-codex-* repos exist and are PUBLIC (0 missing, 0 extra vs subdeps.json); sampled git ls-remote + gh api contents confirmed real pushed code and metadata on blood-codex-{api,aws-auth,bwrap,utils-rustls-provider,state,v8-poc}.",
+    "PR #1 on both lee101/codex-infinity-blood (blood-publish-parity) and lee101/rust2blood (translate-provider-connectors) is MERGED (correcting Round 1's 'open PR' note), though both remote branches remain unpruned."
+  ],
+  "critical_gaps": [
+    "REGRESSION in r2b-parity ef48991: cargo +1.99.1 test fails (190 passed, 1 failed) in cargo::package_contract::tests::dependency_features_ignore_order_but_not_additions (src/package_contract.rs:113:13: kind) because commit ef48991 relaxed dependency validation to allow kind=='build' and dropped the !dep['target'].is_null() guard without updating tests.",
+    "80/182 Cargo workspace packages remain unported (top blockers: codex-login 32, codex-config 31, codex-otel 27, codex-model-provider 23, codex-core 21, codex-exec-server 21, codex-extension-api 18, codex-app-server-protocol 17, codex-tools 14, codex-analytics 12). Unlinked ported crates grew from 21/89 to 34/102 (none of the 13 new crates were wired into root package.blood), and cib still delegates all agentic commands via cib agent.",
+    "STUB/HARDCODED CRATE in Round 2 wave: crates/codex_v8_poc/lib.blood (18 LOC vs Rust 427 LOC / 12 tests) hardcodes embedded_v8_version() -> '15.2.124.1-rusty' and linked_v8_has_sandbox() -> false with zero V8 linkage, JS evaluation, typed array/backing store, microtask queue, or crdtp; v8_poc_parity.py tests only those 3 constants (4/4).",
+    "Partial runtime credential exchange in codex_aws_auth: validate_aws_profile validates INI/cycles/role_arn/sso_session/credential_process/network_policy, and AwsCredentialsProvider enables injection, but resolve_keys()/profile_keys() at signing time still only reads static aws_access_key_id/aws_secret_access_key from INI (no live STS AssumeRole, WebIdentity, SSO token exchange, IMDS, ECS, or credential_process execution).",
+    "Broken 404 GitHub dependency URLs in 6 published subdep READMEs (codex_api, codex_http_client, codex_responses_api_proxy, codex_tcp_tunnel, codex_utils_image, codex_websocket_client): tools/publish_subdeps.py:55 blindly formats blood-{dep}, producing dead links to lee101/blood-http, blood-image, blood-tls, and blood-tls.io (all 4 confirmed 404 via gh repo view). Additionally, 49/102 repos with dependencies lack workspace.blood or pinned git dep URLs, so standalone 'blood check && blood test' fails out of the box.",
+    "Benchmark methodology flaws in tools/bench_vs_rust.py: (a) os.wait4(proc.pid, 0) inherits Python parent RSS across fork(), producing identical bogus 15,925,248-byte max_rss_bytes for all 8 Blood & Rust entries (actual cib RSS is 2,949,120 bytes via /usr/bin/time -v); (b) bench_features wraps Rust flags[...] in black_box() inside the 2M-iteration loop with no Blood equivalent, tainting the 11.08x claim; (c) missing Linux vs Rust benchmarks for file_search, JSON/protocol codec, history compaction, audio cache hit vs miss, and codex_state SQLite.",
+    "Performance regressions vs Rust: fuzzy is 0.506x (167.741ms vs 84.851ms — crates/codex_utils_fuzzy_match/lib.blood allocates 3 unreserved heap Vecs per call, runs 50+ Unicode fold branches with no ASCII fast path, and calls sort_unstable()+dedup() on already-monotonic indices) and truncate is 0.566x (385.481ms vs 218.314ms). codex_state spawns /usr/bin/sqlite3 per query (though sql_str safely uses CAST(X'hex' AS TEXT)); one O(n^2) insertion sort remains in crates/codex_execpolicy/starlark.blood:2795.",
+    "Unit test depth in the 13 newly ported crates is ~11% of Rust (155 Blood tests vs 1,357 Rust #[test]s), and 2 binding packages (codex_bwrap, codex_utils_rustls_provider) still have 0 unit tests. Non-test LOC ratios in codex_state (0.48x vs Rust) and codex_network_proxy (0.38x vs Rust) warrant deeper subsystem parity audits. Minor audio edge cases: mp3_sample_count returns .None for raw MP3s with <=16 frames and <=16384 bytes; ogg_sample_count discards pre_skip (let _ = pre_skip)."
+  ],
+  "neon_battle_plan": [
+    {
+      "priority": 1,
+      "pillar": "quality",
+      "target": "Fix the r2b-parity cargo test regression in src/package_contract.rs",
+      "acceptance_criteria": "Restore strict rejection of unexpected build/target deps (or explicitly model and test allowed build-dep contracts with a dedicated flag rather than weakening default dependencies()), and run RUSTUP_TOOLCHAIN=1.99.1 cargo test in r2b-parity to achieve 191/191+ passing (exit 0) in CI/pre-commit."
+    },
+    {
+      "priority": 2,
+      "pillar": "completeness",
+      "target": "Complete the 7 active WIP high-fan-in crates and attack the remaining 80/182 packages",
+      "acceptance_criteria": "Finish, SHA-pin, test, parity-verify, commit, and push config, otel, secrets, worktree, skills, prompts, and utils_cli -> then codex-login (32), codex-model-provider (23), codex-rollout, codex-app-server-protocol (17), codex-extension-api (18), codex-exec-server (21), codex-tools (14), codex-analytics (12) -> codex-core (21), codex-mcp, codex-sandboxing, codex-tui, codex-app-server, codex-cli."
+    },
+    {
+      "priority": 3,
+      "pillar": "completeness",
+      "target": "Resolve codex_v8_poc stub & codex_aws_auth live credential exchange",
+      "acceptance_criteria": "Either link real V8/crdtp (or reclassify codex_v8_poc honestly as a metadata-only shim excluded from verified non-stub counts until backed by V8). In codex_aws_auth, implement live STS AssumeRole/WebIdentity, SSO token exchange, IMDS/ECS, and credential_process execution in profile_keys() or document explicit scope limits with matching parity tests."
+    },
+    {
+      "priority": 4,
+      "pillar": "performance",
+      "target": "Fix bench_vs_rust.py methodology and beat Rust on fuzzy (0.51x) and truncate (0.57x)",
+      "acceptance_criteria": "(a) Measure true child RSS (via /usr/bin/time -v or a tiny pre-exec C/sh wrapper, NOT inherited Python fork ru_maxrss) and remove asymmetric inside-loop black_box() in bench_features (pass runtime slice/index via argv/env so neither compiler folds); (b) Optimize codex_utils_fuzzy_match with an ASCII byte fast path, zero-alloc match check / pre-sized output Vec, and drop redundant sort_unstable()+dedup() to achieve >=1.0x vs Rust; (c) Optimize codex_utils_output_truncation byte/boundary scanning and String buffer pre-allocation to reach >=1.0x vs Rust; (d) Add file_search, JSON/protocol codec, history compaction, audio cache hit-vs-miss, and codex_state SQLite benchmarks; (e) Replace the remaining O(n^2) insertion sort in crates/codex_execpolicy/starlark.blood:2795 and consider linking libsqlite3 (via dlopen like libcurl) instead of spawning /usr/bin/sqlite3 per query."
+    },
+    {
+      "priority": 5,
+      "pillar": "opensource_github",
+      "target": "Fix 404 README links, make all 49 dep-bearing subdep repos standalone-buildable, and publish releases",
+      "acceptance_criteria": "Update tools/publish_subdeps.py to mark Blood built-in/ecosystem deps (http, tls, tls.io, image) accurately instead of generating 404 lee101/blood-* URLs across 6 READMEs; ship workspace.blood / pinned git dependency refs (or document monorepo workspace usage honestly) for the 49 repos with dependencies and verify fresh standalone clones pass blood check && blood test; add unit tests for codex_bwrap and codex_utils_rustls_provider; prune stale merged PR #1 branches (blood-publish-parity, translate-provider-connectors) and publish tagged v0.1.0 releases."
+    },
+    {
+      "priority": 6,
+      "pillar": "quality",
+      "target": "Deepen unit tests & parity audits on the 13 new crates (especially codex_state and codex_network_proxy) and check minor audio edge cases",
+      "acceptance_criteria": "Grow unit test coverage across the 13 new crates from 155 toward Rust's 1,357 test cases (focusing on codex_api 20/263, codex_state 19/270, codex_network_proxy 22/424, codex_shell_command 13/202); audit dropped/Linux-vs-Windows modules behind the 0.48x/0.38x non-test LOC ratios in codex_state and codex_network_proxy; verify mp3_sample_count on <=16-frame raw MP3s and ogg_sample_count pre_skip handling against Symphonia."
+    },
+    {
+      "priority": 7,
+      "pillar": "completeness",
+      "target": "Wire the 34 unlinked ported crates into root cib CLI and retire cib agent delegation",
+      "acceptance_criteria": "Connect the 34 unlinked crates in package.blood (including codex_api, codex_state, codex_network_proxy, codex_features, codex_history, codex_file_system, codex_aws_auth, codex_shell_command, codex_execpolicy) and replace cib agent subcommands with native Blood execution as core/TUI/app-server/login/sandbox crates land."
+    }
+  ]
+}

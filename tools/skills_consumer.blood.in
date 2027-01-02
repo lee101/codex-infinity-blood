@@ -1,0 +1,357 @@
+namespace consumer
+
+priv fn field_str(v: std.json.Value, key: str) -> str {
+    let f = v.get(key) catch { _ => .Null }
+    match f.as_str() {
+        .Some(s) => s.clone(),
+        .None => "",
+    }
+}
+
+priv fn field_opt_str(v: std.json.Value, key: str) -> Option<str> {
+    let f = v.get(key) catch { _ => .Null }
+    match f.as_str() {
+        .Some(s) => .Some(s.clone()),
+        .None => .None,
+    }
+}
+
+priv fn field_bool(v: std.json.Value, key: str, default: bool) -> bool {
+    let f = v.get(key) catch { _ => .Null }
+    f.as_bool() ?? default
+}
+
+priv fn opt_str_json(opt: Option<str>) -> str {
+    match opt {
+        .Some(s) => std.json.encode(s),
+        .None => "null",
+    }
+}
+
+priv fn make_skill(name: str, path: str) -> codex_skills.SkillMetadata
+    needs { std.sys.Fs, std.sys.Env }
+    fails { codex_utils_path_uri.PathUriParseError }
+{
+    let abs = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path(path) catch {
+        _ => codex_utils_absolute_path.AbsolutePathBuf.resolve_path_against_base(path, "/")
+    }
+    let uri = codex_utils_path_uri.PathUri.from_abs_path(abs)?
+    codex_skills.SkillMetadata {
+        name: name.clone(),
+        description: "$name skill",
+        short_description: .None,
+        interface: .None,
+        dependencies: .None,
+        policy: .None,
+        path_to_skills_md: move uri,
+        scope: codex_protocol.SkillScope.User,
+        plugin_id: .None,
+        remote_plugin_id: .None,
+    }
+}
+
+priv fn parse_product(s: str) -> Option<codex_protocol.Product> {
+    if s == "chatgpt" { return .Some(.Chatgpt) }
+    if s == "codex" { return .Some(.Codex) }
+    if s == "atlas" { return .Some(.Atlas) }
+    .None
+}
+
+priv fn walk_files(dir: str, rel_prefix: str, mut out: Vec<(str, u64)>) needs { std.sys.Fs } {
+    let entries = std.sys.Fs.list(dir) catch { _ => Vec.new<std.sys.DirEntry>() }
+    for entry in entries {
+        let full = std.path.join(dir, entry.name)
+        let rel = if rel_prefix.is_empty() { entry.name.clone() } else { "$rel_prefix/${entry.name}" }
+        let info = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(full)) catch { _ => { continue } }
+        if info.kind is .Dir {
+            walk_files(full, rel, mut out)
+        } else {
+            let bytes = std.sys.Fs.read(full) catch { _ => Vec.new<u8>() }
+            out.push((move rel, bytes.len()))
+        }
+    }
+}
+
+priv fn kind_name(k: codex_skills.ToolMentionKind) -> str {
+    match k {
+        .App => "App",
+        .Mcp => "Mcp",
+        .Plugin => "Plugin",
+        .Skill => "Skill",
+        .Other => "Other",
+    }
+}
+
+priv fn encode_u64_map_sorted(m: Map<str, u64>) -> str {
+    let pairs = Vec.new<(str, u64)>()
+    m.for_each { k, v => pairs.push((k.clone(), v)) }
+    pairs.sort_by { a, b => std.text.cmp(a.0, b.0) }
+    let out = "{"
+    for i in 0..pairs.len() {
+        if i > 0 { out.push(",") }
+        out.push(std.json.encode(pairs[i].0))
+        out.push(":${pairs[i].1}")
+    }
+    out.push("}")
+    move out
+}
+
+priv fn encode_skill_interface_json(opt: Option<codex_skills.SkillInterface>) -> str {
+    let .Some(i) = opt else { return "null" }
+    let icon_s: Option<str> = match i.icon_small { .Some(p) => .Some(p.to_path_buf()), .None => .None }
+    let icon_l: Option<str> = match i.icon_large { .Some(p) => .Some(p.to_path_buf()), .None => .None }
+    "{\"brandColor\":${opt_str_json(i.brand_color)},\"defaultPrompt\":${opt_str_json(i.default_prompt)},\"displayName\":${opt_str_json(i.display_name)},\"iconLarge\":${opt_str_json(icon_l)},\"iconSmall\":${opt_str_json(icon_s)},\"shortDescription\":${opt_str_json(i.short_description)}}"
+}
+
+priv fn encode_deps_json(opt: Option<codex_skills.SkillDependencies>) -> str {
+    match opt {
+        .Some(d) => std.json.encode(d),
+        .None => "null",
+    }
+}
+
+priv fn encode_policy_json(opt: Option<codex_skills.SkillPolicy>) -> str {
+    match opt {
+        .Some(p) => std.json.encode(p),
+        .None => "null",
+    }
+}
+
+priv fn handle(op: str, data: std.json.Value) -> str
+    needs { std.sys.Fs, std.sys.Env }
+{
+    if op == "install_system" {
+        let home_str = field_str(data, "home")
+        let home = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path(home_str) catch {
+            _ => { return "{\"err\":1}" }
+        }
+        codex_skills.install_system_skills(home) catch { _ => { return "{\"err\":2}" } }
+        let sys_dir = codex_skills.system_cache_root_dir(home)
+        let marker_path = sys_dir.join(".codex-system-skills.marker")
+        let marker_raw = std.sys.Fs.read_text(marker_path.to_path_buf()) catch { _ => "" }
+        let marker = marker_raw.trim().clone()
+        let files = Vec.new<(str, u64)>()
+        walk_files(sys_dir.to_path_buf(), "", mut files)
+        files.sort_by { a, b => std.text.cmp(a.0, b.0) }
+        let files_json = "{"
+        for i in 0..files.len() {
+            if i > 0 { files_json.push(",") }
+            files_json.push(std.json.encode(files[i].0))
+            files_json.push(":${files[i].1}")
+        }
+        files_json.push("}")
+        return "{\"fileCount\":${files.len()},\"files\":$files_json,\"marker\":${std.json.encode(marker)}}"
+    }
+    if op == "parse_frontmatter" {
+        let contents = field_str(data, "contents")
+        let default_name = field_str(data, "default_name")
+        return match try codex_skills.parse_skill_frontmatter_metadata(contents, || default_name.clone()) {
+            .Ok(p) => "{\"description\":${std.json.encode(p.description)},\"name\":${std.json.encode(p.name)},\"ok\":true,\"shortDescription\":${opt_str_json(p.short_description)}}",
+            .Err(e) => {
+                let kind = match e {
+                    .MissingFrontmatter => "missing_frontmatter",
+                    .InvalidYaml(_) => "invalid_yaml",
+                    .MissingField(f) => f.clone(),
+                    .InvalidField { field, .. } => field.clone(),
+                }
+                "{\"kind\":${std.json.encode(kind)},\"ok\":false}"
+            },
+        }
+    }
+    if op == "parse_metadata" {
+        let contents = field_str(data, "contents")
+        let skill_dir = codex_utils_absolute_path.AbsolutePathBuf.resolve_path_against_base("/tmp/plugin/skills/demo", "/")
+        let plugin_root = codex_utils_absolute_path.AbsolutePathBuf.resolve_path_against_base("/tmp/plugin", "/")
+        let shared = field_bool(data, "shared", false)
+        let policy: codex_skills.SkillInterfaceAssetPolicy = if shared {
+            .PluginShared { plugin_root: move plugin_root }
+        } else {
+            .LocalOnly
+        }
+        return match try codex_skills.parse_skill_metadata(contents) {
+            .Ok(parsed) => {
+                let iface = codex_skills.resolve_skill_interface(parsed.interface, skill_dir, policy)
+                "{\"dependencies\":${encode_deps_json(parsed.dependencies)},\"interface\":${encode_skill_interface_json(iface)},\"ok\":true,\"policy\":${encode_policy_json(parsed.policy)}}"
+            },
+            .Err(_) => "{\"ok\":false}",
+        }
+    }
+    if op == "mentions" {
+        let text = field_str(data, "text")
+        let sigil_str = field_opt_str(data, "sigil") ?? "$"
+        let sigil = if !sigil_str.is_empty() { sigil_str.byte(0) } else { 36u8 }
+        let m = if sigil == 36u8 {
+            codex_skills.extract_tool_mentions(text)
+        } else {
+            codex_skills.extract_tool_mentions_with_sigil(text, sigil)
+        }
+        let plain = m.plain_names()
+        plain.sort()
+        let paths = m.paths()
+        paths.sort()
+        let secs = codex_skills.mention_sections(text)
+        let secs_json = "["
+        for i in 0..secs.len() {
+            if i > 0 { secs_json.push(",") }
+            secs_json.push("[${secs[i].0},${secs[i].1}]")
+        }
+        secs_json.push("]")
+        return "{\"isEmpty\":${std.json.encode(m.is_empty())},\"paths\":${std.json.encode(paths)},\"plainNames\":${std.json.encode(plain)},\"sections\":$secs_json}"
+    }
+    if op == "path_helpers" {
+        let path = field_str(data, "path")
+        let kind = kind_name(codex_skills.tool_kind_for_path(path))
+        let app_id = codex_skills.app_id_from_path(path)
+        let plugin_name = codex_skills.plugin_config_name_from_path(path)
+        let norm = codex_skills.normalize_skill_path(path)
+        return "{\"appId\":${opt_str_json(app_id)},\"kind\":${std.json.encode(kind)},\"normalized\":${std.json.encode(norm)},\"pluginName\":${opt_str_json(plugin_name)}}"
+    }
+    if op == "implicit_accesses" {
+        let command = field_str(data, "command")
+        let workdir = codex_utils_path_uri.PathUri.parse(field_str(data, "workdir")) catch {
+            _ => { return "{\"err\":1}" }
+        }
+        let accesses = codex_skills.implicit_skill_accesses_for_command(command, workdir)
+        let out = "["
+        for i in 0..accesses.len() {
+            if i > 0 { out.push(",") }
+            match accesses[i] {
+                .Document(u) => out.push("{\"kind\":\"doc\",\"uri\":${std.json.encode(std.text.show(u))}}"),
+                .Script(u) => out.push("{\"kind\":\"script\",\"uri\":${std.json.encode(std.text.show(u))}}"),
+            }
+        }
+        out.push("]")
+        return "{\"accesses\":$out}"
+    }
+    if op == "detect_implicit" {
+        let command = field_str(data, "command")
+        let workdir = codex_utils_absolute_path.AbsolutePathBuf.resolve_path_against_base(field_str(data, "workdir"), "/")
+        let doc_abs = codex_utils_absolute_path.AbsolutePathBuf.resolve_path_against_base("/tmp/skill-test/SKILL.md", "/")
+        let scripts_abs = codex_utils_absolute_path.AbsolutePathBuf.resolve_path_against_base("/tmp/skill-test/scripts", "/")
+        let skill = make_skill("test-skill", "/tmp/skill-test/SKILL.md") catch { _ => { return "{\"err\":1}" } }
+        let by_scripts = Map.new<codex_utils_absolute_path.AbsolutePathBuf, codex_skills.SkillMetadata>()
+        by_scripts.insert(scripts_abs, skill.clone())
+        let by_doc = Map.new<codex_utils_absolute_path.AbsolutePathBuf, codex_skills.SkillMetadata>()
+        by_doc.insert(doc_abs, move skill)
+        let found: Option<str> = .None
+        provide { codex_skills.MapImplicitSkillLookup(by_scripts, by_doc) } {
+            if codex_skills.detect_implicit_skill_invocation_for_command(command, workdir) is .Some(s) {
+                found = .Some(s.name.clone())
+            }
+        }
+        return "{\"found\":${opt_str_json(found)}}"
+    }
+    if op == "explicit_selection" {
+        let skills = Vec.new<codex_skills.SkillMetadata>()
+        let raw_skills = data.get("skills") catch { _ => .Null }
+        if raw_skills is .List { items } {
+            for i in 0..items.len() {
+                let s = make_skill(field_str(items[i], "name"), field_str(items[i], "path")) catch {
+                    _ => { continue }
+                }
+                skills.push(move s)
+            }
+        }
+        let disabled = Set.new<codex_utils_path_uri.PathUri>()
+        let raw_dis = data.get("disabled") catch { _ => .Null }
+        if raw_dis is .List { items } {
+            for i in 0..items.len() {
+                if items[i].as_str() is .Some(p) {
+                    let abs = codex_utils_absolute_path.AbsolutePathBuf.resolve_path_against_base(p, "/")
+                    if (try codex_utils_path_uri.PathUri.from_abs_path(abs)) is .Ok(u) {
+                        disabled.insert(move u)
+                    }
+                }
+            }
+        }
+        let discovery = Map.new<codex_utils_path_uri.PathUri, codex_utils_path_uri.PathUri>()
+        let raw_disc = data.get("discovery") catch { _ => .Null }
+        if raw_disc is .Object { keys, values } {
+            for i in 0..keys.len() {
+                if values[i].as_str() is .Some(vp) {
+                    let ka = codex_utils_absolute_path.AbsolutePathBuf.resolve_path_against_base(keys[i], "/")
+                    let va = codex_utils_absolute_path.AbsolutePathBuf.resolve_path_against_base(vp, "/")
+                    if (try codex_utils_path_uri.PathUri.from_abs_path(ka)) is .Ok(ku) {
+                        if (try codex_utils_path_uri.PathUri.from_abs_path(va)) is .Ok(vu) {
+                            discovery.insert(move ku, move vu)
+                        }
+                    }
+                }
+            }
+        }
+        let inputs = Vec.new<codex_protocol.UserInput>()
+        let raw_in = data.get("inputs") catch { _ => .Null }
+        if raw_in is .List { items } {
+            for i in 0..items.len() {
+                let kind = field_str(items[i], "kind")
+                if kind == "text" {
+                    inputs.push(.Text { text: field_str(items[i], "text"), text_elements: [] })
+                } else if kind == "skill" {
+                    inputs.push(.Skill { name: field_str(items[i], "name"), path: field_str(items[i], "path") })
+                }
+            }
+        }
+        let conn = Map.new<str, u64>()
+        let raw_conn = data.get("connectors") catch { _ => .Null }
+        if raw_conn is .Object { keys, values } {
+            for i in 0..keys.len() {
+                if values[i].as_u64() is .Some(c) {
+                    conn.insert(keys[i].clone(), c)
+                }
+            }
+        }
+        let (exact_counts, lower_counts) = codex_skills.build_skill_name_counts(skills, disabled)
+        let selected = Vec.new<codex_skills.SkillMetadata>()
+        provide { codex_skills.StaticExplicitSkillLookup(skills, disabled, discovery) } {
+            selected = codex_skills.collect_explicit_skill_mentions(inputs, conn)
+        }
+        let sel_json = "["
+        for i in 0..selected.len() {
+            if i > 0 { sel_json.push(",") }
+            let uri_str = std.text.show(selected[i].path_to_skills_md)
+            sel_json.push("{\"name\":${std.json.encode(selected[i].name)},\"uri\":${std.json.encode(uri_str)}}")
+        }
+        sel_json.push("]")
+        return "{\"exactCounts\":${encode_u64_map_sorted(exact_counts)},\"lowerCounts\":${encode_u64_map_sorted(lower_counts)},\"selected\":$sel_json}"
+    }
+    if op == "policy_check" {
+        let allow_val = data.get("allow") catch { _ => .Null }
+        let allow: Option<bool> = allow_val.as_bool()
+        let products = Vec.new<codex_protocol.Product>()
+        let raw_prods = data.get("products") catch { _ => .Null }
+        if raw_prods is .List { items } {
+            for i in 0..items.len() {
+                if items[i].as_str() is .Some(ps) {
+                    if parse_product(ps) is .Some(p) { products.push(p) }
+                }
+            }
+        }
+        let restriction: Option<codex_protocol.Product> = match field_opt_str(data, "restriction") {
+            .Some(rs) => parse_product(rs),
+            .None => .None,
+        }
+        let skill = make_skill("p", "/tmp/p/SKILL.md") catch { _ => { return "{\"err\":1}" } }
+        if field_bool(data, "has_policy", false) {
+            skill.policy = .Some(codex_skills.SkillPolicy {
+                allow_implicit_invocation: allow,
+                products: move products,
+            })
+        }
+        return "{\"allowsImplicit\":${std.json.encode(skill.allows_implicit_invocation())},\"matchesProduct\":${std.json.encode(skill.matches_product_restriction_for_product(restriction))}}"
+    }
+    "{\"unknown\":true}"
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let raw = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        for line in std.text.lines(raw) {
+            let trimmed = line.trim()
+            if trimmed.is_empty() { continue }
+            let pair = std.text.split_once(trimmed, " ") catch { _ => { continue } }
+            let data = std.json.Value.parse(pair.after) catch { _ => .Null }
+            let out = handle(pair.before, data)
+            std.sys.Stdio.write_out(std.bytes.of_str("$out\n"))?
+        }
+    }
+}
