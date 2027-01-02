@@ -1,0 +1,10 @@
+namespace codex_utils_stream_parser
+
+test "AssistantTextStreamParser streams plain text and finishes cleanly" {
+    let p = AssistantTextStreamParser.new(false)
+    let c1 = p.push_str("Hello ")
+    let c2 = p.push_str("Blood!")
+    let c3 = p.finish()
+    let combined = "${c1.visible_text}${c2.visible_text}${c3.visible_text}"
+    assert combined == "Hello Blood!"
+}

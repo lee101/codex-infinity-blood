@@ -1,0 +1,522 @@
+namespace consumer
+
+priv fn pack(parts: [str]) -> str {
+    let result = "["
+    for i in 0..parts.len() {
+        if i > 0 { result.push(",") }
+        result.push(parts[i])
+    }
+    result.push("]")
+    move result
+}
+
+priv fn encode<T: std.Json>(value: T) -> str { std.json.encode(value) }
+
+priv fn write_canonical(mut out: str, v: std.json.Value) {
+    match v {
+        .List { items } => {
+            out.push("[")
+            for i in 0..items.len() {
+                if i > 0 { out.push(",") }
+                write_canonical(mut out, items[i])
+            }
+            out.push("]")
+        },
+        .Object { keys, values } => {
+            let index = Map.new<str, u64>()
+            for i in 0..keys.len() {
+                index.insert(keys[i].clone(), i)
+            }
+            let names = index.keys()
+            names.sort()
+            out.push("{")
+            for i in 0..names.len() {
+                if i > 0 { out.push(",") }
+                out.push(std.json.encode(names[i]))
+                out.push(":")
+                if index.get_view(names[i]) is .Some(j) {
+                    write_canonical(mut out, values[j.to_owned()])
+                }
+            }
+            out.push("}")
+        },
+        _ => out.push(std.json.encode(v)),
+    }
+}
+
+priv fn canonical_json_str(raw: str) -> str fails { std.json.Bad } {
+    let v = std.json.decode<std.json.Value>(raw)?
+    let out = ""
+    write_canonical(mut out, v)
+    move out
+}
+
+priv fn canonical_val(v: std.json.Value) -> str {
+    let out = ""
+    write_canonical(mut out, v)
+    move out
+}
+
+priv fn parse_target(s: str) -> codex_guardian_context.ContextTarget {
+    if s == "sync" { .Sync } else { .Async }
+}
+
+priv fn parse_budgeting(s: str) -> codex_guardian_context.ContextBudgeting {
+    if s == "fixed" { .Fixed } else { .Elastic }
+}
+
+priv fn parse_format(s: str) -> codex_protocol.TranscriptFormat {
+    if s == "line" { .Line } else { .Json }
+}
+
+priv fn parse_order(v: std.json.Value) -> codex_history.RetainedContextOrder fails { std.json.Bad } {
+    let parts = std.json.decode<Vec<std.json.Value>>(encode(v))?
+    let kind = std.json.decode<str>(encode(parts[0]))?
+    let n = std.json.decode<u64>(encode(parts[1]))?
+    if kind == "inherited" { .Inherited(n) } else { .Local(n) }
+}
+
+priv fn run(op: str, data: str) -> str fails { std.json.Bad } {
+    match op {
+        "truncate" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            let text = std.json.decode<str>(encode(parts[0]))?
+            let max_tokens = std.json.decode<u64>(encode(parts[1]))?
+            encode(codex_guardian_context.truncate_text(text, max_tokens))
+        },
+        "bucket" => {
+            let tokens = std.json.decode<u64>(data)?
+            encode(codex_guardian_context.request_token_bucket(tokens))
+        },
+        "elastic_config" => {
+            let cfg = std.json.decode<codex_guardian_context.ElasticBudgetConfig>(data)?
+            let valid = match try cfg.validate() {
+                .Ok(_) => encode("ok"),
+                .Err(.SectionMinimumTotalExceeded { total }) => {
+                    pack([encode("exceeded"), encode(total.to_string())])
+                },
+                .Err(_) => encode("err"),
+            }
+            pack([
+                encode("ok"),
+                valid,
+                encode(cfg.total_minimum_tokens().to_string()),
+                encode(cfg.selected_exec_tools()),
+                canonical_json_str(encode(cfg))?,
+            ])
+        },
+        "elastic_sync_default" => {
+            let .Ok(cfg) = try codex_guardian_context.ElasticBudgetConfig.synchronous() else {
+                return encode("err")
+            }
+            pack([
+                encode(cfg.total_minimum_tokens().to_string()),
+                encode(codex_guardian_context.elastic_sender_text_entry_bytes(8000)),
+                encode(codex_guardian_context.elastic_sender_text_entry_bytes(100)),
+                canonical_json_str(encode(cfg))?,
+            ])
+        },
+        "root_msg" => {
+            let msg = std.json.decode<codex_guardian_context.GuardianRootMessage>(data)?
+            let rt = encode(msg)
+            let rendered = msg.render()
+            pack([rt, encode(rendered)])
+        },
+        "action_for_review" => {
+            let val = std.json.decode<std.json.Value>(data)?
+            canonical_val(codex_guardian_context.action_for_review(move val))
+        },
+        "mcp_action" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            let action = parts[0].clone()
+            let reason = std.json.decode<Option<str>>(encode(parts[1]))?
+            let enclosing_id = std.json.decode<Option<str>>(encode(parts[2]))?
+            let max_entry_tokens = std.json.decode<Option<u64>>(encode(parts[3]))?
+            let pres_s = std.json.decode<str>(encode(parts[4]))?
+            let pres: codex_guardian_context.ActionPresentation = match pres_s {
+                "sync_full" => .SyncFull,
+                "sync_delta" => .SyncDelta,
+                _ => .Async,
+            }
+            match try codex_guardian_context.PlannedAction.for_mcp(
+                move action, reason, enclosing_id, .None, max_entry_tokens
+            ) {
+                .Ok(pa) => pack([encode("ok"), encode(pa.arguments_truncated), encode(pa.render(pres))]),
+                .Err(_) => encode("err"),
+            }
+        },
+        "subagent_reply" => {
+            let item = std.json.decode<codex_protocol.ResponseItem>(data)?
+            match codex_guardian_context.subagent_reply_output(item) {
+                .Some(out) => pack([encode("some"), canonical_json_str(encode(out))?]),
+                .None => encode("none"),
+            }
+        },
+        "trusted_tool" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            let server = std.json.decode<str>(encode(parts[0]))?
+            let connector_id = std.json.decode<Option<str>>(encode(parts[1]))?
+            let source_kind = std.json.decode<str>(encode(parts[2]))?
+            let source_path = std.json.decode<str>(encode(parts[3]))?
+            let source: codex_guardian_context.TrustedToolSource = if source_kind == "user" {
+                .UserConfiguration(move source_path)
+            } else {
+                .PluginServiceOrchestrator
+            }
+            let tool = codex_guardian_context.TrustedTool {
+                server: move server,
+                connector_id: move connector_id,
+                source: move source,
+            }
+            canonical_json_str(encode(tool.into_response_item()))?
+        },
+        "trusted_skills" => {
+            let paths = std.json.decode<Vec<str>>(data)?
+            let skills = codex_guardian_context.TrustedSkills { paths: move paths }
+            canonical_json_str(encode(skills.into_response_item()))?
+        },
+        "permissions" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            let env_id = std.json.decode<Option<str>>(encode(parts[0]))?
+            let denied_paths = std.json.decode<Vec<str>>(encode(parts[1]))?
+            let denied_globs = std.json.decode<Vec<str>>(encode(parts[2]))?
+            let escalated = std.json.decode<bool>(encode(parts[3]))?
+            let target_str = std.json.decode<str>(encode(parts[4]))?
+            let target = parse_target(target_str)
+            let profile = if target == .Sync {
+                codex_guardian_context.ContextProfile.synchronous()
+            } else {
+                codex_guardian_context.ContextProfile.asynchronous()
+            }
+            let perms = codex_guardian_context.PermissionContext {
+                environment_id: move env_id,
+                denied_paths: move denied_paths,
+                denied_globs: move denied_globs,
+                reviewing_escalated_exec: escalated,
+            }
+            let input = codex_guardian_context.SectionInput {
+                target,
+                history: codex_guardian_context.SectionHistory.default(),
+                transcript: profile.transcript.clone(),
+                permissions: .Some(move perms),
+            }
+            match try codex_guardian_context.default_registry().prepare(input) {
+                .Ok(collected) => {
+                    let pres: codex_guardian_context.ContextPresentation = if target == .Sync {
+                        .SyncFull { session_id: "s1" }
+                    } else {
+                        .Async
+                    }
+                    let .Ok(composed) = try codex_guardian_context.prepare_context(
+                        collected, profile, 0, pres, .Fixed, []
+                    ) else { return encode("err") }
+                    let msgs = composed.into_messages()
+                    pack([encode("ok"), canonical_json_str(encode(msgs))?])
+                },
+                .Err(_) => encode("err"),
+            }
+        },
+        "review_evidence" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            let budgeting_s = std.json.decode<str>(encode(parts[0]))?
+            let correlation = parts[1].clone()
+            let decision = parts[2].clone()
+            let action = std.json.decode<str>(encode(parts[3]))?
+            let rationale = std.json.decode<Option<str>>(encode(parts[4]))?
+            let rendered = codex_guardian_context.render_review_evidence(codex_guardian_context.ReviewEvidence {
+                budgeting: parse_budgeting(budgeting_s),
+                correlation: move correlation,
+                decision: move decision,
+                action: move action,
+                rationale: move rationale,
+            })
+            pack([encode(rendered.body), encode(rendered.truncations.len())])
+        },
+        "previous_reviews" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            let budgeting_s = std.json.decode<str>(encode(parts[0]))?
+            let raw_frags = std.json.decode<Vec<Vec<str>>>(encode(parts[1]))?
+            let frags = Vec.with_capacity<codex_guardian_context.PreviousReview>(raw_frags.len())
+            for pair in raw_frags {
+                frags.push(codex_guardian_context.PreviousReview {
+                    id: codex_protocol.ResponseItemId.from_server(pair[0]),
+                    fragment: pair[1].clone(),
+                })
+            }
+            match try codex_guardian_context.PreviousReviews.for_budgeting(move frags, parse_budgeting(budgeting_s)) {
+                .Ok(reviews) => {
+                    let env = reviews.into_annotated_message()
+                    let ids = Vec.new<str>()
+                    if env.metadata is .Some(m) {
+                        for rid in m.guardian_review_ids {
+                            ids.push(rid.as_str().to_owned())
+                        }
+                    }
+                    pack([encode("ok"), canonical_json_str(encode(env.item))?, encode(ids)])
+                },
+                .Err(_) => encode("err"),
+            }
+        },
+        "transcript_pipeline" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            let items = std.json.decode<Vec<codex_protocol.ResponseItem>>(encode(parts[0]))?
+            let format_s = std.json.decode<str>(encode(parts[1]))?
+            let target_s = std.json.decode<str>(encode(parts[2]))?
+            let delta = std.json.decode<bool>(encode(parts[3]))?
+            let offset = std.json.decode<u64>(encode(parts[4]))?
+            let budgeting_s = std.json.decode<str>(encode(parts[5]))?
+            let action_json = std.json.decode<Option<str>>(encode(parts[6]))?
+            let target = parse_target(target_s)
+            let profile = if target == .Sync {
+                codex_guardian_context.ContextProfile.synchronous()
+            } else {
+                codex_guardian_context.ContextProfile.asynchronous()
+            }
+            profile.transcript_format = parse_format(format_s)
+            let planned: Option<codex_guardian_context.PlannedAction> = match action_json {
+                .Some(j) => .Some(codex_guardian_context.PlannedAction {
+                    kind: .Command { json: j.clone() },
+                    reason: .None,
+                    arguments_truncated: false,
+                    tool_descriptions: .None,
+                }),
+                .None => .None,
+            }
+            let input = codex_guardian_context.SectionInput {
+                target,
+                history: codex_guardian_context.SectionHistory.from_items(items),
+                transcript: profile.transcript.clone(),
+                planned_action: move planned,
+            }
+            let .Ok(collected) = try codex_guardian_context.default_registry().prepare(input) else {
+                return encode("err")
+            }
+            let pres: codex_guardian_context.ContextPresentation = match (target, delta) {
+                (.Sync, false) => .SyncFull { session_id: "sess" },
+                (.Sync, true) => .SyncDelta { session_id: "sess" },
+                (.Async, false) => .Async,
+                (.Async, true) => .AsyncDelta,
+            }
+            match try codex_guardian_context.prepare_context(
+                collected, profile, offset, pres, parse_budgeting(budgeting_s), []
+            ) {
+                .Ok(composed) => {
+                    let est = composed.estimated_tokens()
+                    let cost_strs = Vec.new<str>()
+                    for pair in composed.section_costs() {
+                        cost_strs.push(pack([
+                            encode(pair.0),
+                            encode(pair.1.text_bytes),
+                            encode(pair.1.image_bytes),
+                            encode(pair.1.image_count),
+                        ]))
+                    }
+                    let msgs = composed.into_messages()
+                    pack([encode("ok"), encode(est), pack(cost_strs), canonical_json_str(encode(msgs))?])
+                },
+                .Err(_) => encode("err"),
+            }
+        },
+        "enforce_budget" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            let items = std.json.decode<Vec<codex_protocol.ResponseItem>>(encode(parts[0]))?
+            let max_input_tokens = std.json.decode<u64>(encode(parts[1]))?
+            let existing_context_tokens = std.json.decode<u64>(encode(parts[2]))?
+            let allow_hist = std.json.decode<bool>(encode(parts[3]))?
+            let profile = codex_guardian_context.ContextProfile.synchronous()
+            let input = codex_guardian_context.SectionInput {
+                target: .Sync,
+                history: codex_guardian_context.SectionHistory.from_items(items),
+                transcript: profile.transcript.clone(),
+                planned_action: .Some(codex_guardian_context.PlannedAction {
+                    kind: .Command { json: "{\"cmd\":\"ls\"}" },
+                    reason: .None,
+                    arguments_truncated: false,
+                    tool_descriptions: .None,
+                }),
+            }
+            let .Ok(collected) = try codex_guardian_context.default_registry().prepare(input) else {
+                return encode("err")
+            }
+            let .Ok(composed) = try codex_guardian_context.prepare_context(
+                collected, profile, 0, .SyncFull { session_id: "s1" }, .Fixed, []
+            ) else { return encode("err") }
+            let ht: codex_guardian_context.HistoryTruncation = if allow_hist { .Allow } else { .Preserve }
+            match try composed.enforce_budget(
+                codex_guardian_context.RequestBudget { max_input_tokens, existing_context_tokens },
+                "Budget omission notice.",
+                ht,
+            ) {
+                .Ok(fitted) => {
+                    let has_om = fitted.has_budget_omission()
+                    let msgs = fitted.into_messages()
+                    pack([encode("ok"), encode(has_om), canonical_json_str(encode(msgs))?])
+                },
+                .Err(_) => encode("err"),
+            }
+        },
+        "elastic_allocate" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            let items = std.json.decode<Vec<codex_protocol.ResponseItem>>(encode(parts[0]))?
+            let cfg = std.json.decode<codex_guardian_context.ElasticBudgetConfig>(encode(parts[1]))?
+            let max_input_tokens = std.json.decode<u64>(encode(parts[2]))?
+            let existing_context_tokens = std.json.decode<u64>(encode(parts[3]))?
+            let profile = codex_guardian_context.ContextProfile.synchronous()
+            let input = codex_guardian_context.SectionInput {
+                target: .Sync,
+                history: codex_guardian_context.SectionHistory.from_items(items),
+                transcript: profile.transcript.clone(),
+                planned_action: .Some(codex_guardian_context.PlannedAction {
+                    kind: .Command { json: "{\"cmd\":\"git status\"}" },
+                    reason: .None,
+                    arguments_truncated: false,
+                    tool_descriptions: .None,
+                }),
+            }
+            let .Ok(collected) = try codex_guardian_context.default_registry().prepare(input) else {
+                return encode("err")
+            }
+            let .Ok(composed) = try codex_guardian_context.prepare_context(
+                collected, profile, 0, .SyncFull { session_id: "s1" }, .Elastic, []
+            ) else { return encode("err") }
+            let .Ok(prep1) = try composed.prepare_elastic_entries(cfg) else {
+                return encode("err")
+            }
+            let .Ok(prep2) = try prep1.prepare_delivery([]) else {
+                return encode("err")
+            }
+            match try prep2.enforce_budget(
+                codex_guardian_context.RequestBudget { max_input_tokens, existing_context_tokens },
+                "Elastic omission notice.",
+            ) {
+                .Ok(admitted) => {
+                    let has_om = admitted.has_budget_omission()
+                    let truncated_json = canonical_json_str(encode(admitted.truncated))?
+                    let msgs = admitted.into_messages()
+                    pack([encode("ok"), encode(has_om), truncated_json, canonical_json_str(encode(msgs))?])
+                },
+                .Err(_) => encode("err"),
+            }
+        },
+        "history_ops" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            let budgeting_s = std.json.decode<str>(encode(parts[0]))?
+            let items = std.json.decode<Vec<codex_protocol.ResponseItem>>(encode(parts[1]))?
+            let rollback_idx = std.json.decode<Option<u64>>(encode(parts[2]))?
+            let history = codex_guardian_context.TranscriptHistory.new(1, parse_budgeting(budgeting_s))
+            let envs = Vec.with_capacity<codex_history.ResponseItemEnvelope>(items.len())
+            for item in items {
+                let env = codex_history.ResponseItemEnvelope.new(item)
+                history.record(env)
+                envs.push(move env)
+            }
+            if rollback_idx is .Some(idx) {
+                history.truncate_before(envs[idx])
+            }
+            let cp_items = Vec.new<codex_protocol.ResponseItem>()
+            for env in history.checkpoint().items {
+                cp_items.push(env.item.clone())
+            }
+            pack([encode(history.generation()), canonical_json_str(encode(cp_items))?])
+        },
+        "images_collect" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            let items = std.json.decode<Vec<codex_protocol.ResponseItem>>(encode(parts[0]))?
+            let enabled = std.json.decode<bool>(encode(parts[1]))?
+            let include_tool_outputs = std.json.decode<bool>(encode(parts[2]))?
+            let collected = codex_guardian_context.TranscriptImages.collect(
+                items,
+                codex_guardian_context.TranscriptImageInput {
+                    enabled,
+                    include_tool_outputs,
+                    node_repl_images: [],
+                },
+            )
+            pack([encode(collected.omitted_bytes), canonical_json_str(encode(collected.images))?])
+        },
+        "node_repl" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            let raw_resps = std.json.decode<Vec<Vec<std.json.Value>>>(encode(parts[0]))?
+            let omitted = std.json.decode<u64>(encode(parts[1]))?
+            let mode_s = std.json.decode<str>(encode(parts[2]))?
+            let budgeting_s = std.json.decode<str>(encode(parts[3]))?
+            let resps = Vec.with_capacity<codex_guardian_context.NodeReplResponse>(raw_resps.len())
+            for row in raw_resps {
+                let seq = std.json.decode<u64>(encode(row[0]))?
+                let prov = std.json.decode<str>(encode(row[1]))?
+                let ritems = std.json.decode<Vec<codex_protocol.UserInput>>(encode(row[2]))?
+                resps.push(codex_guardian_context.NodeReplResponse {
+                    sequence: seq,
+                    provenance: move prov,
+                    items: move ritems,
+                })
+            }
+            let mode: codex_guardian_context.NodeReplReviewEvidenceMode = match mode_s {
+                "disabled" => .Disabled,
+                "text_only" => .TextOnly,
+                _ => .Multimodal,
+            }
+            let ctx = codex_guardian_context.NodeReplContext {
+                responses: move resps,
+                omitted_responses: omitted,
+                mode,
+                budgeting: parse_budgeting(budgeting_s),
+            }
+            let out_items = Vec.new<str>()
+            for b in ctx.render_inputs() {
+                out_items.push(canonical_json_str(encode(b.content))?)
+            }
+            pack(out_items)
+        },
+        "root_candidates" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            let raw_users = std.json.decode<Vec<Vec<std.json.Value>>>(encode(parts[0]))?
+            let raw_legacy = std.json.decode<Vec<codex_history.RetainedUserMessage>>(encode(parts[1]))?
+            let raw_boundaries = std.json.decode<Vec<std.json.Value>>(encode(parts[2]))?
+            let budgeting_s = std.json.decode<str>(encode(parts[3]))?
+            let user_messages = Vec.with_capacity<codex_guardian_context.RootMessageCandidate>(raw_users.len())
+            for row in raw_users {
+                let ord: Option<codex_history.RetainedContextOrder> = if row[0] is .Null {
+                    .None
+                } else {
+                    .Some(parse_order(row[0])?)
+                }
+                let msg = std.json.decode<codex_guardian_context.GuardianRootMessage>(encode(row[1]))?
+                user_messages.push(codex_guardian_context.RootMessageCandidate { order: ord, message: move msg })
+            }
+            let boundaries = Vec.with_capacity<codex_history.RetainedContextOrder>(raw_boundaries.len())
+            for bv in raw_boundaries {
+                boundaries.push(parse_order(bv)?)
+            }
+            let candidates = codex_guardian_context.RootConversationCandidates {
+                user_messages: move user_messages,
+                missing_root_instructions: !raw_legacy.is_empty(),
+            }
+            let budgeting = parse_budgeting(budgeting_s)
+            let fixed = codex_guardian_context.prepare_root_candidates(candidates, raw_legacy, .Fixed)
+            let elastic = codex_guardian_context.prepare_root_candidates(candidates, raw_legacy, .Elastic)
+            let input = codex_guardian_context.RootConversationInput.new(fixed, boundaries, .Some(move elastic))
+            let prepared = input.prepare(budgeting)
+            let rendered = Vec.with_capacity<str>(prepared.messages.len())
+            for m in prepared.messages {
+                rendered.push(m.render())
+            }
+            pack([encode(prepared.missing_root_instructions), encode(rendered)])
+        },
+        "estimate_tokens" => {
+            let item = std.json.decode<codex_protocol.ResponseItem>(data)?
+            encode(codex_guardian_context.estimate_input_tokens(item))
+        },
+        _ => "!",
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let output = run(pair.before, pair.after) catch { _ => "!" }
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

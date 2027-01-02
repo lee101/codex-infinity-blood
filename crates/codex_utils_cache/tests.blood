@@ -1,0 +1,6 @@
+namespace codex_utils_cache
+
+test "sha1_digest computes standard SHA-1 digest" {
+    let d = sha1_digest(std.bytes.of_str("abc"))
+    assert d[0] == 0xa9u8 && d[1] == 0x99u8 && d[19] == 0x9du8
+}

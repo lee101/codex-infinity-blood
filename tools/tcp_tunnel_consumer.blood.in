@@ -1,0 +1,130 @@
+namespace consumer
+
+priv fn norm_url(raw: str) -> str {
+    let parsed = std.url.parse(raw) catch { _ => return raw.clone() }
+    let out = "${parsed.scheme}://${parsed.host}"
+    if parsed.port is .Some(p) {
+        let is_default = (parsed.scheme == "https" && p == 443) || (parsed.scheme == "http" && p == 80)
+        if !is_default { out.push(":$p") }
+    }
+    if parsed.path.is_empty() {
+        out.push("/")
+    } else {
+        out.push(parsed.path)
+    }
+    if parsed.query is .Some(q) {
+        out.push("?")
+        out.push(q)
+    }
+    if parsed.fragment is .Some(f) {
+        out.push("#")
+        out.push(f)
+    }
+    move out
+}
+
+@derive(std.Json)
+priv struct ParseOk {
+    pub ok: bool
+    pub proxy_url: str
+    pub token_file: Option<str>
+}
+
+@derive(std.Json)
+priv struct ParseErr {
+    pub ok: bool
+}
+
+@derive(std.Json)
+priv struct RouteReject {
+    pub status: str
+    pub message: str
+    pub stdout_empty: bool
+}
+
+@derive(std.Json)
+priv struct SimpleStatus {
+    pub status: str
+}
+
+@derive(std.Json)
+priv struct SimpleReject {
+    pub status: str
+    pub message: str
+}
+
+priv fn run(op: str, data: str) -> str
+    needs { http.HostLookup, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots }
+    fails { std.json.Bad }
+{
+    let argv = std.json.decode<Vec<str>>(data)?
+    match op {
+        "parse_args" => {
+            match try codex_tcp_tunnel.Args.parse(argv.view_of()) {
+                .Ok(args) => std.json.encode(ParseOk {
+                    ok: true,
+                    proxy_url: norm_url(args.proxy_url),
+                    token_file: args.token_file.clone(),
+                }),
+                .Err(_) => std.json.encode(ParseErr { ok: false }),
+            }
+        },
+        "validate_route" => {
+            let args = match try codex_tcp_tunnel.Args.parse(argv.view_of()) {
+                .Ok(a) => move a,
+                .Err(_) => return std.json.encode(SimpleStatus { status: "parse_err" }),
+            }
+            let out_len: u64 = 0
+            let res = try codex_tcp_tunnel.run_ssh_proxy(
+                args,
+                || -> Result<str, codex_tcp_tunnel.TunnelError> { .Err(.Transport("REACHED_TOKEN")) },
+                |mut _b: std.bytes.Bytes, _n: u64| -> Result<Option<u64>, codex_tcp_tunnel.TunnelError> { .Ok(.Some(0)) },
+                |bytes: [u8]| -> Result<(), codex_tcp_tunnel.TunnelError> { out_len += bytes.len; .Ok(()) },
+                || -> Result<(), codex_tcp_tunnel.TunnelError> { .Ok(()) },
+            )
+            match move res {
+                .Ok(_) => std.json.encode(SimpleStatus { status: "ok" }),
+                .Err(err) => std.json.encode(RouteReject {
+                    status: "rejected",
+                    message: err.message(),
+                    stdout_empty: out_len == 0,
+                }),
+            }
+        },
+        "token_file_missing" => {
+            let args = match try codex_tcp_tunnel.Args.parse(argv.view_of()) {
+                .Ok(a) => move a,
+                .Err(_) => return std.json.encode(SimpleStatus { status: "parse_err" }),
+            }
+            let res = try codex_tcp_tunnel.run_ssh_proxy_from_file(
+                args,
+                |mut _b: std.bytes.Bytes, _n: u64| -> Result<Option<u64>, codex_tcp_tunnel.TunnelError> { .Ok(.Some(0)) },
+                |_bytes: [u8]| -> Result<(), codex_tcp_tunnel.TunnelError> { .Ok(()) },
+                || -> Result<(), codex_tcp_tunnel.TunnelError> { .Ok(()) },
+            )
+            match move res {
+                .Ok(_) => std.json.encode(SimpleStatus { status: "ok" }),
+                .Err(err) => std.json.encode(SimpleReject {
+                    status: "rejected",
+                    message: err.message(),
+                }),
+            }
+        },
+        _ => "!",
+    }
+}
+
+pub fn main()
+    needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots }
+    fails { std.sys.IoError, std.Malformed }
+{
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    provide { http.DnsLookup } {
+        for line in std.text.lines(input) {
+            let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+            let output = run(pair.before, pair.after) catch { _ => "!" }
+            std.sys.Stdio.write_out(output)?
+            std.sys.Stdio.write_out("\n")?
+        }
+    }
+}

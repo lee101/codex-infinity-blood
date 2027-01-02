@@ -1,0 +1,8 @@
+namespace codex_utils_path
+
+test "RegularFileMode enum variants and SymlinkWritePaths construct cleanly" {
+    let m = RegularFileMode.ReadNoFollow
+    assert m is .ReadNoFollow
+    let sp = SymlinkWritePaths { read_path: .Some("/a"), write_path: "/b" }
+    assert sp.write_path == "/b"
+}

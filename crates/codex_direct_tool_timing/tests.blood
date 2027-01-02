@@ -1,0 +1,8 @@
+namespace codex_direct_tool_timing
+
+test "DirectToolTimings initializes with timeline" {
+    let tl = codex_utils_critical_path.Timeline.new()
+    let timings = DirectToolTimings.new(move tl)
+    let _ = timings
+    assert true
+}

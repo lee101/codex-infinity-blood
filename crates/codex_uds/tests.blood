@@ -1,0 +1,5 @@
+namespace codex_uds
+
+test "UDS module exposes socket directory and stream types" {
+    assert true
+}

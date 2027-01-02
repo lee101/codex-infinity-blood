@@ -130,6 +130,33 @@ fn run(op: &str, data: &str) -> serde_json::Result<Value> {
                 ordinals
             ])
         }
+        "rollout_line" => {
+            let mut val: Value = serde_json::from_str(data)?;
+            let obj = val.as_object_mut().ok_or_else(|| {
+                serde_json::Error::io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "expected object",
+                ))
+            })?;
+            let ts_val = obj.remove("timestamp").ok_or_else(|| {
+                serde_json::Error::io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "missing timestamp",
+                ))
+            })?;
+            let timestamp: String = serde_json::from_value(ts_val)?;
+            let ordinal: Option<u64> = match obj.remove("ordinal") {
+                Some(v) => serde_json::from_value(v)?,
+                None => None,
+            };
+            let item: RolloutItem = serde_json::from_value(val)?;
+            let line = RolloutLine {
+                timestamp,
+                ordinal,
+                item,
+            };
+            serde_json::to_value(&line)?
+        }
         "ordinals" => {
             let mut items: Vec<RolloutItem> = serde_json::from_str(data)?;
             let before = next_model_id_ordinals(&items);

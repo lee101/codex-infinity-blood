@@ -9,6 +9,8 @@ priv struct MockState {
     entries:Map<str,MemNode>
     fail_paths:Set<str>
     watch_calls:u64 = 0
+    probe_calls:u64 = 0
+    stream_writes:u64 = 0
 }
 
 priv layer MockFs(st:std.sync.Mutex<MockState>): ExecutorFileSystem {
@@ -34,6 +36,34 @@ priv layer MockFs(st:std.sync.Mutex<MockState>): ExecutorFileSystem {
         let .Some(bytes) = found else { fail std.sys.io(.NotFound, key) }
         bytes
     }
+    fn read_file_stream(path:codex_utils_path_uri.PathUri, _sandbox:Option<FileSystemSandboxContext>) -> FileSystemReadStream fails { std.sys.IoError } {
+        let key = std.text.show(path)
+        let denied = false
+        let found:Option<Vec<u8>> = .None
+        st.with { mut s =>
+            if s.fail_paths.contains(key) {
+                denied = true
+            } else if s.entries.get_view(key) is .Some(node) {
+                found = .Some(node.data.clone())
+            }
+        }
+        if denied { fail std.sys.io(.Denied, key) }
+        let .Some(bytes) = found else { fail std.sys.io(.NotFound, key) }
+        FileSystemReadStream.from_bytes_chunked(bytes, 4)
+    }
+    fn write_file_stream(path:codex_utils_path_uri.PathUri, contents:[Result<Vec<u8>, std.sys.IoError>], _sandbox:Option<FileSystemSandboxContext>) -> u64 fails { std.sys.IoError } {
+        let key = std.text.show(path)
+        let denied = false
+        st.with { mut s => if s.fail_paths.contains(key) { denied = true } }
+        if denied { fail std.sys.io(.Denied, key) }
+        let assembled = validate_write_stream_chunks(contents)?
+        let written = assembled.len()
+        st.with { mut s =>
+            s.entries.insert(key.clone(), MemNode { is_dir:false, data:move assembled })
+            s.stream_writes += 1
+        }
+        written
+    }
     fn write_file(path:codex_utils_path_uri.PathUri, contents:Vec<u8>, _options:WriteFileOptions, _sandbox:Option<FileSystemSandboxContext>) fails { std.sys.IoError } {
         let key = std.text.show(path)
         st.with { mut s => s.entries.insert(key.clone(), MemNode { is_dir:false, data:contents.clone() }) }
@@ -45,12 +75,13 @@ priv layer MockFs(st:std.sync.Mutex<MockState>): ExecutorFileSystem {
     fn get_metadata(path:codex_utils_path_uri.PathUri, _options:GetMetadataOptions, _sandbox:Option<FileSystemSandboxContext>) -> FileMetadata fails { std.sys.IoError } {
         let key = std.text.show(path)
         let denied = false
-        let found:Option<FileMetadata> = .None
+        let meta:Option<FileMetadata> = .None
         st.with { mut s =>
+            s.probe_calls += 1
             if s.fail_paths.contains(key) {
                 denied = true
             } else if s.entries.get_view(key) is .Some(node) {
-                found = .Some(FileMetadata {
+                meta = .Some(FileMetadata {
                     is_directory:node.is_dir,
                     is_file:!node.is_dir,
                     is_symlink:false,
@@ -61,16 +92,46 @@ priv layer MockFs(st:std.sync.Mutex<MockState>): ExecutorFileSystem {
             }
         }
         if denied { fail std.sys.io(.Denied, key) }
-        let .Some(meta) = found else { fail std.sys.io(.NotFound, key) }
-        meta
+        let .Some(m) = meta else { fail std.sys.io(.NotFound, key) }
+        m
     }
     fn read_directory(_path:codex_utils_path_uri.PathUri, _sandbox:Option<FileSystemSandboxContext>) -> Vec<ReadDirectoryEntry> fails { std.sys.IoError } { [] }
-    fn walk(_path:codex_utils_path_uri.PathUri, _options:WalkOptions, _sandbox:Option<FileSystemSandboxContext>) -> WalkOutcome fails { std.sys.IoError } { WalkOutcome.default() }
-    fn remove(_path:codex_utils_path_uri.PathUri, _options:RemoveOptions, _sandbox:Option<FileSystemSandboxContext>) fails { std.sys.IoError } {}
+    fn walk(_path:codex_utils_path_uri.PathUri, _options:WalkOptions, _sandbox:Option<FileSystemSandboxContext>) -> WalkOutcome fails { std.sys.IoError } {
+        WalkOutcome { entries:[], errors:[], truncated:false }
+    }
+    fn remove(path:codex_utils_path_uri.PathUri, _options:RemoveOptions, _sandbox:Option<FileSystemSandboxContext>) fails { std.sys.IoError } {
+        let key = std.text.show(path)
+        st.with { mut s => let _ = s.entries.remove(key) }
+    }
     fn copy_path(_src:codex_utils_path_uri.PathUri, _dst:codex_utils_path_uri.PathUri, _options:CopyOptions, _sandbox:Option<FileSystemSandboxContext>) fails { std.sys.IoError } {}
 }
 
-priv fn run_mock_fs(st:std.sync.Mutex<MockState>) fails { std.sys.IoError, codex_utils_path_uri.PathUriParseError } {
+// Minimal layer that relies on ExecutorFileSystem defaults for read_file_stream / write_file_stream / read_file_text.
+priv layer DefaultStreamFs(st:std.sync.Mutex<MockState>): ExecutorFileSystem {
+    fn canonicalize(path:codex_utils_path_uri.PathUri, _sandbox:Option<FileSystemSandboxContext>) -> codex_utils_path_uri.PathUri fails { std.sys.IoError } { path.clone() }
+    fn read_file(path:codex_utils_path_uri.PathUri, _options:ReadFileOptions, _sandbox:Option<FileSystemSandboxContext>) -> Vec<u8> fails { std.sys.IoError } {
+        let key = std.text.show(path)
+        let found:Option<Vec<u8>> = .None
+        st.with { mut s =>
+            if s.entries.get_view(key) is .Some(node) { found = .Some(node.data.clone()) }
+        }
+        let .Some(bytes) = found else { fail std.sys.io(.NotFound, key) }
+        bytes
+    }
+    fn write_file(_p:codex_utils_path_uri.PathUri, _c:Vec<u8>, _o:WriteFileOptions, _sb:Option<FileSystemSandboxContext>) fails { std.sys.IoError } {}
+    fn create_directory(_p:codex_utils_path_uri.PathUri, _o:CreateDirectoryOptions, _sb:Option<FileSystemSandboxContext>) fails { std.sys.IoError } {}
+    fn get_metadata(_p:codex_utils_path_uri.PathUri, _o:GetMetadataOptions, _sb:Option<FileSystemSandboxContext>) -> FileMetadata fails { std.sys.IoError } {
+        fail std.sys.io(.NotFound, "unused")
+    }
+    fn read_directory(_p:codex_utils_path_uri.PathUri, _sb:Option<FileSystemSandboxContext>) -> Vec<ReadDirectoryEntry> fails { std.sys.IoError } { [] }
+    fn walk(_p:codex_utils_path_uri.PathUri, _o:WalkOptions, _sb:Option<FileSystemSandboxContext>) -> WalkOutcome fails { std.sys.IoError } {
+        WalkOutcome { entries:[], errors:[], truncated:false }
+    }
+    fn remove(_p:codex_utils_path_uri.PathUri, _o:RemoveOptions, _sb:Option<FileSystemSandboxContext>) fails { std.sys.IoError } {}
+    fn copy_path(_s:codex_utils_path_uri.PathUri, _d:codex_utils_path_uri.PathUri, _o:CopyOptions, _sb:Option<FileSystemSandboxContext>) fails { std.sys.IoError } {}
+}
+
+priv fn run_mock_fs(st:std.sync.Mutex<MockState>) needs { std.tasks.Tasks } fails { std.sys.IoError, codex_utils_path_uri.PathUriParseError } {
     provide { MockFs(st) } {
         let deep = codex_utils_path_uri.PathUri.parse("file:///repo/sub/deep")?
         assert (try find_nearest_ancestor_with_markers(deep, [".git"], .Propagate, .None)) is .Err(_)
@@ -108,14 +169,16 @@ test "find_nearest_ancestor_with_markers and batch resolution respect order and 
     nodes.insert("file:///repo/sub/hello.txt", MemNode { is_dir:false, data:std.bytes.of_str("hello") })
     let fails = Set.new<str>()
     fails.insert("file:///repo/sub/deep/.git")
-    let st = std.sync.Mutex.new(MockState { entries:move nodes, fail_paths:move fails, watch_calls:0 })
+    let st = std.sync.Mutex.new(MockState { entries:move nodes, fail_paths:move fails, watch_calls:0, probe_calls:0, stream_writes:0 })
     let watched:u64 = 0
     {
         defer {
             let final_state = std.sync.Mutex.into_inner(move st)
             watched = final_state.watch_calls
         }
-        run_mock_fs(st)?
+        provide { std.tasks.PoolTasks } {
+            run_mock_fs(st)?
+        }
     }
     assert watched == 1
 }
@@ -126,5 +189,260 @@ test "is_nfs reports false for local temporary directory and fails on missing pa
         defer std.testing.TempDir.close(move dir) catch { _ => {} }
         assert !is_nfs(dir.path())?
         assert (try is_nfs(std.path.join(dir.path(), "does_not_exist"))) is .Err(_)
+    }
+}
+
+test "FileSystemReadStream chunks bytes, iterates cleanly, and propagates mid-stream errors" {
+    let s = FileSystemReadStream.from_bytes_chunked(std.bytes.of_str("abcdefghij"), 4)
+    assert !s.is_exhausted()
+    let c1 = s.next()
+    assert c1 is .Some(.Ok(b)) && b.len() == 4
+    let c2 = s.next()
+    assert c2 is .Some(.Ok(b)) && b.len() == 4
+    let c3 = s.next()
+    assert c3 is .Some(.Ok(b)) && b.len() == 2
+    assert s.is_exhausted()
+    assert s.next() is .None
+
+    let s2 = FileSystemReadStream.from_bytes_chunked(std.bytes.of_str("stream-body"), 3)
+    let all = s2.collect_all()?
+    assert std.text.from_utf8_slice(all)? == "stream-body"
+
+    let bad = FileSystemReadStream.from_chunks([
+        .Ok(std.bytes.of_str("ok")),
+        .Err(std.sys.io(.Denied, "mid-stream fail")),
+    ])
+    assert (try bad.collect_all()) is .Err(e) && e.kind == .Denied
+}
+
+priv fn run_stream_io(st:std.sync.Mutex<MockState>) fails { std.sys.IoError, codex_utils_path_uri.PathUriParseError, std.Malformed } {
+    provide { MockFs(st) } {
+        let acc = FileSystemEnvironmentAccessor.unrestricted(1)
+        let uri = codex_utils_path_uri.PathUri.parse("file:///repo/stream.bin")?
+        let written = acc.write_file_stream(uri, [
+            .Ok(std.bytes.of_str("hello ")),
+            .Ok(std.bytes.of_str("streamed world")),
+        ])?
+        assert written == 20
+        let stream = acc.read_file_stream(uri)?
+        let chunks:u64 = 0
+        let rebuilt = Vec.new<u8>()
+        while stream.next() is .Some(item) {
+            chunks += 1
+            match item {
+                .Ok(part) => { for b in part { rebuilt.push(b) } },
+                .Err(e) => fail e,
+            }
+        }
+        assert chunks == 5
+        assert std.text.from_utf8_slice(rebuilt)? == "hello streamed world"
+
+        // Empty chunk rejected by validate_write_stream_chunks
+        assert (try acc.write_file_stream(uri, [.Ok([])])) is .Err(e) && e.kind == .Invalid
+    }
+}
+
+test "ExecutorFileSystem and FileSystemEnvironmentAccessor support read_file_stream and write_file_stream" {
+    let st = std.sync.Mutex.new(MockState {
+        entries:Map.new<str,MemNode>(),
+        fail_paths:Set.new<str>(),
+        watch_calls:0,
+        probe_calls:0,
+        stream_writes:0,
+    })
+    let writes:u64 = 0
+    {
+        defer {
+            let final_state = std.sync.Mutex.into_inner(move st)
+            writes = final_state.stream_writes
+        }
+        run_stream_io(st)?
+    }
+    assert writes == 1
+}
+
+priv fn run_default_stream_fs(st:std.sync.Mutex<MockState>) fails { std.sys.IoError, codex_utils_path_uri.PathUriParseError, std.Malformed } {
+    provide { DefaultStreamFs(st) } {
+        let acc = FileSystemEnvironmentAccessor.unrestricted(2)
+        let uri = codex_utils_path_uri.PathUri.parse("file:///repo/a.txt")?
+        let s = acc.read_file_stream(uri)?
+        let all = s.collect_all()?
+        assert std.text.from_utf8_slice(all)? == "default-stream"
+        // Default write_file_stream returns Unsupported (code 95)
+        assert (try acc.write_file_stream(uri, [.Ok(std.bytes.of_str("x"))])) is .Err(e) && e.kind == .Other { code: 95 }
+    }
+}
+
+test "ExecutorFileSystem default read_file_stream wraps read_file and default write_file_stream returns Unsupported" {
+    let nodes = Map.new<str,MemNode>()
+    nodes.insert("file:///repo/a.txt", MemNode { is_dir:false, data:std.bytes.of_str("default-stream") })
+    let st = std.sync.Mutex.new(MockState {
+        entries:move nodes,
+        fail_paths:Set.new<str>(),
+        watch_calls:0,
+        probe_calls:0,
+        stream_writes:0,
+    })
+    {
+        defer { let _ = std.sync.Mutex.into_inner(move st) }
+        run_default_stream_fs(st)?
+    }
+}
+
+priv fn run_concurrent_batch(st:std.sync.Mutex<MockState>, paths:[codex_utils_path_uri.PathUri]) needs { std.tasks.Tasks } fails { std.sys.IoError } {
+    provide { MockFs(st) } {
+        let results = resolve_metadata_batch(paths, GetMetadataOptions.default(), .None)
+        assert results.len() == paths.len()
+        for i in 0..results.len() {
+            if (i % 3) == 0 {
+                assert results[i] is .Err(e) && e.kind == .NotFound
+            } else {
+                assert results[i] is .Ok(m) && m.size == i
+            }
+        }
+    }
+}
+
+test "resolve_metadata_batch runs bounded concurrent probes (> MAX_CONCURRENT_PROBES) preserving exact order" {
+    let nodes = Map.new<str,MemNode>()
+    let paths = Vec.new<codex_utils_path_uri.PathUri>()
+    // 300 paths exceeds MAX_CONCURRENT_PROBES (256), exercising 2 concurrent windows (256 + 44)
+    for i in 0..300 {
+        let uri_str = "file:///batch/item_$i"
+        paths.push(codex_utils_path_uri.PathUri.parse(uri_str)?)
+        if (i % 3) != 0 {
+            let buf = Vec.with_capacity<u8>(i)
+            for _ in 0..i { buf.push(65u8) }
+            nodes.insert(uri_str, MemNode { is_dir:false, data:move buf })
+        }
+    }
+    let st = std.sync.Mutex.new(MockState {
+        entries:move nodes,
+        fail_paths:Set.new<str>(),
+        watch_calls:0,
+        probe_calls:0,
+        stream_writes:0,
+    })
+    let probes:u64 = 0
+    {
+        defer {
+            let final_state = std.sync.Mutex.into_inner(move st)
+            probes = final_state.probe_calls
+        }
+        provide { std.tasks.PoolTasks } {
+            run_concurrent_batch(st, paths)?
+        }
+    }
+    assert probes == 300
+    assert MAX_CONCURRENT_PROBES == 256
+}
+
+test "metadata_batch_fits enforces probe count and total byte limits" {
+    let small = [codex_utils_path_uri.PathUri.parse("file:///a")?]
+    assert metadata_batch_fits(small)
+
+    let over_count = Vec.with_capacity<codex_utils_path_uri.PathUri>(MAX_METADATA_BATCH_PROBES + 1)
+    for i in 0..(MAX_METADATA_BATCH_PROBES + 1) {
+        over_count.push(codex_utils_path_uri.PathUri.parse("file:///p/$i")?)
+    }
+    assert !metadata_batch_fits(over_count)
+}
+
+test "create_dir_all_mode and parent_dir create nested diagnostic directories idempotently" {
+    assert parent_dir("/a/b/c") == .Some("/a/b")
+    assert parent_dir("/a/") == .Some("/")
+    assert parent_dir("/") is .None
+    provide { std.sys.SystemEnv, std.sys.SystemFs } {
+        let dir = std.testing.TempDir.new()?
+        defer std.testing.TempDir.close(move dir) catch { _ => {} }
+        let logs_path = std.path.join(dir.path(), "nested/logs/sub")
+        create_dir_all_mode(logs_path, 448u32)?
+        // Second call is idempotent on existing directory
+        create_dir_all_mode(logs_path, 448u32)?
+        let info = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(logs_path))?
+        assert info.kind == .Dir
+    }
+}
+
+test "WireFileSystemSandboxContext round-trips policy context, cwd, and windows sandbox selection" {
+    let cwd = codex_utils_path_uri.PathUri.parse("file:///workspace")?
+    let restricted = codex_protocol.PermissionProfile.Managed {
+        file_system:.Restricted {
+            entries:[codex_protocol.FileSystemSandboxEntry {
+                path:.Special { value:.ProjectRoots { subpath:.None } },
+                access:.Write,
+                missing_path_behavior:.None,
+            }],
+            glob_scan_max_depth:.None,
+        },
+        network:.Restricted,
+    }
+    let ctx = FileSystemSandboxContext.from_permission_profile(restricted, cwd.clone())
+    assert !ctx.windows_sandbox_is_requested()
+    let wire = WireFileSystemSandboxContext.from_context(ctx)
+    assert wire.requires_cwd()
+    assert wire.cwd() == .Some(cwd.clone())
+    let json = std.json.encode(wire)
+    let decoded = std.json.decode<WireFileSystemSandboxContext>(json)?
+    assert decoded.cwd() == .Some(cwd.clone())
+    let restored = decoded.into_context(cwd)
+    assert restored.should_read_from_sandbox()
+}
+
+test "validate_write_stream_chunks rejects oversized chunk and propagates IO error" {
+    let big = Vec.with_capacity<u8>(FILE_WRITE_CHUNK_SIZE + 1)
+    for _ in 0..(FILE_WRITE_CHUNK_SIZE + 1) { big.push(0u8) }
+    assert (try validate_write_stream_chunks([.Ok(move big)])) is .Err(e) && e.kind == .Invalid
+    assert (try validate_write_stream_chunks([.Err(std.sys.io(.BrokenPipe, "broken"))])) is .Err(e) && e.kind == .BrokenPipe
+}
+
+test "FileMetadata and WalkOutcome JSON round-trip preserves camelCase fields" {
+    let meta = FileMetadata {
+        is_directory:false,
+        is_file:true,
+        is_symlink:false,
+        size:4096,
+        created_at_ms:1000,
+        modified_at_ms:2000,
+    }
+    let encoded = std.json.encode(meta)
+    assert encoded.contains("\"isDirectory\":false") && encoded.contains("\"modifiedAtMs\":2000")
+    let decoded = std.json.decode<FileMetadata>(encoded)?
+    assert decoded == meta
+
+    let outcome = WalkOutcome {
+        entries:[WalkEntry { path:codex_utils_path_uri.PathUri.parse("file:///a")?, kind:.File }],
+        errors:[WalkError { path:codex_utils_path_uri.PathUri.parse("file:///b")?, message:"denied" }],
+        truncated:true,
+    }
+    let wjson = std.json.encode(outcome)
+    let wdec = std.json.decode<WalkOutcome>(wjson)?
+    assert wdec == outcome
+}
+
+priv fn run_utf8_check(st:std.sync.Mutex<MockState>) fails { std.sys.IoError, codex_utils_path_uri.PathUriParseError } {
+    provide { DefaultStreamFs(st) } {
+        let acc = FileSystemEnvironmentAccessor.unrestricted(3)
+        let ok_uri = codex_utils_path_uri.PathUri.parse("file:///repo/ok.txt")?
+        let bad_uri = codex_utils_path_uri.PathUri.parse("file:///repo/bad.bin")?
+        assert acc.read_file_text(ok_uri, ReadFileOptions.default())? == "hello utf8"
+        assert (try acc.read_file_text(bad_uri, ReadFileOptions.default())) is .Err(e) && e.kind == .Invalid
+    }
+}
+
+test "read_file_text decodes valid UTF-8 and rejects invalid byte sequences" {
+    let nodes = Map.new<str,MemNode>()
+    nodes.insert("file:///repo/ok.txt", MemNode { is_dir:false, data:std.bytes.of_str("hello utf8") })
+    nodes.insert("file:///repo/bad.bin", MemNode { is_dir:false, data:[0xFFu8, 0xFEu8, 0xFDu8] })
+    let st = std.sync.Mutex.new(MockState {
+        entries:move nodes,
+        fail_paths:Set.new<str>(),
+        watch_calls:0,
+        probe_calls:0,
+        stream_writes:0,
+    })
+    {
+        defer { let _ = std.sync.Mutex.into_inner(move st) }
+        run_utf8_check(st)?
     }
 }

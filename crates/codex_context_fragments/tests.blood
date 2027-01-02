@@ -1,0 +1,8 @@
+namespace codex_context_fragments
+
+test "content item metadata defaults and harness provenance" {
+    let d = ContentItemMetadata.default()
+    assert d.provenance is .Unknown
+    let h = ContentItemMetadata.harness()
+    assert h.provenance is .Harness
+}

@@ -1,0 +1,7 @@
+namespace codex_utils_json_to_toml
+
+test "json_to_toml converts primitives, arrays, and nested objects" {
+    let v = std.json.decode<std.json.Value>("{\"name\":\"cib\",\"count\":7,\"ok\":true,\"items\":[1,2]}")?
+    let t = json_to_toml(v)
+    assert t is .Table(_)
+}

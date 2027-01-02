@@ -1,0 +1,234 @@
+namespace consumer
+
+priv fn pack(parts: [str]) -> str {
+    let result = "["
+    for i in 0..parts.len() {
+        if i > 0 { result.push(",") }
+        result.push(parts[i])
+    }
+    result.push("]")
+    move result
+}
+
+priv fn encode<T: std.Json>(value: T) -> str { std.json.encode(value) }
+
+priv fn parse_decision_str(raw: str) -> codex_execpolicy_rules.Decision {
+    match raw {
+        "allow" => .Allow,
+        "prompt" => .Prompt,
+        "prompt-user" => .PromptUser,
+        "forbidden" => .Forbidden,
+        _ => .Prompt,
+    }
+}
+
+priv fn parse_protocol_str(raw: str) -> codex_execpolicy_rules.NetworkRuleProtocol {
+    codex_execpolicy_rules.NetworkRuleProtocol.parse(raw) catch { _ => .Http }
+}
+
+priv fn encode_hosts(hosts: Map<str, Vec<codex_utils_absolute_path.AbsolutePathBuf>>) -> str {
+    let keys = Vec.new<str>()
+    for k in hosts.keys_view() { keys.push(k.clone()) }
+    keys.sort()
+    let out = "{"
+    for i in 0..keys.len() {
+        if i > 0 { out.push(",") }
+        out.push(encode(keys[i]))
+        out.push(":")
+        let paths = Vec.new<str>()
+        if hosts.get_view(keys[i]) is .Some(ps) {
+            for p in ps { paths.push(p.to_path_buf()) }
+        }
+        out.push(encode(paths))
+    }
+    out.push("}")
+    move out
+}
+
+priv fn run(op: str, data: str, seq: u64) -> str needs { std.sys.Env, std.sys.Fs } fails { std.json.Bad, std.sys.IoError } {
+    let home = std.sys.Env.var_non_empty("HOME") ?? "/tmp"
+    match op {
+        "parse_check" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 5
+            let files = std.json.decode<Vec<Vec<str>>>(parts[0].encode())?
+            let cmd = std.json.decode<Vec<str>>(parts[1].encode())?
+            let resolve_host_executables = std.json.decode<bool>(parts[2].encode())?
+            let fallback = std.json.decode<str>(parts[3].encode())?
+            let pretty = std.json.decode<bool>(parts[4].encode())?
+            let parser = codex_execpolicy.PolicyParser.new()
+            for f in files {
+                assert f.len() == 2
+                let res = try parser.parse(f[0], f[1])
+                if res is .Err(err) {
+                    let kind = match err {
+                        .Starlark { .. } => "starlark",
+                        .Rule(_) => "rule",
+                    }
+                    let loc_json = match err.location() {
+                        .Some(l) => pack([encode(l.path), encode(l.range.start.line), encode(l.range.start.column)]),
+                        .None => "null",
+                    }
+                    return pack([encode("err"), encode(kind), move loc_json])
+                }
+            }
+            let policy = parser.build()
+            let fb = parse_decision_str(fallback)
+            let opts = codex_execpolicy_rules.MatchOptions { resolve_host_executables }
+            let eval = policy.check_with_options(cmd, { _c => fb }, opts)
+            let hits = policy.matches_for_command_with_options(cmd, opts)
+            let rendered = codex_execpolicy.format_matches_json(hits, pretty)
+            let allowed = policy.get_allowed_prefixes()
+            let net = policy.compiled_network_domains()
+            let hosts_json = encode_hosts(policy.host_executables().to_owned())
+            pack([
+                encode("ok"),
+                encode(encode(eval)),
+                encode(rendered),
+                encode(allowed),
+                pack([encode(net.0), encode(net.1)]),
+                move hosts_json,
+            ])
+        },
+        "parse_multi" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 3
+            let src = std.json.decode<str>(parts[0].encode())?
+            let commands = std.json.decode<Vec<Vec<str>>>(parts[1].encode())?
+            let resolve_host_executables = std.json.decode<bool>(parts[2].encode())?
+            let parser = codex_execpolicy.PolicyParser.new()
+            if (try parser.parse("multi.rules", src)) is .Err(_) {
+                return pack([encode("err")])
+            }
+            let policy = parser.build()
+            let eval = policy.check_multiple_with_options(
+                commands,
+                { _c => codex_execpolicy_rules.Decision.Prompt },
+                codex_execpolicy_rules.MatchOptions { resolve_host_executables },
+            )
+            pack([encode("ok"), encode(encode(eval))])
+        },
+        "amend_prefix" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 2
+            let seed = std.json.decode<Option<str>>(parts[0].encode())?
+            let prefixes = std.json.decode<Vec<Vec<str>>>(parts[1].encode())?
+            let dir = std.path.join(home, "ep_blood_ap_$seq")
+            std.sys.Fs.remove_tree(dir) catch { _ => {} }
+            std.sys.Fs.make_dir_all(dir)?
+            let rules_dir = std.path.join(dir, "rules")
+            let policy_path = std.path.join(rules_dir, "default.rules")
+            if seed is .Some(text) {
+                std.sys.Fs.make_dir_all(rules_dir)?
+                std.sys.Fs.write(policy_path, std.bytes.of_str(text))?
+            }
+            for prefix in prefixes {
+                let res = try codex_execpolicy.blocking_append_allow_prefix_rule(policy_path, prefix)
+                if res is .Err(err) {
+                    std.sys.Fs.remove_tree(dir) catch { _ => {} }
+                    return pack([encode("err"), encode("$err")])
+                }
+            }
+            let out = std.sys.Fs.read_text(policy_path) catch { _ => "" }
+            std.sys.Fs.remove_tree(dir) catch { _ => {} }
+            pack([encode("ok"), encode(out)])
+        },
+        "amend_network" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 2
+            let seed = std.json.decode<Option<str>>(parts[0].encode())?
+            let rules = std.json.decode<Vec<Vec<std.json.Value>>>(parts[1].encode())?
+            let dir = std.path.join(home, "ep_blood_an_$seq")
+            std.sys.Fs.remove_tree(dir) catch { _ => {} }
+            std.sys.Fs.make_dir_all(dir)?
+            let rules_dir = std.path.join(dir, "rules")
+            let policy_path = std.path.join(rules_dir, "default.rules")
+            if seed is .Some(text) {
+                std.sys.Fs.make_dir_all(rules_dir)?
+                std.sys.Fs.write(policy_path, std.bytes.of_str(text))?
+            }
+            for r in rules {
+                assert r.len() == 4
+                let host = std.json.decode<str>(r[0].encode())?
+                let proto = parse_protocol_str(std.json.decode<str>(r[1].encode())?)
+                let dec = parse_decision_str(std.json.decode<str>(r[2].encode())?)
+                let just = std.json.decode<Option<str>>(r[3].encode())?
+                let res = try codex_execpolicy.blocking_append_network_rule(policy_path, host, proto, dec, just)
+                if res is .Err(err) {
+                    std.sys.Fs.remove_tree(dir) catch { _ => {} }
+                    return pack([encode("err"), encode("$err")])
+                }
+            }
+            let out = std.sys.Fs.read_text(policy_path) catch { _ => "" }
+            std.sys.Fs.remove_tree(dir) catch { _ => {} }
+            pack([encode("ok"), encode(out)])
+        },
+        "migrate" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 3
+            let seed = std.json.decode<Option<str>>(parts[0].encode())?
+            let banned = std.json.decode<Vec<Vec<str>>>(parts[1].encode())?
+            let post_seed = std.json.decode<Option<str>>(parts[2].encode())?
+            let dir = std.path.join(home, "ep_blood_mig_$seq")
+            std.sys.Fs.remove_tree(dir) catch { _ => {} }
+            std.sys.Fs.make_dir_all(dir)?
+            let rules_dir = std.path.join(dir, "rules")
+            let policy_path = std.path.join(rules_dir, "default.rules")
+            if seed is .Some(text) {
+                std.sys.Fs.make_dir_all(rules_dir)?
+                std.sys.Fs.write(policy_path, std.bytes.of_str(text))?
+            }
+            codex_execpolicy.prefix_rule_migration(dir, policy_path, banned)?
+            let after_first: Option<str> = try std.sys.Fs.read_text(policy_path)
+            let marker: Option<str> = try std.sys.Fs.read_text(std.path.join(dir, ".sandbox_migration"))
+            let after_second: Option<str> = match post_seed {
+                .Some(post) => {
+                    std.sys.Fs.make_dir_all(rules_dir)?
+                    std.sys.Fs.write(policy_path, std.bytes.of_str(post))?
+                    codex_execpolicy.prefix_rule_migration(dir, policy_path, banned)?
+                    let t: Option<str> = try std.sys.Fs.read_text(policy_path)
+                    move t
+                },
+                .None => .None,
+            }
+            std.sys.Fs.remove_tree(dir) catch { _ => {} }
+            pack([encode(after_first), encode(marker), encode(after_second)])
+        },
+        "requirements" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 4
+            let managed_src = std.json.decode<str>(parts[0].encode())?
+            let overlay_src = std.json.decode<str>(parts[1].encode())?
+            let extra_prefix = std.json.decode<Option<Vec<str>>>(parts[2].encode())?
+            let extra_dec = std.json.decode<Option<str>>(parts[3].encode())?
+            let mp = codex_execpolicy.PolicyParser.new()
+            mp.parse("managed.rules", managed_src) catch { _ => return "!" }
+            let managed = mp.build()
+            let req = codex_execpolicy_rules.RequirementsExecPolicy.new(managed.clone())
+            let snapshot = if overlay_src.is_empty() {
+                managed
+            } else {
+                let op = codex_execpolicy.PolicyParser.new()
+                op.parse("overlay.rules", overlay_src) catch { _ => return "!" }
+                managed.merge_overlay(op.build())
+            }
+            if extra_prefix is .Some(pfx) && extra_dec is .Some(dec) {
+                snapshot.add_prefix_rule(pfx, parse_decision_str(dec)) catch { _ => return "!" }
+            }
+            encode(snapshot.preserves_managed_requirements(req))
+        },
+        _ => "!",
+    }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    let seq: u64 = 0
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let output = run(pair.before, pair.after, seq) catch { _ => "!" }
+        seq += 1
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

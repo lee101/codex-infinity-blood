@@ -1,0 +1,402 @@
+namespace consumer
+
+priv fn pack(parts: [str]) -> str {
+    let out = "["
+    for i in 0..parts.len() {
+        if i > 0 { out.push(",") }
+        out.push(parts[i])
+    }
+    out.push("]")
+    move out
+}
+
+priv fn encode<T: std.Json>(value: T) -> str { std.json.encode(value) }
+
+@derive(std.Json)
+priv struct MetaSummary {
+    approval_mode: str
+    archived: bool
+    cli_version: str
+    created_at_ms: i64
+    cwd: str
+    first_user_message: Option<str>
+    git_branch: Option<str>
+    git_sha: Option<str>
+    history_mode: str
+    id: str
+    model: Option<str>
+    model_provider: str
+    name: Option<str>
+    preview: Option<str>
+    reasoning_effort: Option<str>
+    rollout_path: str
+    source: str
+    title: str
+    tokens_used: i64
+    updated_at_ms: i64
+}
+
+priv fn meta_summary(move m: codex_state.ThreadMetadata) -> str {
+    let eff: Option<str> = match m.reasoning_effort {
+        .Some(e) => .Some(e.as_str()),
+        .None => .None,
+    }
+    encode(MetaSummary {
+        approval_mode: m.approval_mode,
+        archived: m.archived_at_ms is .Some(_),
+        cli_version: m.cli_version,
+        created_at_ms: m.created_at_ms,
+        cwd: m.cwd,
+        first_user_message: m.first_user_message,
+        git_branch: m.git_branch,
+        git_sha: m.git_sha,
+        history_mode: m.history_mode.as_str(),
+        id: std.text.show(m.id),
+        model: m.model,
+        model_provider: m.model_provider,
+        name: m.name,
+        preview: m.preview,
+        reasoning_effort: eff,
+        rollout_path: m.rollout_path,
+        source: m.source,
+        title: m.title,
+        tokens_used: m.tokens_used,
+        updated_at_ms: m.updated_at_ms,
+    })
+}
+
+priv fn make_temp_dir(tag: str) -> str needs { std.sys.Fs, std.sys.Clock, std.sys.Random } fails { codex_state.StateError } {
+    let uid = codex_state.new_uuid_v7()?
+    let dir = "/tmp/codex-state-blood-${tag}-$uid"
+    std.sys.Fs.make_dir_all(dir) catch { _ => { fail codex_state.state_err("mkdir failed") } }
+    move dir
+}
+
+priv fn make_cfg(dir: str) -> codex_state.SqliteConfig needs { std.sys.Fs, std.sys.Env } fails { codex_state.StateError } {
+    let abs = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path(dir) catch {
+        _ => { fail codex_state.state_err("abs failed") }
+    }
+    codex_state.SqliteConfig.new_for_testing(abs)
+}
+
+priv fn make_meta(id: codex_protocol.ThreadId, ms: i64, title: str, preview: Option<str>, source: codex_protocol.SessionSource) -> codex_state.ThreadMetadata {
+    let m = codex_state.ThreadMetadataBuilder.new(id, "/tmp/r-${id}.jsonl", ms, source)
+        .with_cwd("/tmp/work")
+        .with_cli_version("0.180.0")
+        .with_model_provider(.Some("openai"))
+        .build("openai")
+    m.title = title.clone()
+    m.preview = preview.clone()
+    m.first_user_message = preview.clone()
+    move m
+}
+
+priv fn run(op: str, data: str) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Random } fails { std.json.Bad, codex_state.StateError } {
+    match op {
+        "delivered_prompt" => {
+            let item = std.json.decode<codex_protocol.FunctionCallOutputItem>(data)?
+            let preview = codex_state.delivered_prompt_preview(item)
+            let auto = codex_state.automation_instructions(item.kind, item.ns, item.name, item.output)
+            pack([encode(preview), encode(auto)])
+        },
+        "delegation_input" => {
+            let text = std.json.decode<str>(data)?
+            encode(codex_state.delegation_input(text))
+        },
+        "guardian_source" => {
+            let source = std.json.decode<codex_protocol.SessionSource>(data)?
+            let is_g = codex_state.is_guardian_review_source(source)
+            let id = codex_state.parse_thread_id("00000000-0000-0000-0000-000000000042")?
+            let legacy = codex_state.ThreadMetadataBuilder.new(id, "/tmp/a.jsonl", 1700000000000i64, source.clone())
+                .with_history_mode(.Legacy)
+                .build("openai")
+            let paginated = codex_state.ThreadMetadataBuilder.new(id, "/tmp/a.jsonl", 1700000000000i64, source)
+                .with_history_mode(.Paginated)
+                .build("openai")
+            pack([
+                encode(is_g),
+                encode(legacy.title), encode(legacy.name), encode(legacy.preview),
+                encode(paginated.title), encode(paginated.name), encode(paginated.preview),
+            ])
+        },
+        "extract_items" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            if parts.len() != 2 { fail codex_state.state_err("expected 2 elements") }
+            let source = std.json.decode<codex_protocol.SessionSource>(parts[0].encode())?
+            let items = std.json.decode<Vec<codex_history.RolloutItem>>(parts[1].encode())?
+            let id = codex_state.parse_thread_id("00000000-0000-0000-0000-000000000042")?
+            let m = codex_state.ThreadMetadataBuilder.new(id, "/tmp/a.jsonl", 1700000000000i64, source)
+                .build("default-prov")
+            let affects = Vec.with_capacity<bool>(items.len())
+            for item in items {
+                affects.push(codex_state.rollout_item_affects_thread_metadata(item))
+                codex_state.apply_rollout_item(mut m, item, "default-prov")
+            }
+            pack([encode(affects), meta_summary(move m)])
+        },
+        "reconcile_meta" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            if parts.len() != 8 { fail codex_state.state_err("expected 8 elements") }
+            let mode_a_str = std.json.decode<str>(parts[0].encode())?
+            let mode_b_str = std.json.decode<str>(parts[1].encode())?
+            let git_a = std.json.decode<Option<str>>(parts[2].encode())?
+            let git_b = std.json.decode<Option<str>>(parts[3].encode())?
+            let title_a = std.json.decode<str>(parts[4].encode())?
+            let title_b = std.json.decode<str>(parts[5].encode())?
+            let fum_a = std.json.decode<Option<str>>(parts[6].encode())?
+            let fum_b = std.json.decode<Option<str>>(parts[7].encode())?
+            let mode_a: codex_protocol.ThreadHistoryMode = match mode_a_str {
+                "legacy" => .Legacy, "paginated" => .Paginated, _ => fail codex_state.state_err("bad mode"),
+            }
+            let mode_b: codex_protocol.ThreadHistoryMode = match mode_b_str {
+                "legacy" => .Legacy, "paginated" => .Paginated, _ => fail codex_state.state_err("bad mode"),
+            }
+            let id = codex_state.parse_thread_id("00000000-0000-0000-0000-000000000042")?
+            let a = make_meta(id, 1700000000000i64, title_a, fum_a, .Cli)
+            a.history_mode = mode_a
+            a.git_sha = git_a
+            let b = make_meta(id, 1700000000000i64, title_b, fum_b, .Cli)
+            b.history_mode = mode_b
+            b.git_sha = git_b
+            let before_diffs = a.diff_fields(b)
+            a.prefer_existing_git_info(b)
+            a.prefer_existing_explicit_title(b)
+            pack([encode(before_diffs), encode(a.git_sha), encode(a.title)])
+        },
+        "error_detail" => {
+            let msg = std.json.decode<str>(data)?
+            pack([
+                encode(codex_state.sqlite_error_detail_is_lock(msg)),
+                encode(codex_state.sqlite_error_detail_is_full(msg)),
+            ])
+        },
+        "backfill_status" => {
+            let s = std.json.decode<str>(data)?
+            let parsed = codex_state.BackfillStatus.parse(s)?
+            encode(parsed.as_str())
+        },
+        "goal_status" => {
+            let s = std.json.decode<str>(data)?
+            let parsed = codex_state.ThreadGoalStatus.parse(s)?
+            pack([encode(parsed.as_str()), encode(parsed.is_active()), encode(parsed.is_terminal())])
+        },
+        "rt_backfill" => {
+            let watermark = std.json.decode<str>(data)?
+            let dir = make_temp_dir("bf")?
+            let cfg = make_cfg(dir)?
+            let rt = codex_state.StateRuntime.init(cfg, "openai")?
+            defer codex_state.StateRuntime.close(move rt)
+            let s0 = rt.get_backfill_state()?
+            let c1 = rt.try_claim_backfill(3600i64)?
+            let c2 = rt.try_claim_backfill(3600i64)?
+            rt.checkpoint_backfill(watermark)?
+            let s1 = rt.get_backfill_state()?
+            rt.mark_backfill_complete(.Some("${watermark}.done"))?
+            let s2 = rt.get_backfill_state()?
+            let c3 = rt.try_claim_backfill(3600i64)?
+            pack([
+                encode(s0.status.as_str()), encode(s0.last_watermark), encode(c1), encode(c2),
+                encode(s1.status.as_str()), encode(s1.last_watermark),
+                encode(s2.status.as_str()), encode(s2.last_watermark), encode(s2.last_success_at_secs is .Some(_)), encode(c3),
+            ])
+        },
+        "rt_threads" => {
+            let search = std.json.decode<str>(data)?
+            let dir = make_temp_dir("thr")?
+            let cfg = make_cfg(dir)?
+            let rt = codex_state.StateRuntime.init(cfg.share(), "openai")?
+            defer codex_state.StateRuntime.close(move rt)
+            let t1 = codex_state.parse_thread_id("00000000-0000-0000-0000-000000000101")?
+            let t2 = codex_state.parse_thread_id("00000000-0000-0000-0000-000000000102")?
+            let t3 = codex_state.parse_thread_id("00000000-0000-0000-0000-000000000103")?
+            rt.upsert_thread(make_meta(t1, 1700000001000i64, "Alpha", .Some("alpha body"), .Cli))?
+            rt.upsert_thread(make_meta(t2, 1700000002000i64, "Beta", .Some("beta body"), .VSCode))?
+            rt.upsert_thread(make_meta(t3, 1700000003000i64, "Gamma", .Some("gamma body"), .Cli))?
+            let p1 = rt.list_threads(2, codex_state.ThreadFilterOptions {
+                allowed_sources: ["cli", "vscode"], sort_key: .CreatedAt, sort_direction: .Desc,
+            })?
+            let p2 = rt.list_threads(2, codex_state.ThreadFilterOptions {
+                allowed_sources: ["cli", "vscode"], anchor: p1.next_anchor.clone(), sort_key: .CreatedAt, sort_direction: .Desc,
+            })?
+            let sp = rt.list_threads(10, codex_state.ThreadFilterOptions {
+                allowed_sources: ["cli", "vscode"], search_term: .Some(search), sort_key: .CreatedAt, sort_direction: .Desc,
+            })?
+            rt.mark_archived(t1, "/tmp/arch-101.jsonl", 1700000010000i64)?
+            let audit = codex_state.read_thread_state_audit_rows(cfg)?
+            audit.sort_by { a, b => a.id.cmp(b.id) }
+            let audit_parts = Vec.with_capacity<str>(audit.len())
+            for r in audit { audit_parts.push(pack([encode(r.id), encode(r.archived), encode(r.source), encode(r.model_provider)])) }
+            let p1_ids = Vec.new<str>()
+            for m in p1.items { p1_ids.push(std.text.show(m.id)) }
+            let p2_ids = Vec.new<str>()
+            for m in p2.items { p2_ids.push(std.text.show(m.id)) }
+            let sp_ids = Vec.new<str>()
+            for m in sp.items { sp_ids.push(std.text.show(m.id)) }
+            pack([
+                encode(p1_ids), encode(p1.next_anchor is .Some(_)),
+                encode(p2_ids), encode(p2.next_anchor is .Some(_)),
+                encode(sp_ids), pack(audit_parts),
+            ])
+        },
+        "rt_spawn_and_sections" => {
+            let sec_name = std.json.decode<str>(data)?
+            let dir = make_temp_dir("spsec")?
+            let cfg = make_cfg(dir)?
+            let rt = codex_state.StateRuntime.init(cfg, "openai")?
+            defer codex_state.StateRuntime.close(move rt)
+            let r = codex_state.parse_thread_id("00000000-0000-0000-0000-000000000201")?
+            let c = codex_state.parse_thread_id("00000000-0000-0000-0000-000000000202")?
+            let g = codex_state.parse_thread_id("00000000-0000-0000-0000-000000000203")?
+            rt.upsert_thread(make_meta(r, 1700000001000i64, "r", .Some("r"), .Cli))?
+            rt.upsert_thread(make_meta(c, 1700000002000i64, "c", .Some("c"), .Cli))?
+            rt.upsert_thread(make_meta(g, 1700000003000i64, "g", .Some("g"), .Cli))?
+            rt.upsert_thread_spawn_edge(r, c, .Open)?
+            rt.upsert_thread_spawn_edge(c, g, .Open)?
+            let all_d = rt.list_thread_spawn_descendants(r)?
+            rt.set_thread_spawn_edge_status(g, .Closed)?
+            let open_d = rt.list_thread_spawn_descendants_with_status(r, .Open)?
+            let sec = rt.create_thread_section(sec_name, .Some(codex_state.ThreadSectionAppearance { icon: .Some("star"), color: .None }))?
+            let moved1 = rt.move_thread_to_section(r, .Some(sec.id.clone()), .None)?
+            let moved2 = rt.move_thread_to_section(c, .Some(sec.id.clone()), .Some(r))?
+            let pin_rename_err = (try rt.rename_thread_section(codex_state.PINNED_THREAD_SECTION_ID, "X", .None)) is .Err(_)
+            let pin_del_err = (try rt.delete_thread_section(codex_state.PINNED_THREAD_SECTION_ID)) is .Err(_)
+            let del_sec = rt.delete_thread_section(sec.id)?
+            let all_ids = Vec.new<str>()
+            for x in all_d { all_ids.push(std.text.show(x)) }
+            let open_ids = Vec.new<str>()
+            for x in open_d { open_ids.push(std.text.show(x)) }
+            pack([encode(all_ids), encode(open_ids), encode(sec.name), encode(moved1), encode(moved2), encode(pin_rename_err), encode(pin_del_err), encode(del_sec)])
+        },
+        "rt_projects_and_goals" => {
+            let parts = std.json.decode<Vec<i64>>(data)?
+            if parts.len() != 3 { fail codex_state.state_err("expected 3 ints") }
+            let budget = parts[0]
+            let delta1 = parts[1]
+            let delta2 = parts[2]
+            let dir = make_temp_dir("pg")?
+            let cfg = make_cfg(dir)?
+            let rt = codex_state.StateRuntime.init(cfg, "openai")?
+            defer codex_state.StateRuntime.close(move rt)
+            let meta = Map.new<str, str>()
+            meta.insert("k", "v")
+            let p1 = rt.create_project("A", [codex_state.ProjectRoot { path: "/a" }], meta, [], "id-1")?
+            let p1b = rt.create_project("A2", [], Map.new<str, str>(), [], "id-1")?
+            let p2 = rt.create_project("B", [codex_state.ProjectRoot { path: "/b" }], Map.new<str, str>(), [], "id-2")?
+            let moved = rt.move_project(p2.project.id, .Some(p1.project.id.clone()))?
+            let page1 = rt.list_projects(.None, 1, .Position, .Asc)?
+            let page2 = rt.list_projects(page1.next_cursor, 1, .Position, .Asc)?
+            let tid = codex_state.parse_thread_id("00000000-0000-0000-0000-000000000301")?
+            let g0 = rt.thread_goals().replace_thread_goal(tid, "obj", .Active, .Some(budget))?
+            let a1 = rt.thread_goals().account_thread_goal_usage(tid, 10i64, delta1, .ActiveOnly, .Some(g0.goal_id.clone()))?
+            let a2 = rt.thread_goals().account_thread_goal_usage(tid, 5i64, delta2, .ActiveOnly, .Some(g0.goal_id.clone()))?
+            let st_a1 = match a1 {
+                .Updated(g) => pack([encode("updated"), encode(g.status.as_str()), encode(g.tokens_used), encode(g.time_used_seconds)]),
+                .Unchanged(opt) => {
+                    let s: Option<str> = match opt { .Some(x) => .Some(x.status.as_str()), .None => .None }
+                    pack([encode("unchanged"), encode(s)])
+                },
+            }
+            let st_a2 = match a2 {
+                .Updated(g) => pack([encode("updated"), encode(g.status.as_str()), encode(g.tokens_used), encode(g.time_used_seconds)]),
+                .Unchanged(opt) => {
+                    let s: Option<str> = match opt { .Some(x) => .Some(x.status.as_str()), .None => .None }
+                    pack([encode("unchanged"), encode(s)])
+                },
+            }
+            pack([
+                encode(p1.created), encode(p1b.created), encode(p1.project.id == p1b.project.id), encode(moved),
+                encode(page1.projects[0].name), encode(page2.projects[0].name), encode(page2.next_cursor is .None),
+                encode(g0.status.as_str()), st_a1, st_a2,
+            ])
+        },
+        "rt_queue_attach_read_logs" => {
+            let parts = std.json.decode<Vec<str>>(data)?
+            if parts.len() != 3 { fail codex_state.state_err("expected 3 strs") }
+            let att_type = parts[0].clone()
+            let att_key = parts[1].clone()
+            let log_msg = parts[2].clone()
+            let dir = make_temp_dir("qarl")?
+            let cfg = make_cfg(dir)?
+            let rt = codex_state.StateRuntime.init(cfg, "openai")?
+            defer codex_state.StateRuntime.close(move rt)
+            let t1 = codex_state.parse_thread_id("00000000-0000-0000-0000-000000000401")?
+            rt.upsert_thread(make_meta(t1, 1700000001000i64, "t1", .Some("p1"), .Cli))?
+            let q1 = rt.thread_queue().enqueue(t1, "{\"m\":1}")?
+            let q2 = rt.thread_queue().enqueue(t1, "{\"m\":2}")?
+            rt.thread_queue().reorder(t1, [q2.id.clone(), q1.id.clone()])?
+            let bad_reorder = (try rt.thread_queue().reorder(t1, [q1.id.clone()])) is .Err(_)
+            let qrows = rt.thread_queue().list_page(t1, 0, 10)?
+            let qlist = Vec.new<str>()
+            for x in qrows { qlist.push(x.payload.clone()) }
+            let p1v = std.json.Value.parse("{\"x\":1}") catch { _ => std.json.Value.Null }
+            let p2v = std.json.Value.parse("{\"x\":2}") catch { _ => std.json.Value.Null }
+            let add1 = rt.add_thread_attachment(t1, att_type, att_key, p1v)?
+            let add2 = rt.add_thread_attachment(t1, att_type, att_key, p2v)?
+            let add_kinds = pack([encode(add1 is .Created(_)), encode(add2 is .Existing(_))])
+            let rs_map = rt.thread_read_states([t1])?
+            let rs0 = rs_map.get(t1) catch { _ => { fail codex_state.state_err("missing read state") } }
+            let pub1 = rt.publish_thread_attention(t1, "turn-1")?
+            let pub2 = rt.publish_thread_attention(t1, "turn-1")?
+            let conf = rt.update_thread_read_state(t1, rs0.revision, .Read)?
+            let is_conf = conf is .Conflict(_)
+            let conf_rev = match conf { .Conflict(s) => s.revision.clone(), _ => "" }
+            let app = rt.update_thread_read_state(t1, conf_rev, .Read)?
+            let is_app_read = match app { .Applied(s) => s.first_unread_turn is .None, _ => false }
+            rt.insert_log(codex_state.LogEntry {
+                ts: 1700000000i64, ts_nanos: 500000i64, level: "INFO", target: "codex_core",
+                message: .Some(log_msg), thread_id: .Some(std.text.show(t1)), process_uuid: .Some("proc-a"),
+            })?
+            let fb_bytes = rt.query_feedback_logs(std.text.show(t1))?
+            let fb = std.bytes.to_str(fb_bytes.view_of()) catch { _ => "" }
+            let max_id = rt.max_log_id(codex_state.LogQuery.default())?
+            pack([encode(bad_reorder), encode(qlist), add_kinds, encode(pub1), encode(pub2), encode(is_conf), encode(is_app_read), encode(max_id), encode(fb)])
+        },
+        "rt_memories_and_images" => {
+            let payload_bytes = std.json.decode<Vec<u8>>(data)?
+            let dir = make_temp_dir("memimg")?
+            let cfg = make_cfg(dir)?
+            let rt = codex_state.StateRuntime.init(cfg.share(), "openai")?
+            defer codex_state.StateRuntime.close(move rt)
+            let tid = codex_state.parse_thread_id("00000000-0000-0000-0000-000000000501")?
+            let wid = codex_state.parse_thread_id("00000000-0000-0000-0000-000000000502")?
+            let now = codex_state.now_epoch_secs()
+            rt.upsert_thread(make_meta(tid, now * 1000i64, "mem", .Some("mem"), .Cli))?
+            let claim = rt.memories().try_claim_stage1_job(tid, wid, now, 600i64, 4)?
+            let .Claimed { ownership_token: tok } = claim else { fail codex_state.state_err("claim failed") }
+            let s1_ok = rt.memories().mark_stage1_job_succeeded(tid, tok, now, "raw", "sum", .Some("slug"))?
+            let outs = rt.memories().list_stage1_outputs_for_global(10)?
+            let used = rt.memories().record_stage1_output_usage([tid])?
+            let p2 = rt.memories().try_claim_global_phase2_job(wid, 600i64)?
+            let .Claimed { ownership_token: p2_tok, .. } = p2 else { fail codex_state.state_err("p2 claim failed") }
+            let p2_ok = rt.memories().mark_global_phase2_job_succeeded(p2_tok, 10i64, outs.view_of())?
+            let max_c = rt.memories().max_consolidated_thread_count()?
+            rt.memories().clear_memory_data()?
+            let after_clear = rt.memories().max_consolidated_thread_count()?
+            let img_db = codex_state.RolloutImageDb.create(dir, cfg.share())?
+            let owner = codex_state.RolloutImageOwner.new(codex_protocol.SessionId.from_thread(tid), tid)
+            let digest = codex_state.bytes_to_hex_lower(std.hash.blake3(payload_bytes.view_of()))
+            let w = img_db.start_write(owner)
+            w.store(digest, payload_bytes.view_of())
+            w.commit()?
+            let has1 = codex_state.has_thread_images(dir, [tid])?
+            let loaded = img_db.load(owner, digest, 4096)?
+            let del_img = img_db.delete_thread_images([tid])?
+            let has2 = codex_state.has_thread_images(dir, [tid])?
+            pack([
+                encode(s1_ok), encode(outs.len()), encode(used), encode(p2_ok), encode(max_c), encode(after_clear),
+                encode(has1), encode(loaded == payload_bytes), encode(del_img), encode(has2),
+            ])
+        },
+        _ => fail codex_state.state_err("unknown op"),
+    }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let output = run(pair.before, pair.after) catch { _ => "!" }
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

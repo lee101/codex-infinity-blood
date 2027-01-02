@@ -1,0 +1,11 @@
+Package {
+    name: "codex_network_proxy"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_network_policy_types", caps: [] }
+        Dep { name: "codex_utils_absolute_path", caps: [] }
+        Dep { name: "codex_utils_home_dir", caps: [] }
+        Dep { name: "codex_utils_path_uri", caps: [] }
+    ]
+    caps: [.Clock, .Env, .Fs, .Net, .Random, .Stdio]
+}

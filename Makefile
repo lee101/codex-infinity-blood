@@ -55,7 +55,25 @@ check:
 provider-info-parity:
 	python3 tools/provider_info_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
-.PHONY: features-parity file-system-parity history-parity audio-parity aws-auth-parity
+.PHONY: features-parity file-system-parity history-parity audio-parity aws-auth-parity git-utils-parity agent-identity-parity workload-identity-parity codex-execpolicy-parity v8-poc-parity tcp-tunnel-parity responses-api-proxy-parity state-parity guardian-context-parity code-mode-protocol-parity shell-command-parity network-proxy-parity codex-api-parity
+codex-api-parity:
+	python3 tools/codex_api_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+network-proxy-parity:
+	python3 tools/network_proxy_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+code-mode-protocol-parity:
+	python3 tools/code_mode_protocol_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+shell-command-parity:
+	python3 tools/shell_command_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+guardian-context-parity:
+	python3 tools/guardian_context_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+state-parity:
+	python3 tools/state_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 features-parity:
 	python3 tools/features_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
@@ -70,6 +88,27 @@ audio-parity:
 
 aws-auth-parity:
 	python3 tools/aws_auth_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+git-utils-parity:
+	python3 tools/git_utils_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+agent-identity-parity:
+	python3 tools/agent_identity_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+workload-identity-parity:
+	python3 tools/workload_identity_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+codex-execpolicy-parity:
+	python3 tools/codex_execpolicy_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+v8-poc-parity:
+	python3 tools/v8_poc_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+tcp-tunnel-parity:
+	python3 tools/tcp_tunnel_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+responses-api-proxy-parity:
+	python3 tools/responses_api_proxy_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
 voice-parity:
 	python3 tools/voice_consumer.py "$(BLOOD)" "$(CODEX_RS)"

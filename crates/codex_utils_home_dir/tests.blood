@@ -1,0 +1,19 @@
+namespace codex_utils_home_dir
+
+priv layer MockHomeEnv: std.sys.Env {
+    fn var(name: str) -> Option<str> {
+        if name == "HOME" { .Some("/tmp/test-home") } else { .None }
+    }
+    fn var_bytes(_name: str) -> Option<std.bytes.Bytes> { .None }
+    fn vars_bytes() -> Vec<std.sys.EnvEntryBytes> { [] }
+    fn arg(_i: u64) -> Option<str> { .None }
+    fn arg_bytes(_i: u64) -> Option<std.bytes.Bytes> { .None }
+    fn hostname() -> str fails { std.sys.IoError } { "test" }
+}
+
+test "find_legacy_codex_home resolves path under mock HOME" {
+    provide { MockHomeEnv } {
+        let p = find_legacy_codex_home()?
+        assert p.ends_with(".codex")
+    }
+}

@@ -1,0 +1,46 @@
+OpenAI Codex
+Copyright 2025 OpenAI
+
+This project includes code derived from [Ratatui](https://github.com/ratatui/ratatui), licensed under the MIT license.
+Copyright (c) 2016-2022 Florian Dehau
+Copyright (c) 2023-2025 The Ratatui Developers
+
+Codex Infinity Blood
+The generated Blood source and reference tests adapt functions from
+lee101/codex-infinity, revision d4f8414efa2653d7976e0537cb85b5cf4fedd408.
+See port.tsv for source files and selected symbols. The translation changes
+namespaces, argument names, string ownership and integer operations.
+
+The generated fold.blood data records the behavior of the Codex fuzzy matcher,
+including nucleo revision 4253de9faabb4e5c6d81d946a5e35a90f87347ee.
+Nucleo is available under MPL-2.0 at
+https://github.com/helix-editor/nucleo/tree/4253de9faabb4e5c6d81d946a5e35a90f87347ee
+
+Terminal color detection adapted from supports-color 3.0.2 (Apache-2.0)
+and is_ci 1.2.0. The following notice applies to is_ci.
+
+The ISC License
+
+Copyright (c) Kat Marchán and other contributors.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
+IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+The integer formatting profiles in codex_protocol are derived from ICU4X
+icu_decimal_data 2.2.0, Copyright 2020-2024 Unicode, Inc.
+See LICENSES/Unicode-3.0.txt for the Unicode License v3.
+The codex_protocol shell-output decoder adapts chardetng 0.1.17
+and uses mappings derived from encoding_rs 0.8.35, both copyright
+Mozilla Foundation, under the Apache License, Version 2.0. The
+chardetng model data is dedicated to the public domain under CC0.
+The Unicode mappings include WHATWG Encoding Standard index data
+under the BSD 3-Clause License. See LICENSES/WHATWG.txt.

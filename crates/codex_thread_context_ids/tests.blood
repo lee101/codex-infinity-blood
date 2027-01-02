@@ -1,0 +1,10 @@
+namespace codex_thread_context_ids
+
+test "ThreadContextIds shares allocator and formats user input response ids" {
+    let ids = ThreadContextIds.for_thread()
+    let ids2 = ids.share()
+    let resp = ids2.user_input_response_id(std.Uuid.nil())
+    assert resp is .Some(_)
+    ThreadContextIds.close(move ids2)
+    ThreadContextIds.close(move ids)
+}

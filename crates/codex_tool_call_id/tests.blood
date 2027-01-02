@@ -1,0 +1,8 @@
+namespace codex_tool_call_id
+
+test "ToolCallId preserves Unicode and string views" {
+    let id = ToolCallId.from_str("call_αβγ_42")
+    assert id.as_str() == "call_αβγ_42"
+    assert id.display_text() == "call_αβγ_42"
+    assert id.into_string() == "call_αβγ_42"
+}

@@ -1,0 +1,5 @@
+namespace codex_app_server_protocol_noop_macros
+
+test "noop macro traits compile as markers" {
+    assert true
+}

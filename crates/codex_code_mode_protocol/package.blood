@@ -1,0 +1,8 @@
+Package {
+    name: "codex_code_mode_protocol"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_protocol", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+}

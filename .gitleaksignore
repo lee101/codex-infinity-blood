@@ -1,0 +1,7 @@
+crates/codex_agent_identity/lib.blood:generic-api-key:405
+crates/codex_agent_identity/tests.blood:jwt:183
+crates/codex_agent_identity/tests.blood:jwt:184
+crates/codex_network_proxy/tests.blood:generic-api-key:574
+crates/codex_network_proxy/tests.blood:generic-api-key:575
+crates/codex_network_proxy/tests.blood:generic-api-key:580
+tools/agent_identity_parity.py:private-key:12

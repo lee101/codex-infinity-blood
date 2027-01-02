@@ -1,0 +1,7 @@
+namespace codex_extension_items
+
+test "ExtensionItem exports TypeScript declarations and JSON schema" {
+    assert ExtensionItem.ts_decl().contains("ExtensionItem")
+    assert ExtensionItem.json_schema().contains("$$schema")
+    assert ImageGenerationFailure.ts_decl().contains("ImageGenerationFailure")
+}

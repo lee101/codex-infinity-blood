@@ -22,7 +22,7 @@ priv fn fmt_f64_6(v:f64) -> str {
     if neg { "-$whole.$fstr" } else { "$whole.$fstr" }
 }
 
-priv fn run(op:str, data:str) -> str fails { std.json.Bad } {
+priv fn run(op:str, data:str) -> str needs { codex_utils_audio.AudioCache } fails { std.json.Bad } {
     match op {
         "file_tokens" => {
             let raw = std.json.decode<Option<Vec<u64>>>(data)?
@@ -56,6 +56,11 @@ priv fn run(op:str, data:str) -> str fails { std.json.Bad } {
                 .Err(err) => pack([encode("err"), encode(err.placeholder()), encode(std.text.show(err))]),
             }
         },
+        "decode_strict" => {
+            let url = std.json.decode<str>(data)?
+            let .Ok(pair) = try codex_utils_audio.decode_audio(url) else { return "!" }
+            pack([encode(pair.0), encode(pair.1.len())])
+        },
         "prepare_inline" => {
             let url = std.json.decode<str>(data)?
             match try codex_utils_audio.prepare_inline_audio(mut url) {
@@ -88,12 +93,20 @@ priv fn run(op:str, data:str) -> str fails { std.json.Bad } {
     }
 }
 
-pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
-    for line in std.text.lines(input) {
-        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
-        let output = run(pair.before, pair.after) catch { _ => "!" }
-        std.sys.Stdio.write_out(output)?
-        std.sys.Stdio.write_out("\n")?
+priv fn process_lines(cache:codex_utils_audio.AudioDurationCache, input:str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    provide { codex_utils_audio.CachedAudio(cache) } {
+        for line in std.text.lines(input) {
+            let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+            let output = run(pair.before, pair.after) catch { _ => "!" }
+            std.sys.Stdio.write_out(output)?
+            std.sys.Stdio.write_out("\n")?
+        }
     }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let cache = codex_utils_audio.AudioDurationCache.new()
+    defer codex_utils_audio.AudioDurationCache.close(move cache)
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    process_lines(cache, input)?
 }

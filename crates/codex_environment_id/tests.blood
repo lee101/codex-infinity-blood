@@ -1,0 +1,9 @@
+namespace codex_environment_id
+
+test "EnvironmentNames.Registered resolves passthrough identifiers" {
+    let names = EnvironmentNames.Registered
+    assert !names.is_assigned()
+    assert names.can_name("env-1")
+    assert names.display("env-1") == .Some("env-1")
+    assert names.resolve("env-1") == .Some("env-1")
+}

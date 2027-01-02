@@ -1,0 +1,230 @@
+namespace consumer
+
+priv fn pack(parts: [str]) -> str {
+    let result = "["
+    for i in 0..parts.len() {
+        if i > 0 { result.push(",") }
+        result.push(parts[i])
+    }
+    result.push("]")
+    move result
+}
+
+priv fn encode<T: std.Json>(value: T) -> str { std.json.encode(value) }
+
+priv fn err_tag(err: codex_workload_identity.WorkloadIdentityError) -> str {
+    let tag = match err {
+        .Policy(d) => "policy:${std.text.show(d)}",
+        .InvalidFederationRuleId => "invalid_federation_rule_id",
+        .AssertionFileMustBeAbsolute => "assertion_file_must_be_absolute",
+        .InvalidAssertion => "invalid_assertion",
+        .AssertionTooLarge => "assertion_too_large",
+        .InvalidSpiffeEndpoint => "invalid_spiffe_endpoint",
+        .InvalidSpiffeAudience => "invalid_spiffe_audience",
+        .InvalidSpiffeId => "invalid_spiffe_id",
+        .UnsupportedSpiffePlatform => "unsupported_spiffe_platform",
+        .SpiffeUnavailable => "spiffe_unavailable",
+        .SpiffeRejected(c) => "spiffe_rejected:${c.as_u32()}",
+        .AmbiguousSpiffeIdentity => "ambiguous_spiffe_identity",
+        .AssertionFile { .. } => "assertion_file",
+        .HttpClientConfiguration => "http_client_configuration",
+        .InvalidTokenUrl => "invalid_token_url",
+        .ExchangeUnavailable => "exchange_unavailable",
+        .ExchangeTlsFailure => "exchange_tls_failure",
+        .ExchangeRejected(code) => "exchange_rejected:${code}",
+        .InvalidExchangeResponse => "invalid_exchange_response",
+    }
+    pack([
+        encode("err"),
+        encode(tag),
+        encode(err.is_transient()),
+        encode(std.text.show(err)),
+    ])
+}
+
+priv fn run(op: str, data: str) -> str needs { std.sys.Clock, std.sys.Fs, std.tasks.Tasks, codex_http_client.transport.HttpTransport, codex_workload_identity.SpiffeTransport } fails { std.json.Bad } {
+    match op {
+        "config" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 3
+            let rule_id = std.json.decode<str>(parts[0].encode())?
+            let path = std.json.decode<str>(parts[1].encode())?
+            let ctx = std.json.decode<Option<str>>(parts[2].encode())?
+            match try codex_workload_identity.WorkloadIdentityConfig.new(rule_id, .File(path), ctx) {
+                .Ok(_) => pack([encode("ok")]),
+                .Err(e) => err_tag(e),
+            }
+        },
+        "spiffe_api" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 3
+            let endpoint = std.json.decode<str>(parts[0].encode())?
+            let audience = std.json.decode<str>(parts[1].encode())?
+            let spiffe_id = std.json.decode<Option<str>>(parts[2].encode())?
+            match try codex_workload_identity.SpiffeWorkloadApi.new(endpoint, audience, spiffe_id) {
+                .Ok(_) => pack([encode("ok")]),
+                .Err(e) => err_tag(e),
+            }
+        },
+        "token_url" => {
+            let raw_url = std.json.decode<str>(data)?
+            let url = std.url.parse(raw_url) catch { _ => return pack([encode("parse_err")]) }
+            let cfg = codex_workload_identity.WorkloadIdentityConfig.new("rule_one", .File("/tmp/tok"), .None) catch { _ => return "!" }
+            let factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+            defer codex_http_client.factory.HttpClientFactory.close(move factory)
+            match move try codex_workload_identity.WorkloadIdentityExchange.new(cfg, url, factory) {
+                .Ok(ex) => {
+                    codex_workload_identity.WorkloadIdentityExchange.close(move ex)
+                    pack([encode("ok")])
+                },
+                .Err(e) => err_tag(e),
+            }
+        },
+        "error_props" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 2
+            let kind = std.json.decode<str>(parts[0].encode())?
+            let arg = std.json.decode<u64>(parts[1].encode())?
+            let err: codex_workload_identity.WorkloadIdentityError = match kind {
+                "invalid_rule" => .InvalidFederationRuleId,
+                "rel_path" => .AssertionFileMustBeAbsolute,
+                "invalid_assertion" => .InvalidAssertion,
+                "too_large" => .AssertionTooLarge,
+                "invalid_spiffe_endpoint" => .InvalidSpiffeEndpoint,
+                "invalid_spiffe_audience" => .InvalidSpiffeAudience,
+                "invalid_spiffe_id" => .InvalidSpiffeId,
+                "unsupported_spiffe" => .UnsupportedSpiffePlatform,
+                "spiffe_unavail" => .SpiffeUnavailable,
+                "spiffe_rejected" => .SpiffeRejected(codex_workload_identity.GrpcCode.from_u32(arg.to_u32())),
+                "ambiguous_spiffe" => .AmbiguousSpiffeIdentity,
+                "file_not_found" => .AssertionFile { path: "/tmp/id.jwt", kind: .NotFound },
+                "file_denied" => .AssertionFile { path: "/tmp/id.jwt", kind: .Denied },
+                "file_other" => .AssertionFile { path: "/tmp/id.jwt", kind: .Invalid },
+                "http_cfg" => .HttpClientConfiguration,
+                "invalid_url" => .InvalidTokenUrl,
+                "exchange_unavail" => .ExchangeUnavailable,
+                "exchange_tls" => .ExchangeTlsFailure,
+                "exchange_rejected" => .ExchangeRejected(arg),
+                "invalid_response" => .InvalidExchangeResponse,
+                _ => return "!",
+            }
+            pack([encode(err.is_transient()), encode(std.text.show(err))])
+        },
+        "exchange" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 3
+            let token_url = std.json.decode<str>(parts[0].encode())?
+            let assertion_path = std.json.decode<str>(parts[1].encode())?
+            let ctx = std.json.decode<Option<str>>(parts[2].encode())?
+            let cfg = codex_workload_identity.WorkloadIdentityConfig.new("idpm_rule_one", .File(assertion_path), ctx) catch { _ => return "!" }
+            let factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+            defer codex_http_client.factory.HttpClientFactory.close(move factory)
+            let url = std.url.parse(token_url) catch { _ => return "!" }
+            let ex = codex_workload_identity.WorkloadIdentityExchange.new(cfg, url, factory) catch { e => return err_tag(e) }
+            defer codex_workload_identity.WorkloadIdentityExchange.close(move ex)
+            match try ex.resolve() {
+                .Ok(tok) => {
+                    let meta = match tok.metadata {
+                        .Chatgpt(m) => {
+                            let plan_json = match m.chatgpt_plan_type {
+                                .Some(p) => encode(p),
+                                .None => "null",
+                            }
+                            pack([
+                                encode("chatgpt"),
+                                encode(m.chatgpt_account_id),
+                                encode(m.chatgpt_account_user_id),
+                                plan_json,
+                                encode(m.scope),
+                                encode(m.user_id),
+                            ])
+                        },
+                        .Api(m) => pack([
+                            encode("api"),
+                            encode(m.api_organization_id),
+                            encode(m.api_project_id),
+                            encode(m.user_id),
+                        ]),
+                    }
+                    pack([encode("ok"), encode(tok.access_token), encode(tok.version()), meta])
+                },
+                .Err(e) => err_tag(e),
+            }
+        },
+        "grant" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 9
+            let token_url = std.json.decode<str>(parts[0].encode())?
+            let assertion_path = std.json.decode<str>(parts[1].encode())?
+            let workspace_id = std.json.decode<str>(parts[2].encode())?
+            let wif_ep = std.json.decode<str>(parts[3].encode())?
+            let platform_iss = std.json.decode<str>(parts[4].encode())?
+            let broker_iss = std.json.decode<str>(parts[5].encode())?
+            let broker_ep = std.json.decode<str>(parts[6].encode())?
+            let partner_iss = std.json.decode<str>(parts[7].encode())?
+            let managed = std.json.decode<bool>(parts[8].encode())?
+
+            let wif_ctrl = codex_http_client.network_policy.NetworkPolicyController.new()
+            defer codex_http_client.network_policy.NetworkPolicyController.close(move wif_ctrl)
+            let broker_ctrl = codex_http_client.network_policy.NetworkPolicyController.new()
+            defer codex_http_client.network_policy.NetworkPolicyController.close(move broker_ctrl)
+
+            let wif_factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+            let broker_factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+            if managed {
+                let p1 = wif_ctrl.policy()
+                let _ = wif_ctrl.publish(p1.revision(), .Unrestricted)
+                wif_factory = wif_factory.with_network_policy(p1)
+                codex_http_client.network_policy.NetworkPolicy.close(move p1)
+
+                let p2 = broker_ctrl.policy()
+                let _ = broker_ctrl.publish(p2.revision(), .Unrestricted)
+                broker_factory = broker_factory.with_network_policy(p2)
+                codex_http_client.network_policy.NetworkPolicy.close(move p2)
+            }
+            defer codex_http_client.factory.HttpClientFactory.close(move wif_factory)
+            defer codex_http_client.factory.HttpClientFactory.close(move broker_factory)
+
+            let cfg = codex_workload_identity.WorkloadIdentityConfig.new("idpm_rule_one", .File(assertion_path), .None) catch { _ => return "!" }
+            let url = std.url.parse(token_url) catch { _ => return "!" }
+            let ex = codex_workload_identity.WorkloadIdentityExchange.new(cfg, url, wif_factory) catch { e => return err_tag(e) }
+            defer codex_workload_identity.WorkloadIdentityExchange.close(move ex)
+
+            let route = codex_workload_identity.WorkloadGrantRoute {
+                federation_rule_id: "idpm_rule_one",
+                workspace_id: move workspace_id,
+                wif_token_endpoint: move wif_ep,
+                platform_issuer: move platform_iss,
+                broker_issuer: move broker_iss,
+                broker_token_endpoint: move broker_ep,
+                partner_issuer: move partner_iss,
+            }
+            match try ex.workload_grant(route, broker_factory) {
+                .Ok(grant) => pack([encode("ok"), encode(std.text.show(grant)), encode(grant)]),
+                .Err(e) => err_tag(e),
+            }
+        },
+        _ => "!",
+    }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Dns, std.sys.Random, std.sys.Env, std.sys.Process, std.sys.TlsRoots } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    let t = codex_http_client.transport.ReqwestTransport.new()
+    defer codex_http_client.transport.ReqwestTransport.close(move t)
+    provide {
+        std.tasks.PoolTasks,
+        http.DnsLookup,
+        http.Client.Reactor(http.ClientReactorConfig { allow_http: true, allow_private_ips: true }),
+        codex_http_client.transport.SingleHop,
+        codex_http_client.transport.Using(t),
+        codex_workload_identity.NoSpiffeTransport,
+    } {
+        for line in std.text.lines(input) {
+            let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+            let output = run(pair.before, pair.after) catch { _ => "!" }
+            std.sys.Stdio.write_out(output)?
+            std.sys.Stdio.write_out("\n")?
+        }
+    }
+}

@@ -1,0 +1,10 @@
+namespace codex_utils_head_tail_buffer
+
+test "HeadTailBuffer retains head and tail bytes when exceeding limit" {
+    let buf = HeadTailBuffer.default(10)
+    buf.push_chunk(std.bytes.of_str("0123456789abcdef"))
+    assert buf.total_bytes() == 16
+    assert buf.omitted_bytes() == 6
+    assert buf.retained_bytes() == 10
+    assert buf.to_bytes().len() == 10
+}

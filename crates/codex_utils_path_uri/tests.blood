@@ -1,0 +1,8 @@
+namespace codex_utils_path_uri
+
+test "PathUri parses file URI and exports TS declarations" {
+    let u = PathUri.parse("file:///tmp/example.txt")?
+    let _ = u
+    assert PathConvention.ts_decl().contains("posix")
+    assert PathUri.ts_decl().contains("PathUri")
+}

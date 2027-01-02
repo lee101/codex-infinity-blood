@@ -1,0 +1,7 @@
+namespace codex_utils_approval_presets
+
+test "ActivePermissionProfile constructs with identifier" {
+    let p = ActivePermissionProfile.new("default-profile")
+    let _ = p
+    assert true
+}

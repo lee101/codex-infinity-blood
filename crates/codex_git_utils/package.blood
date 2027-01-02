@@ -1,0 +1,13 @@
+Package {
+    name: "codex_git_utils"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_file_system", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_protocol", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_utils_absolute_path", caps: [] }
+        Dep { name: "codex_utils_path_uri", caps: [] }
+        Dep { name: "codex_utils_process", caps: [] }
+        Dep { name: "codex_utils_pty", caps: [.Clock, .Env, .Fs, .Process, .Scheduler], allow_ffi: true }
+    ]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]
+}

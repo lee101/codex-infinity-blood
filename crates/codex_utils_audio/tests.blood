@@ -1,5 +1,118 @@
 namespace codex_utils_audio
 
+priv fn push_u16_le(mut out:Vec<u8>, v:u16) {
+    out.push((v & 255u16).to_u8())
+    out.push(((v >> 8) & 255u16).to_u8())
+}
+
+priv fn push_u32_le(mut out:Vec<u8>, v:u32) {
+    out.push((v & 255u32).to_u8())
+    out.push(((v >> 8) & 255u32).to_u8())
+    out.push(((v >> 16) & 255u32).to_u8())
+    out.push(((v >> 24) & 255u32).to_u8())
+}
+
+priv fn push_u32_be(mut out:Vec<u8>, v:u32) {
+    out.push(((v >> 24) & 255u32).to_u8())
+    out.push(((v >> 16) & 255u32).to_u8())
+    out.push(((v >> 8) & 255u32).to_u8())
+    out.push((v & 255u32).to_u8())
+}
+
+priv fn push_bytes(mut out:Vec<u8>, data:[u8]) {
+    for b in data { out.push(b) }
+}
+
+priv fn make_pcm16_wav(rate:u32, frames:u32) -> Vec<u8> {
+    let data_len = frames * 2u32
+    let out = Vec.with_capacity<u8>(44 + data_len.to_u64())
+    push_bytes(mut out, std.bytes.of_str("RIFF"))
+    push_u32_le(mut out, 36u32 + data_len)
+    push_bytes(mut out, std.bytes.of_str("WAVEfmt "))
+    push_u32_le(mut out, 16u32)
+    push_u16_le(mut out, 1u16)
+    push_u16_le(mut out, 1u16)
+    push_u32_le(mut out, rate)
+    push_u32_le(mut out, rate * 2u32)
+    push_u16_le(mut out, 2u16)
+    push_u16_le(mut out, 16u16)
+    push_bytes(mut out, std.bytes.of_str("data"))
+    push_u32_le(mut out, data_len)
+    for _ in 0..data_len.to_u64() { out.push(0u8) }
+    out
+}
+
+priv fn ebml_elem(eid:[u8], body:[u8]) -> Vec<u8> {
+    let out = Vec.new<u8>()
+    push_bytes(mut out, eid)
+    if body.len() < 127 {
+        out.push((128u64 | body.len()).to_u8())
+    } else {
+        out.push((64u64 | (body.len() >> 8)).to_u8())
+        out.push((body.len() & 255u64).to_u8())
+    }
+    push_bytes(mut out, body)
+    out
+}
+
+priv fn make_webm_opus(packets:[[u8]], unknown_sizes:bool, extra_audio_track:bool) -> Vec<u8> {
+    let ebml_body = Vec.new<u8>()
+    push_bytes(mut ebml_body, ebml_elem([0x42u8, 0x82u8], std.bytes.of_str("webm")))
+    let hdr = ebml_elem([0x1Au8, 0x45u8, 0xDFu8, 0xA3u8], ebml_body)
+
+    let info_body = ebml_elem([0x2Au8, 0xD7u8, 0xB1u8], [0u8, 0x0Fu8, 0x42u8, 0x40u8])
+    let info = ebml_elem([0x15u8, 0x49u8, 0xA9u8, 0x66u8], info_body)
+
+    let t1_body = Vec.new<u8>()
+    push_bytes(mut t1_body, ebml_elem([0xD7u8], [1u8]))
+    push_bytes(mut t1_body, ebml_elem([0x83u8], [2u8]))
+    push_bytes(mut t1_body, ebml_elem([0x86u8], std.bytes.of_str("A_OPUS")))
+    let tracks_body = ebml_elem([0xAEu8], t1_body)
+    if extra_audio_track {
+        let t2_body = Vec.new<u8>()
+        push_bytes(mut t2_body, ebml_elem([0xD7u8], [2u8]))
+        push_bytes(mut t2_body, ebml_elem([0x83u8], [2u8]))
+        push_bytes(mut t2_body, ebml_elem([0x86u8], std.bytes.of_str("A_OPUS")))
+        push_bytes(mut tracks_body, ebml_elem([0xAEu8], t2_body))
+    }
+    let tracks = ebml_elem([0x16u8, 0x54u8, 0xAEu8, 0x6Bu8], tracks_body)
+
+    let clusters = Vec.new<u8>()
+    for pkt in packets {
+        let sb_body = Vec.new<u8>()
+        push_bytes(mut sb_body, [0x81u8, 0u8, 0u8, 0x80u8])
+        push_bytes(mut sb_body, pkt)
+        let cbody = ebml_elem([0xA3u8], sb_body)
+        if unknown_sizes {
+            push_bytes(mut clusters, [0x1Fu8, 0x43u8, 0xB6u8, 0x75u8, 0xFFu8])
+            push_bytes(mut clusters, cbody)
+        } else {
+            push_bytes(mut clusters, ebml_elem([0x1Fu8, 0x43u8, 0xB6u8, 0x75u8], cbody))
+        }
+    }
+
+    let seg_body = Vec.new<u8>()
+    push_bytes(mut seg_body, info)
+    push_bytes(mut seg_body, tracks)
+    push_bytes(mut seg_body, clusters)
+
+    let out = Vec.new<u8>()
+    push_bytes(mut out, hdr)
+    push_bytes(mut out, ebml_elem([0x18u8, 0x53u8, 0x80u8, 0x67u8], seg_body))
+    out
+}
+
+priv fn make_mp3_frame_48k_128k() -> Vec<u8> {
+    // MPEG1 L3 128kbps 48kHz stereo: frame_len = (144 * 128000) / 48000 = 384 bytes
+    let f = Vec.with_capacity<u8>(384)
+    f.push(0xFFu8)
+    f.push(0xFBu8)
+    f.push(0x94u8)
+    f.push(0x00u8)
+    for _ in 4..384 { f.push(0u8) }
+    f
+}
+
 test "normalized samples preserve exact combined PCM limit and saturate overflow" {
     let first = normalized_samples(8000005u64, 1u32, 24000u32)
     let second = normalized_samples(25554427u64, 1u32, 24000u32)
@@ -18,4 +131,141 @@ test "file audio token estimation and data url encoding match expected bounds" {
     assert audio_data_url("audio/wav", std.bytes.of_str("a")) == "data:audio/wav;base64,YQ=="
     assert audio_data_url("audio/wav", std.bytes.of_str("ab")) == "data:audio/wav;base64,YWI="
     assert audio_data_url("audio/wav", std.bytes.of_str("abc")) == "data:audio/wav;base64,YWJj"
+}
+
+priv fn exercise_lru_cache(cache:AudioDurationCache, url1:str, url2:str, url3:str) {
+    provide { CachedAudio(cache) } {
+        assert cached_audio_sample_count(url1) == .Some(2400)
+        assert cache.misses() == 1 && cache.hits() == 0
+        // Second lookup hits cache without recomputing!
+        assert cached_audio_sample_count(url1) == .Some(2400)
+        assert cache.misses() == 1 && cache.hits() == 1
+        // Context token estimate also hits the exact same cache entry!
+        assert estimate_inline_audio_context_tokens(url1) == 1
+        assert cache.misses() == 1 && cache.hits() == 2
+        // Insert url2 and url3 -> evicts LRU (url1)
+        assert cached_audio_sample_count(url2) == .Some(4800)
+        assert cached_audio_sample_count(url3) == .Some(7200)
+        assert cache.misses() == 3
+        // url1 was evicted so looking it up again is a miss
+        assert cached_audio_sample_count(url1) == .Some(2400)
+        assert cache.misses() == 4
+    }
+}
+
+test "bounded LRU cache hits on repeated lookups and evicts at capacity" {
+    let cache = AudioDurationCache.with_capacity(2)
+    defer AudioDurationCache.close(move cache)
+    let url1 = audio_data_url("audio/wav", make_pcm16_wav(24000u32, 2400u32))
+    let url2 = audio_data_url("audio/wav", make_pcm16_wav(24000u32, 4800u32))
+    let url3 = audio_data_url("audio/wav", make_pcm16_wav(24000u32, 7200u32))
+    exercise_lru_cache(cache, url1, url2, url3)
+}
+
+priv fn exercise_short_riff_cache(cache:AudioDurationCache, url:str) {
+    provide { CachedAudio(cache) } {
+        assert cached_audio_sample_count(url) is .None
+        assert cache.misses() == 1 && cache.hits() == 0
+        // Second call hits the cached .Recovered entry!
+        assert estimate_inline_audio_context_tokens(url) == 1
+        assert cache.misses() == 1 && cache.hits() == 1
+    }
+}
+
+test "short RIFF WAV is recovered for context tokens but not cached_audio_sample_count" {
+    let wav = make_pcm16_wav(48000u32, 4800u32)
+    let short_len = (wav.len() - 12).to_u32()
+    wav[4] = (short_len & 255u32).to_u8()
+    wav[5] = ((short_len >> 8) & 255u32).to_u8()
+    wav[6] = ((short_len >> 16) & 255u32).to_u8()
+    wav[7] = ((short_len >> 24) & 255u32).to_u8()
+    let url = audio_data_url("audio/wav", wav)
+    let cache = AudioDurationCache.new()
+    defer AudioDurationCache.close(move cache)
+    exercise_short_riff_cache(cache, url)
+}
+
+test "webm opus counts packets across clusters including unknown streaming sizes" {
+    // 0x08 -> 960 samples @48kHz, 0x18 -> 2880 samples @48kHz, 0x09 -> 2*960 = 1920 samples @48kHz
+    // Total = 5760 @48kHz -> 2880 @24kHz
+    let webm = make_webm_opus([[0x08u8, 0u8], [0x18u8, 0u8], [0x09u8, 0u8]], false, false)
+    let url = audio_data_url("audio/webm", webm)
+    assert audio_sample_count(url) == .Some(2880)
+
+    let streaming = make_webm_opus([[0x08u8, 0u8], [0x08u8, 0u8]], true, false)
+    let surl = audio_data_url("audio/webm", streaming)
+    assert audio_sample_count(surl) == .Some(960)
+}
+
+test "webm rejects multi-audio-track opus and empty clusters" {
+    let multi = make_webm_opus([[0x08u8, 0u8]], false, true)
+    assert audio_sample_count(audio_data_url("audio/webm", multi)) is .None
+
+    let empty = make_webm_opus([], false, false)
+    assert audio_sample_count(audio_data_url("audio/webm", empty)) is .None
+}
+
+test "mp3 parses Xing and Info VBR headers accurately" {
+    let f0 = make_mp3_frame_48k_128k()
+    // Offset 36: "Xing" + flags=1 + num_frames=100 (100 * 1152 @ 48kHz = 57600 @ 24kHz)
+    let tag = std.bytes.of_str("Xing")
+    for i in 0..4 { f0[36 + i] = tag[i] }
+    f0[43] = 1u8
+    f0[47] = 100u8
+    let f1 = make_mp3_frame_48k_128k()
+    let data = Vec.new<u8>()
+    push_bytes(mut data, f0)
+    push_bytes(mut data, f1)
+    assert audio_sample_count(audio_data_url("audio/mpeg", data)) == .Some(57600)
+}
+
+test "mp3 parses VBRI VBR header accurately" {
+    let f0 = make_mp3_frame_48k_128k()
+    // Offset 36: "VBRI" + version=1 + delay(2) + quality(2) + num_bytes(4) + num_frames=50
+    let tag = std.bytes.of_str("VBRI")
+    for i in 0..4 { f0[36 + i] = tag[i] }
+    f0[41] = 1u8
+    f0[53] = 50u8
+    let f1 = make_mp3_frame_48k_128k()
+    let data = Vec.new<u8>()
+    push_bytes(mut data, f0)
+    push_bytes(mut data, f1)
+    // 50 * 1152 @ 48kHz = 28800 @ 24kHz
+    assert audio_sample_count(audio_data_url("audio/mpeg", data)) == .Some(28800)
+}
+
+test "mp3 estimates CBR and mixed-bitrate streams matching Symphonia threshold" {
+    let data = Vec.new<u8>()
+    for _ in 0..20 { push_bytes(mut data, make_mp3_frame_48k_128k()) }
+    // 20 frames * 1152 @ 48kHz = 11520 @ 24kHz
+    assert audio_sample_count(audio_data_url("audio/mpeg", data)) == .Some(11520)
+
+    // Fewer than 17 frames (< 16KB) without Xing/VBRI returns None (matching Symphonia)
+    let short_mp3 = Vec.new<u8>()
+    for _ in 0..5 { push_bytes(mut short_mp3, make_mp3_frame_48k_128k()) }
+    assert audio_sample_count(audio_data_url("audio/mpeg", short_mp3)) is .None
+}
+
+test "decode_audio rejects unsupported mime, non-base64, empty payload, and non-data URLs" {
+    assert (try decode_audio("data:audio/flac;base64,YXVkaW8=")) is .Err(.UnsupportedFormat)
+    assert (try decode_audio("data:audio/wav,raw")) is .Err(.InvalidDataUrl { .. })
+    assert (try decode_audio("data:audio/wav;base64,")) is .Err(.InvalidDataUrl { .. })
+    assert (try decode_audio("https://example.com/a.wav")) is .Err(.InvalidDataUrl { .. })
+    assert (try decode_audio("data:audio/wav;base64,%%%")) is .Err(.InvalidDataUrl { .. })
+}
+
+test "prepare_inline_audio canonicalizes mime alias and prepare_message_content replaces bad inputs" {
+    let url = audio_data_url("audio/x-wav", make_pcm16_wav(24000u32, 2400u32))
+    let prepared = prepare_inline_audio(mut url)?
+    assert prepared.mime == "audio/wav"
+    assert url.starts_with("data:audio/wav;base64,")
+    assert prepared.token_count(url) == 1
+
+    let items:Vec<codex_protocol.ContentItem> = [
+        .InputAudio { audio:.Inline { audio_url:url.clone() } },
+        .InputAudio { audio:.Inline { audio_url:"data:audio/flac;base64,YXVkaW8=" } },
+    ]
+    let retained = prepare_message_content(mut items)
+    assert retained.len() == 1
+    assert items[1] is .InputText { .. }
 }

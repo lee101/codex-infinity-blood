@@ -1,0 +1,9 @@
+namespace codex_utils_output_truncation
+
+test "TruncationPolicy computes byte and token budgets accurately" {
+    let p = TruncationPolicy.Bytes(400)
+    assert p.byte_budget() == 400
+    assert p.token_budget() == approx_tokens_from_byte_count(400)
+    assert approx_token_count("hello world") > 0
+    assert approx_bytes_for_tokens(10) == 40
+}

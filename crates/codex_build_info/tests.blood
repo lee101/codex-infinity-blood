@@ -1,0 +1,11 @@
+namespace codex_build_info
+
+test "BuildInfo parses source vs release versions and builds ids" {
+    let src = BuildInfo.from_version("0.0.0")
+    assert src.is_source_build()
+    let rel = BuildInfo.from_version("0.180.0")
+    assert !rel.is_source_build()
+    assert rel.display_version().contains("0.180.0")
+    assert !build_target().is_empty()
+    assert build_id("abcdef1234567890abcdef1234567890abcdef12", "x86_64-unknown-linux-gnu") is .Some(_)
+}

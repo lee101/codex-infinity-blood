@@ -188,6 +188,83 @@ def cases():
         "type": "inter_agent_communication_metadata",
         "payload": {"trigger_turn": True},
     }
+    yield "rollout_line", {
+        "timestamp": "2027-01-02T03:04:05Z",
+        "ordinal": 12,
+        "type": "inter_agent_communication_metadata",
+        "payload": {"trigger_turn": True},
+    }
+    yield "rollout_line", {
+        "timestamp": "2027-01-02T03:04:06Z",
+        "type": "response_item",
+        "payload": {
+            "type": "message",
+            "id": "msg_item12345",
+            "role": "user",
+            "content": [{"type": "input_text", "text": "line body"}],
+            "id_allocation": {"prefix": "msg", **alloc},
+            "internal_chat_message_metadata_passthrough": {"turn_id": "t1"},
+        },
+    }
+    yield "rollout_line", {
+        "timestamp": "2027-01-02T03:04:07Z",
+        "ordinal": 0,
+        "type": "compacted",
+        "payload": {
+            "message": "compact line",
+            "window_id": {"salt": "window", "ordinal": 2, "value": 999},
+        },
+    }
+    yield "rollout_line", {
+        "timestamp": "2027-01-02T03:04:08Z",
+        "ordinal": 99,
+        "type": "retained_context",
+        "payload": {
+            "type": "delivered_assistant_message",
+            "turn_id": "t1",
+            "message_id": "m1",
+            "text": "delivered line",
+            "complete": True,
+            "acceptance_order": 4,
+        },
+    }
+    yield "rollout_line", {
+        "timestamp": "2027-01-02T03:04:09Z",
+        "type": "response_item",
+        "payload": {
+            "type": "message",
+            "id": "a_1",
+            "role": "assistant",
+            "content": [{"type": "output_text", "text": "confirmed body"}],
+            "internal_chat_message_metadata_passthrough": {"turn_id": "t2"},
+        },
+        "metadata": {
+            "delivered_assistant_message": "codex:code-mode-delivery:v1:complete",
+            "user_input_order": 7,
+        },
+    }
+    # Malformed RolloutLine cases (must be rejected by both Rust and Blood)
+    yield "rollout_line", {
+        "type": "inter_agent_communication_metadata",
+        "payload": {"trigger_turn": True},
+    }
+    yield "rollout_line", {
+        "timestamp": "2027-01-02T03:04:10Z",
+        "ordinal": -1,
+        "type": "inter_agent_communication_metadata",
+        "payload": {"trigger_turn": True},
+    }
+    yield "rollout_line", {
+        "timestamp": "2027-01-02T03:04:11Z",
+        "type": "unknown_rollout_variant",
+        "payload": {},
+    }
+    yield "rollout_line", {
+        "timestamp": 12345,
+        "type": "inter_agent_communication_metadata",
+        "payload": {"trigger_turn": True},
+    }
+    yield "rollout_line", ["not", "an", "object"]
     yield "ordinals", [
         {
             "type": "response_item",

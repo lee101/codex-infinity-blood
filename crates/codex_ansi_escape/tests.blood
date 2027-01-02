@@ -1,0 +1,9 @@
+namespace codex_ansi_escape
+
+test "ansi_escape parses SGR colors and resets cleanly" {
+    let text = ansi_escape("\u{1b}[31mred\u{1b}[0m plain\n\u{1b}[38;5;42mhi")
+    assert text.lines.len() == 2
+    assert text.lines[0].spans.len() >= 2
+    assert text.lines[0].spans[0].content == "red"
+    assert text.lines[1].spans[0].content == "hi"
+}

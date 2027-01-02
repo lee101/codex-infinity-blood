@@ -1,0 +1,16 @@
+namespace codex_install_context
+
+priv layer MockEnv: std.sys.Env {
+    fn var(_name: str) -> Option<str> { .None }
+    fn var_bytes(_name: str) -> Option<std.bytes.Bytes> { .None }
+    fn vars_bytes() -> Vec<std.sys.EnvEntryBytes> { [] }
+    fn arg(_i: u64) -> Option<str> { .None }
+    fn arg_bytes(_i: u64) -> Option<std.bytes.Bytes> { .None }
+    fn hostname() -> str fails { std.sys.IoError } { "test" }
+}
+
+test "manager returns None when no package manager env vars are set" {
+    provide { MockEnv } {
+        assert manager() is .None
+    }
+}

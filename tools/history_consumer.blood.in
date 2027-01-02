@@ -153,6 +153,10 @@ priv fn run(op:str, data:str) -> str fails { std.json.Bad } {
                 pack([encode(ordinals.0), encode(ordinals.1)]),
             ])
         },
+        "rollout_line" => {
+            let line = std.json.decode<codex_history.RolloutLine>(data)?
+            encode(line)
+        },
         "ordinals" => {
             let items = std.json.decode<Vec<codex_history.RolloutItem>>(data)?
             let before = codex_history.next_model_id_ordinals(items)

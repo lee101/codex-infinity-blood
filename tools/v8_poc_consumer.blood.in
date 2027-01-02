@@ -1,0 +1,37 @@
+namespace consumer
+
+priv fn pack(parts: [str]) -> str {
+    let result = "["
+    for i in 0..parts.len() {
+        if i > 0 { result.push(",") }
+        result.push(parts[i])
+    }
+    result.push("]")
+    move result
+}
+
+priv fn encode<T: std.Json>(value: T) -> str { std.json.encode(value) }
+
+priv fn run(op: str, _data: str) -> str {
+    match op {
+        "bazel_target" => encode(codex_v8_poc.bazel_target()),
+        "embedded_v8_version" => encode(codex_v8_poc.embedded_v8_version()),
+        "linked_v8_has_sandbox" => encode(codex_v8_poc.linked_v8_has_sandbox()),
+        "all" => pack([
+            encode(codex_v8_poc.bazel_target()),
+            encode(codex_v8_poc.embedded_v8_version()),
+            encode(codex_v8_poc.linked_v8_has_sandbox()),
+        ]),
+        _ => "!",
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let output = run(pair.before, pair.after)
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

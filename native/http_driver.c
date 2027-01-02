@@ -1,13 +1,154 @@
 // libcurl owns sockets and verified TLS. Blood owns the POST buffer, policy,
 // response limit, HTTP status handling and event decoder. No worker threads.
-#include <curl/curl.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
 
+#if defined(__linux__) && !defined(CIB_LINK_LIBCURL)
+#define CIB_DLOPEN_LIBCURL 1
+#include <dlfcn.h>
+
+typedef void CURL;
+typedef void CURLM;
+typedef int CURLcode;
+typedef int CURLMcode;
+typedef int CURLHcode;
+typedef int64_t curl_off_t;
+struct curl_slist;
+struct curl_waitfd { int fd; short events; short revents; };
+struct curl_blob { void *data; size_t len; unsigned int flags; };
+struct curl_header { char *name; char *value; size_t amount; size_t index; unsigned int origin; void *anchor; };
+typedef struct {
+    int age;
+    const char *version;
+    unsigned int version_num;
+    const char *host;
+    int features;
+} curl_version_info_data;
+typedef struct {
+    int msg;
+    CURL *easy_handle;
+    union { void *whatever; CURLcode result; } data;
+} CURLMsg;
+
+enum {
+    CURLE_OK = 0,
+    CURLHE_OK = 0,
+    CURLH_HEADER = 1,
+    CURL_GLOBAL_DEFAULT = 3,
+    CURLVERSION_NOW = 10,
+    CURL_VERSION_ASYNCHDNS = 128,
+    CURLMOPT_MAXCONNECTS = 6,
+    CURLMSG_DONE = 1,
+    CURL_PREREQFUNC_OK = 0,
+    CURL_PREREQFUNC_ABORT = 1,
+    CURLPAUSE_CONT = 0,
+    CURL_BLOB_COPY = 1,
+    CURLSSLOPT_NATIVE_CA = 16,
+    CURLINFO_RESPONSE_CODE = 2097154,
+    CURLOPT_URL = 10002,
+    CURLOPT_PROTOCOLS_STR = 10318,
+    CURLOPT_FOLLOWLOCATION = 52,
+    CURLOPT_SSL_VERIFYPEER = 64,
+    CURLOPT_SSL_VERIFYHOST = 81,
+    CURLOPT_NOSIGNAL = 99,
+    CURLOPT_SUPPRESS_CONNECT_HEADERS = 265,
+    CURLOPT_CONNECTTIMEOUT = 78,
+    CURLOPT_TIMEOUT = 13,
+    CURLOPT_MAXFILESIZE_LARGE = 30117,
+    CURLOPT_FAILONERROR = 45,
+    CURLOPT_PREREQFUNCTION = 20312,
+    CURLOPT_PREREQDATA = 10313,
+    CURLOPT_POST = 47,
+    CURLOPT_POSTFIELDSIZE_LARGE = 30120,
+    CURLOPT_READFUNCTION = 20012,
+    CURLOPT_READDATA = 10009,
+    CURLOPT_HEADERFUNCTION = 20079,
+    CURLOPT_HEADERDATA = 10029,
+    CURLOPT_WRITEFUNCTION = 20011,
+    CURLOPT_WRITEDATA = 10001,
+    CURLOPT_MAXAGE_CONN = 288,
+    CURLOPT_MAXLIFETIME_CONN = 314,
+    CURLOPT_SSL_OPTIONS = 216,
+    CURLOPT_CAINFO_BLOB = 40309,
+    CURLOPT_PROXY = 10004,
+    CURLOPT_NOPROXY = 10177,
+    CURLOPT_HTTPHEADER = 10023
+};
+#define CURL_READFUNC_ABORT ((size_t)0x10000000)
+#define CURL_WRITEFUNC_PAUSE ((size_t)0x10000001)
+
+static CURLcode (*p_curl_global_init)(long);
+static const curl_version_info_data *(*p_curl_version_info)(int);
+static CURL *(*p_curl_easy_init)(void);
+static void (*p_curl_easy_cleanup)(CURL *);
+static CURLcode (*p_curl_easy_setopt)(CURL *, int, ...);
+static CURLcode (*p_curl_easy_getinfo)(CURL *, int, ...);
+static CURLcode (*p_curl_easy_pause)(CURL *, int);
+static CURLHcode (*p_curl_easy_header)(CURL *, const char *, size_t, unsigned int, int, struct curl_header **);
+static CURLM *(*p_curl_multi_init)(void);
+static CURLMcode (*p_curl_multi_cleanup)(CURLM *);
+static CURLMcode (*p_curl_multi_setopt)(CURLM *, int, ...);
+static CURLMcode (*p_curl_multi_add_handle)(CURLM *, CURL *);
+static CURLMcode (*p_curl_multi_remove_handle)(CURLM *, CURL *);
+static CURLMcode (*p_curl_multi_perform)(CURLM *, int *);
+static CURLMcode (*p_curl_multi_poll)(CURLM *, struct curl_waitfd *, unsigned int, int, int *);
+static CURLMsg *(*p_curl_multi_info_read)(CURLM *, int *);
+static struct curl_slist *(*p_curl_slist_append)(struct curl_slist *, const char *);
+static void (*p_curl_slist_free_all)(struct curl_slist *);
+
+#define curl_global_init p_curl_global_init
+#define curl_version_info p_curl_version_info
+#define curl_easy_init p_curl_easy_init
+#define curl_easy_cleanup p_curl_easy_cleanup
+#define curl_easy_setopt p_curl_easy_setopt
+#define curl_easy_getinfo p_curl_easy_getinfo
+#define curl_easy_pause p_curl_easy_pause
+#define curl_easy_header p_curl_easy_header
+#define curl_multi_init p_curl_multi_init
+#define curl_multi_cleanup p_curl_multi_cleanup
+#define curl_multi_setopt p_curl_multi_setopt
+#define curl_multi_add_handle p_curl_multi_add_handle
+#define curl_multi_remove_handle p_curl_multi_remove_handle
+#define curl_multi_perform p_curl_multi_perform
+#define curl_multi_poll p_curl_multi_poll
+#define curl_multi_info_read p_curl_multi_info_read
+#define curl_slist_append p_curl_slist_append
+#define curl_slist_free_all p_curl_slist_free_all
+
+static int load_libcurl(void) {
+    void *h = dlopen("libcurl.so.4", RTLD_LAZY | RTLD_LOCAL);
+    if (!h) h = dlopen("libcurl.so", RTLD_LAZY | RTLD_LOCAL);
+    if (!h) return 0;
+#define LOAD_SYM(name) do { *(void **)(&p_##name) = dlsym(h, #name); if (!p_##name) return 0; } while (0)
+    LOAD_SYM(curl_global_init);
+    LOAD_SYM(curl_version_info);
+    LOAD_SYM(curl_easy_init);
+    LOAD_SYM(curl_easy_cleanup);
+    LOAD_SYM(curl_easy_setopt);
+    LOAD_SYM(curl_easy_getinfo);
+    LOAD_SYM(curl_easy_pause);
+    LOAD_SYM(curl_easy_header);
+    LOAD_SYM(curl_multi_init);
+    LOAD_SYM(curl_multi_cleanup);
+    LOAD_SYM(curl_multi_setopt);
+    LOAD_SYM(curl_multi_add_handle);
+    LOAD_SYM(curl_multi_remove_handle);
+    LOAD_SYM(curl_multi_perform);
+    LOAD_SYM(curl_multi_poll);
+    LOAD_SYM(curl_multi_info_read);
+    LOAD_SYM(curl_slist_append);
+    LOAD_SYM(curl_slist_free_all);
+#undef LOAD_SYM
+    return 1;
+}
+#else
+#include <curl/curl.h>
 #if LIBCURL_VERSION_NUM < 0x075500
 #error "libcurl 7.85 or newer is required"
+#endif
+static int load_libcurl(void) { return 1; }
 #endif
 
 #ifdef __APPLE__
@@ -129,6 +270,7 @@ typedef struct {
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 static int initialized;
 static void init_curl(void) {
+    if (!load_libcurl()) return;
     if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) return;
     const curl_version_info_data *info = curl_version_info(CURLVERSION_NOW);
     initialized = info && info->version_num >= 0x075500 &&

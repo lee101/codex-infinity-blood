@@ -1,0 +1,87 @@
+{
+  "timestamp_utc": "2027-01-02T10:54:45Z",
+  "system": "Linux",
+  "architecture": "x86_64",
+  "blood": "blood 0.0.24 (store vintage #e480e909)",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "build_profile": {
+    "blood": [
+      "--release",
+      "--opt",
+      "3",
+      "--lto",
+      "thin"
+    ],
+    "rust": [
+      "--release",
+      "opt-level=3",
+      "lto=thin"
+    ]
+  },
+  "bench_runner_build_seconds": {
+    "blood": 6.158,
+    "rust": 6.593
+  },
+  "bench_runner_binary_bytes": {
+    "blood": 538968,
+    "rust": 1036456
+  },
+  "cib_release_binary_bytes": 3729864,
+  "cib_cli_cold_start": {
+    "cib_version": {
+      "median_ms": 2.718
+    },
+    "cib_tokens": {
+      "median_ms": 2.831
+    },
+    "cib_fuzzy": {
+      "median_ms": 2.214
+    }
+  },
+  "microbenchmarks": {
+    "fuzzy": {
+      "iterations": 50000,
+      "verified_checksum": -556250,
+      "blood_median_ms": 167.741,
+      "rust_median_ms": 84.851,
+      "speedup_rust_over_blood": 0.506,
+      "blood_wall_median_ms": 171.469,
+      "rust_wall_median_ms": 87.484,
+      "blood_max_rss_bytes": 15925248,
+      "rust_max_rss_bytes": 15925248
+    },
+    "features": {
+      "iterations": 2000000,
+      "verified_checksum": 1499657,
+      "blood_median_ms": 4.823,
+      "rust_median_ms": 53.437,
+      "speedup_rust_over_blood": 11.08,
+      "blood_wall_median_ms": 8.234,
+      "rust_wall_median_ms": 56.282,
+      "blood_max_rss_bytes": 15925248,
+      "rust_max_rss_bytes": 15925248
+    },
+    "truncate": {
+      "iterations": 50000,
+      "verified_checksum": 18000000,
+      "blood_median_ms": 385.481,
+      "rust_median_ms": 218.314,
+      "speedup_rust_over_blood": 0.566,
+      "blood_wall_median_ms": 388.478,
+      "rust_wall_median_ms": 221.539,
+      "blood_max_rss_bytes": 15925248,
+      "rust_max_rss_bytes": 15925248
+    },
+    "sigv4": {
+      "iterations": 10000,
+      "verified_checksum": 2380000,
+      "blood_median_ms": 166.976,
+      "rust_median_ms": 249.228,
+      "speedup_rust_over_blood": 1.493,
+      "blood_wall_median_ms": 169.847,
+      "rust_wall_median_ms": 252.388,
+      "blood_max_rss_bytes": 15925248,
+      "rust_max_rss_bytes": 15925248
+    }
+  }
+}

@@ -34,3 +34,181 @@ test "heartbeat parsing rejects oversized payloads and coalesces identical instr
         assert dup is .None && rc.ordered_entries().len() == 1
     }
 }
+
+test "rollout line round-trips with and without ordinal" {
+    let raw_with_ord = r#"{"timestamp":"2027-01-02T03:04:05Z","ordinal":42,"type":"inter_agent_communication_metadata","payload":{"trigger_turn":true}}"#
+    let decoded = std.json.decode<RolloutLine>(raw_with_ord)?
+    assert decoded.timestamp == "2027-01-02T03:04:05Z"
+    assert decoded.ordinal == .Some(42)
+    assert decoded.item is .InterAgentCommunicationMetadata { trigger_turn:true }
+    let encoded = std.json.encode(decoded)
+    let again = std.json.decode<RolloutLine>(encoded)?
+    assert again.timestamp == decoded.timestamp && again.ordinal == .Some(42)
+
+    let raw_no_ord = r#"{"timestamp":"2027-01-02T03:04:06Z","type":"compacted","payload":{"message":"summary"}}"#
+    let decoded2 = std.json.decode<RolloutLine>(raw_no_ord)?
+    assert decoded2.timestamp == "2027-01-02T03:04:06Z"
+    assert decoded2.ordinal is .None
+    assert decoded2.item is .Compacted(_)
+    let encoded2 = std.json.encode(decoded2)
+    assert !encoded2.contains("\"ordinal\"")
+}
+
+test "rollout line rejects malformed json payloads" {
+    // Missing timestamp
+    let missing_ts = try std.json.decode<RolloutLine>(r#"{"type":"inter_agent_communication_metadata","payload":{"trigger_turn":true}}"#)
+    assert missing_ts is .Err(_)
+    // Negative ordinal
+    let bad_ord = try std.json.decode<RolloutLine>(r#"{"timestamp":"2027-01-02T00:00:00Z","ordinal":-5,"type":"inter_agent_communication_metadata","payload":{"trigger_turn":true}}"#)
+    assert bad_ord is .Err(_)
+    // Unknown item type
+    let bad_type = try std.json.decode<RolloutLine>(r#"{"timestamp":"2027-01-02T00:00:00Z","type":"nonexistent","payload":{}}"#)
+    assert bad_type is .Err(_)
+    // Non-object JSON
+    let non_obj = try std.json.decode<RolloutLine>(r#"[1,2,3]"#)
+    assert non_obj is .Err(_)
+    // Truncated JSON
+    let trunc = try std.json.decode<RolloutLine>(r#"{"timestamp":"2027-01-02T00:00:00Z""#)
+    assert trunc is .Err(_)
+}
+
+test "rollout line rewrites delivered assistant message marker into retained context" {
+    let raw = r#"{"timestamp":"2027-01-02T03:04:09Z","ordinal":7,"type":"response_item","payload":{"type":"message","id":"a_1","role":"assistant","content":[{"type":"output_text","text":"confirmed body"}],"internal_chat_message_metadata_passthrough":{"turn_id":"t2"}},"metadata":{"delivered_assistant_message":"codex:code-mode-delivery:v1:complete","user_input_order":7}}"#
+    let line = std.json.decode<RolloutLine>(raw)?
+    assert line.ordinal == .Some(7)
+    if line.item is .RetainedContext(.DeliveredAssistantMessage { message, acceptance_order, .. }) {
+        assert acceptance_order == 7 && message.text == "confirmed body" && message.complete
+    } else {
+        assert false
+    }
+}
+
+test "retained context stable O(n log n) ordering preserves inherited before local and ties" {
+    let raw = r#"{"verified_answers":[{"order":2,"turn_id":"t2","call_id":"c2","questions":[{"question":"q","answer":"a"}]},{"inherited":true,"order":5,"turn_id":"ti","call_id":"ci","questions":[{"question":"qi","answer":"ai"}]}],"incomplete":false,"user_messages":[{"order":2,"turn_id":"tu","message_id":"mu","text":"u-at-2","complete":true},{"inherited":true,"order":1,"turn_id":"ti0","message_id":"mi0","text":"inherited-1","complete":true}],"user_messages_incomplete":false,"assistant_messages":[{"order":2,"turn_id":"ta","message_id":"ma","text":"a-at-2","complete":true},{"order":0,"turn_id":"ta0","message_id":"ma0","text":"local-0","complete":true}],"assistant_messages_incomplete":false,"next_order":6}"#
+    let rc = std.json.decode<RetainedContext>(raw)?
+    let entries = rc.ordered_entries()
+    assert entries.len() == 6
+    assert entries[0].0 == .Inherited(1)
+    assert entries[1].0 == .Inherited(5)
+    assert entries[2].0 == .Local(0)
+    // Ties at Local(2) preserve verified_answers -> user_messages -> assistant_messages order
+    assert entries[3].0 == .Local(2) && entries[3].1 is .VerifiedAnswer(_)
+    assert entries[4].0 == .Local(2) && entries[4].1 is .UserMessage(_)
+    assert entries[5].0 == .Local(2) && entries[5].1 is .AssistantMessage(_)
+}
+
+test "retained context family bounding evicts oldest records via drain_prefix" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live } {
+        let ids = codex_thread_context_ids.ThreadContextIds.for_thread()
+        defer codex_thread_context_ids.ThreadContextIds.close(move ids)
+        let rc = RetainedContext.default()
+        // MAX_FAMILY_RECORDS is 8; insert 12 user messages in reverse order to test both sort and eviction
+        let i:u64 = 12
+        while i > 0 {
+            i -= 1
+            let msg = RetainedUserMessage {
+                turn_id:"t$i",
+                message_id:.Some("m$i"),
+                text:"payload-$i",
+                complete:true,
+            }
+            let _ = rc.record_user_message(msg, .Local(.Some(i)), ids)?
+        }
+        assert !rc.user_messages_complete()
+        let entries = rc.ordered_entries()
+        assert entries.len() == 8
+        assert entries[0].0 == .Local(4)
+        assert entries[7].0 == .Local(11)
+    }
+}
+
+test "reconciled retained context merges recovered messages and deduplicates heartbeats" {
+    let hb1 = "<heartbeat>\n  <automation_id>nightly</automation_id>\n  <current_time_iso>2027-01-01T00:00:00Z</current_time_iso>\n  <instructions>\ncheck\n  </instructions>\n</heartbeat>"
+    let hb2 = "<heartbeat>\n  <automation_id>nightly</automation_id>\n  <current_time_iso>2027-01-02T00:00:00Z</current_time_iso>\n  <instructions>\ncheck\n  </instructions>\n</heartbeat>"
+    let live:Vec<(Option<u64>, RetainedUserMessage)> = [
+        (.Some(3), RetainedUserMessage { turn_id:"t3", message_id:.Some("m3"), text:"later", complete:true }),
+        (.Some(1), RetainedUserMessage { turn_id:"t1", message_id:.Some("m1"), text:hb1, complete:true, origin:.Heartbeat }),
+        (.Some(2), RetainedUserMessage { turn_id:"t2", message_id:.Some("m2"), text:hb2, complete:true, origin:.Heartbeat }),
+        (.None, RetainedUserMessage { turn_id:"t4", message_id:.Some("m4"), text:"missing-seq", complete:true }),
+    ]
+    let reconciled = ReconciledRetainedContext.new(.None, live)
+    assert reconciled.missing_user_messages
+    assert reconciled.latest_user_turn_id == .Some("t3")
+    let entries = reconciled.ordered_entries()
+    // hb2 coalesced with hb1; t4 had no sequence so skipped
+    assert entries.len() == 2
+    assert entries[0].0 == .Local(1)
+    assert entries[1].0 == .Local(3)
+    let unmatched = reconciled.unmatched_user_messages([
+        RetainedUserMessage { turn_id:"t3", message_id:.Some("m3"), text:"later", complete:true },
+        RetainedUserMessage { turn_id:"t9", message_id:.Some("m9"), text:"unknown", complete:true },
+    ])
+    assert unmatched.len() == 1 && unmatched[0].turn_id == "t9"
+}
+
+test "compaction checkpoint validates usability and model hash compatibility" {
+    let usable_item:codex_protocol.ResponseItem = .Compaction {
+        id:.Some(codex_protocol.ResponseItemId.from_server("cmp_1")),
+        encrypted_content:"opaque-blob",
+        internal_chat_message_metadata_passthrough:.None,
+    }
+    let .Some(cp) = CompactionCheckpoint.from_item(usable_item, .Some("hash-a")) else { assert false; return }
+    assert cp.is_usable()
+    assert cp.is_compatible_with(.Some("hash-a"))
+    assert !cp.is_compatible_with(.Some("hash-b"))
+
+    let empty_item:codex_protocol.ResponseItem = .Compaction {
+        id:.Some(codex_protocol.ResponseItemId.from_server("cmp_2")),
+        encrypted_content:"",
+        internal_chat_message_metadata_passthrough:.None,
+    }
+    let .Some(cp_empty) = CompactionCheckpoint.from_item(empty_item, .None) else { assert false; return }
+    assert !cp_empty.is_usable()
+}
+
+test "compacted item rejects mismatched replacement metadata and converts to response item" {
+    let bad_mismatch = try std.json.decode<CompactedItem>(r#"{"message":"m","replacement_history":[],"replacement_history_metadata":[{"client_authored":true}]}"#)
+    assert bad_mismatch is .Err(_)
+    let bad_missing = try std.json.decode<CompactedItem>(r#"{"message":"m","replacement_history_metadata":[]}"#)
+    assert bad_missing is .Err(_)
+
+    let ok = std.json.decode<CompactedItem>(r#"{"message":"summary text","window_id":7}"#)?
+    let resp = ok.into_response_item()
+    assert resp is .Message { role:"assistant", .. }
+}
+
+test "harness metadata tracks confirmed delivery and marks retained sources incomplete" {
+    let raw = r#"{"delivered_assistant_message":"done","guardian_sources":[{"id":{"message_id":"m1","turn_id":"t1","role":"user"},"revision":"r1","complete":true}],"retained_source":{"id":{"message_id":"m2","turn_id":"t2","role":"assistant"},"revision":"r2","complete":true}}"#
+    let meta = std.json.decode<CodexHarnessMetadata>(raw)?
+    let .Some(del) = meta.confirmed_delivery() else { assert false; return }
+    assert del.0 == "done" && !del.1
+    assert meta.guardian_delivery_sources().len() == 1
+    meta.mark_retained_sources_incomplete()
+    let encoded = std.json.encode(meta)
+    assert encoded.contains("\"complete\":false")
+}
+
+test "sender user messages bound safely on utf-8 boundaries and trigger origin classification" {
+    assert UserInputOrigin.from_turn_trigger(.Some("automation_heartbeat_scheduled")) == .Heartbeat
+    assert UserInputOrigin.from_turn_trigger(.Some("manual")) == .User
+    assert UserInputOrigin.from_turn_trigger(.None) == .User
+    let long_id = ""
+    for _ in 0..80 { long_id.push("é") }
+    let s = SenderUserMessages { receiver_turn_id:move long_id, receiver_message_id:"m1", text:"hi" }
+    s.bound()
+    assert s.receiver_turn_id.len() <= 1024
+}
+
+test "ordinal tracking computes next ordinals and stamps rollout items" {
+    let raw = r#"[{"type":"response_item","payload":{"type":"message","id":"msg_item12345","role":"user","content":[{"type":"input_text","text":"hello"}],"id_allocation":{"prefix":"msg","salt":"item","ordinal":4,"value":12345}}},{"type":"compacted","payload":{"message":"compact","window_id":{"salt":"window","ordinal":2,"value":999},"resume_metadata":{"multi_agent_version":null,"last_started_turn_id":null,"previous_turn_settings":null}}}]"#
+    let items = std.json.decode<Vec<RolloutItem>>(raw)?
+    let next = next_model_id_ordinals(items)
+    assert next.0 == 5 && next.1 == 3
+    let stamped = stamp_item_ordinals(0, mut items)
+    assert stamped == 5
+    if items[1] is .Compacted(cp) && cp.resume_metadata is .Some(rm) {
+        assert rm.next_item_ordinal == .Some(5)
+    } else {
+        assert false
+    }
+}

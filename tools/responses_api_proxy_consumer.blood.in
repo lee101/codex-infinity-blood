@@ -1,0 +1,114 @@
+namespace consumer
+
+@derive(std.Json)
+priv struct ParseOk {
+    pub ok: bool
+    pub port: Option<u16>
+    pub server_info: Option<str>
+    pub http_shutdown: bool
+    pub upstream_url: str
+    pub dump_dir: Option<str>
+    pub github_oidc: bool
+    pub oidc_audience: Option<str>
+    pub identity_provider_id: Option<str>
+    pub service_account_id: Option<str>
+    pub github_oidc_request_url: Option<str>
+}
+
+@derive(std.Json)
+priv struct ParseErr {
+    pub ok: bool
+}
+
+@derive(std.Json)
+priv struct SimpleStatus {
+    pub status: str
+}
+
+@derive(std.Json)
+priv struct PreflightReject {
+    pub status: str
+    pub message: str
+    pub leaked_sensitive: bool
+}
+
+priv fn run(op: str, data: str) -> str
+    needs { http.Client, std.sys.Stdio, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Process }
+    fails { std.json.Bad }
+{
+    let argv = std.json.decode<Vec<str>>(data)?
+    match op {
+        "parse_args" => {
+            match try codex_responses_api_proxy.Args.parse(argv.view_of()) {
+                .Ok(a) => std.json.encode(ParseOk {
+                    ok: true,
+                    port: a.port,
+                    server_info: a.server_info.clone(),
+                    http_shutdown: a.http_shutdown,
+                    upstream_url: a.upstream_url.clone(),
+                    dump_dir: a.dump_dir.clone(),
+                    github_oidc: a.github_oidc,
+                    oidc_audience: a.oidc_audience.clone(),
+                    identity_provider_id: a.identity_provider_id.clone(),
+                    service_account_id: a.service_account_id.clone(),
+                    github_oidc_request_url: a.github_oidc_request_url.clone(),
+                }),
+                .Err(_) => std.json.encode(ParseErr { ok: false }),
+            }
+        },
+        "preflight_oidc" => {
+            let a = match try codex_responses_api_proxy.Args.parse(argv.view_of()) {
+                .Ok(v) => move v,
+                .Err(_) => return std.json.encode(SimpleStatus { status: "parse_err" }),
+            }
+            match try codex_responses_api_proxy.run_main(a) {
+                .Ok(_) => std.json.encode(SimpleStatus { status: "ok" }),
+                .Err(err) => {
+                    let msg = err.message()
+                    std.json.encode(PreflightReject {
+                        status: "rejected",
+                        leaked_sensitive: msg.contains("sensitive"),
+                        message: move msg,
+                    })
+                },
+            }
+        },
+        _ => "!",
+    }
+}
+
+pub fn main()
+    needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.TlsRoots, std.sys.Process }
+    fails { std.sys.IoError, std.Malformed }
+{
+    let raw_args = std.os.args()
+    if raw_args.len() >= 1 && raw_args[0] == "--serve" {
+        let proxy_argv = Vec.new<str>()
+        proxy_argv.push("responses-api-proxy")
+        for i in 1u64..raw_args.len() {
+            proxy_argv.push(raw_args[i].clone())
+        }
+        let parsed = codex_responses_api_proxy.Args.parse(proxy_argv.view_of()) catch { err => {
+            std.sys.Stdio.eprintln(err.message())
+            std.sys.Process.exit(2u8)
+            return
+        } }
+        provide { std.tasks.PoolTasks, http.DnsLookup, http.Client.Reactor(http.ClientReactorConfig { allow_http: true, allow_private_ips: true }) } {
+            codex_responses_api_proxy.run_main(parsed) catch { err => {
+                std.sys.Stdio.eprintln(err.message())
+                std.sys.Process.exit(2u8)
+                return
+            } }
+        }
+        return
+    }
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    provide { std.tasks.PoolTasks, http.DnsLookup, http.Client.Reactor(http.ClientReactorConfig { allow_http: true, allow_private_ips: true }) } {
+        for line in std.text.lines(input) {
+            let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+            let output = run(pair.before, pair.after) catch { _ => "!" }
+            std.sys.Stdio.write_out(output)?
+            std.sys.Stdio.write_out("\n")?
+        }
+    }
+}

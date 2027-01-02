@@ -1,0 +1,706 @@
+namespace consumer
+
+priv fn encode<T: std.Json>(value: T) -> str { std.json.encode(value) }
+
+priv fn pairs_to_codex_headers(pairs: Vec<Vec<str>>) -> codex_http_client.request_ids.CodexHeaderMap {
+    let hdrs = Vec.new<codex_http_client.request_body.Header>()
+    for pair in pairs {
+        if pair.len() == 2 {
+            codex_api.insert_header(mut hdrs, pair[0].clone(), pair[1].clone())
+        }
+    }
+    codex_api.codex_headers_from_request_headers(hdrs)
+}
+
+priv fn sort_header_pairs(mut items: Vec<(str, str)>) {
+    if items.len() <= 1 { return }
+    let mid = items.len() / 2
+    let left = Vec.new<(str, str)>()
+    let right = Vec.new<(str, str)>()
+    for i in 0..mid { left.push((items[i].0.clone(), items[i].1.clone())) }
+    for i in mid..items.len() { right.push((items[i].0.clone(), items[i].1.clone())) }
+    sort_header_pairs(mut left)
+    sort_header_pairs(mut right)
+    items.clear()
+    let li: u64 = 0
+    let ri: u64 = 0
+    while li < left.len() && ri < right.len() {
+        let take_left = left[li].0 < right[ri].0 || (left[li].0 == right[ri].0 && left[li].1 <= right[ri].1)
+        if take_left {
+            items.push((left[li].0.clone(), left[li].1.clone()))
+            li += 1
+        } else {
+            items.push((right[ri].0.clone(), right[ri].1.clone()))
+            ri += 1
+        }
+    }
+    while li < left.len() {
+        items.push((left[li].0.clone(), left[li].1.clone()))
+        li += 1
+    }
+    while ri < right.len() {
+        items.push((right[ri].0.clone(), right[ri].1.clone()))
+        ri += 1
+    }
+}
+
+priv fn ascii_lower_str(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b >= 65 && b <= 90 { out.push_byte(b + 32) } else { out.push_byte(b) }
+    }
+    std.bytes.Bytes.into_str(move out) ?? s.clone()
+}
+
+priv fn req_headers_to_sorted_json(headers: Vec<codex_http_client.request_body.Header>) -> str {
+    let pairs = Vec.new<(str, str)>()
+    for h in headers {
+        if (try std.text.from_utf8(h.value)) is .Ok(v) {
+            pairs.push((ascii_lower_str(h.name), v))
+        }
+    }
+    sort_header_pairs(mut pairs)
+    let out = Vec.new<Vec<str>>()
+    for p in pairs {
+        out.push([p.0.clone(), p.1.clone()])
+    }
+    encode(out)
+}
+
+priv fn json_val(s: str) -> std.json.Value fails { std.json.Bad } {
+    std.json.decode<std.json.Value>(s)?
+}
+
+priv fn get_obj_field(obj: std.json.Value, key: str) -> Option<std.json.Value> {
+    if obj is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys[i] == key { return .Some(values[i].clone()) }
+        }
+    }
+    .None
+}
+
+priv fn get_str_field(obj: std.json.Value, key: str) -> Option<str> {
+    if get_obj_field(obj, key) is .Some(.Str { value }) { .Some(value.clone()) } else { .None }
+}
+
+priv fn get_u64_field(obj: std.json.Value, key: str) -> Option<u64> {
+    if get_obj_field(obj, key) is .Some(v) && v is .Number { .. } {
+        let parsed: Option<u64> = try std.num.parse_u64(v.encode())
+        return parsed
+    }
+    .None
+}
+
+priv fn get_bool_field(obj: std.json.Value, key: str) -> Option<bool> {
+    if get_obj_field(obj, key) is .Some(.Bool { value }) { .Some(value) } else { .None }
+}
+
+priv fn get_f64_field(obj: std.json.Value, key: str) -> Option<f64> {
+    if get_obj_field(obj, key) is .Some(v) && v is .Number { .. } {
+        let parsed: Option<f64> = try std.num.parse_f64(v.encode())
+        return parsed
+    }
+    .None
+}
+
+priv fn make_provider(base_url: str, query_params: Vec<(str, str)> = []) -> codex_client.Provider {
+    codex_client.Provider {
+        name: "openai",
+        base_url: base_url.clone(),
+        query_params: query_params.clone(),
+        headers: [],
+        retry: codex_client.RetryConfig {
+            max_attempts: 1,
+            base_delay_ms: 50,
+            retry_429: false,
+            retry_5xx: false,
+            retry_transport: false,
+        },
+        stream_idle_timeout_ms: 10000,
+    }
+}
+
+priv fn codex_err_summary_json(err: codex_protocol.CodexErr) -> str {
+    let info = encode(err.to_codex_protocol_error())
+    let subreason = encode(err.subreason())
+    let status = encode(err.http_status_code_value())
+    let display = encode(std.text.show(err))
+    "{\"info\":${info},\"subreason\":${subreason},\"status\":${status},\"display\":${display}}"
+}
+
+priv fn response_event_summary_json(ev: codex_api.ResponseEvent) -> str {
+    match ev {
+        .Created { response_id, cyber_access_program } => {
+            "{\"kind\":\"Created\",\"response_id\":${encode(response_id)},\"cyber_access_program\":${encode(cyber_access_program)}}"
+        },
+        .OutputItemDone(item) => {
+            "{\"kind\":\"OutputItemDone\",\"item\":${encode(item)}}"
+        },
+        .OutputItemAdded(item) => {
+            "{\"kind\":\"OutputItemAdded\",\"item\":${encode(item)}}"
+        },
+        .ServerReasoningIncluded(v) => {
+            "{\"kind\":\"ServerReasoningIncluded\",\"value\":${encode(v)}}"
+        },
+        .ServerModel(m) => {
+            "{\"kind\":\"ServerModel\",\"model\":${encode(m)}}"
+        },
+        .Completed {
+            interrupted,
+            response_id,
+            cyber_access_program,
+            token_usage,
+            end_turn,
+            ..
+        } => {
+            "{\"kind\":\"Completed\",\"interrupted\":${encode(interrupted)},\"response_id\":${encode(response_id)},\"cyber_access_program\":${encode(cyber_access_program)},\"token_usage\":${encode(token_usage)},\"end_turn\":${encode(end_turn)}}"
+        },
+        .OutputTextDelta(d) => "{\"kind\":\"OutputTextDelta\",\"delta\":${encode(d)}}",
+        .ToolCallInputDelta { item_id, call_id, delta } => {
+            "{\"kind\":\"ToolCallInputDelta\",\"item_id\":${encode(item_id)},\"call_id\":${encode(call_id)},\"delta\":${encode(delta)}}"
+        },
+        .ReasoningSummaryDelta { delta, summary_index } => {
+            "{\"kind\":\"ReasoningSummaryDelta\",\"delta\":${encode(delta)},\"summary_index\":${encode(summary_index)}}"
+        },
+        .ReasoningSummaryDone { item_id, text, summary_index } => {
+            "{\"kind\":\"ReasoningSummaryDone\",\"item_id\":${encode(item_id)},\"text\":${encode(text)},\"summary_index\":${encode(summary_index)}}"
+        },
+        .ReasoningContentDelta { delta, content_index } => {
+            "{\"kind\":\"ReasoningContentDelta\",\"delta\":${encode(delta)},\"content_index\":${encode(content_index)}}"
+        },
+        .ReasoningSummaryPartAdded { summary_index } => {
+            "{\"kind\":\"ReasoningSummaryPartAdded\",\"summary_index\":${encode(summary_index)}}"
+        },
+        .RateLimits(snap) => "{\"kind\":\"RateLimits\",\"snapshot\":${encode(snap)}}",
+        .ModelsEtag(etag) => "{\"kind\":\"ModelsEtag\",\"etag\":${encode(etag)}}",
+        .ModelEtag(etag) => "{\"kind\":\"ModelEtag\",\"etag\":${encode(etag)}}",
+        .GuardianAssessment(_) => "{\"kind\":\"GuardianAssessment\"}",
+        .SafetyBuffering(_) => "{\"kind\":\"SafetyBuffering\"}",
+        .ModelVerifications(v) => "{\"kind\":\"ModelVerifications\",\"v\":${encode(v)}}",
+        .TurnModerationMetadata(m) => "{\"kind\":\"TurnModerationMetadata\",\"m\":${encode(m)}}",
+    }
+}
+
+priv fn drain_stream_json(move stream: codex_api.ResponseStream) -> str
+    needs { codex_http_client.transport.Driver, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.tasks.Tasks }
+{
+    defer codex_api.ResponseStream.close(move stream)
+    let out = "{\"phase\":\"stream\",\"events\":["
+    let first = true
+    loop {
+        let item = stream.next()
+        let .Some(ev_res) = move item else { break }
+        if !first { out.push(",") }
+        first = false
+        match move ev_res {
+            .Ok(ev) => {
+                out.push("{\"ok\":${response_event_summary_json(ev)}}")
+            },
+            .Err(err) => {
+                let api_display = encode(std.text.show(err))
+                let mapped = codex_api.map_api_error(move err)
+                let summary = codex_err_summary_json(mapped)
+                out.push("{\"err\":{\"api_display\":${api_display},\"mapped\":${summary}}}")
+            },
+        }
+    }
+    out.push("]}")
+    move out
+}
+
+priv layer FailingAuth(is_transient: bool): codex_api.AuthProvider {
+    fn add_auth_headers(mut _headers: Vec<codex_http_client.request_body.Header>) fails { codex_api.AuthError } {
+        if is_transient { fail codex_api.AuthError.Transient("temp err") }
+        fail codex_api.AuthError.Build("bad auth")
+    }
+    fn to_auth_headers() -> Vec<codex_http_client.request_body.Header> fails { codex_api.AuthError } {
+        if is_transient { fail codex_api.AuthError.Transient("temp err") }
+        fail codex_api.AuthError.Build("bad auth")
+    }
+    fn auth_header_telemetry() -> codex_api.AuthHeaderTelemetry fails { codex_api.AuthError } {
+        if is_transient { fail codex_api.AuthError.Transient("temp err") }
+        fail codex_api.AuthError.Build("bad auth")
+    }
+    fn refresh_after_unauthorized(_rejected: Vec<codex_http_client.request_body.Header>) -> bool { false }
+    fn apply_auth_headers(move _headers: Vec<codex_http_client.request_body.Header>) -> Vec<codex_http_client.request_body.Header> fails { codex_api.AuthError } {
+        if is_transient { fail codex_api.AuthError.Transient("temp err") }
+        fail codex_api.AuthError.Build("bad auth")
+    }
+    fn apply_auth(move _request: codex_http_client.transport.Request) -> codex_http_client.transport.Request fails { codex_api.AuthError } {
+        if is_transient { fail codex_api.AuthError.Transient("temp err") }
+        fail codex_api.AuthError.Build("bad auth")
+    }
+}
+
+priv fn run(op: str, data: str) -> str
+    needs {
+        codex_http_client.transport.Driver,
+        codex_http_client.transport.HttpTransport,
+        std.sys.Net,
+        std.sys.Poll,
+        std.sys.Clock,
+        std.sys.Random,
+        std.tasks.Tasks,
+    }
+    fails { std.json.Bad }
+{
+    match op {
+        "is_azure" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 2
+            let name = std.json.decode<str>(parts[0].encode())?
+            let base_url = std.json.decode<Option<str>>(parts[1].encode())?
+            encode(codex_api.is_azure_responses_provider(name, base_url))
+        },
+        "session_headers" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 2
+            let sid = std.json.decode<Option<str>>(parts[0].encode())?
+            let tid = std.json.decode<Option<str>>(parts[1].encode())?
+            req_headers_to_sorted_json(codex_api.build_session_headers(sid, tid))
+        },
+        "realtime_headers" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 3
+            let sid = std.json.decode<str>(parts[0].encode())?
+            let tid = std.json.decode<str>(parts[1].encode())?
+            let src_opt = std.json.decode<Option<str>>(parts[2].encode())?
+            let ts: Option<codex_protocol.ThreadSource> = match src_opt {
+                .None => .None,
+                .Some(s) => {
+                    match try std.json.decode<codex_protocol.ThreadSource>(encode(s)) {
+                        .Ok(v) => .Some(v),
+                        .Err(_) => return "!",
+                    }
+                },
+            }
+            req_headers_to_sorted_json(codex_api.build_realtime_thread_headers(sid, tid, ts))
+        },
+        "api_bridge" => {
+            let spec = json_val(data)?
+            let .Some(kind) = get_str_field(spec, "kind") else { return "!" }
+            let err: codex_api.ApiError = match kind {
+                "context_window" => .ContextWindowExceeded,
+                "quota" => .QuotaExceeded,
+                "usage_not_included" => .UsageNotIncluded,
+                "session_budget" => .SessionBudgetExceeded,
+                "ws_too_large" => .WebsocketMessageTooLarge,
+                "content_filter" => .ContentFilter,
+                "flex_unavailable" => .FlexUnavailable,
+                "server_overloaded" => .ServerOverloaded { retry_after: .None },
+                "spend_limit" => {
+                    let scope: codex_protocol.SpendLimitScope = match get_str_field(spec, "scope") ?? "organization" {
+                        "api_key" => .ApiKey,
+                        "project" => .Project,
+                        "organization" => .Organization,
+                        _ => return "!",
+                    }
+                    .SpendLimitExceeded(scope)
+                },
+                "stream" => .Stream(get_str_field(spec, "message") ?? ""),
+                "retryable" => {
+                    let ra: Option<codex_http_client.retry_after.RetryAfter> = match get_u64_field(spec, "delay_ms") {
+                        .Some(ms) => codex_http_client.retry_after.from_delay(
+                            codex_http_client.retry_after.TimeParts {
+                                seconds: ms / 1000,
+                                nanos: (ms % 1000) * 1000000,
+                            },
+                        ),
+                        .None => .None,
+                    }
+                    .Retryable {
+                        message: get_str_field(spec, "message") ?? "",
+                        retry_after: move ra,
+                    }
+                },
+                "invalid_request" => .InvalidRequest { message: get_str_field(spec, "message") ?? "" },
+                "invalid_audio" => {
+                    let akind: codex_protocol.AudioInputErrorKind = match get_str_field(spec, "audio_kind") ?? "recording" {
+                        "recording" => .Recording,
+                        "recording_too_long" => .RecordingTooLong,
+                        "combined_too_large" => .CombinedTooLarge,
+                        "unknown_size_limit" => .UnknownSizeLimit,
+                        _ => return "!",
+                    }
+                    .InvalidAudioInput {
+                        message: get_str_field(spec, "message") ?? "",
+                        kind: akind,
+                    }
+                },
+                "bio_policy" => .BioPolicy { message: get_str_field(spec, "message") ?? "" },
+                "timeout" => .Transport(.Timeout),
+                "network" => .Transport(.Network(get_str_field(spec, "message") ?? "")),
+                "build" => .Transport(.Build(get_str_field(spec, "message") ?? "")),
+                "http" => {
+                    let .Some(sc) = get_u64_field(spec, "status") else { return "!" }
+                    if sc < 100 || sc > 999 { return "!" }
+                    let body = get_str_field(spec, "body")
+                    let hdrs: Option<codex_http_client.request_ids.CodexHeaderMap> = match get_obj_field(spec, "headers") {
+                        .Some(hv) => {
+                            let pairs = std.json.decode<Vec<Vec<str>>>(hv.encode())?
+                            if pairs.is_empty() { .None } else { .Some(pairs_to_codex_headers(pairs)) }
+                        },
+                        .None => .None,
+                    }
+                    .Transport(.Http {
+                        status: sc,
+                        url: get_str_field(spec, "url"),
+                        headers: move hdrs,
+                        body,
+                        retry_after: .None,
+                    })
+                },
+                _ => return "!",
+            }
+            let api_display = encode(std.text.show(err))
+            let mapped = codex_api.map_api_error(move err)
+            let summary = codex_err_summary_json(mapped)
+            "{\"api_display\":${api_display},\"mapped\":${summary}}"
+        },
+        "http_responses_sse" => {
+            let base_url = std.json.decode<str>(data)?
+            let client = codex_api.ResponsesClient.new(make_provider(base_url))
+            let req = codex_api.ResponsesApiRequest {
+                model: "gpt-5",
+                stream: true,
+                input: [],
+                tool_choice: "auto",
+                parallel_tool_calls: false,
+                store: false,
+                include: [],
+            }
+            let opts = codex_api.ResponsesOptions.default()
+            defer codex_api.ResponsesOptions.close(move opts)
+            provide { codex_api.NoAuth } {
+                let stream = client.stream_request(req, opts) catch {
+                    err => {
+                        let api_display = encode(std.text.show(err))
+                        let mapped = codex_api.map_api_error(move err)
+                        let summary = codex_err_summary_json(mapped)
+                        return "{\"phase\":\"open_err\",\"api_display\":${api_display},\"mapped\":${summary}}"
+                    }
+                }
+                drain_stream_json(move stream)
+            }
+        },
+        "http_chat_sse" => {
+            let base_url = std.json.decode<str>(data)?
+            let provider = make_provider(base_url)
+            let built = try codex_api.ChatRequestBuilder.new("gpt-5", "Be brief", [], []).build(provider)
+            let .Ok(req) = move built else { return "!" }
+            let client = codex_api.ChatClient.new(provider)
+            provide { codex_api.NoAuth } {
+                let stream = client.stream_request(move req) catch {
+                    err => {
+                        let api_display = encode(std.text.show(err))
+                        let mapped = codex_api.map_api_error(move err)
+                        let summary = codex_err_summary_json(mapped)
+                        return "{\"phase\":\"open_err\",\"api_display\":${api_display},\"mapped\":${summary}}"
+                    }
+                }
+                drain_stream_json(move stream)
+            }
+        },
+        "http_usage" => {
+            let parts = std.json.decode<Vec<str>>(data)?
+            assert parts.len() == 2
+            let provider = make_provider(parts[0].clone())
+            let res = provide { codex_api.NoAuth } {
+                try codex_api.get_current_user_usage(provider, parts[1].clone())
+            }
+            match move res {
+                .Ok(spend) => {
+                    "{\"used_usd\":${encode(spend.used_usd)},\"limit_usd\":${encode(spend.limit_usd)},\"used_percent\":${encode(spend.used_percent)},\"reached\":${encode(spend.reached)},\"period_start\":${encode(spend.period_start)},\"resets_at\":${encode(spend.resets_at)}}"
+                },
+                .Err(_) => "!",
+            }
+        },
+        "models_url" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 4
+            let base_url = std.json.decode<str>(parts[0].encode())?
+            let qp = Vec.new<(str, str)>()
+            if parts[1] is .Object { keys, values } {
+                for i in 0..keys.len() {
+                    if values[i] is .Str { value } { qp.push((keys[i].clone(), value.clone())) }
+                }
+            }
+            let catalog_url = std.json.decode<Option<str>>(parts[2].encode())?
+            let version = std.json.decode<str>(parts[3].encode())?
+            let provider = make_provider(base_url, qp)
+            match catalog_url {
+                .None => encode(codex_api.ModelsClient.request_url(provider, version)),
+                .Some(cu) => {
+                    match try codex_api.ModelsClient.catalog_request_url(provider, cu, version) {
+                        .Ok(u) => encode(u),
+                        .Err(_) => "!",
+                    }
+                },
+            }
+        },
+        "http_models" => {
+            let parts = std.json.decode<Vec<str>>(data)?
+            assert parts.len() == 2
+            let provider = make_provider(parts[0].clone())
+            let req_url = codex_api.ModelsClient.request_url(provider, parts[1].clone())
+            let client = codex_api.ModelsClient.new(provider)
+            let res = provide { codex_api.NoAuth } {
+                try client.list_models(req_url, [], .None)
+            }
+            match move res {
+                .Ok((models, etag)) => {
+                    let first_slug: Option<str> = if models.is_empty() { .None } else { .Some(models[0].slug.clone()) }
+                    "{\"count\":${models.len()},\"first_slug\":${encode(first_slug)},\"etag\":${encode(etag)}}"
+                },
+                .Err(_) => "!",
+            }
+        },
+        "text_param" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 3
+            let v_opt = std.json.decode<Option<str>>(parts[0].encode())?
+            let verbosity: Option<codex_protocol.Verbosity> = match v_opt {
+                .None => .None,
+                .Some("low") => .Some(.Low),
+                .Some("medium") => .Some(.Medium),
+                .Some("high") => .Some(.High),
+                .Some(_) => return "!",
+            }
+            let schema: Option<std.json.Value> = if parts[1] is .Null { .None } else { .Some(parts[1].clone()) }
+            let strict = std.json.decode<bool>(parts[2].encode())?
+            let param = codex_api.create_text_param_for_request(verbosity, schema, strict)
+            encode(param)
+        },
+        "reasoning_json" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 3
+            let e_opt = std.json.decode<Option<str>>(parts[0].encode())?
+            let effort: Option<codex_protocol.ReasoningEffort> = match e_opt {
+                .None => .None,
+                .Some(s) => {
+                    match try std.json.decode<codex_protocol.ReasoningEffort>(encode(s)) {
+                        .Ok(v) => .Some(v),
+                        .Err(_) => return "!",
+                    }
+                },
+            }
+            let s_opt = std.json.decode<Option<str>>(parts[1].encode())?
+            let summary: Option<codex_protocol.ReasoningSummary> = match s_opt {
+                .None => .None,
+                .Some(s) => {
+                    match try std.json.decode<codex_protocol.ReasoningSummary>(encode(s)) {
+                        .Ok(v) => .Some(v),
+                        .Err(_) => return "!",
+                    }
+                },
+            }
+            let c_opt = std.json.decode<Option<str>>(parts[2].encode())?
+            let context: Option<codex_api.ReasoningContext> = match c_opt {
+                .None => .None,
+                .Some("auto") => .Some(.Auto),
+                .Some("current_turn") => .Some(.CurrentTurn),
+                .Some("all_turns") => .Some(.AllTurns),
+                .Some(_) => return "!",
+            }
+            encode(codex_api.Reasoning { effort, summary, context })
+        },
+        "ws_client_metadata" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 3
+            let base: Option<Map<str, str>> = if parts[0] is .Null {
+                .None
+            } else {
+                .Some(std.json.decode<Map<str, str>>(parts[0].encode())?)
+            }
+            let tp = std.json.decode<Option<str>>(parts[1].encode())?
+            let ts = std.json.decode<Option<str>>(parts[2].encode())?
+            let trace: Option<codex_protocol.W3cTraceContext> = if tp is .Some(_) || ts is .Some(_) {
+                .Some(codex_protocol.W3cTraceContext { traceparent: tp, tracestate: ts })
+            } else {
+                .None
+            }
+            encode(codex_api.response_create_client_metadata(base, trace))
+        },
+        "chat_request" => {
+            let spec = json_val(data)?
+            let .Some(model) = get_str_field(spec, "model") else { return "!" }
+            let .Some(instructions) = get_str_field(spec, "instructions") else { return "!" }
+            let .Some(input_v) = get_obj_field(spec, "input") else { return "!" }
+            let .Some(tools_v) = get_obj_field(spec, "tools") else { return "!" }
+            let input_res = try std.json.decode<Vec<codex_protocol.ResponseItem>>(input_v.encode())
+            let .Ok(input) = move input_res else { return "!" }
+            let tools_res = try std.json.decode<Vec<std.json.Value>>(tools_v.encode())
+            let .Ok(tools) = move tools_res else { return "!" }
+            let session_id = get_str_field(spec, "session_id")
+            let effort = get_str_field(spec, "reasoning_effort")
+            let enable_thinking = get_bool_field(spec, "enable_thinking") ?? false
+            let provider = make_provider("https://api.openai.com/v1")
+            let built = try codex_api.ChatRequestBuilder.new(model, instructions, input, tools)
+                .session_id(session_id)
+                .reasoning(effort, enable_thinking)
+                .build(provider)
+            let .Ok(req) = move built else { return "!" }
+            let body_s = req.body.encode()
+            let hdrs_s = req_headers_to_sorted_json(req.headers)
+            "{\"body\":${body_s},\"headers\":${hdrs_s}}"
+        },
+        "image_request" => {
+            let spec = json_val(data)?
+            let .Some(mode) = get_str_field(spec, "mode") else { return "!" }
+            match mode {
+                "gen" => {
+                    let .Some(prompt) = get_str_field(spec, "prompt") else { return "!" }
+                    let quality: Option<codex_api.ImageQuality> = match get_str_field(spec, "quality") {
+                        .None => .None,
+                        .Some("auto") => .Some(.Auto),
+                        .Some("low") => .Some(.Low),
+                        .Some("medium") => .Some(.Medium),
+                        .Some("high") => .Some(.High),
+                        .Some(_) => return "!",
+                    }
+                    let background: Option<codex_api.ImageBackground> = match get_str_field(spec, "background") {
+                        .None => .None,
+                        .Some("auto") => .Some(.Auto),
+                        .Some("opaque") => .Some(.Opaque),
+                        .Some("transparent") => .Some(.Transparent),
+                        .Some(_) => return "!",
+                    }
+                    let output: Option<codex_api.ImageOutput> = if get_bool_field(spec, "gif") == .Some(true) {
+                        .Some(.Gif(codex_api.GifOptions {
+                            frame_count: match get_u64_field(spec, "frame_count") { .Some(v) => .Some(v.to_u32()), .None => .None },
+                            frame_duration_ms: match get_u64_field(spec, "frame_duration_ms") { .Some(v) => .Some(v.to_u32()), .None => .None },
+                        }))
+                    } else {
+                        .None
+                    }
+                    let req = codex_api.ImageGenerationRequest {
+                        prompt,
+                        output,
+                        background,
+                        model: get_str_field(spec, "model") ?? "gpt-image-1",
+                        n: get_u64_field(spec, "n"),
+                        quality,
+                        size: get_str_field(spec, "size"),
+                    }
+                    encode(req)
+                },
+                "decode_resp" => {
+                    let .Some(raw) = get_str_field(spec, "raw") else { return "!" }
+                    let decoded = try codex_api.decode_image_response(raw)
+                    let .Ok(resp) = move decoded else { return "!" }
+                    let first_b64: Option<str> = if resp.data.is_empty() { .None } else { .Some(resp.data[0].b64_json.clone()) }
+                    let first_gen_id: Option<str> = if resp.data.is_empty() { .None } else { resp.data[0].generation_id.clone() }
+                    "{\"created\":${resp.created},\"count\":${resp.data.len()},\"first_b64\":${encode(first_b64)},\"first_gen_id\":${encode(first_gen_id)},\"background\":${encode(resp.background)},\"size\":${encode(resp.size)}}"
+                },
+                _ => "!",
+            }
+        },
+        "search_action" => {
+            let uri = std.json.decode<str>(data)?
+            match codex_api.search_mcp_resource_action(uri) {
+                .Some(action) => encode(action),
+                .None => "!",
+            }
+        },
+        "search_request" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 2
+            let q = std.json.decode<str>(parts[0].encode())?
+            let recency = std.json.decode<Option<u64>>(parts[1].encode())?
+            let req = codex_api.SearchRequest {
+                id: "req-1",
+                model: "gpt-5",
+                reasoning: .None,
+                input: .Some(.Text("find info")),
+                commands: .Some(codex_api.SearchCommands {
+                    search_query: .Some([codex_api.SearchQuery { q, recency, domains: .None }]),
+                }),
+                settings: .None,
+                max_output_tokens: .Some(1024),
+            }
+            encode(req)
+        },
+        "realtime_session_json" => {
+            let spec = json_val(data)?
+            let .Some(parser_s) = get_str_field(spec, "parser") else { return "!" }
+            let parser: codex_api.RealtimeEventParser = match parser_s {
+                "v1" => .V1,
+                "v2" => .RealtimeV2,
+                "frameless" => .FramelessBidi,
+                _ => return "!",
+            }
+            let mode: codex_api.RealtimeSessionMode = match get_str_field(spec, "mode") ?? "conversational" {
+                "conversational" => .Conversational,
+                "transcription" => .Transcription,
+                _ => return "!",
+            }
+            let modality: codex_protocol.RealtimeOutputModality = match get_str_field(spec, "modality") ?? "audio" {
+                "audio" => .Audio,
+                "text" => .Text,
+                _ => return "!",
+            }
+            let cfg = codex_api.RealtimeSessionConfig {
+                instructions: get_str_field(spec, "instructions") ?? "",
+                initial_items: [],
+                delegation_ack_filler: get_bool_field(spec, "delegation_ack_filler"),
+                model: get_str_field(spec, "model"),
+                session_id: get_str_field(spec, "session_id"),
+                event_parser: parser,
+                session_mode: mode,
+                output_modality: modality,
+            }
+            codex_api.session_update_session_json(cfg).encode()
+        },
+        "auth_telemetry" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 3
+            let mode = std.json.decode<str>(parts[0].encode())?
+            let token = std.json.decode<Option<str>>(parts[1].encode())?
+            let account_id = std.json.decode<Option<str>>(parts[2].encode())?
+            let res: Result<codex_api.AuthHeaderTelemetry, codex_api.AuthError> = match mode {
+                "build_err" => provide { FailingAuth(false) } { try codex_api.auth_header_telemetry() },
+                "transient_err" => provide { FailingAuth(true) } { try codex_api.auth_header_telemetry() },
+                _ => {
+                    let auth = codex_api.StaticAuth {
+                        bearer_token: token,
+                        account_id,
+                        extra_headers: [],
+                    }
+                    provide { codex_api.StaticAuthProvider(auth) } {
+                        try codex_api.auth_header_telemetry()
+                    }
+                },
+            }
+            match res {
+                .Ok(t) => "{\"attached\":${encode(t.attached)},\"name\":${encode(t.name)}}",
+                .Err(_) => "!",
+            }
+        },
+        _ => "!",
+    }
+}
+
+pub fn main() -> ()
+    needs { std.sys.Stdio, std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Dns, std.sys.Random, std.sys.Env, std.sys.Process, std.sys.TlsRoots }
+    fails { std.sys.IoError, std.Malformed }
+{
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    let transport = codex_http_client.transport.ReqwestTransport.new()
+    defer codex_http_client.transport.ReqwestTransport.close(move transport)
+    provide {
+        std.tasks.PoolTasks,
+        http.DnsLookup,
+        http.Client.Reactor(http.ClientReactorConfig { allow_http: true, allow_private_ips: true }),
+        codex_http_client.transport.SingleHop,
+        codex_http_client.transport.Using(transport),
+    } {
+        for line in std.text.lines(input) {
+            let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+            let out = run(pair.before, pair.after) catch { _ => "!" }
+            std.sys.Stdio.write_out(out)?
+            std.sys.Stdio.write_out("\n")?
+        }
+    }
+}

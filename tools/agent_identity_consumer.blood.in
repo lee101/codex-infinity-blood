@@ -1,0 +1,124 @@
+namespace consumer
+
+priv fn pack(parts: [str]) -> str {
+    let result = "["
+    for i in 0..parts.len() {
+        if i > 0 { result.push(",") }
+        result.push(parts[i])
+    }
+    result.push("]")
+    move result
+}
+
+priv fn encode<T: std.Json>(value: T) -> str { std.json.encode(value) }
+
+priv fn array32_to_vec(bytes: [u8; 32]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(32)
+    for i in 0..32u64 { out.push(bytes[i]) }
+    move out
+}
+
+priv fn run(op: str, data: str) -> str needs { std.sys.Clock } fails { std.json.Bad } {
+    match op {
+        "env" => {
+            let url = std.json.decode<str>(data)?
+            match try codex_agent_identity.ChatGptEnvironment.from_chatgpt_base_url(url) {
+                .Ok(env) => {
+                    let name = match env {
+                        .Production => "production",
+                        .Staging => "staging",
+                    }
+                    pack([
+                        encode(name),
+                        encode(env.chatgpt_base_url()),
+                        encode(env.agent_identity_authapi_base_url()),
+                    ])
+                },
+                .Err(_) => encode("err"),
+            }
+        },
+        "urls" => {
+            let parts = std.json.decode<Vec<str>>(data)?
+            assert parts.len() == 3
+            pack([
+                encode(codex_agent_identity.agent_registration_url(parts[0])),
+                encode(codex_agent_identity.agent_task_registration_url(parts[0], parts[1])),
+                encode(codex_agent_identity.agent_identity_jwks_url(parts[2])),
+            ])
+        },
+        "key_ops" => {
+            let parts = std.json.decode<Vec<str>>(data)?
+            assert parts.len() == 3
+            let pkcs8_b64 = parts[0]
+            let key = codex_agent_identity.AgentIdentityKey {
+                agent_runtime_id: parts[1].clone(),
+                private_key_pkcs8_base64: pkcs8_b64.clone(),
+            }
+            let ssh = codex_agent_identity.public_key_ssh_from_private_key_pkcs8_base64(pkcs8_b64) catch { _ => return encode("err") }
+            let vk = codex_agent_identity.verifying_key_from_private_key_pkcs8_base64(pkcs8_b64) catch { _ => return encode("err") }
+            let c25519 = codex_agent_identity.curve25519_secret_key_from_private_key_pkcs8_base64(pkcs8_b64) catch { _ => return encode("err") }
+            let sig = codex_agent_identity.sign_task_registration_payload(key, parts[2]) catch { _ => return encode("err") }
+            pack([
+                encode(ssh),
+                encode(array32_to_vec(vk.as_bytes())),
+                encode(array32_to_vec(c25519.to_bytes())),
+                encode(sig),
+            ])
+        },
+        "unseal" => {
+            let parts = std.json.decode<Vec<str>>(data)?
+            assert parts.len() == 2
+            let key = codex_agent_identity.AgentIdentityKey {
+                agent_runtime_id: "agent-parity",
+                private_key_pkcs8_base64: parts[0].clone(),
+            }
+            match try codex_agent_identity.decrypt_task_id_response(key, parts[1]) {
+                .Ok(plain) => pack([encode("ok"), encode(plain)]),
+                .Err(_) => encode("err"),
+            }
+        },
+        "decode_jwt" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 2
+            let jwt = std.json.decode<str>(parts[0].encode())?
+            let jwks: Option<codex_agent_identity.JwkSet> = if parts[1] is .Null {
+                .None
+            } else {
+                .Some(std.json.decode<codex_agent_identity.JwkSet>(parts[1].encode())?)
+            }
+            match try codex_agent_identity.decode_agent_identity_jwt(jwt, jwks) {
+                .Ok(c) => {
+                    let email_json = match c.email {
+                        .Some(e) => encode(e),
+                        .None => "null",
+                    }
+                    let obj = "{\"iss\":${encode(c.iss)},\"aud\":${encode(c.aud)},\"iat\":${encode(c.iat)},\"exp\":${encode(c.exp)},\"agent_runtime_id\":${encode(c.agent_runtime_id)},\"agent_private_key\":${encode(c.agent_private_key)},\"account_id\":${encode(c.account_id)},\"chatgpt_user_id\":${encode(c.chatgpt_user_id)},\"email\":${email_json},\"plan_type\":${encode(c.plan_type)},\"chatgpt_account_is_fedramp\":${encode(c.chatgpt_account_is_fedramp)}}"
+                    pack([encode("ok"), move obj])
+                },
+                .Err(_) => encode("err"),
+            }
+        },
+        "abom" => {
+            let source = std.json.decode<codex_protocol.SessionSource>(data)?
+            encode(codex_agent_identity.build_abom(source))
+        },
+        "retryable" => {
+            let status = std.json.decode<u64>(data)?
+            let err = codex_agent_identity.AgentIdentityError.RegistrationHttp(
+                codex_agent_identity.AgentIdentityRegistrationHttpError.new("op", status, "")
+            )
+            encode(codex_agent_identity.is_retryable_registration_error(err))
+        },
+        _ => "!",
+    }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let output = run(pair.before, pair.after) catch { _ => "!" }
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

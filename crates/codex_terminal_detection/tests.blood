@@ -1,0 +1,20 @@
+namespace codex_terminal_detection
+
+priv layer MockEnv: std.sys.Env {
+    fn var(name: str) -> Option<str> {
+        if name == "TERM_PROGRAM" { .Some("WezTerm") } else if name == "COLORTERM" { .Some("truecolor") } else { .None }
+    }
+    fn var_bytes(_name: str) -> Option<std.bytes.Bytes> { .None }
+    fn vars_bytes() -> Vec<std.sys.EnvEntryBytes> { [] }
+    fn arg(_i: u64) -> Option<str> { .None }
+    fn arg_bytes(_i: u64) -> Option<std.bytes.Bytes> { .None }
+    fn hostname() -> str fails { std.sys.IoError } { "test" }
+}
+
+test "terminal_info detects environment cleanly" {
+    provide { MockEnv } {
+        let info = terminal_info()
+        assert !info.is_zellij()
+        assert !info.is_vscode_dev_container()
+    }
+}

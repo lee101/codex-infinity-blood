@@ -1,0 +1,89 @@
+{
+  "round": 1,
+  "timestamp_utc": "2027-01-02T03:27:00Z",
+  "verdict": "FAIL",
+  "packages_passing": 89,
+  "packages_verified_non_stub": 86,
+  "packages_total": 182,
+  "scores": {
+    "completeness": 45,
+    "quality": 50,
+    "performance": 24,
+    "opensource_github": 32,
+    "overall": 39
+  },
+  "verified_evidence": [
+    "cargo +1.99.1 metadata confirms 182 workspace members and 182 packages in /nvme0n1-disk/code/codex-parity-reference/codex-rs (HEAD d4f8414efa).",
+    "cib-publish-parity clean at HEAD 9262498afd23f23d2877f7cf3d0e03c958292858 == git ls-remote origin refs/heads/main; PUBLIC on GitHub (pushed 2027-01-02T03:21:21Z).",
+    "r2b-parity clean at HEAD 3260d1cd225ea58d2f39818733e11f5be9d77903 == git ls-remote origin refs/heads/main; PUBLIC on GitHub (pushed 2027-01-02T03:21:05Z).",
+    ".migration/standalone-packages.tsv lists 89 candidate and 93 unsupported out of 182 packages; .migration/standalone-probe.json reports OpenSSL 3 probe translated=89/182, link_input_archive_bytes=11269720, release_probe_bytes=16658344, blood_build_seconds=10.6131.",
+    "blood --version is 'blood 0.0.24 (store vintage #e480e909)'; blood check passed in 0.114s (exit 0).",
+    "Full blood test FAILED with exit code 2: listed=0 picked=644 executed=397 passed=399 failed=0 skipped=0 refused=245 cached=2; all 245 codex_infinity_blood root tests refused because native/http_driver.c fails with fatal error 'curl/curl.h' file not found (pkg-config libcurl missing on host, though libcurl.so.4 runtime is present).",
+    "Targeted blood test codex_file_system codex_history codex_utils_audio codex_aws_auth passed: picked=8 executed=6 passed=8 failed=0 refused=0 cached=2 (only 2 unit tests per crate).",
+    "r2b-parity cargo +1.99.1 test exited 0 (tests/port.rs: 2 passed, tests/predicate_cast.rs: 3 passed, tests/translate.rs: 10 passed, tests/workspace.rs: 7 passed, doc-tests: 0).",
+    "All 7 Source::Pinned manifests in r2b-parity/src/*/sources.sha256 verified with 0 mismatches against codex-parity-reference/codex-rs: aws_auth (8/8), features (7/7), file_system (8/8), history (20/20), model_provider_info (7/7), protocol (99/99), utils_audio (5/5) = 154/154 files OK.",
+    "4 new differential parity harnesses exited 0: file_system (124 comparisons, 77 accepted, 47 rejected), history (42 comparisons, 37 accepted, 5 rejected), audio (65 comparisons, 65 accepted, 0 rejected), aws_auth (14 comparisons, 14 accepted, 0 rejected).",
+    "Crates Blood idiom counts across 422 .blood files (79,021 LOC): needs=737, fails=2620, defer=267, move=5737, service=83, layer=35, allow_ffi=2 (only codex_plugin_host and codex_realtime_webrtc wrapping codex_utils_pty).",
+    "30 of 87 crates in crates/ have zero test declarations; 399 total test \"...\" declarations across crates/.",
+    "Root package.blood lists 69 deps (68 in crates/ + external image); 19 of 87 crates in crates/ plus 2 bindings (21/89 ported crates total) are not linked into cib.",
+    "Existing cib binary is stale (Dec 30 13:12, 3,725,768 bytes stripped ELF x86-64) and delegates agentic commands (agents, exec, review, login, logout, mcp, plugin, app-server, sandbox, features, etc.) to Codex Infinity via CIB_CODEX.",
+    "Quick cib timing (10 warmed runs on current Dec 30 binary): --version 8.575ms, --help 8.832ms, tokens 'Hello, world!' 8.870ms (5.1x slower than benchmarks/linux-x86_64.json 1.744ms on a 555,424-byte binary), fuzzy 9.241ms.",
+    "Across 985 GitHub repos returned by gh repo list lee101 --limit 1000: only codex-infinity-blood and rust2blood exist for this migration; 0 standalone public Blood subdependency repos exist.",
+    "Crate packaging metadata across 87 dirs in crates/: package.blood 87/87, README.md 0/87, LICENSE 0/87, NOTICE 1/87; bindings/codex_bwrap and bindings/codex_utils_rustls_provider share bindings/package.blood."
+  ],
+  "critical_gaps": [
+    "93/182 Cargo workspace packages remain unported, including all high-fan-in blockers: codex-login (32), codex-config (31), codex-otel (27), codex-model-provider (23), codex-api (21), codex-core (21), codex-exec-server (21), codex-extension-api (18), codex-app-server-protocol (17), codex-state (16). cib delegates all agentic/MCP/login/sandbox/TUI/app-server workflows to Rust via CIB_CODEX.",
+    "Full blood test fails with exit code 2 (245/644 tests refused) because root package.blood hard-links native/http_driver.c and libs:[\"curl\"] while curl/curl.h is missing on this host; pure-Blood root tests cannot run and cib cannot be rebuilt locally.",
+    "STUB in codex_history (crates/codex_history/rollout.blood:928-929): RolloutLine.from_json and RolloutLine.from_json_at unconditionally fail with wire_error(0, \"RolloutLine\"). Missed by tools/history_parity.py.",
+    "FAKE CACHE & DROPPED FORMAT in codex_utils_audio: cached_audio_sample_count (crates/codex_utils_audio/lib.blood:154-156) computes sha1_digest, discards it (let _digest = ...), and re-decodes every call even though codex_utils_cache.BlockingLruCache already exists; decoded_sample_count (containers.blood:437-443) drops audio/webm completely (returning .None), leaving opus_packet_samples dead code; mp3_sample_count uses first frame's spf/sr for all frames and skips Xing/VBRI headers; estimate_inline_audio_context_tokens does not cache decode_audio.",
+    "SEVERELY STUBBED AUTH/TRANSPORT in codex_aws_auth: validate_aws_profile (discovery.blood:159-161) ignores _aws_region and _factory and only reads local INI keys; load_with_credentials_provider (lib.blood:77-83, 95) takes no provider and sets .External which always fails with .MissingCredentialsProvider; Rust transport.rs (119 LOC) and config.rs (43 LOC) are completely dropped (no HttpClientFactory routing, SSO, AssumeRole, IMDS, ECS, OIDC, or credential_process); credentials_provider_error() is missing.",
+    "MISSING STREAMING & CONCURRENCY in codex_file_system: ExecutorFileSystem and FileSystemEnvironmentAccessor drop read_file_stream, write_file_stream, and FileSystemReadStream; resolve_metadata_batch (metadata_batch.blood:19-30) executes serially instead of Rust's MAX_CONCURRENT_PROBES=256 bounded concurrency.",
+    "Shallow test & parity coverage: 30/87 crates have zero test \"...\" declarations. The 4 newly added crates have only 2 Blood tests each (8 total vs ~70+ in Rust). tools/audio_parity.py tests only b\"abc\" for mp3/m4a/ogg/webm (0 rejected); tools/aws_auth_parity.py has only 14 cases (0 rejected) and omits validate_aws_profile, load_profile, load_with_credentials_provider, network policy denial, and error paths.",
+    "Zero Linux x86-64 Blood-vs-Rust head-to-head microbenchmarks in benchmarks/. benchmarks/linux-x86_64.json does not mention Rust, is stale (555KB binary vs current 3.73MB cib, 1.744ms vs 8.870ms tokens latency), and codex-parity-reference/codex-rs/target/ is absent. Found 4 O(n^2) insertion sorts in new crates (codex_aws_auth/signing.blood:154, codex_history/retained_context.blood:376,641, codex_history/reconciled_retained_context.blood:90) and byte-by-byte string appends in SigV4 signing.",
+    "Open-source subdependency publication is absent: 0/87 crates in crates/ have README.md or LICENSE (only 1/87 has NOTICE), 0/89 ported crates have standalone public GitHub repos under lee101/*, and no Blood package index publication exists. Root NOTICE line 10 cites stale upstream commit b9ed713c7527d7ddeb03055400510acf799811a2 instead of d4f8414efa2653d7976e0537cb85b5cf4fedd408."
+  ],
+  "neon_battle_plan": [
+    {
+      "priority": 1,
+      "pillar": "quality",
+      "target": "Unblock full blood test and rebuild cib on Linux (decouple native curl C shim or install libcurl-dev)",
+      "acceptance_criteria": "Either move native/http_driver.c behind an optional/adapter package (so pure-Blood root tests run without curl/curl.h) or provision curl headers cleanly in the build environment; blood test passes 644/644 with 0 refused and exit 0, and ./cib is rebuilt from HEAD."
+    },
+    {
+      "priority": 2,
+      "pillar": "quality",
+      "target": "Fix real stubs & dropped APIs in codex_history, codex_utils_audio, codex_aws_auth, and codex_file_system",
+      "acceptance_criteria": "(a) Implement RolloutLine.from_json/from_json_at in codex_history/rollout.blood and test round-trip against Rust in history_parity.py; (b) Wire codex_utils_audio.cached_audio_sample_count to codex_utils_cache.BlockingLruCache (capacity 128, Probed vs Recovered), implement WebM/MKV Opus packet counting using opus_packet_samples, fix mixed-frame MP3 duration & Xing/VBRI handling, and feed real WAV/MP3/M4A/OGG/WebM fixtures into audio_parity.py; (c) Implement real AWS profile validation, HttpClientFactory credential transport/config chain, provider injection matching Rust load_with_credentials_provider semantics, and negative/policy tests in aws_auth_parity.py; (d) Add streaming read/write APIs (or document/implement bounded streams) and concurrent metadata batching in codex_file_system."
+    },
+    {
+      "priority": 3,
+      "pillar": "completeness",
+      "target": "Unblock the top 10 fan-in Cargo workspace dependencies toward 182/182",
+      "acceptance_criteria": "Port the foundational unblocking DAG next in exact source-pinned r2b-parity native ports: codex-git-utils, codex-network-proxy, codex-shell-command, codex-secrets, codex-state, codex-workload-identity, codex-agent-identity -> codex-config, codex-api, codex-otel, codex-login, codex-rollout, codex-app-server-protocol, codex-model-provider, codex-exec-server, codex-extension-api -> codex-core, codex-mcp, codex-sandboxing, codex-tui, codex-app-server, codex-cli. Each wave updates PORTS.md and passes make port-status with zero stubs."
+    },
+    {
+      "priority": 4,
+      "pillar": "quality",
+      "target": "Eliminate the 30 zero-test crates and strengthen unit + differential parity depth",
+      "acceptance_criteria": "Every crate in crates/ (87/87) has meaningful Blood unit tests matching its Rust test surface (starting with the 4 new crates growing from 2 tests each to cover Rust's ~70+ cases). Fix stale NOTICE upstream commit hash from b9ed713c... to d4f8414efa2653d7976e0537cb85b5cf4fedd408."
+    },
+    {
+      "priority": 5,
+      "pillar": "performance",
+      "target": "Build Linux x86-64 Blood-vs-Rust head-to-head benchmark suite and remove hot-path regressions",
+      "acceptance_criteria": "Add benchmarks/linux-x86_64-vs-rust.json comparing release Blood vs Rust (cargo +1.99.1 --release) on this host for: clean/incremental compile time, executable size, peak RSS, CLI cold-start, JSON/protocol codec, fuzzy match, file search, SigV4 signing, history compaction/reconciliation, audio parsing (cache hit vs miss), and feature lookup. Replace all 4 O(n^2) insertion sorts with std.Vec.sort (or O(n log n) comparator sort), pre-size string buffers in SigV4 signing, wire the audio LRU cache, and explain/fix the 3.73MB vs 555KB binary size and 8.87ms vs 1.74ms startup regression."
+    },
+    {
+      "priority": 6,
+      "pillar": "opensource_github",
+      "target": "Package and open-source Blood subdependencies on GitHub",
+      "acceptance_criteria": "Generate clean standalone README.md, LICENSE (Apache-2.0), NOTICE, and package.blood (including bindings/) for all ported Blood crates (89/89 -> 182/182). Publish and push standalone open-source Blood subdependency repositories under lee101/* (e.g. blood-codex-* or agreed naming convention) with clean git history, unit tests, and passing gh repo view / git ls-remote verification. Prune or merge stale open PR branches (blood-publish-parity, translate-provider-connectors)."
+    },
+    {
+      "priority": 7,
+      "pillar": "completeness",
+      "target": "Wire all ported crates into root cib CLI and eliminate Rust fallback delegation",
+      "acceptance_criteria": "Connect the 21 currently unlinked ported crates (and newly ported core/tui/app-server/mcp/login/sandbox crates) into root package.blood and progressively replace cib agent delegation until all codex-cli subcommands execute natively in Blood."
+    }
+  ]
+}

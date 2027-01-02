@@ -23,7 +23,48 @@ priv fn run(op:str, data:str) -> str needs { std.sys.Env, std.sys.Fs } fails { s
         "discover" => {
             match try codex_aws_auth.discover_aws_profiles() {
                 .Ok(profiles) => encode(profiles),
-                .Err(_) => encode("err"),
+                .Err(_) => "!",
+            }
+        },
+        "validate_profile" => {
+            let parts = std.json.decode<Vec<str>>(data)?
+            assert parts.len() == 2
+            let factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+            defer codex_http_client.factory.HttpClientFactory.close(move factory)
+            match try codex_aws_auth.validate_aws_profile(parts[0], parts[1], factory) {
+                .Ok(_) => encode("ok"),
+                .Err(_) => "!",
+            }
+        },
+        "load_config" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 4
+            let mode = std.json.decode<str>(parts[0].encode())?
+            let profile = std.json.decode<Option<str>>(parts[1].encode())?
+            let r#region = std.json.decode<Option<str>>(parts[2].encode())?
+            let service = std.json.decode<str>(parts[3].encode())?
+            let cfg = codex_aws_auth.AwsAuthConfig { profile, r#region, service }
+            let factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+            defer codex_http_client.factory.HttpClientFactory.close(move factory)
+            let res = if mode == "profile" {
+                try codex_aws_auth.AwsAuthContext.load_profile(cfg, factory)
+            } else if mode == "keys" {
+                let keys = codex_aws_auth.AwsAccessKeys {
+                    access_key_id:"AKIAIOSFODNN7EXAMPLE",
+                    secret_access_key:"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+                    session_token:.None,
+                }
+                try codex_aws_auth.AwsAuthContext.load_with_access_keys(cfg, keys, factory)
+            } else {
+                try codex_aws_auth.AwsAuthContext.load(cfg, factory)
+            }
+            match move res {
+                .Ok(ctx) => {
+                    let out = pack([encode(ctx.r#region().to_owned()), encode(ctx.service().to_owned())])
+                    codex_aws_auth.AwsAuthContext.close(move ctx)
+                    out
+                },
+                .Err(_) => "!",
             }
         },
         "sign" => {

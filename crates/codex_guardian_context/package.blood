@@ -1,0 +1,12 @@
+Package {
+    name: "codex_guardian_context"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_context_fragments", caps: [] }
+        Dep { name: "codex_history", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_protocol", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_thread_context_ids", caps: [] }
+        Dep { name: "codex_utils_output_truncation", caps: [] }
+    ]
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+}

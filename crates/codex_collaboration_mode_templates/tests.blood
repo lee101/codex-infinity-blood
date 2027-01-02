@@ -1,0 +1,6 @@
+namespace codex_collaboration_mode_templates
+
+test "collaboration mode templates are non-empty markdown" {
+    assert plan().contains("Plan Mode")
+    assert default().contains("Default")
+}

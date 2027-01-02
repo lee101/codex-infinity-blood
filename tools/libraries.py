@@ -25,6 +25,19 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-api",
+    "codex-network-proxy",
+    "codex-shell-command",
+    "codex-code-mode-protocol",
+    "codex-guardian-context",
+    "codex-state",
+    "codex-git-utils",
+    "codex-responses-api-proxy",
+    "codex-tcp-tunnel",
+    "codex-workload-identity",
+    "codex-agent-identity",
+    "codex-execpolicy",
+    "codex-v8-poc",
     "codex-aws-auth",
     "codex-utils-audio",
     "codex-history",
@@ -198,14 +211,14 @@ def libraries(root, compiler):
             # protocol_retry.blood is an additional CLI adapter, outside
             # the transport binding's own Cargo graph.
             package_deps = ["codex_protocol", "codex_response_debug_context", "codex_async_utils", *deps]
-        if package_deps:
+        if package_deps or ns == "codex_tcp_tunnel":
             manifest += "    deps: [\n"
             for dep in package_deps:
                 native = ", allow_ffi: true" if dep == "codex_utils_pty" else ""
                 manifest += f'        Dep {{ name: "{dep}", caps: {caps_for(dep)}{native} }}\n'
             if ns == "codex_utils_image":
                 manifest += '        Dep { name: "image", source: .Blood }\n'
-            if ns == "codex_websocket_client":
+            if ns in {"codex_websocket_client", "codex_tcp_tunnel", "codex_responses_api_proxy", "codex_api"}:
                 manifest += "".join(line for line in HTTP_MANIFEST.splitlines(keepends=True) if "Dep {" in line)
             manifest += "    ]\n"
         if ns in ("codex_utils_critical_path", "codex_diagnostics", "codex_turn_milestones"):
@@ -214,6 +227,8 @@ def libraries(root, compiler):
             manifest += "    test_caps: [.Env, .Fs, .Process, .Stdio]\n"
         if ns == "codex_keyring_store":
             manifest += "    test_caps: [.Env]\n"
+        if ns == "codex_shell_command":
+            manifest += "    test_caps: [.Env, .Fs]\n"
         if ns == "codex_response_debug_context":
             if deps:
                 raise ValueError("Unexpected response context dependencies")
@@ -224,6 +239,28 @@ def libraries(root, compiler):
 
 
 def caps_for(namespace):
+    if namespace == "codex_api":
+        return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]"
+    if namespace == "codex_network_proxy":
+        return "[.Clock, .Env, .Fs, .Net, .Random, .Stdio]"
+    if namespace == "codex_shell_command":
+        return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]"
+    if namespace == "codex_code_mode_protocol":
+        return "[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]"
+    if namespace == "codex_guardian_context":
+        return "[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]"
+    if namespace == "codex_state":
+        return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]"
+    if namespace == "codex_git_utils":
+        return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]"
+    if namespace == "codex_responses_api_proxy":
+        return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]"
+    if namespace in {"codex_tcp_tunnel", "codex_agent_identity", "codex_workload_identity"}:
+        return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]"
+    if namespace == "codex_execpolicy":
+        return "[.Env, .Fs, .Stdio]"
+    if namespace == "codex_v8_poc":
+        return "[]"
     if namespace == "codex_aws_auth":
         return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]"
     if namespace == "codex_utils_audio":

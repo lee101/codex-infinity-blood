@@ -4,9 +4,10 @@ Package {
     entry: "codex_infinity_blood.main"
     ffi: Ffi {
         symbols: ["cib_http_*", "cib_patch_*", "cib_process_snapshot"]
-        common: Link { c_sources: ["native/http_driver.c", "native/system_proxy.c", "native/winhttp_proxy.c", "native/patch_fs.c", "native/process_probe.c"], libs: ["curl"] }
-        windows: Link { libs: ["winhttp"] }
-        macos: Link { frameworks: ["CoreFoundation", "CFNetwork", "SystemConfiguration", "Security"] }
+        common: Link { c_sources: ["native/http_driver.c", "native/system_proxy.c", "native/winhttp_proxy.c", "native/patch_fs.c", "native/process_probe.c"] }
+        linux: Link { libs: ["dl"] }
+        windows: Link { libs: ["curl", "winhttp"] }
+        macos: Link { libs: ["curl"], frameworks: ["CoreFoundation", "CFNetwork", "SystemConfiguration", "Security"] }
     }
     deps: [
         Dep { name: "codex_client", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }

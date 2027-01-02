@@ -1,0 +1,5 @@
+Package {
+    name: "codex_utils_rustls_provider"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["r2b_openssl_*", "r2b_rustls_*"] }
+}

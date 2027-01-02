@@ -1,0 +1,380 @@
+namespace consumer
+
+priv fn parse_shell_type(s: str) -> codex_shell_command.ShellType {
+    match s {
+        "Zsh" => .Zsh,
+        "Bash" => .Bash,
+        "PowerShell" => .PowerShell,
+        "Sh" => .Sh,
+        _ => .Cmd,
+    }
+}
+
+priv fn shell_type_debug(opt: Option<codex_shell_command.ShellType>) -> Option<str> {
+    match opt {
+        .None => .None,
+        .Some(.Zsh) => .Some("Zsh"),
+        .Some(.Bash) => .Some("Bash"),
+        .Some(.PowerShell) => .Some("PowerShell"),
+        .Some(.Sh) => .Some("Sh"),
+        .Some(.Cmd) => .Some("Cmd"),
+    }
+}
+
+priv fn match_name(m: Option<codex_shell_command.DangerousCommandMatch>) -> Option<str> {
+    match m {
+        .None => .None,
+        .Some(.ForcedRm) => .Some("ForcedRm"),
+        .Some(.Other) => .Some("Other"),
+    }
+}
+
+priv fn str_to_bytes(s: str) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(s.len())
+    for i in 0..s.len() { out.push(s.byte(i)) }
+    move out
+}
+
+@derive(std.Json)
+priv struct DetectOut {
+    pub shell_type: Option<str>
+    pub is_pathish: bool
+}
+
+@derive(std.Json)
+priv struct StartupOut {
+    pub script: str
+    pub name: str
+}
+
+@derive(std.Json)
+priv struct CommandsOut {
+    pub commands: Option<Vec<Vec<str>>>
+}
+
+priv fn pair_to_opt_vec(p: Option<(str, str)>) -> Option<Vec<str>> {
+    match p {
+        .Some((a, b)) => .Some([a.clone(), b.clone()]),
+        .None => .None,
+    }
+}
+
+@derive(std.Json)
+priv struct BashLcOut {
+    pub extracted: Option<Vec<str>>
+    pub plain: Option<Vec<Vec<str>>>
+}
+
+@derive(std.Json)
+priv struct PsCmdOut {
+    pub extracted: Option<Vec<str>>
+    pub prefixed: Vec<str>
+    pub plain: Option<Vec<Vec<str>>>
+    pub shell_extracted: Option<Vec<str>>
+}
+
+@derive(std.Json)
+priv struct TokensOut {
+    pub tokens: Vec<str>
+}
+
+@derive(std.Json)
+priv struct JoinedOut {
+    pub joined: str
+}
+
+@derive(std.Json)
+priv struct ParsedOut {
+    pub parsed: Vec<codex_protocol.ParsedCommand>
+}
+
+@derive(std.Json)
+priv struct DangerIn {
+    command: Vec<str>
+    platform: str
+}
+
+@derive(std.Json)
+priv struct DangerOut {
+    @std.Json(rename: "match") pub matched: Option<str>
+    pub ps_words: Option<str>
+    pub ps_lit: Option<str>
+}
+
+@derive(std.Json)
+priv struct PsIndepIn {
+    script: str
+    commands: Vec<Vec<str>>
+}
+
+@derive(std.Json)
+priv struct PsIndepOut {
+    pub independent: bool
+}
+
+@derive(std.Json)
+priv struct SnapScriptIn {
+    shell_type: str
+    interactive: bool
+    declarations: bool
+    environment: bool
+    source_mode: bool
+}
+
+@derive(std.Json)
+priv struct OptScriptOut {
+    pub script: Option<str>
+}
+
+@derive(std.Json)
+priv struct FnOut {
+    @std.Json(rename: "fn") pub body: str
+}
+
+@derive(std.Json)
+priv struct BrokerIn {
+    env: Map<str, str>
+    remove_copies: bool
+}
+
+@derive(std.Json)
+priv struct ScriptOut {
+    pub script: str
+}
+
+@derive(std.Json)
+priv struct SnapParseIn {
+    shell_type: str
+    payload: str
+}
+
+@derive(std.Json)
+priv struct SnapParseOk {
+    pub ok: bool
+    pub state: str
+    pub script: str
+    pub env_len: u64
+    pub startup_path: Option<str>
+}
+
+@derive(std.Json)
+priv struct OkFalse {
+    pub ok: bool
+}
+
+@derive(std.Json)
+priv struct PrepCredIn {
+    shell_type: str
+    payload: str
+    original: Map<str, str>
+    restored: Map<str, str>
+    configured: Map<str, str>
+    discovered: Map<str, str>
+    allowed: Map<str, str>
+    brokered_keys: Vec<str>
+    brokered_alias_keys: Vec<str>
+    allowed_brokered_keys: Vec<str>
+    secret: str
+    dummy: str
+}
+
+@derive(std.Json)
+priv struct PrepCredOk {
+    pub ok: bool
+    pub script: str
+    pub aliases: Map<str, str>
+    pub rejected: Vec<str>
+}
+
+priv fn run(op: str, data: str) -> str fails { std.json.Bad } {
+    match op {
+        "detect_shell_type" => {
+            let s = std.json.decode<str>(data)?
+            std.json.encode(DetectOut {
+                shell_type: shell_type_debug(codex_shell_command.detect_shell_type(s)),
+                is_pathish: codex_shell_command.is_pathish(s),
+            })
+        },
+        "startup_script" => {
+            let s = std.json.decode<str>(data)?
+            let st = parse_shell_type(s)
+            std.json.encode(StartupOut {
+                script: codex_shell_command.shell_startup_script(st),
+                name: st.name(),
+            })
+        },
+        "bash_plain" => {
+            let script = std.json.decode<str>(data)?
+            std.json.encode(CommandsOut {
+                commands: codex_shell_command.parse_shell_script_into_commands(script),
+            })
+        },
+        "bash_lc" => {
+            let cmd = std.json.decode<Vec<str>>(data)?
+            std.json.encode(BashLcOut {
+                extracted: pair_to_opt_vec(codex_shell_command.extract_bash_command(cmd.view_of())),
+                plain: codex_shell_command.parse_shell_lc_plain_commands(cmd.view_of()),
+            })
+        },
+        "ps_script" => {
+            let script = std.json.decode<str>(data)?
+            std.json.encode(CommandsOut {
+                commands: codex_shell_command.parse_powershell_script_into_plain_commands(script),
+            })
+        },
+        "ps_cmd" => {
+            let cmd = std.json.decode<Vec<str>>(data)?
+            std.json.encode(PsCmdOut {
+                extracted: pair_to_opt_vec(codex_shell_command.extract_powershell_command(cmd.view_of())),
+                prefixed: codex_shell_command.prefix_powershell_script_with_utf8(cmd.view_of()),
+                plain: codex_shell_command.parse_powershell_command_into_plain_commands(cmd.view_of()),
+                shell_extracted: pair_to_opt_vec(codex_shell_command.extract_shell_command(cmd.view_of())),
+            })
+        },
+        "ps_tokenize" => {
+            let s = std.json.decode<str>(data)?
+            std.json.encode(TokensOut {
+                tokens: codex_shell_command.tokenize_powershell_command(s),
+            })
+        },
+        "shlex_join" => {
+            let tokens = std.json.decode<Vec<str>>(data)?
+            std.json.encode(JoinedOut {
+                joined: codex_shell_command.shlex_join(tokens.view_of()),
+            })
+        },
+        "parse_command" => {
+            let cmd = std.json.decode<Vec<str>>(data)?
+            std.json.encode(ParsedOut {
+                parsed: codex_shell_command.parse_command(cmd.view_of()),
+            })
+        },
+        "parse_shell_script" => {
+            let script = std.json.decode<str>(data)?
+            std.json.encode(ParsedOut {
+                parsed: codex_shell_command.parse_shell_script(script),
+            })
+        },
+        "dangerous" => {
+            let input = std.json.decode<DangerIn>(data)?
+            let plat: codex_shell_command.DangerousCommandPlatform = if input.platform == "Windows" {
+                .Windows
+            } else { .Posix }
+            std.json.encode(DangerOut {
+                matched: match_name(codex_shell_command.dangerous_command_match_for_platform(input.command.view_of(), plat)),
+                ps_words: match_name(codex_shell_command.dangerous_powershell_words_match(input.command.view_of(), plat)),
+                ps_lit: match_name(codex_shell_command.dangerous_powershell_literal_words_match(input.command.view_of())),
+            })
+        },
+        "ps_independent" => {
+            let input = std.json.decode<PsIndepIn>(data)?
+            std.json.encode(PsIndepOut {
+                independent: codex_shell_command.powershell_commands_are_independent(input.script, input.commands.view_of()),
+            })
+        },
+        "snapshot_script" => {
+            let input = std.json.decode<SnapScriptIn>(data)?
+            let st = parse_shell_type(input.shell_type)
+            let opts = codex_shell_command.SnapshotCaptureOptions {
+                startup: if input.interactive { .Interactive } else { .NonInteractive },
+                declarations: input.declarations,
+                environment: input.environment,
+            }
+            let script = if input.source_mode {
+                codex_shell_command.snapshot_source_capture_script(st, opts)
+            } else {
+                codex_shell_command.snapshot_capture_script(st, opts)
+            }
+            std.json.encode(OptScriptOut { script: move script })
+        },
+        "posix_expand_fn" => {
+            std.json.encode(FnOut { body: codex_shell_command.posix_env_path_expansion_function() })
+        },
+        "broker_exports" => {
+            let input = std.json.decode<BrokerIn>(data)?
+            std.json.encode(ScriptOut {
+                script: codex_shell_command.build_brokered_credential_exports(input.env, input.remove_copies),
+            })
+        },
+        "snapshot_parse" => {
+            let input = std.json.decode<SnapParseIn>(data)?
+            let st = parse_shell_type(input.shell_type)
+            let bytes = str_to_bytes(input.payload)
+            match codex_shell_command.CapturedSnapshot.parse(st, bytes.view_of()) {
+                .Some(snap) => {
+                    let policy = codex_protocol.ShellEnvironmentPolicy.default()
+                    let sp: Option<str> = match snap.startup_environment {
+                        .Some(se) => .Some(se.path.clone()),
+                        .None => .None,
+                    }
+                    std.json.encode(SnapParseOk {
+                        ok: true,
+                        state: snap.render_state(),
+                        script: snap.render_script(policy),
+                        env_len: snap.environment.len(),
+                        startup_path: move sp,
+                    })
+                },
+                .None => std.json.encode(OkFalse { ok: false }),
+            }
+        },
+        "prepare_creds" => {
+            let input = std.json.decode<PrepCredIn>(data)?
+            let st = parse_shell_type(input.shell_type)
+            let bytes = str_to_bytes(input.payload)
+            let .Some(snap) = codex_shell_command.CapturedSnapshot.parse(st, bytes.view_of()) else {
+                return std.json.encode(OkFalse { ok: false })
+            }
+            let env = codex_shell_command.SnapshotCredentialEnvironment {
+                original: move input.original,
+                restored: move input.restored,
+                configured: move input.configured,
+                discovered: move input.discovered,
+                allowed: move input.allowed,
+                brokered_keys: move input.brokered_keys,
+                brokered_alias_keys: move input.brokered_alias_keys,
+                allowed_brokered_keys: move input.allowed_brokered_keys,
+            }
+            let secret = input.secret
+            let dummy = input.dummy
+            match codex_shell_command.prepare_snapshot_credentials(
+                snap,
+                env,
+                |_k: str| -> bool { false },
+                |text: str| -> (bool, str) {
+                    if !secret.is_empty() && text.contains(secret) {
+                        (true, text.replace(secret, dummy))
+                    } else {
+                        (true, text.clone())
+                    }
+                },
+            ) {
+                .Some(prep) => {
+                    let rej = move prep.rejected_alias_keys
+                    rej.sort()
+                    std.json.encode(PrepCredOk {
+                        ok: true,
+                        script: move prep.script,
+                        aliases: move prep.aliases,
+                        rejected: move rej,
+                    })
+                },
+                .None => std.json.encode(OkFalse { ok: false }),
+            }
+        },
+        _ => "!",
+    }
+}
+
+pub fn main()
+    needs { std.sys.Stdio }
+    fails { std.sys.IoError, std.Malformed }
+{
+    let raw = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(raw) {
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let out = run(pair.before, pair.after) catch { _ => "!" }
+        std.sys.Stdio.write_out(out)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

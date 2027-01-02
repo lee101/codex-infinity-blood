@@ -1,0 +1,6 @@
+namespace codex_network_policy_types
+
+test "NetworkDomainPermissions default has empty effective entries" {
+    let perms = NetworkDomainPermissions.default()
+    assert perms.effective_entries().is_empty()
+}

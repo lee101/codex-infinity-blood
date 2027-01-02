@@ -1,0 +1,7 @@
+namespace codex_utils_process
+
+test "background_command constructs raw command for executable" {
+    let cmd = background_command(std.bytes.of_str("/bin/true"))
+    let _ = cmd
+    assert true
+}

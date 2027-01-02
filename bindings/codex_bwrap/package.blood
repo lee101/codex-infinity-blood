@@ -1,0 +1,5 @@
+Package {
+    name: "codex_bwrap"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["bwrap_main"] }
+}

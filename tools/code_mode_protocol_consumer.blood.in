@@ -1,0 +1,548 @@
+namespace consumer
+
+priv fn hex_encode(bytes: [u8]) -> str {
+    let digits: [u8; 16] = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]
+    let b = std.text.Builder.with_capacity(bytes.len * 2)
+    for byte in bytes {
+        b.push_byte(digits[(byte >> 4).to_u64()])
+        b.push_byte(digits[(byte & 15).to_u64()])
+    }
+    b.finish()
+}
+
+priv fn parse_composition(s: str) -> codex_code_mode_protocol.SchemaComposition {
+    if s == "intersect_siblings" { .IntersectSiblings } else { .Legacy }
+}
+
+priv fn parse_catalog_format(s: str) -> codex_code_mode_protocol.ToolCatalogFormat {
+    if s == "structured" { .Structured } else { .Legacy }
+}
+
+priv fn parse_image_vis(s: str) -> codex_code_mode_protocol.ImageDetailVisibility {
+    if s == "hidden" { .Hidden } else { .Visible }
+}
+
+priv fn parse_discovery(s: str) -> codex_code_mode_protocol.DeferredToolDiscovery {
+    if s == "ranked_search" { .RankedSearch } else { .Catalog }
+}
+
+@derive(std.Json)
+priv struct NsDescIn {
+    name: str
+    description: str
+}
+
+@derive(std.Json)
+priv struct ExecDescInput {
+    enabled_tools: Vec<codex_code_mode_protocol.ToolDefinition>
+    @std.Json(default) deferred_tools: Vec<codex_code_mode_protocol.ToolDefinition>
+    @std.Json(default) namespace_descriptions: Map<str, NsDescIn>
+    default_exec_yield_time_ms: u64
+    code_mode_only: bool
+    image_detail_visibility: str
+    deferred_tool_discovery: str
+    incremental_exec_enabled: bool
+    catalog_format: str
+    composition: str
+    @std.Json(default) messages: Option<codex_protocol.CodeModeToolMessages>
+}
+
+@derive(std.Json)
+priv struct ToolAndComp {
+    tool: codex_code_mode_protocol.ToolDefinition
+    composition: str
+    @std.Json(default) input_schema_max_bytes: Option<u64>
+}
+
+@derive(std.Json)
+priv struct SampleInput {
+    description: str
+    tool_name: str
+    input_name: str
+    input_type: str
+    output_type: str
+}
+
+@derive(std.Json)
+priv struct SplitInput {
+    description: str
+    signature: Option<str>
+    instructions: str
+}
+
+@derive(std.Json)
+priv struct ParseExecOk {
+    pub ok: bool
+    pub code: str
+    pub yield_time_ms: Option<u64>
+    pub max_output_tokens: Option<u64>
+}
+
+@derive(std.Json)
+priv struct OkFalse {
+    pub ok: bool
+}
+
+@derive(std.Json)
+priv struct NormOut {
+    pub normalized: str
+    pub is_nested: bool
+}
+
+@derive(std.Json)
+priv struct TsOut {
+    pub ts: str
+}
+
+@derive(std.Json)
+priv struct SigOut {
+    pub signature: str
+    pub augmented_description: str
+    pub meta: codex_code_mode_protocol.EnabledToolMetadata
+}
+
+@derive(std.Json)
+priv struct SampleOut {
+    pub sample: str
+}
+
+@derive(std.Json)
+priv struct SplitOut {
+    pub body: str
+    pub decl: str
+    pub merged: str
+}
+
+@derive(std.Json)
+priv struct ExecEntryOut {
+    pub key: str
+    pub description: str
+}
+
+@derive(std.Json)
+priv struct ExecDescOut {
+    pub description: str
+    pub helper_signatures: str
+    pub entries: Vec<ExecEntryOut>
+}
+
+@derive(std.Json)
+priv struct WaitDescOut {
+    pub description: str
+}
+
+@derive(std.Json)
+priv struct RtOk<T: std.Json> {
+    pub ok: bool
+    pub value: T
+}
+
+@derive(std.Json)
+priv struct RtRespOut {
+    pub ok: bool
+    pub value: codex_code_mode_protocol.RuntimeResponse
+    pub has_duration: bool
+    pub updated: codex_code_mode_protocol.RuntimeResponse
+}
+
+@derive(std.Json)
+priv struct RtWaitOut {
+    pub ok: bool
+    pub value: codex_code_mode_protocol.WaitOutcome
+    pub buffered: Option<codex_protocol.Duration>
+    pub duration: Option<codex_protocol.Duration>
+}
+
+@derive(std.Json)
+priv struct HexOut {
+    pub hex: str
+}
+
+priv fn str_bytes(s: str) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(s.len())
+    for i in 0..s.len() {
+        out.push(s.byte(i))
+    }
+    move out
+}
+
+priv fn get_opt_u64(v: std.json.Value, k: str) -> Option<u64> {
+    match v.get_view(k) {
+        .Some(x) => x.as_u64(),
+        .None => Option.None,
+    }
+}
+
+priv fn get_opt_i32(v: std.json.Value, k: str) -> Option<i32> {
+    match v.get_view(k) {
+        .Some(x) => match x.as_i64() {
+            .Some(n) => Option.Some(n.to_i32()),
+            .None => Option.None,
+        },
+        .None => Option.None,
+    }
+}
+
+priv fn get_opt_str(v: std.json.Value, k: str) -> Option<str> {
+    match v.get_view(k) {
+        .Some(x) => x.as_str(),
+        .None => Option.None,
+    }
+}
+
+priv fn get_str(v: std.json.Value, k: str) -> str {
+    get_opt_str(v, k) ?? ""
+}
+
+priv fn get_u64(v: std.json.Value, k: str) -> u64 {
+    get_opt_u64(v, k) ?? 0
+}
+
+priv fn get_f64(v: std.json.Value, k: str) -> f64 {
+    match v.get_view(k) {
+        .Some(x) => x.as_f64() ?? 0.0,
+        .None => 0.0,
+    }
+}
+
+priv fn get_bool(v: std.json.Value, k: str) -> bool {
+    match v.get_view(k) {
+        .Some(x) => x.as_bool() ?? false,
+        .None => false,
+    }
+}
+
+priv fn run(op: str, data: str) -> str fails { std.json.Bad } {
+    match op {
+        "parse_exec_source" => {
+            let input = std.json.decode<str>(data)?
+            match codex_code_mode_protocol.parse_exec_source(input) {
+                .Ok(p) => std.json.encode(ParseExecOk {
+                    ok: true,
+                    code: move p.code,
+                    yield_time_ms: p.yield_time_ms,
+                    max_output_tokens: p.max_output_tokens,
+                }),
+                .Err(_) => std.json.encode(OkFalse { ok: false }),
+            }
+        },
+        "normalize_id" => {
+            let input = std.json.decode<str>(data)?
+            std.json.encode(NormOut {
+                normalized: codex_code_mode_protocol.normalize_code_mode_identifier(input),
+                is_nested: codex_code_mode_protocol.is_code_mode_nested_tool(input),
+            })
+        },
+        "render_schema" => {
+            let schema = std.json.Value.parse(data)?
+            std.json.encode(TsOut {
+                ts: codex_code_mode_protocol.render_json_schema_to_typescript(schema),
+            })
+        },
+        "render_signature" => {
+            let input = std.json.decode<ToolAndComp>(data)?
+            let tool = move input.tool
+            tool.input_schema_max_bytes = input.input_schema_max_bytes
+            let comp = parse_composition(input.composition)
+            let sig = codex_code_mode_protocol.render_code_mode_signature(tool, comp)
+            let meta = codex_code_mode_protocol.enabled_tool_metadata(tool)
+            let aug = codex_code_mode_protocol.augment_tool_definition(move tool, comp)
+            std.json.encode(SigOut {
+                signature: move sig,
+                augmented_description: move aug.description,
+                meta: move meta,
+            })
+        },
+        "render_sample" => {
+            let input = std.json.decode<SampleInput>(data)?
+            std.json.encode(SampleOut {
+                sample: codex_code_mode_protocol.render_code_mode_sample(
+                    input.description,
+                    input.tool_name,
+                    input.input_name,
+                    input.input_type,
+                    input.output_type,
+                ),
+            })
+        },
+        "split_decl" => {
+            let input = std.json.decode<SplitInput>(data)?
+            let (body, decl) = codex_code_mode_protocol.split_tool_declaration(input.description, input.signature)
+            let merged = codex_code_mode_protocol.description_with_instructions(input.description, input.signature, input.instructions)
+            std.json.encode(SplitOut { body: move body, decl: move decl, merged: move merged })
+        },
+        "build_exec_desc" => {
+            let input = std.json.decode<ExecDescInput>(data)?
+            let ns_map = Map.new<str, codex_code_mode_protocol.ToolNamespaceDescription>()
+            for k in input.namespace_descriptions.keys_view() {
+                if input.namespace_descriptions.lookup(k) is .Some(v) {
+                    ns_map.insert(k.clone(), codex_code_mode_protocol.ToolNamespaceDescription {
+                        name: move v.name,
+                        description: move v.description,
+                    })
+                }
+            }
+            let (desc, defs) = codex_code_mode_protocol.build_exec_tool_description_and_definitions(
+                input.enabled_tools.view_of(),
+                input.deferred_tools.view_of(),
+                ns_map,
+                input.default_exec_yield_time_ms,
+                input.code_mode_only,
+                parse_image_vis(input.image_detail_visibility),
+                parse_discovery(input.deferred_tool_discovery),
+                input.incremental_exec_enabled,
+                parse_catalog_format(input.catalog_format),
+                parse_composition(input.composition),
+                input.messages,
+            )
+            let entries = Vec.new<ExecEntryOut>()
+            for e in move defs.entries {
+                entries.push(ExecEntryOut { key: move e.key, description: move e.description })
+            }
+            std.json.encode(ExecDescOut {
+                description: move desc,
+                helper_signatures: move defs.helper_signatures,
+                entries: move entries,
+            })
+        },
+        "wait_desc" => {
+            std.json.encode(WaitDescOut {
+                description: codex_code_mode_protocol.build_wait_tool_description(),
+            })
+        },
+        "rt_content_item" => {
+            match try std.json.decode<codex_code_mode_protocol.FunctionCallOutputContentItem>(data) {
+                .Ok(v) => std.json.encode(RtOk { ok: true, value: move v }),
+                .Err(_) => std.json.encode(OkFalse { ok: false }),
+            }
+        },
+        "rt_execute_req" => {
+            match try std.json.decode<codex_code_mode_protocol.ExecuteRequest>(data) {
+                .Ok(v) => std.json.encode(RtOk { ok: true, value: move v }),
+                .Err(_) => std.json.encode(OkFalse { ok: false }),
+            }
+        },
+        "rt_wait_req" => {
+            match try std.json.decode<codex_code_mode_protocol.WaitRequest>(data) {
+                .Ok(v) => std.json.encode(RtOk { ok: true, value: move v }),
+                .Err(_) => std.json.encode(OkFalse { ok: false }),
+            }
+        },
+        "rt_terminate_req" => {
+            match try std.json.decode<codex_code_mode_protocol.TerminateRequest>(data) {
+                .Ok(v) => std.json.encode(RtOk { ok: true, value: move v }),
+                .Err(_) => std.json.encode(OkFalse { ok: false }),
+            }
+        },
+        "rt_response" => {
+            match try std.json.decode<codex_code_mode_protocol.RuntimeResponse>(data) {
+                .Ok(v) => {
+                    let has_dur = v.code_mode_host_duration() is .Some(_)
+                    let updated = v.clone().with_code_mode_host_duration(codex_protocol.Duration { secs: 3, nanos: 42 })
+                    std.json.encode(RtRespOut {
+                        ok: true,
+                        value: move v,
+                        has_duration: has_dur,
+                        updated: move updated,
+                    })
+                },
+                .Err(_) => std.json.encode(OkFalse { ok: false }),
+            }
+        },
+        "rt_wait_outcome" => {
+            match try std.json.decode<codex_code_mode_protocol.WaitOutcome>(data) {
+                .Ok(v) => {
+                    let buffered = v.result_buffered_for()
+                    let dur = v.code_mode_host_duration()
+                    std.json.encode(RtWaitOut {
+                        ok: true,
+                        value: move v,
+                        buffered,
+                        duration: dur,
+                    })
+                },
+                .Err(_) => std.json.encode(OkFalse { ok: false }),
+            }
+        },
+        "rt_exec_pending" => {
+            match try std.json.decode<codex_code_mode_protocol.ExecuteToPendingOutcome>(data) {
+                .Ok(v) => std.json.encode(RtOk { ok: true, value: move v }),
+                .Err(_) => std.json.encode(OkFalse { ok: false }),
+            }
+        },
+        "rt_wait_pending" => {
+            match try std.json.decode<codex_code_mode_protocol.WaitToPendingOutcome>(data) {
+                .Ok(v) => std.json.encode(RtOk { ok: true, value: move v }),
+                .Err(_) => std.json.encode(OkFalse { ok: false }),
+            }
+        },
+        "rt_nested_call" => {
+            match try std.json.decode<codex_code_mode_protocol.CodeModeNestedToolCall>(data) {
+                .Ok(v) => std.json.encode(RtOk { ok: true, value: move v }),
+                .Err(_) => std.json.encode(OkFalse { ok: false }),
+            }
+        },
+        "grpc_encode" => {
+            let v = std.json.Value.parse(data)?
+            let kind = get_str(v, "kind")
+            let encoded: Vec<u8> = match kind {
+                "metrics" => {
+                    let m = codex_code_mode_protocol.GetProcessMetricsResponse {
+                        process_id: get_u64(v, "process_id").to_u32(),
+                        process_start_time_seconds: get_f64(v, "start"),
+                        cpu_seconds_total: get_f64(v, "cpu"),
+                        resident_memory_bytes: get_u64(v, "rss"),
+                    }
+                    let b = m.encode()
+                    let dec = codex_code_mode_protocol.GetProcessMetricsResponse.decode(b.view_of()) catch { _ => return "!" }
+                    if dec != m { return "!" }
+                    move b
+                },
+                "open_session" => {
+                    let lim: Option<codex_code_mode_protocol.SessionCellExecutionLimits> = if get_bool(v, "has_limits") {
+                        .Some(codex_code_mode_protocol.SessionCellExecutionLimits {
+                            max_yield_time_ms: get_opt_u64(v, "max_yield"),
+                            max_heap_size_bytes: get_opt_u64(v, "max_heap"),
+                        })
+                    } else { .None }
+                    let mp: Option<u32> = match get_opt_u64(v, "max_pending") {
+                        .Some(n) => .Some(n.to_u32()),
+                        .None => .None,
+                    }
+                    let m = codex_code_mode_protocol.OpenSessionRequest {
+                        cell_execution_limits: move lim,
+                        output_truncation: get_opt_i32(v, "truncation"),
+                        max_pending_delegate_calls: mp,
+                        heartbeat_interval_s: get_u64(v, "hb").to_u32(),
+                    }
+                    let b = m.encode()
+                    let dec = codex_code_mode_protocol.OpenSessionRequest.decode(b.view_of()) catch { _ => return "!" }
+                    if dec != m { return "!" }
+                    move b
+                },
+                "session_opened" => {
+                    let m = codex_code_mode_protocol.SessionEvent {
+                        event: .Some(.Opened(codex_code_mode_protocol.SessionOpened {
+                            session_id: get_str(v, "sid"),
+                            output_truncation: get_opt_i32(v, "truncation"),
+                            supports_catalog_revision: get_bool(v, "cat_rev"),
+                            supports_tool_catalog_signature: get_bool(v, "sig"),
+                            supports_namespace_instructions: get_bool(v, "ns_inst"),
+                        })),
+                    }
+                    let b = m.encode()
+                    let dec = codex_code_mode_protocol.SessionEvent.decode(b.view_of()) catch { _ => return "!" }
+                    if dec != m { return "!" }
+                    move b
+                },
+                "wait_response" => {
+                    let m = codex_code_mode_protocol.WaitResponse {
+                        state: .Some(.LiveCell(codex_code_mode_protocol.ExecutionOutcome {
+                            cell_id: get_str(v, "cell_id"),
+                            content_items: [
+                                codex_code_mode_protocol.GrpcContentItem {
+                                    item: .Some(.Text(codex_code_mode_protocol.TextContent {
+                                        text: get_str(v, "text"),
+                                    })),
+                                },
+                                codex_code_mode_protocol.GrpcContentItem {
+                                    item: .Some(.Image(codex_code_mode_protocol.ImageContent {
+                                        image_url: get_str(v, "image_url"),
+                                        detail: get_opt_i32(v, "detail"),
+                                    })),
+                                },
+                            ],
+                            code_mode_host_duration_ns: get_u64(v, "dur_ns"),
+                            outcome: .Some(.Completed(codex_code_mode_protocol.ExecutionCompleted {
+                                error_text: get_opt_str(v, "error_text"),
+                            })),
+                        })),
+                    }
+                    let b = m.encode()
+                    let dec = codex_code_mode_protocol.WaitResponse.decode(b.view_of()) catch { _ => return "!" }
+                    if dec != m { return "!" }
+                    move b
+                },
+                "execute_req" => {
+                    let ns = Map.new<str, str>()
+                    if v.get_view("ns") is .Some(ns_v) {
+                        if ns_v is .Object { keys, values } {
+                            let ks = std.buf.view_of(keys)
+                            let vs = std.buf.view_of(values)
+                            for i in 0..ks.len {
+                                if vs[i].as_str() is .Some(sv) {
+                                    ns.insert(ks[i].clone(), move sv)
+                                }
+                            }
+                        }
+                    }
+                    let in_json: Option<Vec<u8>> = match get_opt_str(v, "in_json") {
+                        .Some(s) => .Some(str_bytes(s)),
+                        .None => .None,
+                    }
+                    let m = codex_code_mode_protocol.GrpcExecuteRequest {
+                        session_id: get_str(v, "sid"),
+                        execution_id: get_str(v, "eid"),
+                        tool_call_id: get_str(v, "tcid"),
+                        source: get_str(v, "src"),
+                        enabled_tools: [
+                            codex_code_mode_protocol.GrpcToolDefinition {
+                                name: get_str(v, "tname"),
+                                tool_name: .Some(codex_code_mode_protocol.GrpcToolName {
+                                    name: get_str(v, "tname"),
+                                    ns: get_opt_str(v, "tns"),
+                                }),
+                                description: get_str(v, "tdesc"),
+                                kind: (get_opt_i32(v, "tkind") ?? 0),
+                                input_schema_json: move in_json,
+                                output_schema_json: .None,
+                                signature: get_opt_str(v, "tsig"),
+                            },
+                        ],
+                        yield_time_ms: get_opt_u64(v, "yield_ms"),
+                        max_output_tokens: get_opt_u64(v, "max_tok"),
+                        catalog_revision: get_opt_u64(v, "cat_rev"),
+                        namespace_instructions: move ns,
+                    }
+                    let b = m.encode()
+                    let dec = codex_code_mode_protocol.GrpcExecuteRequest.decode(b.view_of()) catch { _ => return "!" }
+                    if dec != m { return "!" }
+                    move b
+                },
+                "yield_obs" => {
+                    let obs: Option<codex_code_mode_protocol.YieldObservationTarget> = match get_opt_str(v, "eid") {
+                        .Some(e) => .Some(.ExecutionId(move e)),
+                        .None => match get_opt_str(v, "wid") {
+                            .Some(w) => .Some(.WaitId(move w)),
+                            .None => .None,
+                        },
+                    }
+                    let m = codex_code_mode_protocol.YieldObservationRequest {
+                        session_id: get_str(v, "sid"),
+                        observation: move obs,
+                    }
+                    let b = m.encode()
+                    let dec = codex_code_mode_protocol.YieldObservationRequest.decode(b.view_of()) catch { _ => return "!" }
+                    if dec != m { return "!" }
+                    move b
+                },
+                _ => return "!",
+            }
+            std.json.encode(HexOut { hex: hex_encode(encoded.view_of()) })
+        },
+        _ => "!",
+    }
+}
+
+pub fn main()
+    needs { std.sys.Stdio }
+    fails { std.sys.IoError, std.Malformed }
+{
+    let raw = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(raw) {
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let out = run(pair.before, pair.after) catch { _ => "!" }
+        std.sys.Stdio.write_out(out)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

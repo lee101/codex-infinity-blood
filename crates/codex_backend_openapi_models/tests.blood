@@ -1,0 +1,10 @@
+namespace codex_backend_openapi_models
+
+test "openapi model defaults initialize empty zeroed structures" {
+    let u = ActiveUsersSummary.default()
+    assert u.f_total_users == 0
+    let c = ClientActiveUsersCount.default()
+    assert c.f_client_id.is_empty()
+    let r = AdditionalRateLimitDetails.default()
+    let _ = r
+}

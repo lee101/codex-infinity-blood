@@ -1,0 +1,379 @@
+namespace consumer
+
+@derive(std.Json)
+priv struct HostPortInput {
+    pub value: str
+    pub default_port: u16
+}
+
+@derive(std.Json)
+priv struct StaticParseInput {
+    pub strict: bool
+    pub raw: str
+}
+
+@derive(std.Json)
+priv struct StaticParseOut {
+    pub enabled: bool
+    pub mode: codex_network_proxy.NetworkMode
+    pub mitm: bool
+    pub enable_socks5: bool
+    pub allow_local_binding: Option<bool>
+    pub allowed_domains: Option<Vec<str>>
+    pub denied_domains: Option<Vec<str>>
+    pub allow_unix_sockets: Vec<str>
+    pub constraints: codex_network_proxy.NetworkProxyConstraints
+}
+
+@derive(std.Json)
+priv struct ValidateConstraintsInput {
+    pub config: codex_network_proxy.NetworkProxyConfig
+    pub constraints: codex_network_proxy.NetworkProxyConstraints
+}
+
+@derive(std.Json)
+priv struct ValidOut {
+    pub valid: bool
+}
+
+@derive(std.Json)
+priv struct EnvPolicyInput {
+    pub base: codex_network_proxy.NetworkProxyConfig
+    pub policy: codex_network_policy_types.EnvironmentNetworkPolicy
+    pub managed_allowed_domains_only: bool
+}
+
+@derive(std.Json)
+priv struct EnvPolicyOut {
+    pub enabled: bool
+    pub allowed_domains: Option<Vec<str>>
+    pub denied_domains: Option<Vec<str>>
+    pub allow_unix_sockets: Vec<str>
+    pub extracted: codex_network_policy_types.EnvironmentNetworkPolicy
+}
+
+@derive(std.Json)
+priv struct ValidateProviderInput {
+    pub id: str
+    pub config: codex_network_policy_types.CredentialProviderConfig
+}
+
+@derive(std.Json)
+priv struct FrameOut {
+    pub len: u64
+    pub hex: str
+}
+
+@derive(std.Json)
+priv struct TxValidOut {
+    pub valid: bool
+    pub method: str
+    pub body_bytes: u64
+}
+
+@derive(std.Json)
+priv struct HostBlockedInput {
+    pub config: codex_network_proxy.NetworkProxyConfig
+    pub constraints: codex_network_proxy.NetworkProxyConstraints
+    pub host: str
+    pub port: u16
+}
+
+@derive(std.Json)
+priv struct BrokerKeysInput {
+    pub kind: str
+    pub env: Map<str, str>
+}
+
+@derive(std.Json)
+priv struct BrokerKeysOut {
+    pub dummy: Vec<str>
+    pub marker: Vec<str>
+    pub value: Vec<str>
+}
+
+@derive(std.Json)
+priv struct ProviderKeyInput {
+    pub kind: str
+    pub key: str
+}
+
+@derive(std.Json)
+priv struct ProxyEnvInput {
+    pub kind: str
+    pub env: Map<str, str>
+    pub key: str
+    pub value: str
+}
+
+@derive(std.Json)
+priv struct ProxyEnvOut {
+    pub has_urls: bool
+    pub url_val: Option<str>
+    pub managed: bool
+    pub remaining: Vec<Vec<str>>
+}
+
+@derive(std.Json)
+priv struct ShellStartupInput {
+    pub kind: str
+    pub argv: Vec<str>
+    pub arg0: Option<str>
+    pub snap_name: Option<str>
+    pub snap_path: Option<str>
+    pub env: Map<str, str>
+}
+
+@derive(std.Json)
+priv struct ShellStartupOut {
+    pub supports: bool
+    pub mode: str
+}
+
+priv fn hex_bytes(bytes: [u8]) -> str {
+    let digits_vec = std.bytes.of_str("0123456789abcdef")
+    let digits = digits_vec.view_of()
+    let out = Vec.with_capacity<u8>(bytes.len * 2)
+    for b in bytes {
+        out.push(digits[(b >> 4).to_u64()])
+        out.push(digits[(b & 0x0f).to_u64()])
+    }
+    std.text.from_utf8_slice(out.view_of()) catch { _ => "" }
+}
+
+priv fn sort_strs(xs: Vec<str>) -> Vec<str> {
+    let out = xs.clone()
+    out.sort_by(|a, b| a.cmp(b))
+    move out
+}
+
+priv fn decision_debug(d: codex_network_proxy.HostBlockDecision) -> str {
+    match d {
+        .Allowed => "Allowed",
+        .Blocked(.Denied) => "Blocked(Denied)",
+        .Blocked(.NotAllowed) => "Blocked(NotAllowed)",
+        .Blocked(.NotAllowedLocal) => "Blocked(NotAllowedLocal)",
+    }
+}
+
+priv fn run(op: str, data: str) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Random, std.sys.Stdio }
+{
+    match op {
+        "normalize_host" => {
+            let host = std.json.decode<str>(data) catch { _ => return "!" }
+            std.json.encode(codex_network_proxy.normalize_host(host))
+        },
+        "is_non_public_ip" => {
+            let raw = std.json.decode<str>(data) catch { _ => return "!" }
+            let .Some(ip) = codex_network_proxy.IpAddr.parse(raw) else { return "!" }
+            std.json.encode(codex_network_proxy.is_non_public_ip(ip))
+        },
+        "canonical_allow_pattern" => {
+            let pat = std.json.decode<str>(data) catch { _ => return "!" }
+            let canon = codex_network_proxy.canonical_allow_pattern(pat) catch { _ => return "!" }
+            std.json.encode(canon)
+        },
+        "canonical_deny_pattern" => {
+            let pat = std.json.decode<str>(data) catch { _ => return "!" }
+            let canon = codex_network_proxy.canonical_deny_pattern(pat) catch { _ => return "!" }
+            std.json.encode(canon)
+        },
+        "canonical_review_pattern" => {
+            let pat = std.json.decode<str>(data) catch { _ => return "!" }
+            let canon = codex_network_proxy.canonical_review_pattern(pat) catch { _ => return "!" }
+            std.json.encode(canon)
+        },
+        "host_and_port_from_network_addr" => {
+            let inp = std.json.decode<HostPortInput>(data) catch { _ => return "!" }
+            std.json.encode(codex_network_proxy.host_and_port_from_network_addr(inp.value, inp.default_port))
+        },
+        "managed_proxy_ports" => {
+            let cfg = std.json.decode<codex_network_proxy.NetworkProxyConfig>(data) catch { _ => return "!" }
+            let ports = codex_network_proxy.managed_proxy_ports(cfg) catch { _ => return "!" }
+            std.json.encode(ports)
+        },
+        "static_config_parse" => {
+            let inp = std.json.decode<StaticParseInput>(data) catch { _ => return "!" }
+            let raw_bytes = std.bytes.of_str(inp.raw)
+            let parsed = if inp.strict {
+                codex_network_proxy.StaticNetworkProxyConfig.from_slice_strict(raw_bytes.view_of()) catch { _ => return "!" }
+            } else {
+                codex_network_proxy.StaticNetworkProxyConfig.from_slice(raw_bytes.view_of()) catch { _ => return "!" }
+            }
+            std.json.encode(StaticParseOut {
+                enabled: parsed.network.enabled,
+                mode: parsed.network.mode,
+                mitm: parsed.network.mitm,
+                enable_socks5: parsed.network.enable_socks5,
+                allow_local_binding: parsed.network.allow_local_binding,
+                allowed_domains: parsed.network.allowed_domains(),
+                denied_domains: parsed.network.denied_domains(),
+                allow_unix_sockets: parsed.network.allow_unix_sockets(),
+                constraints: parsed.constraints,
+            })
+        },
+        "validate_policy_constraints" => {
+            let inp = std.json.decode<ValidateConstraintsInput>(data) catch { _ => return "!" }
+            codex_network_proxy.validate_policy_against_constraints(inp.config, inp.constraints) catch { _ => return "!" }
+            std.json.encode(ValidOut { valid: true })
+        },
+        "environment_policy_roundtrip" => {
+            let inp = std.json.decode<EnvPolicyInput>(data) catch { _ => return "!" }
+            let merged = inp.base.clone()
+            codex_network_proxy.apply_environment_policy(inp.policy, mut merged)
+            let extracted = codex_network_proxy.environment_policy_from_config(
+                merged,
+                inp.managed_allowed_domains_only,
+            )
+            std.json.encode(EnvPolicyOut {
+                enabled: merged.enabled,
+                allowed_domains: merged.allowed_domains(),
+                denied_domains: merged.denied_domains(),
+                allow_unix_sockets: merged.allow_unix_sockets(),
+                extracted,
+            })
+        },
+        "validate_credential_provider" => {
+            let inp = std.json.decode<ValidateProviderInput>(data) catch { _ => return "!" }
+            codex_network_proxy.validate_credential_provider(inp.id, inp.config) catch { _ => return "!" }
+            std.json.encode(ValidOut { valid: true })
+        },
+        "write_attribution_frame" => {
+            let token = std.json.decode<str>(data) catch { _ => return "!" }
+            let buf = codex_network_proxy.write_attribution_frame(token) catch { _ => return "!" }
+            std.json.encode(FrameOut { len: buf.len(), hex: hex_bytes(buf.view_of()) })
+        },
+        "http_transaction_valid" => {
+            let tx = std.json.decode<codex_network_proxy.HttpTransaction>(data) catch { _ => return "!" }
+            if !tx.is_valid() {
+                return "!"
+            }
+            std.json.encode(TxValidOut {
+                valid: true,
+                method: tx.method,
+                body_bytes: tx.body_bytes,
+            })
+        },
+        "remote_config_from_effective" => {
+            let cfg = std.json.decode<codex_network_proxy.NetworkProxyConfig>(data) catch { _ => return "!" }
+            let remote = codex_network_proxy.RemoteNetworkProxyConfig.from_effective_config(cfg) catch { _ => return "!" }
+            let encoded = std.json.encode(remote)
+            let roundtrip = std.json.decode<codex_network_proxy.RemoteNetworkProxyConfig>(encoded) catch { _ => return "!" }
+            std.json.encode(roundtrip)
+        },
+        "host_blocked" => {
+            let inp = std.json.decode<HostBlockedInput>(data) catch { _ => return "!" }
+            let cs = codex_network_proxy.ConfigState.new(
+                inp.config,
+                inp.constraints,
+                codex_utils_path_uri.Platform.Linux,
+            ) catch { _ => return "!" }
+            let state = codex_network_proxy.NetworkProxyState.from_static_config(
+                cs,
+                codex_network_proxy.NetworkProxyAuditMetadata.default(),
+                .DefaultFalse,
+            )
+            let decision = state.host_blocked_offline(inp.host, .None)
+            std.json.encode(decision_debug(decision))
+        },
+        "env_and_shell_helpers" => {
+            let val = std.json.decode<std.json.Value>(data) catch { _ => return "!" }
+            let kind = match val {
+                .Object { keys, values } => {
+                    let found = ""
+                    for i in 0u64..keys.len() {
+                        if keys[i] == "kind" {
+                            if values[i] is .Str(s) {
+                                found = s.clone()
+                            }
+                        }
+                    }
+                    move found
+                },
+                _ => return "!",
+            }
+            match kind {
+                "broker_keys" => {
+                    let inp = std.json.decode<BrokerKeysInput>(data) catch { _ => return "!" }
+                    let dummy = sort_strs(codex_network_proxy.brokered_credential_dummy_env_keys(inp.env))
+                    let marker = sort_strs(codex_network_proxy.brokered_credential_marker_env_keys(inp.env))
+                    let value = sort_strs(codex_network_proxy.brokered_credential_value_env_keys(inp.env))
+                    std.json.encode(BrokerKeysOut { dummy, marker, value })
+                },
+                "is_provider_key" => {
+                    let inp = std.json.decode<ProviderKeyInput>(data) catch { _ => return "!" }
+                    std.json.encode(codex_network_proxy.is_credential_broker_provider_env_key(inp.key))
+                },
+                "proxy_env" => {
+                    let inp = std.json.decode<ProxyEnvInput>(data) catch { _ => return "!" }
+                    let env = inp.env.clone()
+                    let has_urls = codex_network_proxy.has_proxy_url_env_vars(env)
+                    let url_val = codex_network_proxy.proxy_url_env_value(env, inp.key)
+                    let managed = codex_network_proxy.is_managed_proxy_env_var(inp.key, inp.value)
+                    codex_network_proxy.strip_managed_proxy_env(mut env)
+                    let keys = Vec.new<str>()
+                    for k in env.keys() {
+                        keys.push(k.clone())
+                    }
+                    let sorted_keys = sort_strs(keys)
+                    let pairs = Vec.new<Vec<str>>()
+                    for k in sorted_keys {
+                        if env.lookup(k) is .Some(v) {
+                            pairs.push([k.clone(), v.clone()])
+                        }
+                    }
+                    std.json.encode(ProxyEnvOut {
+                        has_urls,
+                        url_val,
+                        managed,
+                        remaining: move pairs,
+                    })
+                },
+                "shell_startup" => {
+                    let inp = std.json.decode<ShellStartupInput>(data) catch { _ => return "!" }
+                    let supports = match (inp.snap_name, inp.snap_path) {
+                        (.Some(n), .Some(p)) => codex_network_proxy.ShellStartupCredentials.supports_snapshot(
+                            inp.argv.view_of(),
+                            inp.arg0,
+                            n,
+                            p,
+                        ),
+                        _ => false,
+                    }
+                    let snap: Option<(str, str)> = match (inp.snap_name, inp.snap_path) {
+                        (.Some(n), .Some(p)) => .Some((n, p)),
+                        _ => .None,
+                    }
+                    let mode = codex_network_proxy.ShellStartupCredentials.for_command(
+                        inp.argv.view_of(),
+                        inp.arg0,
+                        snap,
+                        inp.env,
+                    )
+                    let mode_str = match mode {
+                        .ProtectedSnapshot => "ProtectedSnapshot",
+                        .MaskedCommand => "MaskedCommand",
+                        .UnmaskedCommand => "UnmaskedCommand",
+                    }
+                    std.json.encode(ShellStartupOut { supports, mode: mode_str })
+                },
+                _ => "!",
+            }
+        },
+        _ => "!",
+    }
+}
+
+pub fn main()
+    needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env, std.sys.Fs, std.sys.Net }
+    fails { std.sys.IoError, std.Malformed }
+{
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let out = run(pair.before, pair.after)
+        std.sys.Stdio.write_out(out)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

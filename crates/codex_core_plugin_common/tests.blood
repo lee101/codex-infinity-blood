@@ -1,0 +1,11 @@
+namespace codex_core_plugin_common
+
+test "plugin identity helpers and segment validation work accurately" {
+    let loc = local("my-plugin")
+    assert loc.as_str() == "my-plugin"
+    let rem = remote("org/tool")
+    assert rem.as_str() == "org/tool"
+    assert validate_plugin_segment("valid-name_1", "plugin") is .Ok(_)
+    assert validate_plugin_segment("", "plugin") is .Err(_)
+    assert validate_plugin_version_segment("1.2.3") is .Ok(_)
+}

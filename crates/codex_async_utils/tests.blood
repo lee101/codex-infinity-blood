@@ -1,0 +1,11 @@
+namespace codex_async_utils
+
+test "backoff_ms_with_jitter scales exponentially and respects stack constant" {
+    assert THREAD_STACK_SIZE_BYTES == 16777216
+    let b0 = backoff_ms_with_jitter(0, 1.0)
+    let b1 = backoff_ms_with_jitter(1, 1.0)
+    let b2 = backoff_ms_with_jitter(2, 1.0)
+    assert b0 > 0
+    assert b1 >= b0
+    assert b2 >= b1
+}

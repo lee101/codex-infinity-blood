@@ -26,6 +26,16 @@ fn run(op: &str, data: &str) -> serde_json::Result<Value> {
                 Err(err) => json!(["err", err.placeholder(), err.to_string()]),
             }
         }
+        "decode_strict" => {
+            let url: String = serde_json::from_str(data)?;
+            let (mime, bytes) = decode_audio(&url).map_err(|e| {
+                serde_json::Error::io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    e.to_string(),
+                ))
+            })?;
+            json!([mime, bytes.len()])
+        }
         "prepare_inline" => {
             let mut url: String = serde_json::from_str(data)?;
             match prepare_inline_audio(&mut url) {

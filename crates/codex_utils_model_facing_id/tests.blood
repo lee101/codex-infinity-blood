@@ -1,0 +1,7 @@
+namespace codex_utils_model_facing_id
+
+test "ModelFacingIdGeneratorState initializes with version and salt" {
+    let st = ModelFacingIdGeneratorState.new(1, 42, "salt", 0)
+    let _ = st
+    assert true
+}

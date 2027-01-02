@@ -16,6 +16,18 @@ priv layer TestEnv(vars:Map<str, str>): std.sys.Env {
     fn hostname() -> str fails { std.sys.IoError } { "test" }
 }
 
+priv layer StaticProvider(keys:AwsAccessKeys): AwsCredentialsProvider {
+    fn credentials() -> AwsAccessKeys fails { std.sys.IoError } {
+        keys.clone()
+    }
+}
+
+priv layer FailingProvider(err:std.sys.IoError): AwsCredentialsProvider {
+    fn credentials() -> AwsAccessKeys fails { std.sys.IoError } {
+        fail err.clone()
+    }
+}
+
 test "sigv4 request signing produces deterministic authorization and x-amz-date headers" {
     let creds = AwsAccessKeys {
         access_key_id:"AKIAIOSFODNN7EXAMPLE",
@@ -62,6 +74,219 @@ test "profile discovery sorts selected profile first and parses regions" {
             assert profiles[0] == AwsProfile { name:"dev", r#region:.Some("eu-west-1") }
             assert profiles[1] == AwsProfile { name:"default", r#region:.Some("us-west-2") }
             assert profiles[2] == AwsProfile { name:"zeta", r#region:.None }
+        }
+    }
+}
+
+test "canonical query sorting handles duplicate keys, empty values, and percent-encoding in O(n log n)" {
+    let q = canonical_query_string("z=9&a=2&a=1&flag&m=hello%20world&b=3")
+    assert q == "a=1&a=2&b=3&flag=&m=hello%20world&z=9"
+    assert hex_lower([0x0au8, 0xffu8, 0x00u8]) == "0aff00"
+    assert collapse_header_value("  hello   \t  world  ") == "hello world"
+    assert ascii_lower("X-Amz-Date") == "x-amz-date"
+}
+
+test "sigv4 rejects invalid service, region, method, URL, and header names/values" {
+    let creds = AwsAccessKeys { access_key_id:"AK", secret_access_key:"SK" }
+    let ok_req = AwsRequestToSign { method:"GET", url:"https://bedrock.us-east-1.amazonaws.com/v1" }
+    assert (try sign_request_at(creds, "us-east-1", "   ", ok_req, 1700000000i64)) is .Err(.EmptyService)
+    assert (try sign_request_at(creds, "", "bedrock", ok_req, 1700000000i64)) is .Err(.MissingRegion)
+    let bad_method = AwsRequestToSign { method:"BAD METHOD", url:"https://bedrock.us-east-1.amazonaws.com/v1" }
+    assert (try sign_request_at(creds, "us-east-1", "bedrock", bad_method, 1700000000i64)) is .Err(.BuildHttpRequest { .. })
+    let bad_url = AwsRequestToSign { method:"GET", url:"not a url" }
+    assert (try sign_request_at(creds, "us-east-1", "bedrock", bad_url, 1700000000i64)) is .Err(.InvalidUrl { .. })
+    let bad_hdr_name = AwsRequestToSign { method:"GET", url:"https://bedrock.us-east-1.amazonaws.com/v1", headers:[("bad name", "v")] }
+    assert (try sign_request_at(creds, "us-east-1", "bedrock", bad_hdr_name, 1700000000i64)) is .Err(.BuildHttpRequest { .. })
+    let bad_hdr_val = AwsRequestToSign { method:"GET", url:"https://bedrock.us-east-1.amazonaws.com/v1", headers:[("x-test", "a\nb")] }
+    assert (try sign_request_at(creds, "us-east-1", "bedrock", bad_hdr_val, 1700000000i64)) is .Err(.InvalidHeaderValue { .. })
+}
+
+test "load_with_credentials_provider resolves injected credentials and signs requests" {
+    let env_map = Map.new<str, str>()
+    let factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+    defer codex_http_client.factory.HttpClientFactory.close(move factory)
+    let keys = AwsAccessKeys {
+        access_key_id:"AKIAPROVIDED",
+        secret_access_key:"secret-provided",
+        session_token:.Some("tok-provided"),
+    }
+    provide { TestEnv(env_map), std.sys.MemFs, StaticProvider(keys) } {
+        let cfg = AwsAuthConfig { profile:.None, r#region:.Some("us-east-1"), service:"bedrock" }
+        let ctx = AwsAuthContext.load_with_credentials_provider(cfg, factory)?
+        defer AwsAuthContext.close(move ctx)
+        assert ctx.r#region() == "us-east-1" && ctx.service() == "bedrock"
+        let req = AwsRequestToSign { method:"POST", url:"https://bedrock-runtime.us-east-1.amazonaws.com/v1/responses" }
+        let signed = ctx.sign_at(req, 1700000000i64)?
+        let found_auth = false
+        for h in signed.headers {
+            if h.0 == "authorization" && h.1.contains("Credential=AKIAPROVIDED/") { found_auth = true }
+        }
+        assert found_auth
+        let signed2 = ctx.sign_with_provider_at(req, 1700000000i64)?
+        assert signed2.headers.len() == signed.headers.len()
+    }
+}
+
+test "credentials_provider_error and is_retryable classify provider IO errors accurately" {
+    let env_map = Map.new<str, str>()
+    let factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+    defer codex_http_client.factory.HttpClientFactory.close(move factory)
+    let cfg = AwsAuthConfig { profile:.None, r#region:.Some("us-east-1"), service:"bedrock" }
+    provide { TestEnv(env_map), std.sys.MemFs } {
+        // Non-retryable kinds: Invalid, NotFound, Denied
+        provide { FailingProvider(std.sys.io(.Denied, "export denied")) } {
+            match try AwsAuthContext.load_with_credentials_provider(cfg, factory) {
+                .Ok(ctx) => { AwsAuthContext.close(move ctx); assert false },
+                .Err(err) => {
+                    assert !err.is_retryable()
+                    let .Some(io_err) = err.credentials_provider_error() else { assert false; return }
+                    assert io_err.kind == .Denied && io_err.path == "export denied"
+                },
+            }
+        }
+        provide { FailingProvider(std.sys.io(.NotFound, "missing helper")) } {
+            match try AwsAuthContext.load_with_credentials_provider(cfg, factory) {
+                .Ok(ctx) => { AwsAuthContext.close(move ctx); assert false },
+                .Err(err) => {
+                    assert !err.is_retryable()
+                    assert err.credentials_provider_error() is .Some(_)
+                },
+            }
+        }
+        // Retryable kind: TimedOut
+        provide { FailingProvider(std.sys.io(.TimedOut, "timeout")) } {
+            match try AwsAuthContext.load_with_credentials_provider(cfg, factory) {
+                .Ok(ctx) => { AwsAuthContext.close(move ctx); assert false },
+                .Err(err) => {
+                    assert err.is_retryable()
+                    let .Some(io_err) = err.credentials_provider_error() else { assert false; return }
+                    assert io_err.kind == .TimedOut
+                },
+            }
+        }
+    }
+    assert !AwsAuthError.EmptyService.is_retryable()
+    assert AwsAuthError.EmptyService.credentials_provider_error() is .None
+}
+
+test "load_with_provider_callback invokes closure and propagates errors" {
+    let env_map = Map.new<str, str>()
+    let factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+    defer codex_http_client.factory.HttpClientFactory.close(move factory)
+    let cfg = AwsAuthConfig { profile:.None, r#region:.Some("us-west-2"), service:"bedrock" }
+    provide { TestEnv(env_map), std.sys.MemFs } {
+        let ctx = AwsAuthContext.load_with_provider_callback(
+            cfg,
+            || -> Result<AwsAccessKeys, std.sys.IoError> {
+                .Ok(AwsAccessKeys { access_key_id:"AKCB", secret_access_key:"SKCB" })
+            },
+            factory,
+        )?
+        defer AwsAuthContext.close(move ctx)
+        let req = AwsRequestToSign { method:"GET", url:"https://bedrock.us-west-2.amazonaws.com/v1" }
+        let signed = ctx.sign_at(req, 1700000000i64)?
+        let has_cb = false
+        for h in signed.headers {
+            if h.0 == "authorization" && h.1.contains("Credential=AKCB/") { has_cb = true }
+        }
+        assert has_cb
+    }
+}
+
+test "credential transport config disables redirects and request logging on Auth route" {
+    let factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+    defer codex_http_client.factory.HttpClientFactory.close(move factory)
+    let cfg = build_credential_transport_config(factory, .Some(5000000000u64), .Some(10000000000u64))
+    defer AwsCredentialTransportConfig.close(move cfg)
+    assert cfg.route_class == .Auth
+    assert !cfg.follow_redirects
+    assert !cfg.request_logging
+    assert cfg.connect_timeout_ns == .Some(5000000000u64)
+    assert cfg.read_timeout_ns == .Some(10000000000u64)
+}
+
+test "validate_aws_profile checks static, role_arn, sso_session, credential_process, and network policy" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs } {
+        let dir = std.testing.TempDir.new()?
+        defer std.testing.TempDir.close(move dir) catch { _ => {} }
+        let cfg = std.path.join(dir.path(), "config")
+        let creds = std.path.join(dir.path(), "credentials")
+        let cfg_text = "[sso-session corp]\nsso_start_url = https://corp.awsapps.com/start\n[profile static_ok]\nregion = us-east-1\n[profile role_ok]\nrole_arn = arn:aws:iam::123456789012:role/Dev\nsource_profile = static_ok\n[profile role_cycle_a]\nrole_arn = arn:aws:iam::123456789012:role/A\nsource_profile = role_cycle_b\n[profile role_cycle_b]\nrole_arn = arn:aws:iam::123456789012:role/B\nsource_profile = role_cycle_a\n[profile sso_ok]\nsso_session = corp\nsso_account_id = 123456789012\nsso_role_name = Admin\n[profile proc_ok]\ncredential_process = /usr/bin/my-cred-helper\n[profile empty_prof]\nregion = us-east-1\n"
+        let creds_text = "[static_ok]\naws_access_key_id = AK1\naws_secret_access_key = SK1\n"
+        std.sys.Fs.write(cfg, std.bytes.of_str(cfg_text))?
+        std.sys.Fs.write(creds, std.bytes.of_str(creds_text))?
+        let env_map = Map.new<str, str>()
+        env_map.insert("AWS_CONFIG_FILE", cfg)
+        env_map.insert("AWS_SHARED_CREDENTIALS_FILE", creds)
+
+        let open_factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+        defer codex_http_client.factory.HttpClientFactory.close(move open_factory)
+
+        // Restricted network policy blocking all hosts
+        let ctrl = codex_http_client.network_policy.NetworkPolicyController.new()
+        defer codex_http_client.network_policy.NetworkPolicyController.close(move ctrl)
+        let pol = ctrl.policy()
+        let _ = ctrl.publish(pol.revision(), .Restricted { allowed_hosts:[] })
+        let restricted_factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+            .with_network_policy(pol)
+        defer codex_http_client.factory.HttpClientFactory.close(move restricted_factory)
+        defer codex_http_client.network_policy.NetworkPolicy.close(move pol)
+
+        provide { TestEnv(env_map) } {
+            validate_aws_profile("static_ok", "us-east-1", open_factory)?
+            validate_aws_profile("role_ok", "us-east-1", open_factory)?
+            validate_aws_profile("sso_ok", "us-east-1", open_factory)?
+            validate_aws_profile("proc_ok", "us-east-1", open_factory)?
+
+            // Negative validation cases
+            assert (try validate_aws_profile("", "us-east-1", open_factory)) is .Err(.MissingProfile)
+            assert (try validate_aws_profile("static_ok", "", open_factory)) is .Err(.MissingRegion)
+            assert (try validate_aws_profile("missing", "us-east-1", open_factory)) is .Err(.Credentials { .. })
+            assert (try validate_aws_profile("empty_prof", "us-east-1", open_factory)) is .Err(.Credentials { .. })
+            assert (try validate_aws_profile("role_cycle_a", "us-east-1", open_factory)) is .Err(.Credentials { .. })
+
+            // Network policy denies STS, SSO, and credential_process, while static keys stay local
+            validate_aws_profile("static_ok", "us-east-1", restricted_factory)?
+            assert (try validate_aws_profile("role_ok", "us-east-1", restricted_factory)) is .Err(.Policy(_))
+            assert (try validate_aws_profile("sso_ok", "us-east-1", restricted_factory)) is .Err(.Policy(_))
+            assert (try validate_aws_profile("proc_ok", "us-east-1", restricted_factory)) is .Err(.Policy(_))
+        }
+    }
+}
+
+test "network policy enforces destination allowlist during sign_at" {
+    let ctrl = codex_http_client.network_policy.NetworkPolicyController.new()
+    defer codex_http_client.network_policy.NetworkPolicyController.close(move ctrl)
+    let pol = ctrl.policy()
+    let _ = ctrl.publish(pol.revision(), .Restricted { allowed_hosts:["bedrock-runtime.us-east-1.amazonaws.com"] })
+    let factory = codex_http_client.factory.HttpClientFactory.new(.ReqwestDefault)
+        .with_network_policy(pol)
+    defer codex_http_client.factory.HttpClientFactory.close(move factory)
+    defer codex_http_client.network_policy.NetworkPolicy.close(move pol)
+
+    let env_map = Map.new<str, str>()
+    provide { TestEnv(env_map), std.sys.MemFs } {
+        let cfg = AwsAuthConfig { profile:.None, r#region:.Some("us-east-1"), service:"bedrock" }
+        let keys = AwsAccessKeys { access_key_id:"AK", secret_access_key:"SK" }
+        let ctx = AwsAuthContext.load_with_access_keys(cfg, keys, factory)?
+        defer AwsAuthContext.close(move ctx)
+        let ok_req = AwsRequestToSign { method:"POST", url:"https://bedrock-runtime.us-east-1.amazonaws.com/v1" }
+        let _ = ctx.sign_at(ok_req, 1700000000i64)?
+        let denied_req = AwsRequestToSign { method:"POST", url:"https://evil.example.com/v1" }
+        assert (try ctx.sign_at(denied_req, 1700000000i64)) is .Err(.Policy(_))
+    }
+}
+
+test "malformed INI section header fails with ProfileLoad" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs } {
+        let dir = std.testing.TempDir.new()?
+        defer std.testing.TempDir.close(move dir) catch { _ => {} }
+        let cfg = std.path.join(dir.path(), "config")
+        std.sys.Fs.write(cfg, std.bytes.of_str("[profile unclosed\nregion = us-east-1\n"))?
+        let env_map = Map.new<str, str>()
+        env_map.insert("AWS_CONFIG_FILE", cfg)
+        provide { TestEnv(env_map) } {
+            assert (try discover_aws_profiles()) is .Err(.ProfileLoad { .. })
         }
     }
 }

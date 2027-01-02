@@ -1,0 +1,18 @@
+namespace codex_utils_cached_str
+
+test "StringPool interns long strings, shares storage, and releases cleanly" {
+    let pool = StringPool.new()
+    defer StringPool.close(move pool)
+    let empty = CodexCachedStr.default()
+    assert empty.is_inline()
+    assert empty.as_str { s => s == "" }
+    CodexCachedStr.close(move empty)
+    let a = CodexCachedStr.from_str(pool, "interned-blood-string")
+    let b = CodexCachedStr.from_str(pool, "interned-blood-string")
+    assert !a.is_inline()
+    assert a.shares_storage(b)
+    assert pool.len() == 1
+    CodexCachedStr.close(move b)
+    CodexCachedStr.close(move a)
+    assert pool.len() == 0
+}

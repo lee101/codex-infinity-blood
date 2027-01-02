@@ -1,0 +1,12 @@
+namespace codex_attachment_store
+
+test "attachment metadata defaults and error kinds round-trip" {
+    let meta = AttachmentMetadata.default()
+    assert meta.file_name is .None
+    let img = ImageMetadata.default()
+    assert img.width is .None && img.height is .None
+    let aud = AudioMetadata.default()
+    assert aud.duration_ms is .None
+    let err = AttachmentStoreError.new(.InvalidAttachment, "bad")
+    assert err.kind() is .InvalidAttachment
+}
