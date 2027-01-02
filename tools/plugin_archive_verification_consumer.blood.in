@@ -1,0 +1,297 @@
+namespace consumer
+
+@derive(std.Json)
+priv struct VerifyInput {
+    download: std.json.Value
+    archive_base64: str
+    scope: str
+    @std.Json(default) headers: Vec<Vec<str>>
+    @std.Json(default) status: u64
+    @std.Json(default) redirect_to: Option<str>
+    @std.Json(default) keys_body: str
+}
+
+@derive(std.Json)
+priv struct TelemetryInput {
+    kind: str
+    @std.Json(default) verification: Option<str>
+    @std.Json(default) scope: Option<str>
+    @std.Json(default) reason: Option<str>
+    @std.Json(default) release_id: Option<str>
+    @std.Json(default) failure: Option<str>
+    @std.Json(default) requested: Option<str>
+    @std.Json(default) catalog: Option<str>
+}
+
+@derive(std.Json)
+priv struct DecodeOut {
+    pub bundle_download_url: Option<str>
+    pub bundle_size_bytes: Option<u64>
+    pub bundle_download_error: Option<str>
+    pub release_id: Option<codex_plugin_archive_verification.PluginReleaseId>
+    pub persisted: std.json.Value
+    pub redacts_url: bool
+}
+
+@derive(std.Json)
+priv struct VerifyOkOut {
+    pub ok: bool
+    pub outcome: str
+    pub bytes_match: bool
+}
+
+@derive(std.Json)
+priv struct VerifyErrOut {
+    pub ok: bool
+    pub failure: str
+    pub message: str
+}
+
+@derive(std.Json)
+priv struct ArchiveFailedOut {
+    pub error_type: str
+    pub reason: Option<str>
+    pub telemetry: codex_plugin_archive_verification.PluginInstallTelemetry
+}
+
+@derive(std.Json)
+priv struct RemoteIdOut {
+    pub id: str
+}
+
+@derive(std.Json)
+priv struct FailureRow {
+    pub code: str
+    pub msg: str
+}
+
+@derive(std.Json)
+priv struct LabelsOut {
+    pub failures: Vec<FailureRow>
+    pub bundle_errors: Vec<str>
+    pub verifications: Vec<str>
+}
+
+priv fn parse_bundle_err(s: str) -> codex_plugin_archive_verification.BundleDownloadError {
+    codex_plugin_archive_verification.BundleDownloadError.from_str(s) ?? .UrlUnavailable
+}
+
+priv fn parse_failure(s: str) -> codex_plugin_archive_verification.ArchiveVerificationFailure {
+    match s {
+        "malformed_metadata" => .MalformedMetadata,
+        "unsupported_archive_algorithm" => .UnsupportedArchiveAlgorithm,
+        "digest_mismatch" => .DigestMismatch,
+        "digest_computation_failed" => .DigestComputationFailed,
+        "authentication_required" => .AuthenticationRequired,
+        "signing_keys_unavailable" => .SigningKeysUnavailable,
+        "invalid_signing_keys_response" => .InvalidSigningKeysResponse,
+        "unknown_signing_key" => .UnknownSigningKey,
+        "unsupported_key_purpose" => .UnsupportedKeyPurpose,
+        "unsupported_key_algorithm" => .UnsupportedKeyAlgorithm,
+        "invalid_public_key" => .InvalidPublicKey,
+        _ => .SignatureMismatch,
+    }
+}
+
+priv fn handle(op: str, arg: str) -> Result<str, str> needs { std.sys.Clock } {
+    if op == "decode_download" {
+        let dl = std.json.decode<codex_plugin_archive_verification.RemotePluginArchiveDownload>(arg) catch {
+            e => return .Err(std.text.show(e))
+        }
+        let persisted_str = std.json.encode<codex_plugin_archive_verification.RemotePluginArchiveDownload>(dl)
+        let persisted = std.json.decode<std.json.Value>(persisted_str) catch { _ => .Null }
+        let dbg = std.text.show(dl)
+        let redacts_url = match dl.bundle_download_url {
+            .Some(u) => if u.is_empty() { true } else {
+                let f: Option<u64> = try dbg.find(u)
+                f is .None
+            },
+            .None => true,
+        }
+        let err_str: Option<str> = match dl.bundle_download_error {
+            .Some(e) => .Some(e.as_str()),
+            .None => .None,
+        }
+        let out = DecodeOut {
+            bundle_download_url: dl.bundle_download_url.clone(),
+            bundle_size_bytes: dl.bundle_size_bytes,
+            bundle_download_error: move err_str,
+            release_id: dl.release_id(),
+            persisted: move persisted,
+            redacts_url,
+        }
+        return .Ok(std.json.encode<DecodeOut>(out))
+    }
+
+    if op == "verify_live" {
+        let inp = std.json.decode<VerifyInput>(arg) catch {
+            e => return .Err(std.text.show(e))
+        }
+        let dl_json = std.json.encode<std.json.Value>(inp.download)
+        let dl = std.json.decode<codex_plugin_archive_verification.RemotePluginArchiveDownload>(dl_json) catch {
+            e => return .Err(std.text.show(e))
+        }
+        let archive = std.enc.base64_decode_vec_with(
+            std.bytes.of_str(inp.archive_base64).view_of(),
+            .Standard,
+            .Strict,
+        ) catch {
+            _ => return .Err("invalid archive base64")
+        }
+
+        let cache = codex_plugin_archive_verification.SigningKeyCache.default()
+        defer codex_plugin_archive_verification.SigningKeyCache.close(move cache)
+
+        let hdr_pairs = Vec.new<(str, str)>()
+        for h in inp.headers {
+            if h.len() >= 2 {
+                hdr_pairs.push((h[0].clone(), h[1].clone()))
+            }
+        }
+        let status = if inp.status == 0u64 { 200u64 } else { inp.status }
+        let res = dl.verify_with_key_lookup(archive.clone(), inp.scope, .None) { kid =>
+            codex_plugin_archive_verification.signing_key_cache_key_with_fetcher(
+                cache,
+                "http://127.0.0.1:9999",
+                kid,
+                hdr_pairs.view_of(),
+                .None,
+            ) { url =>
+                if inp.redirect_to is .Some(target_body) {
+                    .Ok(codex_plugin_archive_verification.SigningKeyFetchResponse {
+                        status: 200u64,
+                        final_url: "http://127.0.0.1:9998/ps/plugins/signing-keys",
+                        content_length: .None,
+                        body: std.bytes.of_str(target_body),
+                    })
+                } else {
+                    .Ok(codex_plugin_archive_verification.SigningKeyFetchResponse {
+                        status,
+                        final_url: url.clone(),
+                        content_length: .None,
+                        body: std.bytes.of_str(inp.keys_body),
+                    })
+                }
+            }
+        }
+        match move res {
+            .Ok(pair) => {
+                let out = VerifyOkOut {
+                    ok: true,
+                    outcome: pair.1.as_str(),
+                    bytes_match: pair.0 == archive,
+                }
+                return .Ok(std.json.encode<VerifyOkOut>(out))
+            },
+            .Err(f) => {
+                let out = VerifyErrOut {
+                    ok: false,
+                    failure: f.as_str(),
+                    message: f.message(),
+                }
+                return .Ok(std.json.encode<VerifyErrOut>(out))
+            },
+        }
+    }
+
+    if op == "install_telemetry" {
+        let inp = std.json.decode<TelemetryInput>(arg) catch {
+            e => return .Err(std.text.show(e))
+        }
+        let rid: Option<codex_plugin_archive_verification.PluginReleaseId> = match inp.release_id {
+            .Some(s) => if s.is_empty() { .None } else { .Some(codex_plugin_archive_verification.PluginReleaseId.new(s.clone())) },
+            .None => .None,
+        }
+        if inp.kind == "installed" {
+            let v: codex_plugin_archive_verification.PluginArchiveVerification = match inp.verification {
+                .Some(s) => if s == "verified" { .Verified } else { .NotRequired },
+                .None => .NotRequired,
+            }
+            let t = codex_plugin_archive_verification.PluginInstallTelemetry.installed(v)
+                .with_plugin_scope(inp.scope)
+            return .Ok(std.json.encode<codex_plugin_archive_verification.PluginInstallTelemetry>(t))
+        }
+        if inp.kind == "missing_download_url" {
+            let r: Option<codex_plugin_archive_verification.BundleDownloadError> = match inp.reason {
+                .Some(s) => .Some(parse_bundle_err(s)),
+                .None => .None,
+            }
+            let t = codex_plugin_archive_verification.PluginInstallTelemetry.missing_download_url(r, move rid)
+            return .Ok(std.json.encode<codex_plugin_archive_verification.PluginInstallTelemetry>(t))
+        }
+        if inp.kind == "archive_failed" {
+            let f = parse_failure(inp.failure ?? "signature_mismatch")
+            let res = codex_plugin_archive_verification.PluginInstallTelemetry.archive_failed(f, move rid)
+            let out = ArchiveFailedOut {
+                error_type: move res.0,
+                reason: move res.1,
+                telemetry: move res.2,
+            }
+            return .Ok(std.json.encode<ArchiveFailedOut>(out))
+        }
+        if inp.kind == "remote_plugin_id" {
+            let out = RemoteIdOut {
+                id: codex_plugin_archive_verification.PluginInstallTelemetry.remote_plugin_id(
+                    inp.requested ?? "",
+                    inp.catalog,
+                ),
+            }
+            return .Ok(std.json.encode<RemoteIdOut>(out))
+        }
+        return .Err("unknown telemetry kind")
+    }
+
+    if op == "failure_labels" {
+        let all: [codex_plugin_archive_verification.ArchiveVerificationFailure; 12] = [
+            .MalformedMetadata,
+            .UnsupportedArchiveAlgorithm,
+            .DigestMismatch,
+            .DigestComputationFailed,
+            .AuthenticationRequired,
+            .SigningKeysUnavailable,
+            .InvalidSigningKeysResponse,
+            .UnknownSigningKey,
+            .UnsupportedKeyPurpose,
+            .UnsupportedKeyAlgorithm,
+            .InvalidPublicKey,
+            .SignatureMismatch,
+        ]
+        let rows = Vec.with_capacity<FailureRow>(12)
+        for f in all {
+            rows.push(FailureRow { code: f.as_str(), msg: f.message() })
+        }
+        let out = LabelsOut {
+            failures: move rows,
+            bundle_errors: [
+                codex_plugin_archive_verification.BundleDownloadError.UnsignedBlocked.as_str(),
+                codex_plugin_archive_verification.BundleDownloadError.SignatureRejected.as_str(),
+                codex_plugin_archive_verification.BundleDownloadError.InvalidMetadata.as_str(),
+                codex_plugin_archive_verification.BundleDownloadError.UrlUnavailable.as_str(),
+            ],
+            verifications: [
+                codex_plugin_archive_verification.PluginArchiveVerification.Verified.as_str(),
+                codex_plugin_archive_verification.PluginArchiveVerification.NotRequired.as_str(),
+            ],
+        }
+        return .Ok(std.json.encode<LabelsOut>(out))
+    }
+
+    .Err("unknown op ${op}")
+}
+
+pub fn main()
+    needs { std.sys.Clock, std.sys.Stdio }
+    fails { std.sys.IoError, std.Malformed }
+{
+    let raw = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(raw) {
+        if line.is_empty() { continue }
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let out = match handle(pair.before, pair.after) {
+            .Ok(v) => move v,
+            .Err(_) => "!",
+        }
+        std.sys.Stdio.write_out(out)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

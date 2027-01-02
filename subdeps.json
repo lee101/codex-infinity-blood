@@ -189,6 +189,25 @@
     "published": true
   },
   {
+    "namespace": "codex_code_mode",
+    "cargo_package": "codex-code-mode",
+    "repo": "lee101/blood-codex-code-mode",
+    "url": "https://github.com/lee101/blood-codex-code-mode",
+    "path": "crates/codex_code_mode",
+    "binding": false,
+    "deps": [
+      "codex_code_mode_protocol",
+      "codex_http_client",
+      "codex_otel",
+      "codex_protocol"
+    ],
+    "pub_types": 12,
+    "pub_fns": 83,
+    "tests": 13,
+    "loc": 2742,
+    "published": true
+  },
+  {
     "namespace": "codex_code_mode_protocol",
     "cargo_package": "codex-code-mode-protocol",
     "repo": "lee101/blood-codex-code-mode-protocol",
@@ -216,6 +235,33 @@
     "pub_fns": 2,
     "tests": 1,
     "loc": 11,
+    "published": true
+  },
+  {
+    "namespace": "codex_config",
+    "cargo_package": "codex-config",
+    "repo": "lee101/blood-codex-config",
+    "url": "https://github.com/lee101/blood-codex-config",
+    "path": "crates/codex_config",
+    "binding": false,
+    "deps": [
+      "codex_execpolicy_rules",
+      "codex_features",
+      "codex_file_system",
+      "codex_git_utils",
+      "codex_http_client",
+      "codex_model_provider_info",
+      "codex_network_proxy",
+      "codex_protocol",
+      "codex_utils_absolute_path",
+      "codex_utils_path",
+      "codex_utils_path_uri",
+      "codex_utils_redacted_string"
+    ],
+    "pub_types": 283,
+    "pub_fns": 374,
+    "tests": 27,
+    "loc": 14445,
     "published": true
   },
   {
@@ -309,6 +355,28 @@
     "pub_fns": 8,
     "tests": 1,
     "loc": 54,
+    "published": true
+  },
+  {
+    "namespace": "codex_exec_server_protocol",
+    "cargo_package": "codex-exec-server-protocol",
+    "repo": "lee101/blood-codex-exec-server-protocol",
+    "url": "https://github.com/lee101/blood-codex-exec-server-protocol",
+    "path": "crates/codex_exec_server_protocol",
+    "binding": false,
+    "deps": [
+      "codex_file_system",
+      "codex_install_context",
+      "codex_network_proxy",
+      "codex_protocol",
+      "codex_shell_command",
+      "codex_skills",
+      "codex_utils_path_uri"
+    ],
+    "pub_types": 118,
+    "pub_fns": 46,
+    "tests": 14,
+    "loc": 3510,
     "published": true
   },
   {
@@ -790,6 +858,23 @@
     "pub_fns": 28,
     "tests": 6,
     "loc": 512,
+    "published": true
+  },
+  {
+    "namespace": "codex_plugin_archive_verification",
+    "cargo_package": "codex-plugin-archive-verification",
+    "repo": "lee101/blood-codex-plugin-archive-verification",
+    "url": "https://github.com/lee101/blood-codex-plugin-archive-verification",
+    "path": "crates/codex_plugin_archive_verification",
+    "binding": false,
+    "deps": [
+      "codex_http_client",
+      "codex_otel"
+    ],
+    "pub_types": 10,
+    "pub_fns": 31,
+    "tests": 13,
+    "loc": 2149,
     "published": true
   },
   {
@@ -1610,6 +1695,23 @@
     "pub_fns": 3,
     "tests": 4,
     "loc": 45,
+    "published": true
+  },
+  {
+    "namespace": "codex_voice_host",
+    "cargo_package": "codex-voice-host",
+    "repo": "lee101/blood-codex-voice-host",
+    "url": "https://github.com/lee101/blood-codex-voice-host",
+    "path": "crates/codex_voice_host",
+    "binding": false,
+    "deps": [
+      "codex_process_hardening",
+      "codex_realtime_webrtc"
+    ],
+    "pub_types": 31,
+    "pub_fns": 108,
+    "tests": 12,
+    "loc": 2804,
     "published": true
   },
   {

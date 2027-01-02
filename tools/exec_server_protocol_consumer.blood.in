@@ -1,0 +1,260 @@
+namespace consumer
+
+priv fn field_str(v: std.json.Value, key: str) -> str {
+    let f = v.get(key) catch { _ => .Null }
+    match f.as_str() {
+        .Some(s) => s.clone(),
+        .None => "",
+    }
+}
+
+priv fn roundtrip<T: std.Json>(raw: str) -> str {
+    match (try std.json.decode<T>(raw)) {
+        .Ok(val) => "{\"ok\":true,\"value\":${std.json.encode(val)}}",
+        .Err(_) => "{\"ok\":false}",
+    }
+}
+
+priv fn masking_name(m: codex_network_proxy.RemoteCredentialMasking) -> str {
+    match m {
+        .Disabled => "Disabled",
+        .BuiltInOnly => "BuiltInOnly",
+        .WithConfiguredProviders => "WithConfiguredProviders",
+    }
+}
+
+priv fn resolve_wire_sandbox(
+    wire: codex_file_system.WireFileSystemSandboxContext,
+) -> Result<codex_file_system.FileSystemSandboxContext, codex_exec_server_protocol.JSONRPCErrorError> {
+    let .Some(cwd) = wire.cwd() else {
+        return .Err(codex_exec_server_protocol.JSONRPCErrorError {
+            code: -32602,
+            data: .None,
+            message: "missing sandbox cwd",
+        })
+    }
+    .Ok(wire.into_context(cwd))
+}
+
+priv fn handle(op: str, data: std.json.Value) -> str
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio }
+{
+    if op == "rt" {
+        let ty = field_str(data, "type")
+        let raw = field_str(data, "json")
+        if ty == "ProcessId" { return roundtrip<codex_exec_server_protocol.ProcessId>(raw) }
+        if ty == "ByteChunk" { return roundtrip<codex_exec_server_protocol.ByteChunk>(raw) }
+        if ty == "PluginReconcileParams" { return roundtrip<codex_exec_server_protocol.PluginReconcileParams>(raw) }
+        if ty == "PluginReconcileResponse" { return roundtrip<codex_exec_server_protocol.PluginReconcileResponse>(raw) }
+        if ty == "InitializeParams" { return roundtrip<codex_exec_server_protocol.InitializeParams>(raw) }
+        if ty == "InitializeResponse" { return roundtrip<codex_exec_server_protocol.InitializeResponse>(raw) }
+        if ty == "EnvironmentInfo" { return roundtrip<codex_exec_server_protocol.EnvironmentInfo>(raw) }
+        if ty == "EnvironmentCapabilities" { return roundtrip<codex_exec_server_protocol.EnvironmentCapabilities>(raw) }
+        if ty == "EnvironmentStatus" { return roundtrip<codex_exec_server_protocol.EnvironmentStatus>(raw) }
+        if ty == "EnvironmentConfigReadParams" { return roundtrip<codex_exec_server_protocol.EnvironmentConfigReadParams>(raw) }
+        if ty == "EnvironmentConfigReadResponse" { return roundtrip<codex_exec_server_protocol.EnvironmentConfigReadResponse>(raw) }
+        if ty == "NetworkPolicyRequestParams" { return roundtrip<codex_exec_server_protocol.NetworkPolicyRequestParams>(raw) }
+        if ty == "NetworkPolicyRequestResponse" { return roundtrip<codex_exec_server_protocol.NetworkPolicyRequestResponse>(raw) }
+        if ty == "NetworkPolicyDecisionNotification" { return roundtrip<codex_exec_server_protocol.NetworkPolicyDecisionNotification>(raw) }
+        if ty == "DiscoverV2CapabilitiesRequest" { return roundtrip<codex_exec_server_protocol.DiscoverV2CapabilitiesRequest>(raw) }
+        if ty == "DiscoverV2CapabilitiesResponse" { return roundtrip<codex_exec_server_protocol.DiscoverV2CapabilitiesResponse>(raw) }
+        if ty == "ExecParams" { return roundtrip<codex_exec_server_protocol.ExecParams>(raw) }
+        if ty == "ExecResponse" { return roundtrip<codex_exec_server_protocol.ExecResponse>(raw) }
+        if ty == "ProcessStartErrorData" { return roundtrip<codex_exec_server_protocol.ProcessStartErrorData>(raw) }
+        if ty == "ReadParams" { return roundtrip<codex_exec_server_protocol.ReadParams>(raw) }
+        if ty == "ReadResponse" { return roundtrip<codex_exec_server_protocol.ReadResponse>(raw) }
+        if ty == "WriteParams" { return roundtrip<codex_exec_server_protocol.WriteParams>(raw) }
+        if ty == "WriteResponse" { return roundtrip<codex_exec_server_protocol.WriteResponse>(raw) }
+        if ty == "SignalParams" { return roundtrip<codex_exec_server_protocol.SignalParams>(raw) }
+        if ty == "TerminateParams" { return roundtrip<codex_exec_server_protocol.TerminateParams>(raw) }
+        if ty == "TerminateResponse" { return roundtrip<codex_exec_server_protocol.TerminateResponse>(raw) }
+        if ty == "ExecOutputDeltaNotification" { return roundtrip<codex_exec_server_protocol.ExecOutputDeltaNotification>(raw) }
+        if ty == "ExecExitedNotification" { return roundtrip<codex_exec_server_protocol.ExecExitedNotification>(raw) }
+        if ty == "ExecClosedNotification" { return roundtrip<codex_exec_server_protocol.ExecClosedNotification>(raw) }
+        if ty == "FsReadFileParams" { return roundtrip<codex_exec_server_protocol.FsReadFileParams>(raw) }
+        if ty == "FileReadContext" { return roundtrip<codex_exec_server_protocol.FileReadContext>(raw) }
+        if ty == "FsOpenParams" { return roundtrip<codex_exec_server_protocol.FsOpenParams>(raw) }
+        if ty == "FsReadBlockParams" { return roundtrip<codex_exec_server_protocol.FsReadBlockParams>(raw) }
+        if ty == "FsReadBlockResponse" { return roundtrip<codex_exec_server_protocol.FsReadBlockResponse>(raw) }
+        if ty == "FsWriteBlockParams" { return roundtrip<codex_exec_server_protocol.FsWriteBlockParams>(raw) }
+        if ty == "FsCloseParams" { return roundtrip<codex_exec_server_protocol.FsCloseParams>(raw) }
+        if ty == "FsWriteFileParams" { return roundtrip<codex_exec_server_protocol.FsWriteFileParams>(raw) }
+        if ty == "FsCreateDirectoryParams" { return roundtrip<codex_exec_server_protocol.FsCreateDirectoryParams>(raw) }
+        if ty == "FsGetMetadataParams" { return roundtrip<codex_exec_server_protocol.FsGetMetadataParams>(raw) }
+        if ty == "FsGetMetadataResponse" { return roundtrip<codex_exec_server_protocol.FsGetMetadataResponse>(raw) }
+        if ty == "FsGetMetadataBatchParams" { return roundtrip<codex_exec_server_protocol.FsGetMetadataBatchParams>(raw) }
+        if ty == "FsGetMetadataBatchResponse" { return roundtrip<codex_exec_server_protocol.FsGetMetadataBatchResponse>(raw) }
+        if ty == "FsWatchMissingParams" { return roundtrip<codex_exec_server_protocol.FsWatchMissingParams>(raw) }
+        if ty == "FsWatchMissingResponse" { return roundtrip<codex_exec_server_protocol.FsWatchMissingResponse>(raw) }
+        if ty == "FsMissingChangedNotification" { return roundtrip<codex_exec_server_protocol.FsMissingChangedNotification>(raw) }
+        if ty == "FsCanonicalizeParams" { return roundtrip<codex_exec_server_protocol.FsCanonicalizeParams>(raw) }
+        if ty == "FsReadDirectoryParams" { return roundtrip<codex_exec_server_protocol.FsReadDirectoryParams>(raw) }
+        if ty == "FsReadDirectoryResponse" { return roundtrip<codex_exec_server_protocol.FsReadDirectoryResponse>(raw) }
+        if ty == "FsWalkParams" { return roundtrip<codex_exec_server_protocol.FsWalkParams>(raw) }
+        if ty == "FsRemoveParams" { return roundtrip<codex_exec_server_protocol.FsRemoveParams>(raw) }
+        if ty == "FsCopyParams" { return roundtrip<codex_exec_server_protocol.FsCopyParams>(raw) }
+        if ty == "CapabilityRootDiscoverRequest" { return roundtrip<codex_exec_server_protocol.CapabilityRootDiscoverRequest>(raw) }
+        if ty == "CapabilityRootsDiscoverParams" { return roundtrip<codex_exec_server_protocol.CapabilityRootsDiscoverParams>(raw) }
+        if ty == "CapabilityRootsDiscoverResponse" { return roundtrip<codex_exec_server_protocol.CapabilityRootsDiscoverResponse>(raw) }
+        if ty == "HttpRequestParams" { return roundtrip<codex_exec_server_protocol.HttpRequestParams>(raw) }
+        if ty == "HttpRequestResponse" { return roundtrip<codex_exec_server_protocol.HttpRequestResponse>(raw) }
+        if ty == "HttpRequestBodyDeltaNotification" { return roundtrip<codex_exec_server_protocol.HttpRequestBodyDeltaNotification>(raw) }
+        return "{\"error\":\"unknown type\"}"
+    }
+    if op == "jsonrpc" {
+        let raw = field_str(data, "json")
+        match codex_exec_server_protocol.parse_jsonrpc_message(raw) {
+            .Ok(msg) => return "{\"ok\":true,\"encoded\":${std.json.encode(msg)}}",
+            .Err(err) => {
+                let kind = if err.contains("exceeds the limit of 262144 JSON values") {
+                    "limit"
+                } else if err.contains("duplicate JSON object key") {
+                    "duplicate_key"
+                } else if err.contains("expected a JSON-RPC object") {
+                    "not_object"
+                } else {
+                    "other"
+                }
+                return "{\"ok\":false,\"kind\":\"$kind\"}"
+            },
+        }
+    }
+    if op == "env_caps_network_proxy" {
+        let raw = field_str(data, "json")
+        let caps = std.json.decode<codex_exec_server_protocol.EnvironmentCapabilities>(raw) catch {
+            _ => return "{\"error\":\"decode\"}"
+        }
+        let np = caps.network_proxy()
+        let launch_s = if np.launch { "true" } else { "false" }
+        return "{\"credentialMasking\":\"${masking_name(np.credential_masking)}\",\"launch\":$launch_s,\"wire\":${std.json.encode(caps)}}"
+    }
+    if op == "env_info_local" {
+        let info = codex_exec_server_protocol.EnvironmentInfo.local()
+        let plat = match info.platform_os { .Some(p) => std.json.encode(p), .None => "null" }
+        let has_tmp = if info.temp_dir is .Some(_) { "true" } else { "false" }
+        let has_home = if info.user_home_dir is .Some(_) { "true" } else { "false" }
+        return "{\"capabilities\":${std.json.encode(info.capabilities)},\"executorVersion\":${std.json.encode(info.executor_version)},\"hasTempDir\":$has_tmp,\"hasUserHomeDir\":$has_home,\"platformOs\":$plat}"
+    }
+    if op == "wire_exec" {
+        let raw = field_str(data, "json")
+        match (try std.json.decode<codex_exec_server_protocol.WireExecParams>(raw)) {
+            .Ok(w) => {
+                let p = w.into_exec_params()
+                let ttcp = if p.requests_transparent_tcp() { "true" } else { "false" }
+                return "{\"ok\":true,\"transparentTcp\":$ttcp,\"value\":${std.json.encode(p)}}"
+            },
+            .Err(_) => return "{\"ok\":false}",
+        }
+    }
+    if op == "wire_fs" {
+        let kind = field_str(data, "kind")
+        let raw = field_str(data, "json")
+        if kind == "readFile" {
+            let w = std.json.decode<codex_exec_server_protocol.WireFsReadFileParams>(raw) catch { _ => return "{\"ok\":false}" }
+            match w.try_into_request(resolve_wire_sandbox) {
+                .Ok(req) => return "{\"ok\":true,\"value\":${std.json.encode(req)}}",
+                .Err(e) => return "{\"ok\":false,\"err\":${std.json.encode(e)}}",
+            }
+        }
+        if kind == "open" {
+            let w = std.json.decode<codex_exec_server_protocol.WireFsOpenParams>(raw) catch { _ => return "{\"ok\":false}" }
+            match w.try_into_request(resolve_wire_sandbox) {
+                .Ok(req) => return "{\"ok\":true,\"value\":${std.json.encode(req)}}",
+                .Err(e) => return "{\"ok\":false,\"err\":${std.json.encode(e)}}",
+            }
+        }
+        if kind == "writeFile" {
+            let w = std.json.decode<codex_exec_server_protocol.WireFsWriteFileParams>(raw) catch { _ => return "{\"ok\":false}" }
+            match w.try_into_request(resolve_wire_sandbox) {
+                .Ok(req) => return "{\"ok\":true,\"value\":${std.json.encode(req)}}",
+                .Err(e) => return "{\"ok\":false,\"err\":${std.json.encode(e)}}",
+            }
+        }
+        if kind == "createDirectory" {
+            let w = std.json.decode<codex_exec_server_protocol.WireFsCreateDirectoryParams>(raw) catch { _ => return "{\"ok\":false}" }
+            match w.try_into_request(resolve_wire_sandbox) {
+                .Ok(req) => return "{\"ok\":true,\"value\":${std.json.encode(req)}}",
+                .Err(e) => return "{\"ok\":false,\"err\":${std.json.encode(e)}}",
+            }
+        }
+        if kind == "getMetadata" {
+            let w = std.json.decode<codex_exec_server_protocol.WireFsGetMetadataParams>(raw) catch { _ => return "{\"ok\":false}" }
+            match w.try_into_request(resolve_wire_sandbox) {
+                .Ok(req) => return "{\"ok\":true,\"value\":${std.json.encode(req)}}",
+                .Err(e) => return "{\"ok\":false,\"err\":${std.json.encode(e)}}",
+            }
+        }
+        if kind == "canonicalize" {
+            let w = std.json.decode<codex_exec_server_protocol.WireFsCanonicalizeParams>(raw) catch { _ => return "{\"ok\":false}" }
+            match w.try_into_request(resolve_wire_sandbox) {
+                .Ok(req) => return "{\"ok\":true,\"value\":${std.json.encode(req)}}",
+                .Err(e) => return "{\"ok\":false,\"err\":${std.json.encode(e)}}",
+            }
+        }
+        if kind == "readDirectory" {
+            let w = std.json.decode<codex_exec_server_protocol.WireFsReadDirectoryParams>(raw) catch { _ => return "{\"ok\":false}" }
+            match w.try_into_request(resolve_wire_sandbox) {
+                .Ok(req) => return "{\"ok\":true,\"value\":${std.json.encode(req)}}",
+                .Err(e) => return "{\"ok\":false,\"err\":${std.json.encode(e)}}",
+            }
+        }
+        if kind == "walk" {
+            let w = std.json.decode<codex_exec_server_protocol.WireFsWalkParams>(raw) catch { _ => return "{\"ok\":false}" }
+            match w.try_into_request(resolve_wire_sandbox) {
+                .Ok(req) => return "{\"ok\":true,\"value\":${std.json.encode(req)}}",
+                .Err(e) => return "{\"ok\":false,\"err\":${std.json.encode(e)}}",
+            }
+        }
+        if kind == "remove" {
+            let w = std.json.decode<codex_exec_server_protocol.WireFsRemoveParams>(raw) catch { _ => return "{\"ok\":false}" }
+            match w.try_into_request(resolve_wire_sandbox) {
+                .Ok(req) => return "{\"ok\":true,\"value\":${std.json.encode(req)}}",
+                .Err(e) => return "{\"ok\":false,\"err\":${std.json.encode(e)}}",
+            }
+        }
+        if kind == "copy" {
+            let w = std.json.decode<codex_exec_server_protocol.WireFsCopyParams>(raw) catch { _ => return "{\"ok\":false}" }
+            match w.try_into_request(resolve_wire_sandbox) {
+                .Ok(req) => return "{\"ok\":true,\"value\":${std.json.encode(req)}}",
+                .Err(e) => return "{\"ok\":false,\"err\":${std.json.encode(e)}}",
+            }
+        }
+        if kind == "capabilityRoots" {
+            let w = std.json.decode<codex_exec_server_protocol.WireCapabilityRootsDiscoverParams>(raw) catch { _ => return "{\"ok\":false}" }
+            match w.try_into_request(resolve_wire_sandbox) {
+                .Ok(req) => return "{\"ok\":true,\"value\":${std.json.encode(req)}}",
+                .Err(e) => return "{\"ok\":false,\"err\":${std.json.encode(e)}}",
+            }
+        }
+        return "{\"error\":\"unknown wire_fs\"}"
+    }
+    if op == "attach_start_err" {
+        let kind_s = field_str(data, "kind")
+        let kind = std.json.decode<codex_exec_server_protocol.ProcessStartErrorData>(kind_s) catch {
+            _ => return "{\"error\":\"decode\"}"
+        }
+        let err = kind.attach_to(codex_exec_server_protocol.JSONRPCErrorError {
+            code: -32001,
+            data: .None,
+            message: "boom",
+        })
+        return std.json.encode(err)
+    }
+    "{\"error\":\"unknown op\"}"
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let input = std.sys.Stdio.read_all_bytes(16 * 1024 * 1024)?
+    let text = input.into_str() catch { _ => return 1u8 }
+    for raw_line in text.split("\n") {
+        let line = std.text.trim(raw_line)
+        if line.is_empty() { continue }
+        let sp = line.find(" ") catch { _ => { continue } }
+        let op = line[0..sp].clone()
+        let rest = line[sp + 1..line.len()].clone()
+        let data = std.json.decode<std.json.Value>(rest) catch { _ => .Null }
+        let out = handle(op, data)
+        std.sys.Stdio.write_out(std.bytes.of_str("$out\n"))?
+    }
+    0u8
+}

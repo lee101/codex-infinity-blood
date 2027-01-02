@@ -1,0 +1,14 @@
+Package {
+    name: "codex_exec_server_protocol"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_file_system", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_install_context", caps: [] }
+        Dep { name: "codex_network_proxy", caps: [.Clock, .Env, .Fs, .Net, .Random, .Stdio] }
+        Dep { name: "codex_protocol", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_shell_command", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_skills", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_utils_path_uri", caps: [] }
+    ]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+}

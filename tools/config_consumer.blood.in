@@ -1,0 +1,625 @@
+namespace consumer
+
+@derive(std.Json)
+priv struct MergeInput {
+    pub base: str
+    pub overlay: str
+}
+
+@derive(std.Json)
+priv struct MergeOut {
+    pub version: str
+    pub merged: std.json.Value
+}
+
+@derive(std.Json)
+priv struct CliOverrideItem {
+    pub key: str
+    pub toml: str
+}
+
+@derive(std.Json)
+priv struct CliOverridesOut {
+    pub version: str
+    pub layer: std.json.Value
+}
+
+@derive(std.Json)
+priv struct LayerSourceSpec {
+    pub kind: str
+    pub file: Option<str> = .None
+    pub domain: Option<str> = .None
+    pub key: Option<str> = .None
+    pub id: Option<str> = .None
+    pub name: Option<str> = .None
+    pub profile: Option<str> = .None
+    pub dot_codex_folder: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct LayerSourceInput {
+    pub source: LayerSourceSpec
+    pub toml: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct LayerSourceOut {
+    pub precedence: i16
+    pub formatted: str
+    pub effective: std.json.Value
+}
+
+@derive(std.Json)
+priv struct ParseConfigOut {
+    pub model: Option<str>
+    pub model_provider: Option<str>
+    pub profile: Option<str>
+    pub sandbox_mode: Option<codex_protocol.SandboxMode>
+    pub forced_chatgpt_workspace_id: Option<Vec<str>>
+    pub tui_max_width: Option<u16>
+    pub tui_scroll_speed: Option<f64>
+    pub provider_keys: Vec<str>
+}
+
+@derive(std.Json)
+priv struct McpServerOut {
+    pub transport: str
+    pub enabled: bool
+    pub required: bool
+    pub environment_id: str
+    pub can_defer: bool
+    pub is_local: bool
+}
+
+@derive(std.Json)
+priv struct ShellEnvOut {
+    pub inherit: codex_protocol.ShellEnvironmentPolicyInherit
+    pub ignore_default_excludes: bool
+    pub exclude: Vec<str>
+    pub include_only: Vec<str>
+    pub use_profile: bool
+}
+
+@derive(std.Json)
+priv struct ResolveProfileInput {
+    pub toml: str
+    pub profile: str
+}
+
+@derive(std.Json)
+priv struct ResolveProfileOut {
+    pub allowed_domains: Vec<str>
+    pub denied_domains: Vec<str>
+}
+
+@derive(std.Json)
+priv struct ReqSourceSpec {
+    pub kind: str
+    pub file: Option<str> = .None
+    pub id: Option<str> = .None
+    pub name: Option<str> = .None
+    pub domain: Option<str> = .None
+    pub key: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct ReqLayerInput {
+    pub source: ReqSourceSpec
+    pub toml: str
+}
+
+@derive(std.Json)
+priv struct ComposeReqInput {
+    pub layers: Vec<ReqLayerInput>
+    pub hostname: Option<str> = .None
+    pub check_path: Option<Vec<str>> = .None
+    pub forced_workspaces: Option<Vec<str>> = .None
+}
+
+@derive(std.Json)
+priv struct ComposeReqEmptyOut {
+    pub empty: bool
+}
+
+@derive(std.Json)
+priv struct ComposeReqOut {
+    pub empty: bool
+    pub approval_default: codex_protocol.AskForApproval
+    pub has_sandbox_modes: bool
+    pub exact_path_req: Option<str>
+    pub allow_chatgpt: bool
+    pub allow_api: bool
+    pub effective_workspaces: Option<Vec<str>>
+}
+
+@derive(std.Json)
+priv struct ValidOut {
+    pub valid: bool
+}
+
+@derive(std.Json)
+priv struct StackLayerItem {
+    pub source: LayerSourceSpec
+    pub toml: str
+    pub disabled_reason: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct StackInput {
+    pub layers: Vec<StackLayerItem>
+}
+
+@derive(std.Json)
+priv struct StackOut {
+    pub effective: std.json.Value
+    pub version: str
+    pub origins: std.json.Value
+    pub bundled_skills: bool
+}
+
+@derive(std.Json)
+priv struct TrustLookupInput {
+    pub toml: str
+    pub cwd: str
+    pub cwd_canon: Option<str> = .None
+    pub repo: Option<str> = .None
+    pub repo_canon: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct TrustLookupOut {
+    pub found: bool
+    pub trusted: bool
+    pub untrusted: bool
+}
+
+@derive(std.Json)
+priv struct SandboxModeInput {
+    pub mode: codex_protocol.SandboxMode
+    pub platform: str
+    pub win_level: codex_protocol.WindowsSandboxLevel
+}
+
+@derive(std.Json)
+priv struct MemoriesOut {
+    pub disable_on_external_context: bool
+    pub max_rollouts_per_startup: u64
+    pub max_rollout_age_days: i64
+    pub min_rollout_idle_hours: i64
+    pub min_rate_limit_remaining_percent: i64
+    pub max_raw_memories_for_consolidation: u64
+    pub max_unused_days: i64
+}
+
+@derive(std.Json)
+priv struct EditInput {
+    pub case_id: str
+    pub seed: Option<str> = .None
+    pub action: str
+    pub name: Option<str> = .None
+    pub source_type: Option<str> = .None
+    pub source: Option<str> = .None
+    pub ref_name: Option<str> = .None
+    pub sparse_paths: Option<Vec<str>> = .None
+    pub key: Option<str> = .None
+    pub enabled: Option<bool> = .None
+}
+
+@derive(std.Json)
+priv struct EditCommentOut {
+    pub outcome: str
+    pub has_comment: bool
+    pub parsed: std.json.Value
+}
+
+@derive(std.Json)
+priv struct EditOutcomeOut {
+    pub outcome: str
+    pub parsed: std.json.Value
+}
+
+priv fn parse_layer_source(s: LayerSourceSpec) -> Option<codex_config.ConfigLayerSource> needs { std.sys.Env } {
+    if s.kind == "packaged_defaults" {
+        let .Some(f) = s.file else { return .None }
+        let abs = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked(f) catch { _ => return .None }
+        return .Some(.PackagedDefaults { file: move abs })
+    }
+    if s.kind == "mdm" {
+        let .Some(d) = s.domain else { return .None }
+        let .Some(k) = s.key else { return .None }
+        return .Some(.Mdm { domain: d.clone(), key: k.clone() })
+    }
+    if s.kind == "system" {
+        let .Some(f) = s.file else { return .None }
+        let abs = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked(f) catch { _ => return .None }
+        return .Some(.System { file: move abs })
+    }
+    if s.kind == "enterprise_managed" {
+        let .Some(id) = s.id else { return .None }
+        let .Some(name) = s.name else { return .None }
+        return .Some(.EnterpriseManaged { id: id.clone(), name: name.clone() })
+    }
+    if s.kind == "user" {
+        let .Some(f) = s.file else { return .None }
+        let abs = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked(f) catch { _ => return .None }
+        return .Some(.User { file: move abs, profile: s.profile.clone() })
+    }
+    if s.kind == "project" {
+        let .Some(f) = s.dot_codex_folder else { return .None }
+        let abs = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked(f) catch { _ => return .None }
+        return .Some(.Project { dot_codex_folder: move abs })
+    }
+    if s.kind == "session_flags" { return .Some(.SessionFlags) }
+    if s.kind == "legacy_file" {
+        let .Some(f) = s.file else { return .None }
+        let abs = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked(f) catch { _ => return .None }
+        return .Some(.LegacyManagedConfigTomlFromFile { file: move abs })
+    }
+    if s.kind == "legacy_mdm" { return .Some(.LegacyManagedConfigTomlFromMdm) }
+    .None
+}
+
+priv fn parse_req_source(s: ReqSourceSpec) -> Option<codex_config.RequirementSource> needs { std.sys.Env } {
+    if s.kind == "system" {
+        let .Some(f) = s.file else { return .None }
+        let abs = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path_checked(f) catch { _ => return .None }
+        return .Some(.SystemRequirementsToml { file: move abs })
+    }
+    if s.kind == "enterprise_managed" {
+        let .Some(id) = s.id else { return .None }
+        let .Some(name) = s.name else { return .None }
+        return .Some(.EnterpriseManaged { id: id.clone(), name: name.clone() })
+    }
+    if s.kind == "mdm" {
+        let .Some(d) = s.domain else { return .None }
+        let .Some(k) = s.key else { return .None }
+        return .Some(.MdmManagedPreferences { domain: d.clone(), key: k.clone() })
+    }
+    if s.kind == "unknown" { return .Some(.Unknown) }
+    .None
+}
+
+priv fn toml_to_sorted_json(v: codex_config.TomlValue) -> std.json.Value {
+    codex_config.canonicalize(v.to_json_value())
+}
+
+priv fn sort_strs(items: Vec<str>) -> Vec<str> {
+    let out = items.clone()
+    out.sort()
+    move out
+}
+
+priv fn run(op: str, data: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    if op == "version_for_toml" {
+        let raw = std.json.decode<str>(data) catch { _ => return "!" }
+        let val = codex_config.parse_toml_str(raw) catch { _ => return "!" }
+        return std.json.encode(codex_config.version_for_toml(val))
+    }
+    if op == "merge_toml_values" {
+        let inp = std.json.decode<MergeInput>(data) catch { _ => return "!" }
+        let base = codex_config.parse_toml_str(inp.base) catch { _ => return "!" }
+        let overlay = codex_config.parse_toml_str(inp.overlay) catch { _ => return "!" }
+        codex_config.merge_toml_values(mut base, overlay)
+        return std.json.encode(MergeOut {
+            version: codex_config.version_for_toml(base),
+            merged: toml_to_sorted_json(base),
+        })
+    }
+    if op == "build_cli_overrides_layer" {
+        let items = std.json.decode<Vec<CliOverrideItem>>(data) catch { _ => return "!" }
+        let pairs = Vec.with_capacity<(str, codex_config.TomlValue)>(items.len())
+        for item in items {
+            let wrapped = "v = ${item.toml}"
+            let parsed = codex_config.parse_toml_str(wrapped) catch { _ => return "!" }
+            let .Some(val) = parsed.get("v") else { return "!" }
+            pairs.push((item.key.clone(), val.clone()))
+        }
+        let layer = codex_config.build_cli_overrides_layer(pairs)
+        return std.json.encode(CliOverridesOut {
+            version: codex_config.version_for_toml(layer),
+            layer: toml_to_sorted_json(layer),
+        })
+    }
+    if op == "config_layer_source" {
+        let inp = std.json.decode<LayerSourceInput>(data) catch { _ => return "!" }
+        let .Some(src) = parse_layer_source(inp.source) else { return "!" }
+        let formatted = codex_config.format_config_layer_source(src, codex_config.CONFIG_TOML_FILE)
+        let prec = src.precedence()
+        let raw = inp.toml ?? ""
+        let val = codex_config.parse_toml_str(raw) catch { _ => return "!" }
+        let eff = src.effective_values(val)
+        return std.json.encode(LayerSourceOut {
+            precedence: prec,
+            formatted: move formatted,
+            effective: toml_to_sorted_json(eff),
+        })
+    }
+    if op == "parse_config_toml" {
+        let raw = std.json.decode<str>(data) catch { _ => return "!" }
+        let cfg = codex_config.ConfigToml.from_toml_str(raw) catch { _ => return "!" }
+        let forced_ws: Option<Vec<str>> = match cfg.forced_chatgpt_workspace_id {
+            .Some(w) => .Some(w.into_vec()),
+            .None => .None,
+        }
+        let max_w: Option<u16> = match cfg.tui { .Some(t) => t.max_conversation_width, .None => .None }
+        let scroll: Option<f64> = match cfg.tui { .Some(t) => t.mouse_scroll_speed, .None => .None }
+        let pkeys = sort_strs(cfg.model_providers.keys())
+        return std.json.encode(ParseConfigOut {
+            model: cfg.model,
+            model_provider: cfg.model_provider,
+            profile: cfg.profile,
+            sandbox_mode: cfg.sandbox_mode,
+            forced_chatgpt_workspace_id: move forced_ws,
+            tui_max_width: max_w,
+            tui_scroll_speed: scroll,
+            provider_keys: move pkeys,
+        })
+    }
+    if op == "keybinding_spec" {
+        let spec = std.json.decode<codex_config.KeybindingSpec>(data) catch { _ => return "!" }
+        return std.json.encode("${spec.as_str()}")
+    }
+    if op == "mcp_server_config" {
+        let raw = std.json.decode<str>(data) catch { _ => return "!" }
+        let cfg = codex_config.toml_parse_typed<codex_config.McpServerConfig>(raw) catch { _ => return "!" }
+        let tk = match cfg.transport {
+            .Stdio { .. } => "stdio",
+            .StreamableHttp { .. } => "streamable_http",
+        }
+        return std.json.encode(McpServerOut {
+            transport: tk,
+            enabled: cfg.enabled,
+            required: cfg.required,
+            environment_id: cfg.environment_id.clone(),
+            can_defer: cfg.can_defer_stdio_startup(),
+            is_local: cfg.is_local_environment(),
+        })
+    }
+    if op == "shell_env_policy" {
+        let raw = std.json.decode<str>(data) catch { _ => return "!" }
+        let parsed = codex_config.toml_parse_typed<codex_config.ShellEnvironmentPolicyToml>(raw) catch { _ => return "!" }
+        let pol = parsed.into_policy()
+        let excl = Vec.new<str>()
+        for p in pol.exclude { excl.push(p.pattern.clone()) }
+        excl.sort()
+        let incl = Vec.new<str>()
+        for p in pol.include_only { incl.push(p.pattern.clone()) }
+        incl.sort()
+        return std.json.encode(ShellEnvOut {
+            inherit: pol.inherit,
+            ignore_default_excludes: pol.ignore_default_excludes,
+            exclude: move excl,
+            include_only: move incl,
+            use_profile: pol.use_profile,
+        })
+    }
+    if op == "resolve_permission_profile" {
+        let inp = std.json.decode<ResolveProfileInput>(data) catch { _ => return "!" }
+        let perms = codex_config.toml_parse_typed<codex_config.PermissionsToml>(inp.toml) catch { _ => return "!" }
+        let resolved = perms.resolve_profile(inp.profile) catch { _ => return "!" }
+        let allowed = Vec.new<str>()
+        let denied = Vec.new<str>()
+        if resolved.network is .Some(net) {
+            if net.domains is .Some(doms) {
+                if doms.allowed_domains() is .Some(list) { allowed = list }
+                if doms.denied_domains() is .Some(list) { denied = list }
+            }
+        }
+        allowed.sort()
+        denied.sort()
+        return std.json.encode(ResolveProfileOut {
+            allowed_domains: move allowed,
+            denied_domains: move denied,
+        })
+    }
+    if op == "compose_requirements" {
+        let inp = std.json.decode<ComposeReqInput>(data) catch { _ => return "!" }
+        let entries = Vec.with_capacity<codex_config.RequirementsLayerEntry>(inp.layers.len())
+        for item in inp.layers {
+            let .Some(src) = parse_req_source(item.source) else { return "!" }
+            entries.push(codex_config.RequirementsLayerEntry.from_toml(src, item.toml))
+        }
+        let composed = codex_config.compose_requirements_for_hostname(entries, inp.hostname) catch { _ => return "!" }
+        let .Some(ws) = composed else {
+            return std.json.encode(ComposeReqEmptyOut { empty: true })
+        }
+        let merged_toml = ws.into_toml()
+        let reqs = codex_config.ConfigRequirements.from_with_sources(ws) catch { _ => return "!" }
+        let exact_check: Option<str> = match inp.check_path {
+            .Some(segs) => merged_toml.exact_requirement_for_config_path(segs),
+            .None => .None,
+        }
+        let auth = reqs.managed_auth_policy()
+        let allow_chatgpt = auth.allows_login_method(.Chatgpt, .None, .None)
+        let allow_api = auth.allows_login_method(.Api, .None, .None)
+        let eff_ws = auth.effective_chatgpt_workspaces(inp.forced_workspaces)
+        return std.json.encode(ComposeReqOut {
+            empty: false,
+            approval_default: reqs.approval_policy.value.value.clone(),
+            has_sandbox_modes: merged_toml.allowed_sandbox_modes is .Some(_),
+            exact_path_req: move exact_check,
+            allow_chatgpt,
+            allow_api,
+            effective_workspaces: move eff_ws,
+        })
+    }
+    if op == "exec_policy_rules" {
+        let raw = std.json.decode<str>(data) catch { _ => return "!" }
+        let parsed = codex_config.toml_parse_typed<codex_config.RequirementsExecPolicyToml>(raw) catch { _ => return "!" }
+        let _ = parsed.to_policy() catch { _ => return "!" }
+        return std.json.encode(ValidOut { valid: true })
+    }
+    if op == "config_layer_stack" {
+        let inp = std.json.decode<StackInput>(data) catch { _ => return "!" }
+        let entries = Vec.with_capacity<codex_config.ConfigLayerEntry>(inp.layers.len())
+        for item in inp.layers {
+            let .Some(src) = parse_layer_source(item.source) else { return "!" }
+            let val = codex_config.parse_toml_str(item.toml) catch { _ => return "!" }
+            if item.disabled_reason is .Some(reason) {
+                entries.push(codex_config.ConfigLayerEntry.new_disabled(src, val, reason))
+            } else {
+                entries.push(codex_config.ConfigLayerEntry.new(src, val))
+            }
+        }
+        let stack = codex_config.ConfigLayerStack.new(
+            entries,
+            codex_config.ConfigRequirements.default(),
+            codex_config.ConfigRequirementsToml.default(),
+        ) catch { _ => return "!" }
+        let eff = stack.effective_config()
+        let origins = stack.origins()
+        let keys = origins.keys()
+        keys.sort()
+        let ok = std.buf.new<str>()
+        let ov = std.buf.new<std.json.Value>()
+        for k in keys {
+            if origins.lookup(k) is .Some(meta) {
+                std.buf.push(mut ok, k.clone())
+                std.buf.push(mut ov, .Str { value: codex_config.format_config_layer_source(meta.name, codex_config.CONFIG_TOML_FILE) })
+            }
+        }
+        return std.json.encode(StackOut {
+            effective: toml_to_sorted_json(eff),
+            version: codex_config.version_for_toml(eff),
+            origins: .Object { keys: move ok, values: move ov },
+            bundled_skills: stack.bundled_skills_enabled_from_stack(),
+        })
+    }
+    if op == "project_trust_lookup" {
+        let inp = std.json.decode<TrustLookupInput>(data) catch { _ => return "!" }
+        let cfg = codex_config.ConfigToml.from_toml_str(inp.toml) catch { _ => return "!" }
+        let cwd = codex_config.ProjectTrustPath { original: inp.cwd, canonical: inp.cwd_canon }
+        let repo: Option<codex_config.ProjectTrustPath> = match inp.repo {
+            .Some(r) => .Some(codex_config.ProjectTrustPath { original: r.clone(), canonical: inp.repo_canon.clone() }),
+            .None => .None,
+        }
+        let lookup = codex_config.ProjectTrustLookup.from_paths(.Posix, cwd, repo)
+        let proj = cfg.get_active_project_for_lookup(lookup)
+        return std.json.encode(TrustLookupOut {
+            found: proj is .Some(_),
+            trusted: match proj { .Some(p) => p.is_trusted(), .None => false },
+            untrusted: match proj { .Some(p) => p.is_untrusted(), .None => false },
+        })
+    }
+    if op == "effective_sandbox_mode" {
+        let inp = std.json.decode<SandboxModeInput>(data) catch { _ => return "!" }
+        let plat: codex_utils_path_uri.Platform = if inp.platform == "linux" { .Linux }
+            else if inp.platform == "macos" { .Macos }
+            else if inp.platform == "windows" { .Windows }
+            else { return "!" }
+        return std.json.encode(codex_config.effective_sandbox_mode(inp.mode, plat, inp.win_level))
+    }
+    if op == "memories_config" {
+        let raw = std.json.decode<str>(data) catch { _ => return "!" }
+        let parsed = codex_config.toml_parse_typed<codex_config.MemoriesToml>(raw) catch { _ => return "!" }
+        let cfg = codex_config.MemoriesConfig.from_toml(parsed)
+        return std.json.encode(MemoriesOut {
+            disable_on_external_context: cfg.disable_on_external_context,
+            max_rollouts_per_startup: cfg.max_rollouts_per_startup,
+            max_rollout_age_days: cfg.max_rollout_age_days,
+            min_rollout_idle_hours: cfg.min_rollout_idle_hours,
+            min_rate_limit_remaining_percent: cfg.min_rate_limit_remaining_percent,
+            max_raw_memories_for_consolidation: cfg.max_raw_memories_for_consolidation,
+            max_unused_days: cfg.max_unused_days,
+        })
+    }
+    if op == "marketplace_plugin_edit" {
+        let inp = std.json.decode<EditInput>(data) catch { _ => return "!" }
+        let tmp_base = "/tmp/codex-config-blood-edit-${inp.case_id}"
+        let _ = try std.sys.Fs.remove_tree(tmp_base)
+        std.sys.Fs.make_dir_all(tmp_base) catch { _ => return "!" }
+        let home = codex_utils_absolute_path.AbsolutePathBuf.from_absolute_path(tmp_base) catch {
+            _ => { let _ = try std.sys.Fs.remove_tree(tmp_base); return "!" }
+        }
+        let cfg_file = "${tmp_base}/config.toml"
+        if inp.seed is .Some(seed) {
+            codex_utils_path.write_atomically(cfg_file, seed) catch {
+                _ => { let _ = try std.sys.Fs.remove_tree(tmp_base); return "!" }
+            }
+        }
+        let out_json = "!"
+        if inp.action == "record_marketplace" {
+            let .Some(name) = inp.name else { let _ = try std.sys.Fs.remove_tree(tmp_base); return "!" }
+            let upd = codex_config.MarketplaceConfigUpdate {
+                source_type: inp.source_type,
+                source: inp.source,
+                ref_name: inp.ref_name,
+                sparse_paths: inp.sparse_paths,
+            }
+            if (try codex_config.record_user_marketplace(home, name, upd)) is .Ok(_) {
+                let bytes = std.sys.Fs.read(cfg_file) catch { _ => { let _ = try std.sys.Fs.remove_tree(tmp_base); return "!" } }
+                let raw = std.text.from_utf8_slice(bytes) catch { _ => { let _ = try std.sys.Fs.remove_tree(tmp_base); return "!" } }
+                let parsed = codex_config.parse_toml_str(raw) catch { _ => { let _ = try std.sys.Fs.remove_tree(tmp_base); return "!" } }
+                out_json = std.json.encode(EditCommentOut {
+                    outcome: "ok",
+                    has_comment: raw.contains("# Keep comment"),
+                    parsed: toml_to_sorted_json(parsed),
+                })
+            }
+        } else if inp.action == "remove_marketplace" {
+            let .Some(name) = inp.name else { let _ = try std.sys.Fs.remove_tree(tmp_base); return "!" }
+            if (try codex_config.remove_user_marketplace_config(home, name)) is .Ok(outcome) {
+                let tag = match outcome {
+                    .Removed => "removed",
+                    .NotFound => "not_found",
+                    .NameCaseMismatch { configured_name } => "case_mismatch:${configured_name}",
+                }
+                let parsed: std.json.Value = match try std.sys.Fs.read(cfg_file) {
+                    .Ok(bytes) => {
+                        let raw = std.text.from_utf8_slice(bytes) catch { _ => "" }
+                        match try codex_config.parse_toml_str(raw) {
+                            .Ok(v) => toml_to_sorted_json(v),
+                            .Err(_) => .Null,
+                        }
+                    },
+                    .Err(_) => .Null,
+                }
+                out_json = std.json.encode(EditOutcomeOut { outcome: move tag, parsed: move parsed })
+            }
+        } else if inp.action == "set_plugin" {
+            let .Some(key) = inp.key else { let _ = try std.sys.Fs.remove_tree(tmp_base); return "!" }
+            let .Some(en) = inp.enabled else { let _ = try std.sys.Fs.remove_tree(tmp_base); return "!" }
+            if (try codex_config.set_user_plugin_enabled(home, key, en)) is .Ok(_) {
+                let bytes = std.sys.Fs.read(cfg_file) catch { _ => { let _ = try std.sys.Fs.remove_tree(tmp_base); return "!" } }
+                let raw = std.text.from_utf8_slice(bytes) catch { _ => { let _ = try std.sys.Fs.remove_tree(tmp_base); return "!" } }
+                let parsed = codex_config.parse_toml_str(raw) catch { _ => { let _ = try std.sys.Fs.remove_tree(tmp_base); return "!" } }
+                out_json = std.json.encode(EditCommentOut {
+                    outcome: "ok",
+                    has_comment: raw.contains("# Keep comment"),
+                    parsed: toml_to_sorted_json(parsed),
+                })
+            }
+        } else if inp.action == "clear_plugin" {
+            let .Some(key) = inp.key else { let _ = try std.sys.Fs.remove_tree(tmp_base); return "!" }
+            if (try codex_config.clear_user_plugin(home, key)) is .Ok(_) {
+                let parsed: std.json.Value = match try std.sys.Fs.read(cfg_file) {
+                    .Ok(bytes) => {
+                        let raw = std.text.from_utf8_slice(bytes) catch { _ => "" }
+                        match try codex_config.parse_toml_str(raw) {
+                            .Ok(v) => toml_to_sorted_json(v),
+                            .Err(_) => .Null,
+                        }
+                    },
+                    .Err(_) => .Null,
+                }
+                out_json = std.json.encode(EditOutcomeOut { outcome: "ok", parsed: move parsed })
+            }
+        }
+        let _ = try std.sys.Fs.remove_tree(tmp_base)
+        return move out_json
+    }
+    "!"
+}
+
+pub fn main()
+    needs { std.sys.Stdio, std.sys.Env, std.sys.Fs }
+    fails { std.sys.IoError, std.Malformed }
+{
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let out = run(pair.before, pair.after)
+        std.sys.Stdio.write_out(out)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

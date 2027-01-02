@@ -1,0 +1,9 @@
+Package {
+    name: "codex_plugin_archive_verification"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_http_client", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_otel", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]
+}

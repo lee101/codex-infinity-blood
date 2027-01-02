@@ -1,0 +1,9 @@
+Package {
+    name: "codex_voice_host"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_process_hardening", caps: [] }
+        Dep { name: "codex_realtime_webrtc", caps: [.Clock, .Env, .Fs, .Process, .Scheduler, .Stdio] }
+    ]
+    caps: [.Clock, .Env, .Fs, .Process, .Scheduler, .Stdio]
+}

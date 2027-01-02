@@ -1,6 +1,6 @@
 # Open-Source Blood Subdependencies
 
-**108** ported Codex Infinity Blood packages (108 published as standalone public GitHub repositories under `lee101/blood-*`).
+**113** ported Codex Infinity Blood packages (113 published as standalone public GitHub repositories under `lee101/blood-*`).
 
 | Blood Package | Cargo Crate | Standalone Repo | Public Types | Public Fns | Tests | LOC | Status |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
@@ -16,14 +16,17 @@
 | [`codex_backend_openapi_models`](crates/codex_backend_openapi_models/) | `codex-backend-openapi-models` | [`lee101/blood-codex-backend-openapi-models`](https://github.com/lee101/blood-codex-backend-openapi-models) | 47 | 65 | 1 | 1237 | Published |
 | [`codex_build_info`](crates/codex_build_info/) | `codex-build-info` | [`lee101/blood-codex-build-info`](https://github.com/lee101/blood-codex-build-info) | 2 | 10 | 1 | 142 | Published |
 | [`codex_client`](crates/codex_client/) | `codex-client` | [`lee101/blood-codex-client`](https://github.com/lee101/blood-codex-client) | 11 | 31 | 11 | 830 | Published |
+| [`codex_code_mode`](crates/codex_code_mode/) | `codex-code-mode` | [`lee101/blood-codex-code-mode`](https://github.com/lee101/blood-codex-code-mode) | 12 | 83 | 13 | 2742 | Published |
 | [`codex_code_mode_protocol`](crates/codex_code_mode_protocol/) | `codex-code-mode-protocol` | [`lee101/blood-codex-code-mode-protocol`](https://github.com/lee101/blood-codex-code-mode-protocol) | 84 | 127 | 13 | 4555 | Published |
 | [`codex_collaboration_mode_templates`](crates/codex_collaboration_mode_templates/) | `codex-collaboration-mode-templates` | [`lee101/blood-codex-collaboration-mode-templates`](https://github.com/lee101/blood-codex-collaboration-mode-templates) | 0 | 2 | 1 | 11 | Published |
+| [`codex_config`](crates/codex_config/) | `codex-config` | [`lee101/blood-codex-config`](https://github.com/lee101/blood-codex-config) | 283 | 374 | 27 | 14445 | Published |
 | [`codex_connectors_extension`](crates/codex_connectors_extension/) | `codex-connectors-extension` | [`lee101/blood-codex-connectors-extension`](https://github.com/lee101/blood-codex-connectors-extension) | 3 | 2 | 3 | 123 | Published |
 | [`codex_context_fragments`](crates/codex_context_fragments/) | `codex-context-fragments` | [`lee101/blood-codex-context-fragments`](https://github.com/lee101/blood-codex-context-fragments) | 15 | 30 | 1 | 488 | Published |
 | [`codex_core_plugin_common`](crates/codex_core_plugin_common/) | `codex-core-plugin-common` | [`lee101/blood-codex-core-plugin-common`](https://github.com/lee101/blood-codex-core-plugin-common) | 4 | 13 | 1 | 242 | Published |
 | [`codex_diagnostics`](crates/codex_diagnostics/) | `codex-diagnostics` | [`lee101/blood-codex-diagnostics`](https://github.com/lee101/blood-codex-diagnostics) | 6 | 9 | 2 | 124 | Published |
 | [`codex_direct_tool_timing`](crates/codex_direct_tool_timing/) | `codex-direct-tool-timing` | [`lee101/blood-codex-direct-tool-timing`](https://github.com/lee101/blood-codex-direct-tool-timing) | 6 | 18 | 1 | 209 | Published |
 | [`codex_environment_id`](crates/codex_environment_id/) | `codex-environment-id` | [`lee101/blood-codex-environment-id`](https://github.com/lee101/blood-codex-environment-id) | 2 | 8 | 1 | 54 | Published |
+| [`codex_exec_server_protocol`](crates/codex_exec_server_protocol/) | `codex-exec-server-protocol` | [`lee101/blood-codex-exec-server-protocol`](https://github.com/lee101/blood-codex-exec-server-protocol) | 118 | 46 | 14 | 3510 | Published |
 | [`codex_execpolicy`](crates/codex_execpolicy/) | `codex-execpolicy` | [`lee101/blood-codex-execpolicy`](https://github.com/lee101/blood-codex-execpolicy) | 5 | 12 | 13 | 4389 | Published |
 | [`codex_execpolicy_rules`](crates/codex_execpolicy_rules/) | `codex-execpolicy-rules` | [`lee101/blood-codex-execpolicy-rules`](https://github.com/lee101/blood-codex-execpolicy-rules) | 15 | 38 | 7 | 827 | Published |
 | [`codex_experimental_api_macros`](crates/codex_experimental_api_macros/) | `codex-experimental-api-macros` | [`lee101/blood-codex-experimental-api-macros`](https://github.com/lee101/blood-codex-experimental-api-macros) | 2 | 8 | 3 | 203 | Published |
@@ -53,6 +56,7 @@
 | [`codex_otel`](crates/codex_otel/) | `codex-otel` | [`lee101/blood-codex-otel`](https://github.com/lee101/blood-codex-otel) | 67 | 297 | 21 | 7554 | Published |
 | [`codex_otel_trace_websocket`](crates/codex_otel_trace_websocket/) | `codex-otel-trace-websocket` | [`lee101/blood-codex-otel-trace-websocket`](https://github.com/lee101/blood-codex-otel-trace-websocket) | 1 | 5 | 6 | 596 | Published |
 | [`codex_plugin`](crates/codex_plugin/) | `codex-plugin` | [`lee101/blood-codex-plugin`](https://github.com/lee101/blood-codex-plugin) | 18 | 28 | 6 | 512 | Published |
+| [`codex_plugin_archive_verification`](crates/codex_plugin_archive_verification/) | `codex-plugin-archive-verification` | [`lee101/blood-codex-plugin-archive-verification`](https://github.com/lee101/blood-codex-plugin-archive-verification) | 10 | 31 | 13 | 2149 | Published |
 | [`codex_plugin_host`](crates/codex_plugin_host/) | `codex-plugin-host` | [`lee101/blood-codex-plugin-host`](https://github.com/lee101/blood-codex-plugin-host) | 13 | 23 | 7 | 482 | Published |
 | [`codex_process_hardening`](crates/codex_process_hardening/) | `codex-process-hardening` | [`lee101/blood-codex-process-hardening`](https://github.com/lee101/blood-codex-process-hardening) | 2 | 7 | 7 | 291 | Published |
 | [`codex_prompts`](crates/codex_prompts/) | `codex-prompts` | [`lee101/blood-codex-prompts`](https://github.com/lee101/blood-codex-prompts) | 16 | 61 | 12 | 2990 | Published |
@@ -105,6 +109,7 @@
 | [`codex_utils_string`](crates/codex_utils_string/) | `codex-utils-string` | [`lee101/blood-codex-utils-string`](https://github.com/lee101/blood-codex-utils-string) | 1 | 18 | 10 | 870 | Published |
 | [`codex_utils_template`](crates/codex_utils_template/) | `codex-utils-template` | [`lee101/blood-codex-utils-template`](https://github.com/lee101/blood-codex-utils-template) | 5 | 12 | 3 | 287 | Published |
 | [`codex_v8_poc`](crates/codex_v8_poc/) | `codex-v8-poc` | [`lee101/blood-codex-v8-poc`](https://github.com/lee101/blood-codex-v8-poc) | 0 | 3 | 4 | 45 | Published |
+| [`codex_voice_host`](crates/codex_voice_host/) | `codex-voice-host` | [`lee101/blood-codex-voice-host`](https://github.com/lee101/blood-codex-voice-host) | 31 | 108 | 12 | 2804 | Published |
 | [`codex_websocket_auth`](crates/codex_websocket_auth/) | `codex-websocket-auth` | [`lee101/blood-codex-websocket-auth`](https://github.com/lee101/blood-codex-websocket-auth) | 8 | 7 | 6 | 354 | Published |
 | [`codex_websocket_client`](crates/codex_websocket_client/) | `codex-websocket-client` | [`lee101/blood-codex-websocket-client`](https://github.com/lee101/blood-codex-websocket-client) | 8 | 15 | 5 | 879 | Published |
 | [`codex_windows_sandbox_test_support`](crates/codex_windows_sandbox_test_support/) | `codex-windows-sandbox-test-support` | [`lee101/blood-codex-windows-sandbox-test-support`](https://github.com/lee101/blood-codex-windows-sandbox-test-support) | 1 | 4 | 3 | 138 | Published |

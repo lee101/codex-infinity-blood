@@ -25,6 +25,11 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-code-mode",
+    "codex-plugin-archive-verification",
+    "codex-config",
+    "codex-exec-server-protocol",
+    "codex-voice-host",
     "codex-prompts",
     "codex-utils-cli",
     "codex-otel",
@@ -248,6 +253,12 @@ def libraries(root, compiler):
 
 
 def caps_for(namespace):
+    if namespace in {"codex_code_mode", "codex_plugin_archive_verification"}:
+        return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]"
+    if namespace in {"codex_config", "codex_exec_server_protocol"}:
+        return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]"
+    if namespace == "codex_voice_host":
+        return "[.Clock, .Env, .Fs, .Process, .Scheduler, .Stdio]"
     if namespace == "codex_utils_cli":
         return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]"
     if namespace in {"codex_prompts", "codex_otel", "codex_secrets", "codex_worktree", "codex_skills"}:

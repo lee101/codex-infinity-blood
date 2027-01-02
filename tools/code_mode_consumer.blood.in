@@ -1,0 +1,658 @@
+namespace consumer
+
+@derive(std.Json)
+priv struct MetricsCase {
+    mode: str
+    @std.Json(default) process_id: u32
+    @std.Json(default) start: f64
+    @std.Json(default) cpu: f64
+    @std.Json(default) rss: u64
+    @std.Json(default) status_code: i32
+}
+
+@derive(std.Json)
+priv struct OpenCase {
+    requested_mode: str
+    session_id: str
+    @std.Json(default) host_truncation: Option<i32>
+    @std.Json(default) route: Option<str>
+    @std.Json(default) fail_times: u64
+    @std.Json(default) fail_code: i32
+    @std.Json(default) supports_catalog_revision: bool
+    @std.Json(default) supports_tool_catalog_signature: bool
+    @std.Json(default) supports_namespace_instructions: bool
+}
+
+@derive(std.Json)
+priv struct ExecFlowCase {
+    output_truncation: str
+    supports_catalog_revision: bool
+    supports_tool_catalog_signature: bool
+    supports_namespace_instructions: bool
+    @std.Json(default) tools: Vec<codex_code_mode_protocol.ToolDefinition>
+    @std.Json(default) namespace_instructions: Map<str, str>
+    cell_id: str
+    outcome_cell_id: str
+    duration_ns: u64
+    @std.Json(default) buffered_ns_header: Option<str>
+    @std.Json(default) image_detail: Option<i32>
+    @std.Json(default) max_output_tokens: Option<u64>
+    @std.Json(default) run_twice: bool
+    @std.Json(default) reuse_cell_id: bool
+    @std.Json(default) wait_missing: bool
+}
+
+@derive(std.Json)
+priv struct DisabledOut {
+    pub avail_err: Option<str>
+    pub sess_err: Option<str>
+}
+
+@derive(std.Json)
+priv struct EndpointErrOut {
+    pub ok: bool
+    pub err: str
+}
+
+@derive(std.Json)
+priv struct MetricsKindOut {
+    pub kind: str
+}
+
+@derive(std.Json)
+priv struct MetricsSnapOut {
+    pub kind: str
+    pub pid: u32
+    pub start: f64
+    pub cpu: f64
+    pub rss: u64
+}
+
+@derive(std.Json)
+priv struct MetricsErrOut {
+    pub kind: str
+    pub is_invalid: bool
+    pub is_failed: bool
+}
+
+@derive(std.Json)
+priv struct OpenOkOut {
+    pub ok: bool
+    pub mode: str
+    pub attempts: u64
+}
+
+@derive(std.Json)
+priv struct OpenStatusErrOut {
+    pub ok: bool
+    pub err_kind: str
+    pub code: i32
+    pub attempts: u64
+}
+
+@derive(std.Json)
+priv struct OpenOtherErrOut {
+    pub ok: bool
+    pub err_kind: str
+    pub msg: str
+    pub attempts: u64
+}
+
+@derive(std.Json)
+priv struct SeenExecOut {
+    pub catalog_revision: Option<u64>
+    pub enabled_tools_len: u64
+    pub ns_len: u64
+    pub tool_descs: Vec<str>
+}
+
+@derive(std.Json)
+priv struct WaitOkOut {
+    pub ok: bool
+    pub is_live: bool
+    pub buffered_ns: Option<u64>
+    pub host_dur_ns: Option<u64>
+}
+
+@derive(std.Json)
+priv struct WaitErrOut {
+    pub ok: bool
+    pub err: str
+}
+
+@derive(std.Json)
+priv struct ExecFlowErrOut {
+    pub ok: bool
+    pub err: str
+    pub seen_execs: Vec<SeenExecOut>
+}
+
+@derive(std.Json)
+priv struct ExecFlowOkOut {
+    pub ok: bool
+    pub cell_id: str
+    pub host_dur_ns: Option<u64>
+    pub seen_execs: Vec<SeenExecOut>
+    pub seen_wait_budget: Option<u64>
+    pub wait: std.json.Value
+}
+
+priv fn dur_to_ns(d: codex_protocol.Duration) -> u64 {
+    d.secs * 1_000_000_000u64 + d.nanos.to_u64()
+}
+
+priv struct OpenMockCfg {
+    attempts: std.sync.Shared<std.sync.Atomic<u64>>
+    session_id: str
+    host_truncation: Option<i32>
+    route: Option<str>
+    fail_times: u64
+    fail_code: i32
+    supports_catalog_revision: bool
+    supports_tool_catalog_signature: bool
+    supports_namespace_instructions: bool
+}
+
+layer OpenMockHost(cfg: OpenMockCfg): codex_code_mode.GrpcHostTransport {
+    fn open_session(
+        _req: codex_code_mode_protocol.OpenSessionRequest,
+        _metadata: Map<str, str>,
+    ) -> Result<(codex_code_mode_protocol.SessionEvent, Option<str>), codex_code_mode.GrpcStatus> {
+        let n = cfg.attempts.with { ctr => ctr.fetch_add(1u64, .SeqCst) }
+        if n < cfg.fail_times {
+            return .Err(codex_code_mode.GrpcStatus.new(
+                codex_code_mode.GrpcStatusCode.from_i32(cfg.fail_code),
+                "transient",
+            ))
+        }
+        .Ok((
+            codex_code_mode_protocol.SessionEvent {
+                event: .Some(.Opened(codex_code_mode_protocol.SessionOpened {
+                    session_id: cfg.session_id.clone(),
+                    output_truncation: cfg.host_truncation,
+                    supports_catalog_revision: cfg.supports_catalog_revision,
+                    supports_tool_catalog_signature: cfg.supports_tool_catalog_signature,
+                    supports_namespace_instructions: cfg.supports_namespace_instructions,
+                })),
+            },
+            cfg.route.clone(),
+        ))
+    }
+
+    fn close_session(
+        _req: codex_code_mode_protocol.CloseSessionRequest,
+        _route: Option<str>,
+    ) -> Result<codex_code_mode_protocol.CloseSessionResponse, codex_code_mode.GrpcStatus> {
+        .Ok(codex_code_mode_protocol.CloseSessionResponse {})
+    }
+
+    fn execute(
+        _req: codex_code_mode_protocol.GrpcExecuteRequest,
+        _route: Option<str>,
+        _traceparent: Option<str>,
+    ) -> Result<(codex_code_mode_protocol.ExecutionStarted, codex_code_mode_protocol.ExecutionOutcome), codex_code_mode.GrpcStatus> {
+        .Err(codex_code_mode.GrpcStatus.new(.Unimplemented, "unused"))
+    }
+
+    fn wait(
+        _req: codex_code_mode_protocol.GrpcWaitRequest,
+        _route: Option<str>,
+    ) -> Result<(codex_code_mode_protocol.WaitResponse, Option<str>), codex_code_mode.GrpcStatus> {
+        .Err(codex_code_mode.GrpcStatus.new(.Unimplemented, "unused"))
+    }
+
+    fn terminate(
+        _req: codex_code_mode_protocol.GrpcTerminateRequest,
+        _route: Option<str>,
+    ) -> Result<(codex_code_mode_protocol.WaitResponse, Option<str>), codex_code_mode.GrpcStatus> {
+        .Err(codex_code_mode.GrpcStatus.new(.Unimplemented, "unused"))
+    }
+
+    fn complete_tool_call(
+        _req: codex_code_mode_protocol.CompleteToolCallRequest,
+        _route: Option<str>,
+    ) -> Result<codex_code_mode_protocol.CompleteToolCallResponse, codex_code_mode.GrpcStatus> {
+        .Ok(codex_code_mode_protocol.CompleteToolCallResponse {})
+    }
+
+    fn get_process_metrics(
+        _req: codex_code_mode_protocol.GetProcessMetricsRequest,
+    ) -> Result<codex_code_mode_protocol.GetProcessMetricsResponse, codex_code_mode.GrpcStatus> {
+        .Err(codex_code_mode.GrpcStatus.new(.Unimplemented, "unused"))
+    }
+}
+
+priv struct ExecMockState {
+    seen_execs: Vec<SeenExecOut>
+    seen_wait_budget: Option<u64>
+    exec_count: u64
+}
+
+priv struct ExecMockCfg {
+    state: std.sync.Shared<std.sync.Mutex<ExecMockState>>
+    trunc: Option<i32>
+    sup_cat: bool
+    sup_sig: bool
+    sup_ns: bool
+    cell_id: str
+    outcome_cell_id: str
+    duration_ns: u64
+    buffered_hdr: Option<str>
+    img_detail: Option<i32>
+    reuse_cell_id: bool
+    wait_missing: bool
+}
+
+layer ExecMockHost(cfg: ExecMockCfg): codex_code_mode.GrpcHostTransport {
+    fn open_session(
+        _req: codex_code_mode_protocol.OpenSessionRequest,
+        _metadata: Map<str, str>,
+    ) -> Result<(codex_code_mode_protocol.SessionEvent, Option<str>), codex_code_mode.GrpcStatus> {
+        .Ok((
+            codex_code_mode_protocol.SessionEvent {
+                event: .Some(.Opened(codex_code_mode_protocol.SessionOpened {
+                    session_id: "sess-1",
+                    output_truncation: cfg.trunc,
+                    supports_catalog_revision: cfg.sup_cat,
+                    supports_tool_catalog_signature: cfg.sup_sig,
+                    supports_namespace_instructions: cfg.sup_ns,
+                })),
+            },
+            .None,
+        ))
+    }
+
+    fn close_session(
+        _req: codex_code_mode_protocol.CloseSessionRequest,
+        _route: Option<str>,
+    ) -> Result<codex_code_mode_protocol.CloseSessionResponse, codex_code_mode.GrpcStatus> {
+        .Ok(codex_code_mode_protocol.CloseSessionResponse {})
+    }
+
+    fn execute(
+        req: codex_code_mode_protocol.GrpcExecuteRequest,
+        _route: Option<str>,
+        _traceparent: Option<str>,
+    ) -> Result<(codex_code_mode_protocol.ExecutionStarted, codex_code_mode_protocol.ExecutionOutcome), codex_code_mode.GrpcStatus> {
+        let descs = Vec.new<str>()
+        for t in req.enabled_tools {
+            descs.push(t.description.clone())
+        }
+        let exec_idx = cfg.state.with_mutex { mut st =>
+            let idx = st.exec_count
+            st.exec_count += 1
+            st.seen_execs.push(SeenExecOut {
+                catalog_revision: req.catalog_revision,
+                enabled_tools_len: req.enabled_tools.len(),
+                ns_len: req.namespace_instructions.len(),
+                tool_descs: move descs,
+            })
+            idx
+        }
+        let eff_cell_id = if exec_idx == 0u64 || cfg.reuse_cell_id {
+            cfg.cell_id.clone()
+        } else {
+            "${cfg.cell_id}-${exec_idx + 1u64}"
+        }
+        let eff_outcome_cid = if exec_idx == 0u64 || cfg.reuse_cell_id {
+            cfg.outcome_cell_id.clone()
+        } else {
+            "${cfg.outcome_cell_id}-${exec_idx + 1u64}"
+        }
+        let items = Vec.new<codex_code_mode_protocol.GrpcContentItem>()
+        items.push(codex_code_mode_protocol.GrpcContentItem {
+            item: .Some(.Text(codex_code_mode_protocol.TextContent { text: "hi" })),
+        })
+        if cfg.img_detail is .Some(d) {
+            items.push(codex_code_mode_protocol.GrpcContentItem {
+                item: .Some(.Image(codex_code_mode_protocol.ImageContent {
+                    image_url: "data:image/png;base64,AA==",
+                    detail: .Some(d),
+                })),
+            })
+        }
+        .Ok((
+            codex_code_mode_protocol.ExecutionStarted {
+                execution_id: req.execution_id.clone(),
+                cell_id: move eff_cell_id,
+            },
+            codex_code_mode_protocol.ExecutionOutcome {
+                cell_id: move eff_outcome_cid,
+                content_items: move items,
+                code_mode_host_duration_ns: cfg.duration_ns,
+                outcome: .Some(.Yielded(codex_code_mode_protocol.ExecutionYielded {})),
+            },
+        ))
+    }
+
+    fn wait(
+        req: codex_code_mode_protocol.GrpcWaitRequest,
+        _route: Option<str>,
+    ) -> Result<(codex_code_mode_protocol.WaitResponse, Option<str>), codex_code_mode.GrpcStatus> {
+        cfg.state.with_mutex { mut st =>
+            st.seen_wait_budget = req.max_output_tokens
+        }
+        let oc = codex_code_mode_protocol.ExecutionOutcome {
+            cell_id: req.cell_id.clone(),
+            content_items: Vec.new<codex_code_mode_protocol.GrpcContentItem>(),
+            code_mode_host_duration_ns: cfg.duration_ns,
+            outcome: .Some(.Completed(codex_code_mode_protocol.ExecutionCompleted { error_text: .None })),
+        }
+        let state: codex_code_mode_protocol.WaitResponseState = if cfg.wait_missing {
+            .MissingCell(move oc)
+        } else {
+            .LiveCell(move oc)
+        }
+        .Ok((
+            codex_code_mode_protocol.WaitResponse { state: .Some(move state) },
+            cfg.buffered_hdr.clone(),
+        ))
+    }
+
+    fn terminate(
+        _req: codex_code_mode_protocol.GrpcTerminateRequest,
+        _route: Option<str>,
+    ) -> Result<(codex_code_mode_protocol.WaitResponse, Option<str>), codex_code_mode.GrpcStatus> {
+        .Err(codex_code_mode.GrpcStatus.new(.Unimplemented, "unused"))
+    }
+
+    fn complete_tool_call(
+        _req: codex_code_mode_protocol.CompleteToolCallRequest,
+        _route: Option<str>,
+    ) -> Result<codex_code_mode_protocol.CompleteToolCallResponse, codex_code_mode.GrpcStatus> {
+        .Ok(codex_code_mode_protocol.CompleteToolCallResponse {})
+    }
+
+    fn get_process_metrics(
+        _req: codex_code_mode_protocol.GetProcessMetricsRequest,
+    ) -> Result<codex_code_mode_protocol.GetProcessMetricsResponse, codex_code_mode.GrpcStatus> {
+        .Err(codex_code_mode.GrpcStatus.new(.Unimplemented, "unused"))
+    }
+}
+
+priv fn handle(op: str, arg: str) -> Result<str, str> {
+    if op == "disabled" {
+        let p = codex_code_mode.DisabledCodeModeSessionProvider.default()
+        let avail_err: Option<str> = match p.availability() {
+            .Ok(()) => .None,
+            .Err(e) => .Some(move e),
+        }
+        let sess_err: Option<str> = match p.create_session() {
+            .Ok(s) => { codex_code_mode.GrpcCodeModeSession.close_resources(move s); .None },
+            .Err(e) => .Some(move e),
+        }
+        return .Ok(std.json.encode<DisabledOut>(DisabledOut {
+            avail_err: move avail_err,
+            sess_err: move sess_err,
+        }))
+    }
+
+    if op == "validate_endpoint" {
+        let endpoint = std.json.decode<str>(arg) catch { e => return .Err(std.text.show(e)) }
+        match codex_code_mode.validate_grpc_endpoint(endpoint) {
+            .Ok(_) => return .Ok("{\"ok\":true}"),
+            .Err(e) => return .Ok(std.json.encode<EndpointErrOut>(EndpointErrOut {
+                ok: false,
+                err: codex_code_mode.format_failure("transport connection", e),
+            })),
+        }
+    }
+
+    if op == "process_metrics" {
+        let tc = std.json.decode<MetricsCase>(arg) catch { e => return .Err(std.text.show(e)) }
+        let res: Result<codex_code_mode_protocol.CodeModeProcessMetricsSample, str> = if tc.mode == "snapshot" {
+            codex_code_mode.validate_process_metrics_snapshot(codex_code_mode_protocol.GetProcessMetricsResponse {
+                process_id: tc.process_id,
+                process_start_time_seconds: tc.start,
+                cpu_seconds_total: tc.cpu,
+                resident_memory_bytes: tc.rss,
+            })
+        } else {
+            codex_code_mode.map_process_metrics_status(codex_code_mode.GrpcStatus.new(
+                codex_code_mode.GrpcStatusCode.from_i32(tc.status_code),
+                "metrics error",
+            ))
+        }
+        match move res {
+            .Ok(.Unsupported) => return .Ok(std.json.encode<MetricsKindOut>(MetricsKindOut { kind: "unsupported" })),
+            .Ok(.NotRunning) => return .Ok(std.json.encode<MetricsKindOut>(MetricsKindOut { kind: "not_running" })),
+            .Ok(.Snapshot(m)) => return .Ok(std.json.encode<MetricsSnapOut>(MetricsSnapOut {
+                kind: "snapshot",
+                pid: m.process_id,
+                start: m.process_start_time_seconds,
+                cpu: m.cpu_seconds_total,
+                rss: m.resident_memory_bytes,
+            })),
+            .Err(e) => {
+                let is_inv = e == "invalid code-mode process metrics snapshot"
+                let prefix = "code-mode process metrics failed:"
+                let is_fail = e.len() >= prefix.len() && e[0..prefix.len()] == prefix
+                return .Ok(std.json.encode<MetricsErrOut>(MetricsErrOut {
+                    kind: "err",
+                    is_invalid: is_inv,
+                    is_failed: is_fail,
+                }))
+            },
+        }
+    }
+
+    if op == "open_session" {
+        let tc = std.json.decode<OpenCase>(arg) catch { e => return .Err(std.text.show(e)) }
+        let attempts = std.sync.Shared.new_atomic(0u64)
+        defer std.sync.Shared.release_atomic(move attempts)
+        let cfg = OpenMockCfg {
+            attempts: attempts.share(),
+            session_id: tc.session_id.clone(),
+            host_truncation: tc.host_truncation,
+            route: tc.route.clone(),
+            fail_times: tc.fail_times,
+            fail_code: tc.fail_code,
+            supports_catalog_revision: tc.supports_catalog_revision,
+            supports_tool_catalog_signature: tc.supports_tool_catalog_signature,
+            supports_namespace_instructions: tc.supports_namespace_instructions,
+        }
+        let out_str = provide { OpenMockHost(cfg) } {
+            let provider = codex_code_mode.GrpcCodeModeSessionProvider.new("http://127.0.0.1:50051")
+            defer codex_code_mode.GrpcCodeModeSessionProvider.close(move provider)
+            let opts = codex_code_mode_protocol.CodeModeSessionOptions {
+                cell_execution_limits: codex_code_mode_protocol.CodeModeSessionCellExecutionLimits.default(),
+                output_truncation: if tc.requested_mode == "server" { .Server } else { .Client },
+                heartbeat_interval_s: 0u32,
+            }
+            let res = provider.open_session(opts)
+            let count = attempts.with { ctr => ctr.load(.SeqCst) }
+            match move res {
+                .Ok(session) => {
+                    let mode = match session.output_truncation() {
+                        .Client => "client",
+                        .Server => "server",
+                    }
+                    let _ = session.shutdown()
+                    codex_code_mode.GrpcCodeModeSession.close_resources(move session)
+                    std.json.encode<OpenOkOut>(OpenOkOut { ok: true, mode, attempts: count })
+                },
+                .Err(.AdmissionStatus { code, .. }) => {
+                    std.json.encode<OpenStatusErrOut>(OpenStatusErrOut {
+                        ok: false,
+                        err_kind: "admission_status",
+                        code: code.to_i32(),
+                        attempts: count,
+                    })
+                },
+                .Err(.AdmissionTimeout(_)) => {
+                    std.json.encode<OpenOtherErrOut>(OpenOtherErrOut {
+                        ok: false,
+                        err_kind: "admission_timeout",
+                        msg: "",
+                        attempts: count,
+                    })
+                },
+                .Err(.Other(msg)) => {
+                    std.json.encode<OpenOtherErrOut>(OpenOtherErrOut {
+                        ok: false,
+                        err_kind: "other",
+                        msg: move msg,
+                        attempts: count,
+                    })
+                },
+            }
+        }
+        std.sync.Shared.release_atomic(move cfg.attempts)
+        return .Ok(move out_str)
+    }
+
+    if op == "exec_flow" {
+        let tc = std.json.decode<ExecFlowCase>(arg) catch { e => return .Err(std.text.show(e)) }
+        let shared_st = std.sync.Shared.new_mutex(ExecMockState {
+            seen_execs: Vec.new<SeenExecOut>(),
+            seen_wait_budget: .None,
+            exec_count: 0u64,
+        })
+        defer std.sync.Shared.release_mutex(move shared_st)
+        let trunc_i32: Option<i32> = if tc.output_truncation == "server" {
+            .Some(codex_code_mode_protocol.GrpcOutputTruncation.Server.to_i32())
+        } else {
+            .Some(codex_code_mode_protocol.GrpcOutputTruncation.Client.to_i32())
+        }
+        let cfg = ExecMockCfg {
+            state: shared_st.share(),
+            trunc: trunc_i32,
+            sup_cat: tc.supports_catalog_revision,
+            sup_sig: tc.supports_tool_catalog_signature,
+            sup_ns: tc.supports_namespace_instructions,
+            cell_id: tc.cell_id.clone(),
+            outcome_cell_id: tc.outcome_cell_id.clone(),
+            duration_ns: tc.duration_ns,
+            buffered_hdr: tc.buffered_ns_header.clone(),
+            img_detail: tc.image_detail,
+            reuse_cell_id: tc.reuse_cell_id,
+            wait_missing: tc.wait_missing,
+        }
+        let out_res: Result<str, str> = provide { ExecMockHost(cfg) } {
+            let provider = codex_code_mode.GrpcCodeModeSessionProvider.new("http://127.0.0.1:50051")
+            defer codex_code_mode.GrpcCodeModeSessionProvider.close(move provider)
+            let opts = codex_code_mode_protocol.CodeModeSessionOptions {
+                cell_execution_limits: codex_code_mode_protocol.CodeModeSessionCellExecutionLimits.default(),
+                output_truncation: if tc.output_truncation == "server" { .Server } else { .Client },
+                heartbeat_interval_s: 0u32,
+            }
+            let session_res = provider.open_session(opts)
+            match move session_res {
+                .Err(e) => .Err(e.message()),
+                .Ok(session) => {
+                    defer codex_code_mode.GrpcCodeModeSession.close_resources(move session)
+                    let req1 = codex_code_mode_protocol.ExecuteRequest {
+                        tool_call_id: "tc-1",
+                        enabled_tools: tc.tools.clone(),
+                        namespace_instructions: tc.namespace_instructions.clone(),
+                        source: "text(1)",
+                        yield_time_ms: .Some(1000u64),
+                        max_output_tokens: tc.max_output_tokens,
+                    }
+                    let exec1 = session.execute(req1, 1u64, .None)
+                    match move exec1 {
+                        .Err(e) => {
+                            let _ = session.shutdown()
+                            let seen = shared_st.with_mutex { st => st.seen_execs.clone() }
+                            .Ok(std.json.encode<ExecFlowErrOut>(ExecFlowErrOut {
+                                ok: false,
+                                err: move e,
+                                seen_execs: move seen,
+                            }))
+                        },
+                        .Ok(started) => {
+                            let cid = started.cell_id.clone()
+                            match started.initial_response() {
+                                .Err(e) => {
+                                    let _ = session.shutdown()
+                                    let seen = shared_st.with_mutex { st => st.seen_execs.clone() }
+                                    .Ok(std.json.encode<ExecFlowErrOut>(ExecFlowErrOut {
+                                        ok: false,
+                                        err: move e,
+                                        seen_execs: move seen,
+                                    }))
+                                },
+                                .Ok(resp) => {
+                                    if tc.run_twice {
+                                        let req2 = codex_code_mode_protocol.ExecuteRequest {
+                                            tool_call_id: "tc-1",
+                                            enabled_tools: tc.tools.clone(),
+                                            namespace_instructions: tc.namespace_instructions.clone(),
+                                            source: "text(1)",
+                                            yield_time_ms: .Some(1000u64),
+                                            max_output_tokens: tc.max_output_tokens,
+                                        }
+                                        let _ = session.execute(req2, 1u64, .None)
+                                    }
+                                    let wait_res = session.wait(codex_code_mode_protocol.WaitRequest {
+                                        cell_id: cid.clone(),
+                                        yield_time_ms: 5000u64,
+                                        max_output_tokens: tc.max_output_tokens,
+                                    })
+                                    let _ = session.shutdown()
+                                    let wait_json_str = match move wait_res {
+                                        .Ok(wo) => {
+                                            let is_live = wo is .LiveCell(_)
+                                            let buf_ns: Option<u64> = match wo.result_buffered_for() {
+                                                .Some(d) => .Some(dur_to_ns(d)),
+                                                .None => .None,
+                                            }
+                                            let hdur_ns: Option<u64> = match wo.code_mode_host_duration() {
+                                                .Some(d) => .Some(dur_to_ns(d)),
+                                                .None => .None,
+                                            }
+                                            std.json.encode<WaitOkOut>(WaitOkOut {
+                                                ok: true,
+                                                is_live,
+                                                buffered_ns: buf_ns,
+                                                host_dur_ns: hdur_ns,
+                                            })
+                                        },
+                                        .Err(e) => std.json.encode<WaitErrOut>(WaitErrOut { ok: false, err: move e }),
+                                    }
+                                    let wait_val = std.json.decode<std.json.Value>(wait_json_str) catch { _ => .Null }
+                                    let (seen, seen_budget) = shared_st.with_mutex { st =>
+                                        (st.seen_execs.clone(), st.seen_wait_budget)
+                                    }
+                                    let resp_dur: Option<u64> = match resp.code_mode_host_duration() {
+                                        .Some(d) => .Some(dur_to_ns(d)),
+                                        .None => .None,
+                                    }
+                                    .Ok(std.json.encode<ExecFlowOkOut>(ExecFlowOkOut {
+                                        ok: true,
+                                        cell_id: cid.value.clone(),
+                                        host_dur_ns: resp_dur,
+                                        seen_execs: move seen,
+                                        seen_wait_budget: seen_budget,
+                                        wait: move wait_val,
+                                    }))
+                                },
+                            }
+                        },
+                    }
+                },
+            }
+        }
+        std.sync.Shared.release_mutex(move cfg.state)
+        return move out_res
+    }
+
+    .Err("unknown op ${op}")
+}
+
+pub fn main()
+    needs { std.sys.Stdio }
+    fails { std.sys.IoError, std.Malformed }
+{
+    let raw = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(raw) {
+        if line.is_empty() { continue }
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let out = match handle(pair.before, pair.after) {
+            .Ok(v) => move v,
+            .Err(_) => "!",
+        }
+        std.sys.Stdio.write_out(out)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

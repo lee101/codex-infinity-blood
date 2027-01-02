@@ -1,0 +1,253 @@
+namespace consumer
+
+priv layer NoopHardening: codex_process_hardening.HardeningPlatform {
+    fn prctl_set_dumpable_zero() fails { std.sys.IoError } {}
+    fn ptrace_deny_attach() fails { std.sys.IoError } {}
+    fn set_rlimit_core_zero() fails { std.sys.IoError } {}
+    fn env_entries() -> Vec<codex_process_hardening.EnvPair> { [] }
+    fn remove_env_var(_key: [u8]) {}
+    fn write_error(_msg: str) {}
+    fn exit_process(_code: i32) {}
+}
+
+priv fn field_str(v: std.json.Value, key: str) -> str {
+    let f = v.get(key) catch { _ => .Null }
+    match f.as_str() {
+        .Some(s) => s.clone(),
+        .None => "",
+    }
+}
+
+priv fn field_u64(v: std.json.Value, key: str) -> u64 {
+    let f = v.get(key) catch { _ => .Null }
+    f.as_u64() ?? 0
+}
+
+priv fn field_bool(v: std.json.Value, key: str) -> bool {
+    let f = v.get(key) catch { _ => .Null }
+    f.as_bool() ?? false
+}
+
+priv fn round_scaled(x: f32) -> i64 {
+    let v = x.to_f64() * 1_000_000.0
+    if v >= 0.0 {
+        (v + 0.5).to_i64()
+    } else {
+        (v - 0.5).to_i64()
+    }
+}
+
+priv fn parse_selected(v: std.json.Value) -> Result<Option<Vec<codex_realtime_webrtc.ChannelNumber>>, bool> {
+    let sel = v.get("selected") catch { _ => .Null }
+    match sel {
+        .Null => .Ok(.None),
+        .List { items } => {
+            let out = Vec.new<codex_realtime_webrtc.ChannelNumber>()
+            let i: u64 = 0
+            while i < std.buf.len(items) {
+                let n = std.buf.get(items, i).as_u64() ?? 0
+                let ch = codex_realtime_webrtc.ChannelNumber.new(n.to_u16()) catch { _ => return .Err(false) }
+                out.push(ch)
+                i += 1
+            }
+            .Ok(.Some(move out))
+        },
+        _ => .Err(false),
+    }
+}
+
+priv fn handle(op: str, data: std.json.Value) -> str {
+    if op == "input_channel_f32" {
+        let sel = match parse_selected(data) {
+            .Ok(s) => move s,
+            .Err(_) => return "{\"ok\":false}",
+        }
+        let channels = field_u64(data, "channels").to_u16()
+        let ch = codex_voice_host.InputChannel.new(sel, channels) catch { _ => return "{\"ok\":false}" }
+        let frame = Vec.new<f32>()
+        let arr = data.get("frame") catch { _ => .Null }
+        if arr is .List { items } {
+            let i: u64 = 0
+            while i < std.buf.len(items) {
+                let x = std.buf.get(items, i).as_f64() ?? 0.0
+                frame.push(x.to_f32())
+                i += 1
+            }
+        }
+        let s = round_scaled(ch.sample_f32(frame))
+        return "{\"indices\":${std.json.encode(ch.indices())},\"ok\":true,\"sample\":$s}"
+    }
+    if op == "input_channel_i16" {
+        let sel = match parse_selected(data) {
+            .Ok(s) => move s,
+            .Err(_) => return "{\"ok\":false}",
+        }
+        let channels = field_u64(data, "channels").to_u16()
+        let ch = codex_voice_host.InputChannel.new(sel, channels) catch { _ => return "{\"ok\":false}" }
+        let frame = Vec.new<i16>()
+        let arr = data.get("frame") catch { _ => .Null }
+        if arr is .List { items } {
+            let i: u64 = 0
+            while i < std.buf.len(items) {
+                let x = std.buf.get(items, i).as_i64() ?? 0
+                frame.push(x.to_i16())
+                i += 1
+            }
+        }
+        let s = round_scaled(ch.sample_i16(frame))
+        return "{\"ok\":true,\"sample\":$s}"
+    }
+    if op == "clock" {
+        let freq = field_u64(data, "frequency")
+        let clock = codex_voice_host.CaptureClock.new(freq) catch { _ => return "{\"ok\":false}" }
+        let pkt = codex_voice_host.InputStreamTimestamp {
+            callback: codex_voice_host.StreamInstant.from_nanos(field_u64(data, "callbackNs")),
+            capture: codex_voice_host.StreamInstant.from_nanos(field_u64(data, "captureNs")),
+        }
+        match clock.timestamp_at(pkt, field_u64(data, "ticks")) {
+            .Some(ts) => return "{\"callbackNs\":${ts.callback.nanos},\"captureNs\":${ts.capture.nanos},\"ok\":true}",
+            .None => return "{\"ok\":false}",
+        }
+    }
+    if op == "boundary" {
+        let b = codex_voice_host.CaptureBoundary.new()
+        let res = Vec.new<bool>()
+        let evs = data.get("events") catch { _ => .Null }
+        if evs is .List { items } {
+            let i: u64 = 0
+            while i < std.buf.len(items) {
+                let ev = std.buf.get(items, i)
+                res.push(b.accepts(field_u64(ev, "gen"), field_u64(ev, "cb"), field_u64(ev, "cap")))
+                i += 1
+            }
+        }
+        return "{\"results\":${std.json.encode(res)}}"
+    }
+    if op == "stream_config" {
+        let spec = codex_voice_host.bounded_stream_config(
+            field_u64(data, "channels").to_u16(),
+            field_u64(data, "sampleRate").to_u32(),
+            field_u64(data, "minFrames").to_u32(),
+            field_u64(data, "maxFrames").to_u32(),
+            field_bool(data, "isLinux"),
+        ) catch { _ => return "{\"ok\":false}" }
+        return "{\"frames\":${spec.buffer_frames},\"ok\":true}"
+    }
+    if op == "buffer_cap" {
+        let rate = field_u64(data, "rate").to_u32()
+        let is_linux = field_bool(data, "isLinux")
+        let cap = codex_voice_host.buffer_capacity_for_rate(rate)
+        let lim = codex_voice_host.playback_sample_limit(rate, codex_voice_host.QUEUE_CAPACITY, is_linux)
+        return "{\"capacity\":$cap,\"playbackLimit\":$lim}"
+    }
+    if op == "sdp_candidates" {
+        let sdp = field_str(data, "sdp")
+        match (try codex_voice_host.validate_answer_sdp(sdp)) {
+            .Ok(cands) => return "{\"candidates\":${std.json.encode(cands)},\"ok\":true}",
+            .Err(e) => return "{\"err\":${std.json.encode(e.message)},\"ok\":false}",
+        }
+    }
+    if op == "rtp" {
+        let payload = Vec.new<u8>()
+        let arr = data.get("payload") catch { _ => .Null }
+        if arr is .List { items } {
+            let i: u64 = 0
+            while i < std.buf.len(items) {
+                payload.push((std.buf.get(items, i).as_u64() ?? 0).to_u8())
+                i += 1
+            }
+        }
+        let pkt = codex_voice_host.RtpPacket {
+            payload_type: field_u64(data, "pt").to_u8(),
+            sequence_number: field_u64(data, "seq").to_u16(),
+            timestamp: field_u64(data, "ts").to_u32(),
+            ssrc: field_u64(data, "ssrc").to_u32(),
+            payload: move payload,
+        }
+        let sz = pkt.marshal_size()
+        let bytes = pkt.marshal()
+        return "{\"bytes\":${std.json.encode(bytes)},\"size\":$sz}"
+    }
+    if op == "track_grid" {
+        let track = codex_voice_host.AudioTrack.new(1u32)
+        let arr = data.get("timesMs") catch { _ => .Null }
+        if arr is .List { items } {
+            let i: u64 = 0
+            while i < std.buf.len(items) {
+                let t_ms = std.buf.get(items, i).as_u64() ?? 0
+                let _ = try track.send(codex_voice_host.EncodedAudio {
+                    data: [0xF8u8],
+                    at_ns: t_ms * 1_000_000,
+                })
+                i += 1
+            }
+        }
+        let timestamps = Vec.new<u32>()
+        let j: u64 = 0
+        while j < track.sent_packets.len() {
+            timestamps.push(track.sent_packets[j].timestamp)
+            j += 1
+        }
+        let end_s = match track.end_ns {
+            .Some(ns) => "${ns / 1_000_000}",
+            .None => "null",
+        }
+        return "{\"advances\":${track.clock_advances},\"endMs\":$end_s,\"timestamps\":${std.json.encode(timestamps)}}"
+    }
+    if op == "peak" {
+        let peak: u16 = 0
+        let arr = data.get("samples") catch { _ => .Null }
+        if arr is .List { items } {
+            let i: u64 = 0
+            while i < std.buf.len(items) {
+                let x = (std.buf.get(items, i).as_f64() ?? 0.0).to_f32()
+                peak = codex_voice_host.record_peak(peak, x)
+                i += 1
+            }
+        }
+        return "{\"peak\":$peak}"
+    }
+    if op == "exit_stages" {
+        let codes: Vec<i32> = [
+            codex_voice_host.ServiceFailure.Playout.exit_stage().code(),
+            codex_voice_host.ServiceFailure.Render.exit_stage().code(),
+            codex_voice_host.ServiceFailure.Capture.exit_stage().code(),
+            codex_voice_host.ServiceFailure.Device.exit_stage().code(),
+            codex_voice_host.ServiceFailure.Send.exit_stage().code(),
+        ]
+        return "{\"codes\":${std.json.encode(codes)}}"
+    }
+    "{\"error\":\"unknown op\"}"
+}
+
+pub fn main() -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio }
+    fails { std.sys.IoError }
+{
+    let args = std.os.args()
+    // When invoked with --voice-host-bin ..., act as the real codex-voice-host CLI binary!
+    if args.len() >= 1 && args[0] == "--voice-host-bin" {
+        let forwarded = Vec.new<str>()
+        let i: u64 = 1
+        while i < args.len() {
+            forwarded.push(args[i].clone())
+            i += 1
+        }
+        return provide { NoopHardening } {
+            codex_voice_host.voice_host_main(forwarded)?
+        }
+    }
+    let input = std.sys.Stdio.read_all_bytes(4 * 1024 * 1024)?
+    let text = input.into_str() catch { _ => return 1u8 }
+    for raw_line in text.split("\n") {
+        let line = std.text.trim(raw_line)
+        if line.is_empty() { continue }
+        let sp = line.find(" ") catch { _ => { continue } }
+        let op = line[0..sp].clone()
+        let rest = line[sp + 1..line.len()].clone()
+        let data = std.json.decode<std.json.Value>(rest) catch { _ => .Null }
+        let out = handle(op, data)
+        std.sys.Stdio.write_out(std.bytes.of_str("$out\n"))?
+    }
+    0u8
+}

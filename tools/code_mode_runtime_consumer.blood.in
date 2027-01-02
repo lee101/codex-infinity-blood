@@ -1,0 +1,301 @@
+namespace consumer
+
+priv fn j_str(s: str) -> std.json.Value { .Str { value: s.clone() } }
+priv fn j_bool(b: bool) -> std.json.Value { .Bool { value: b } }
+priv fn j_opt_str(o: Option<str>) -> std.json.Value {
+    match o { .Some(s) => j_str(s), .None => .Null }
+}
+priv fn j_obj(pairs: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let b = std.json.object()
+    for p in pairs { b.push(p.0, p.1) }
+    std.json.ObjectBuilder.finish(move b)
+}
+
+priv layer ScriptedDelegate(notes: std.sync.Shared<std.sync.Mutex<Vec<str>>>): codex_code_mode_runtime.JsHostDelegate {
+    fn invoke_tool(
+        _runtime_tool_call_id: str,
+        tool_name: codex_protocol.ToolName,
+        _tool_kind: codex_code_mode_protocol.CodeModeToolKind,
+        input: Option<std.json.Value>,
+    ) -> Result<codex_code_mode_protocol.CodeModeToolResult, str> {
+        let name = tool_name.name
+        if name == "echo" {
+            let b = std.json.object()
+            b.push("tool", j_str(name))
+            b.push("input", match input { .Some(v) => v.clone(), .None => .Null })
+            return .Ok(.Json(std.json.ObjectBuilder.finish(move b)))
+        }
+        if name == "free_echo" {
+            let b = std.json.object()
+            b.push("kind", j_str("freeform"))
+            b.push("input", match input { .Some(v) => v.clone(), .None => .Null })
+            return .Ok(.Json(std.json.ObjectBuilder.finish(move b)))
+        }
+        if name == "mcp_echo" {
+            let v = std.json.Value.parse("{\"structuredContent\":{\"n\":42},\"content\":[{\"type\":\"text\",\"text\":\"{\\\"n\\\":42}\"}],\"isError\":false}") catch { _ => .Null }
+            return .Ok(.McpCallToolResult(move v))
+        }
+        if name == "mcp_mismatch" {
+            let v = std.json.Value.parse("{\"structuredContent\":{\"n\":42},\"content\":[{\"type\":\"text\",\"text\":\"{\\\"n\\\":99}\"}],\"isError\":false}") catch { _ => .Null }
+            return .Ok(.McpCallToolResult(move v))
+        }
+        if name == "mcp_error" {
+            let v = std.json.Value.parse("{\"structuredContent\":{\"n\":42},\"content\":[{\"type\":\"text\",\"text\":\"{\\\"n\\\":42}\"}],\"isError\":true}") catch { _ => .Null }
+            return .Ok(.McpCallToolResult(move v))
+        }
+        if name == "fail_tool" {
+            return .Err("nested tool failed")
+        }
+        let b = std.json.object()
+        b.push("tool", j_str(name))
+        b.push("input", match input { .Some(v) => v.clone(), .None => .Null })
+        .Ok(.Json(std.json.ObjectBuilder.finish(move b)))
+    }
+
+    fn notify(_call_id: str, text: str) -> Result<(), str> {
+        notes.with_mutex { mut ns =>
+            ns.push(text.clone())
+        }
+        .Ok(())
+    }
+}
+
+priv fn detail_json(d: Option<codex_protocol.ImageDetail>) -> std.json.Value {
+    match d {
+        .Some(.Auto) => j_str("auto"),
+        .Some(.Low) => j_str("low"),
+        .Some(.High) => j_str("high"),
+        .Some(.Original) => j_str("original"),
+        .None => .Null,
+    }
+}
+
+priv fn item_json(item: codex_code_mode_protocol.FunctionCallOutputContentItem) -> std.json.Value {
+    match item {
+        .InputText { text } => j_obj([("type", j_str("input_text")), ("text", j_str(text))]),
+        .InputImage { image_url, detail } => j_obj([
+            ("type", j_str("input_image")),
+            ("image_url", j_str(image_url)),
+            ("detail", detail_json(detail)),
+        ]),
+        .InputAudio { audio_url } => j_obj([
+            ("type", j_str("input_audio")),
+            ("audio_url", j_str(audio_url)),
+        ]),
+    }
+}
+
+priv fn response_json(resp: codex_code_mode_protocol.RuntimeResponse) -> std.json.Value {
+    match resp {
+        .Yielded { content_items, .. } => {
+            let arr = std.buf.new<std.json.Value>()
+            for it in content_items { arr.push(item_json(it)) }
+            j_obj([
+                ("kind", j_str("yielded")),
+                ("content_items", .List { items: move arr }),
+            ])
+        },
+        .Result { content_items, error_text, .. } => {
+            let arr = std.buf.new<std.json.Value>()
+            for it in content_items { arr.push(item_json(it)) }
+            j_obj([
+                ("kind", j_str("result")),
+                ("content_items", .List { items: move arr }),
+                ("error_text", j_opt_str(error_text)),
+            ])
+        },
+    }
+}
+
+priv fn parse_tool_defs(v: Option<view std.json.Value>) -> Vec<codex_code_mode_protocol.ToolDefinition> {
+    let out = Vec.new<codex_code_mode_protocol.ToolDefinition>()
+    let .Some(val) = v else { return move out }
+    let .List { items } = val else { return move out }
+    for i in 0..items.len() {
+        let t = items[i]
+        let name = match t.get_view("name") { .Some(s) => s.as_str_view() ?? "", _ => "" }
+        let tn = match t.get_view("tool_name") { .Some(s) => s.as_str_view() ?? name, _ => name }
+        let ns: Option<str> = match t.get_view("namespace") {
+            .Some(s) => match s.as_str_view() { .Some(x) => .Some(x.to_owned()), .None => .None },
+            _ => .None,
+        }
+        let desc = match t.get_view("description") { .Some(s) => s.as_str_view() ?? "", _ => "" }
+        let sig: Option<str> = match t.get_view("signature") {
+            .Some(s) => match s.as_str_view() { .Some(x) => .Some(x.to_owned()), .None => .None },
+            _ => .None,
+        }
+        let kind_str = match t.get_view("kind") { .Some(s) => s.as_str_view() ?? "function", _ => "function" }
+        let kind: codex_code_mode_protocol.CodeModeToolKind = if kind_str == "freeform" { .Freeform } else { .Function }
+        out.push(codex_code_mode_protocol.ToolDefinition {
+            name: name.to_owned(),
+            tool_name: codex_protocol.ToolName { name: tn.to_owned(), ns: move ns },
+            description: desc.to_owned(),
+            signature: move sig,
+            kind,
+        })
+    }
+    move out
+}
+
+priv fn parse_ns_instructions(v: Option<view std.json.Value>) -> Map<str, str> {
+    let map = Map.new<str, str>()
+    let .Some(val) = v else { return move map }
+    let .Object { keys, values } = val else { return move map }
+    for i in 0..keys.len() {
+        if values[i].as_str_view() is .Some(s) {
+            map.insert(keys[i].to_owned(), s.to_owned())
+        }
+    }
+    move map
+}
+
+priv fn run_op(op: str, data: std.json.Value) -> std.json.Value needs { std.sys.Clock } {
+    if op == "v8_init" {
+        let init = codex_code_mode_runtime.V8RuntimeInit.new()
+        let first = init.initialize(.Enabled)
+        let second = init.initialize(.Enabled)
+        let conflict = init.initialize(.Disabled)
+        let conf_err: Option<str> = match move conflict { .Err(e) => .Some(move e), .Ok(_) => .None }
+        return j_obj([
+            ("first_ok", j_bool(first is .Ok(_))),
+            ("second_ok", j_bool(second is .Ok(_))),
+            ("conflict", j_opt_str(conf_err)),
+        ])
+    }
+    if op == "session_script" {
+        let trunc_str = match data.get_view("output_truncation") {
+            .Some(v) => v.as_str_view() ?? "client",
+            _ => "client",
+        }
+        let trunc: codex_code_mode_protocol.CodeModeOutputTruncation = if trunc_str == "server" { .Server } else { .Client }
+        let with_preload = match data.get_view("with_preload") {
+            .Some(v) => v.as_bool() == .Some(true),
+            _ => false,
+        }
+        let preloads = Vec.new<codex_code_mode_runtime.ToolPreload>()
+        if with_preload {
+            preloads.push(codex_code_mode_runtime.ToolPreload {
+                tool: "helper_tool",
+                tool_name: "helper_tool",
+                tool_namespace: .None,
+                source: "globalThis.PRELOADED = 'yes';",
+            })
+        }
+        let opts = codex_code_mode_protocol.CodeModeSessionOptions {
+            output_truncation: trunc,
+            ..codex_code_mode_protocol.CodeModeSessionOptions.default()
+        }
+        let session = codex_code_mode_runtime.InProcessCodeModeSession.with_options_and_tool_preloads(opts, move preloads)
+        defer codex_code_mode_runtime.InProcessCodeModeSession.close(move session)
+
+        let notes = std.sync.Shared.new_mutex(Vec.new<str>())
+        defer std.sync.Shared.release_mutex(move notes)
+        let results = std.buf.new<std.json.Value>()
+        let last_cell_id: Option<codex_code_mode_protocol.CellId> = .None
+
+        if data.get_view("steps") is .Some(.List { items: steps }) {
+            for idx in 0..steps.len() {
+                let step = steps[idx]
+                let action = match step.get_view("action") { .Some(v) => v.as_str_view() ?? "execute", _ => "execute" }
+                if action == "execute" {
+                    let source = match step.get_view("source") { .Some(v) => v.as_str_view() ?? "", _ => "" }
+                    let yt: Option<u64> = match step.get_view("yield_time_ms") { .Some(v) => v.as_u64(), _ => .None }
+                    let mt: Option<u64> = match step.get_view("max_output_tokens") { .Some(v) => v.as_u64(), _ => .None }
+                    let rev: Option<u64> = match step.get_view("catalog_revision") { .Some(v) => v.as_u64(), _ => .None }
+                    let req = codex_code_mode_protocol.ExecuteRequest {
+                        tool_call_id: "call_${std.text.show(idx)}",
+                        enabled_tools: parse_tool_defs(step.get_view("enabled_tools")),
+                        namespace_instructions: parse_ns_instructions(step.get_view("namespace_instructions")),
+                        source: source.to_owned(),
+                        yield_time_ms: yt,
+                        max_output_tokens: mt,
+                    }
+                    let res = provide { ScriptedDelegate(notes) } {
+                        try session.execute_with_catalog(req, rev)
+                    }
+                    match move res {
+                        .Ok(started) => {
+                            last_cell_id = .Some(started.cell_id.clone())
+                            match started.initial_response() {
+                                .Ok(resp) => results.push(j_obj([
+                                    ("ok", j_bool(true)),
+                                    ("response", response_json(resp)),
+                                ])),
+                                .Err(e) => results.push(j_obj([("ok", j_bool(false)), ("error", j_str(e))])),
+                            }
+                        },
+                        .Err(e) => results.push(j_obj([("ok", j_bool(false)), ("error", j_str(e.message))])),
+                    }
+                } else if action == "wait" {
+                    let cid = match step.get_view("cell_id") {
+                        .Some(v) => match v.as_str_view() {
+                            .Some(s) => codex_code_mode_protocol.CellId.new(s.to_owned()),
+                            .None => match last_cell_id { .Some(c) => c.clone(), .None => codex_code_mode_protocol.CellId.new("missing") },
+                        },
+                        .None => match last_cell_id { .Some(c) => c.clone(), .None => codex_code_mode_protocol.CellId.new("missing") },
+                    }
+                    let yt = match step.get_view("yield_time_ms") { .Some(v) => v.as_u64() ?? 1000, _ => 1000 }
+                    let mt: Option<u64> = match step.get_view("max_output_tokens") { .Some(v) => v.as_u64(), _ => .None }
+                    let wreq = codex_code_mode_protocol.WaitRequest {
+                        cell_id: move cid,
+                        yield_time_ms: yt,
+                        max_output_tokens: mt,
+                    }
+                    match (try session.wait(wreq)) {
+                        .Ok(.LiveCell(resp)) => results.push(j_obj([
+                            ("ok", j_bool(true)),
+                            ("outcome", j_str("live")),
+                            ("response", response_json(resp)),
+                        ])),
+                        .Ok(.MissingCell(resp)) => results.push(j_obj([
+                            ("ok", j_bool(true)),
+                            ("outcome", j_str("missing")),
+                            ("response", response_json(resp)),
+                        ])),
+                        .Err(e) => results.push(j_obj([("ok", j_bool(false)), ("error", j_str(e.message))])),
+                    }
+                } else if action == "shutdown" {
+                    match session.shutdown() {
+                        .Ok(_) => results.push(j_obj([("ok", j_bool(true)), ("shutdown", j_bool(true))])),
+                        .Err(e) => results.push(j_obj([("ok", j_bool(false)), ("error", j_str(e))])),
+                    }
+                } else {
+                    results.push(j_obj([("ok", j_bool(false)), ("error", j_str("unknown action"))]))
+                }
+            }
+        }
+        let _ = session.shutdown()
+        let out_notes = std.buf.new<std.json.Value>()
+        notes.with_mutex { mut ns =>
+            for n in ns { out_notes.push(j_str(n)) }
+        }
+        return j_obj([
+            ("results", .List { items: move results }),
+            ("notifications", .List { items: move out_notes }),
+        ])
+    }
+    j_obj([("error", j_str("unknown op ${op}"))])
+}
+
+pub fn main()
+    needs { std.sys.Stdio, std.sys.Clock, std.sys.Args }
+    fails { std.sys.IoError, std.text.BadUtf8 }
+{
+    let argv = std.sys.Args.all()
+    if argv.len() >= 2 && argv[1] == "--ui-sandbox" {
+        codex_code_mode_runtime.run_ui_sandbox()?
+        return
+    }
+    let raw = std.sys.Stdio.read_all_bytes(16777216)?.to_str()?
+    let lines = std.text.lines(raw)
+    for line in lines {
+        if std.text.trim(line).is_empty() { continue }
+        let (op, rest) = match (try std.text.split_once(line, " ")) {
+            .Ok(pair) => (pair.before, pair.after),
+            .Err(_) => (line, "null"),
+        }
+        let data = std.json.Value.parse(rest) catch { _ => std.json.Value.Null }
+        let out = run_op(op, data)
+        std.sys.Stdio.write_out("${std.json.encode(out)}\n")?
+    }
+}

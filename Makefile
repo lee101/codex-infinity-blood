@@ -55,7 +55,22 @@ check:
 provider-info-parity:
 	python3 tools/provider_info_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
-.PHONY: features-parity file-system-parity history-parity audio-parity aws-auth-parity git-utils-parity agent-identity-parity workload-identity-parity codex-execpolicy-parity v8-poc-parity tcp-tunnel-parity responses-api-proxy-parity state-parity guardian-context-parity code-mode-protocol-parity shell-command-parity network-proxy-parity codex-api-parity secrets-parity worktree-parity skills-parity otel-parity prompts-parity utils-cli-parity
+.PHONY: features-parity file-system-parity history-parity audio-parity aws-auth-parity git-utils-parity agent-identity-parity workload-identity-parity codex-execpolicy-parity v8-poc-parity tcp-tunnel-parity responses-api-proxy-parity state-parity guardian-context-parity code-mode-protocol-parity shell-command-parity network-proxy-parity codex-api-parity secrets-parity worktree-parity skills-parity otel-parity prompts-parity utils-cli-parity exec-server-protocol-parity voice-host-parity config-parity code-mode-parity plugin-archive-verification-parity
+code-mode-parity:
+	python3 tools/code_mode_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+plugin-archive-verification-parity:
+	python3 tools/plugin_archive_verification_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+config-parity:
+	python3 tools/config_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+exec-server-protocol-parity:
+	python3 tools/exec_server_protocol_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+voice-host-parity:
+	python3 tools/voice_host_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
 prompts-parity:
 	python3 tools/prompts_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
