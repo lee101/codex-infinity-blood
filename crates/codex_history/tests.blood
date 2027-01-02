@@ -1,0 +1,36 @@
+namespace codex_history
+
+test "retained context records, restores, and rolls back user and assistant messages" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live } {
+        let ids = codex_thread_context_ids.ThreadContextIds.for_thread()
+        defer codex_thread_context_ids.ThreadContextIds.close(move ids)
+        let rc = RetainedContext.default()
+        let u1 = RetainedUserMessage { turn_id:"t1", message_id:.Some("m1"), text:"only read", complete:true }
+        let s1 = rc.record_user_message(u1, .Local(.Some(1)), ids)?
+        assert s1 is .Some(_)
+        let a1 = RetainedUserMessage { turn_id:"t1", message_id:.Some("a1"), text:"ack", complete:true }
+        let sa = rc.record_assistant_message(a1, .Local(.Some(2)), ids)?
+        assert sa is .Some(_)
+        assert rc.ordered_entries().len() == 2
+        assert rc.user_messages_complete() && !rc.has_omitted_assistant_messages()
+        rc.rollback(["t1"], .Some("m1"), .Local(.Some(2)))
+        assert rc.ordered_entries().len() == 1
+        rc.rollback(["t1"], .Some("m1"), .Local(.None))
+        assert rc.ordered_entries().is_empty()
+    }
+}
+
+test "heartbeat parsing rejects oversized payloads and coalesces identical instructions" {
+    let hb1 = "<heartbeat>\n  <automation_id>daily-1</automation_id>\n  <current_time_iso>2027-01-01T00:00:00Z</current_time_iso>\n  <instructions>\nrun checks\n  </instructions>\n</heartbeat>\n"
+    let hb2 = "<heartbeat>\n  <automation_id>daily-1</automation_id>\n  <current_time_iso>2027-01-02T00:00:00Z</current_time_iso>\n  <instructions>\nrun checks\n  </instructions>\n</heartbeat>\n"
+    let .Some(parsed) = Heartbeat.parse(hb1) else { assert false; return }
+    assert parsed.automation_id == "daily-1" && parsed.instructions == "run checks"
+    let rc = RetainedContext.default()
+    provide { std.sys.Clock.Live, std.sys.Random.Live } {
+        let ids = codex_thread_context_ids.ThreadContextIds.for_thread()
+        defer codex_thread_context_ids.ThreadContextIds.close(move ids)
+        let _ = rc.record_user_message(RetainedUserMessage { turn_id:"t1", message_id:.Some("m1"), text:hb1, complete:true, origin:.Heartbeat }, .Local(.Some(0)), ids)?
+        let dup = rc.record_user_message(RetainedUserMessage { turn_id:"t2", message_id:.Some("m2"), text:hb2, complete:true, origin:.Heartbeat }, .Local(.Some(1)), ids)?
+        assert dup is .None && rc.ordered_entries().len() == 1
+    }
+}

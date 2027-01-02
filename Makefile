@@ -55,9 +55,21 @@ check:
 provider-info-parity:
 	python3 tools/provider_info_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
-.PHONY: features-parity
+.PHONY: features-parity file-system-parity history-parity audio-parity aws-auth-parity
 features-parity:
 	python3 tools/features_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+file-system-parity:
+	python3 tools/file_system_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+history-parity:
+	python3 tools/history_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+audio-parity:
+	python3 tools/audio_parity.py "$(CODEX_RS)" "$(BLOOD)"
+
+aws-auth-parity:
+	python3 tools/aws_auth_parity.py "$(CODEX_RS)" "$(BLOOD)"
 
 voice-parity:
 	python3 tools/voice_consumer.py "$(BLOOD)" "$(CODEX_RS)"

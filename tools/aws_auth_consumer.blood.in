@@ -1,0 +1,69 @@
+namespace consumer
+
+priv fn pack(parts:[str]) -> str {
+    let result = "["
+    for i in 0..parts.len() {
+        if i > 0 { result.push(",") }
+        result.push(parts[i])
+    }
+    result.push("]")
+    move result
+}
+priv fn encode<T:std.Json>(value:T) -> str { std.json.encode(value) }
+
+priv fn find_header(headers:[(str, str)], name:str) -> Option<str> {
+    for pair in headers {
+        if pair.0 == name { return .Some(pair.1.clone()) }
+    }
+    .None
+}
+
+priv fn run(op:str, data:str) -> str needs { std.sys.Env, std.sys.Fs } fails { std.json.Bad } {
+    match op {
+        "discover" => {
+            match try codex_aws_auth.discover_aws_profiles() {
+                .Ok(profiles) => encode(profiles),
+                .Err(_) => encode("err"),
+            }
+        },
+        "sign" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 10
+            let creds = codex_aws_auth.AwsAccessKeys {
+                access_key_id:std.json.decode<str>(parts[0].encode())?,
+                secret_access_key:std.json.decode<str>(parts[1].encode())?,
+                session_token:std.json.decode<Option<str>>(parts[2].encode())?,
+            }
+            let aws_region = std.json.decode<str>(parts[3].encode())?
+            let service = std.json.decode<str>(parts[4].encode())?
+            let method = std.json.decode<str>(parts[5].encode())?
+            let url = std.json.decode<str>(parts[6].encode())?
+            let raw_hdrs = std.json.decode<Vec<Vec<str>>>(parts[7].encode())?
+            let headers = Vec.new<(str, str)>()
+            for h in raw_hdrs {
+                assert h.len() == 2
+                headers.push((h[0].clone(), h[1].clone()))
+            }
+            let body = std.json.decode<Vec<u8>>(parts[8].encode())?
+            let unix_secs = std.json.decode<i64>(parts[9].encode())?
+            let req = codex_aws_auth.AwsRequestToSign { method, url, headers, body }
+            let signed = codex_aws_auth.sign_request_at(creds, aws_region, service, req, unix_secs) catch { _ => return "!" }
+            pack([
+                encode(find_header(signed.headers, "authorization")),
+                encode(find_header(signed.headers, "x-amz-date")),
+                encode(find_header(signed.headers, "x-amz-security-token")),
+            ])
+        },
+        _ => "!",
+    }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let output = run(pair.before, pair.after) catch { _ => "!" }
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

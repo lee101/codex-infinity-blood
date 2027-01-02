@@ -1,0 +1,67 @@
+namespace codex_aws_auth
+
+priv layer TestEnv(vars:Map<str, str>): std.sys.Env {
+    fn var(name:str) -> Option<str> {
+        if vars.get_view(name) is .Some(v) { .Some(v.to_owned()) } else { .None }
+    }
+    fn var_bytes(name:str) -> Option<std.bytes.Bytes> {
+        let .Some(v) = vars.get_view(name) else { return .None }
+        let b = std.bytes.Bytes.new()
+        b.push_str(v.to_owned())
+        .Some(move b)
+    }
+    fn vars_bytes() -> Vec<std.sys.EnvEntryBytes> { [] }
+    fn arg(_i:u64) -> Option<str> { .None }
+    fn arg_bytes(_i:u64) -> Option<std.bytes.Bytes> { .None }
+    fn hostname() -> str fails { std.sys.IoError } { "test" }
+}
+
+test "sigv4 request signing produces deterministic authorization and x-amz-date headers" {
+    let creds = AwsAccessKeys {
+        access_key_id:"AKIAIOSFODNN7EXAMPLE",
+        secret_access_key:"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+        session_token:.Some("session-token-123"),
+    }
+    let req = AwsRequestToSign {
+        method:"POST",
+        url:"https://bedrock-runtime.us-east-1.amazonaws.com/model/anthropic.claude/invoke?b=2&a=1",
+        headers:[("content-type", "application/json")],
+        body:std.bytes.of_str("{\"hello\":\"world\"}"),
+    }
+    let signed = sign_request_at(creds, "us-east-1", "bedrock", req, 1700000000i64)?
+    let has_auth = false
+    let has_date = false
+    let has_tok = false
+    for pair in signed.headers {
+        if pair.0 == "authorization" && pair.1.starts_with("AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20231114/us-east-1/bedrock/aws4_request, SignedHeaders=") {
+            has_auth = true
+        }
+        if pair.0 == "x-amz-date" && pair.1 == "20231114T221320Z" { has_date = true }
+        if pair.0 == "x-amz-security-token" && pair.1 == "session-token-123" { has_tok = true }
+    }
+    assert has_auth && has_date && has_tok
+    assert std.text.show(creds).contains("<redacted>")
+    assert !std.text.show(creds).contains("AKIAIOSFODNN7EXAMPLE")
+}
+
+test "profile discovery sorts selected profile first and parses regions" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs } {
+        let dir = std.testing.TempDir.new()?
+        defer std.testing.TempDir.close(move dir) catch { _ => {} }
+        let cfg = std.path.join(dir.path(), "config")
+        let creds = std.path.join(dir.path(), "credentials")
+        std.sys.Fs.write(cfg, std.bytes.of_str("[default]\nregion = us-west-2\n[profile dev]\nregion = eu-west-1\n"))?
+        std.sys.Fs.write(creds, std.bytes.of_str("[zeta]\naws_access_key_id = AK1\naws_secret_access_key = SK1\n"))?
+        let env_map = Map.new<str, str>()
+        env_map.insert("AWS_CONFIG_FILE", cfg)
+        env_map.insert("AWS_SHARED_CREDENTIALS_FILE", creds)
+        env_map.insert("AWS_PROFILE", "dev")
+        provide { TestEnv(env_map) } {
+            let profiles = discover_aws_profiles()?
+            assert profiles.len() == 3
+            assert profiles[0] == AwsProfile { name:"dev", r#region:.Some("eu-west-1") }
+            assert profiles[1] == AwsProfile { name:"default", r#region:.Some("us-west-2") }
+            assert profiles[2] == AwsProfile { name:"zeta", r#region:.None }
+        }
+    }
+}

@@ -1,0 +1,174 @@
+namespace consumer
+
+priv fn pack(parts:[str]) -> str {
+    let result = "["
+    for i in 0..parts.len() {
+        if i > 0 { result.push(",") }
+        result.push(parts[i])
+    }
+    result.push("]")
+    move result
+}
+priv fn encode<T:std.Json>(value:T) -> str { std.json.encode(value) }
+
+priv fn encode_entry(ord:codex_history.RetainedContextOrder, entry:codex_history.RetainedContextEntry) -> str {
+    match entry {
+        .UserMessage(m) => pack([encode(ord), encode("user"), encode(m)]),
+        .AssistantMessage(m) => pack([encode(ord), encode("assistant"), encode(m)]),
+        .VerifiedAnswer(a) => pack([encode(ord), encode("answer"), encode(a)]),
+    }
+}
+
+@derive(std.Json)
+priv struct InjectedInput {
+    item:codex_protocol.ResponseItem
+    retention:codex_protocol.ItemRetention
+}
+
+priv fn run(op:str, data:str) -> str fails { std.json.Bad } {
+    match op {
+        "heartbeat_parse" => {
+            let text = std.json.decode<str>(data)?
+            let item:codex_protocol.ResponseItem = .Message {
+                id:.None,
+                status:.None,
+                encrypted_content:.None,
+                role:"user",
+                content:[.InputText { text:move text }],
+                phase:.None,
+                internal_chat_message_metadata_passthrough:.Some(codex_protocol.InternalChatMessageMetadataPassthrough {
+                    content_item_kinds:.Some([codex_protocol.ContentItemKind { value:codex_history.HEARTBEAT_CONTENT_KIND.clone() }]),
+                }),
+            }
+            let origin = codex_history.UserInputOrigin.from_message(item)
+            let parsed = if codex_history.Heartbeat.from_message(item) is .Some(h) {
+                pack([encode(h.automation_id), encode(h.timestamp), encode(h.instructions)])
+            } else {
+                "null"
+            }
+            pack([encode(origin), parsed])
+        },
+        "trigger_origin" => {
+            let trigger = std.json.decode<Option<str>>(data)?
+            encode(codex_history.UserInputOrigin.from_turn_trigger(trigger))
+        },
+        "sender_bound" => {
+            let s = std.json.decode<codex_history.SenderUserMessages>(data)?
+            s.bound()
+            encode(s)
+        },
+        "metadata" => {
+            let m = std.json.decode<codex_history.CodexHarnessMetadata>(data)?
+            let delivery = if m.confirmed_delivery() is .Some(pair) {
+                pack([encode(pair.0), encode(pair.1)])
+            } else {
+                "null"
+            }
+            let sources = m.guardian_delivery_sources()
+            let encoded = encode(m)
+            m.mark_retained_sources_incomplete()
+            let after_incomplete = encode(m)
+            pack([encoded, delivery, encode(sources), after_incomplete])
+        },
+        "injected" => {
+            let raw = std.json.decode<InjectedInput>(data)?
+            let injected = codex_protocol.InjectedResponseItem {
+                item:move raw.item,
+                retention:raw.retention,
+            }
+            let env = codex_history.ResponseItemEnvelope.from_injected(injected)
+            pack([
+                encode(env.is_always_retained()),
+                encode(env.child_retention()),
+                encode(env.has_explicit_retention_pin()),
+                encode(env.metadata),
+            ])
+        },
+        "compaction_checkpoint" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 3
+            let item = std.json.decode<codex_protocol.ResponseItem>(parts[0].encode())?
+            let model_hash = std.json.decode<Option<str>>(parts[1].encode())?
+            let reviewer = std.json.decode<Option<str>>(parts[2].encode())?
+            if codex_history.CompactionCheckpoint.from_item(item, model_hash) is .Some(c) {
+                pack([encode(c.is_usable()), encode(c.is_compatible_with(reviewer))])
+            } else {
+                "null"
+            }
+        },
+        "retained_event" => {
+            let ev = std.json.decode<codex_history.RetainedContextEvent>(data)?
+            encode(ev)
+        },
+        "retained_context" => {
+            let rc = std.json.decode<codex_history.RetainedContext>(data)?
+            let encoded = encode(rc)
+            let entries = Vec.new<str>()
+            for pair in rc.ordered_entries() { entries.push(encode_entry(pair.0, pair.1)) }
+            let fixed = rc.fixed_message_view()
+            let summary = pack([
+                encode(rc.verified_answers_complete()),
+                encode(rc.user_messages_complete()),
+                encode(rc.has_missing_user_messages()),
+                encode(rc.has_inherited_user_messages()),
+                encode(rc.has_omitted_assistant_messages()),
+                encode(rc.sender_user_messages()),
+                encode(rc.reserve_order()),
+            ])
+            pack([encoded, pack(entries), encode(fixed), summary])
+        },
+        "reconcile" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 2
+            let rc = std.json.decode<Option<codex_history.RetainedContext>>(parts[0].encode())?
+            let raw_live = std.json.decode<Vec<Vec<std.json.Value>>>(parts[1].encode())?
+            let live = Vec.new<(Option<u64>, codex_history.RetainedUserMessage)>()
+            for row in raw_live {
+                assert row.len() == 2
+                let ord = std.json.decode<Option<u64>>(row[0].encode())?
+                let msg = std.json.decode<codex_history.RetainedUserMessage>(row[1].encode())?
+                live.push((ord, move msg))
+            }
+            let reconciled = codex_history.ReconciledRetainedContext.new(rc, live)
+            let entries = Vec.new<str>()
+            for pair in reconciled.ordered_entries() { entries.push(encode_entry(pair.0, pair.1)) }
+            pack([encode(reconciled.latest_user_turn_id), encode(reconciled.missing_user_messages), pack(entries)])
+        },
+        "compacted_item" => {
+            let item = std.json.decode<codex_history.CompactedItem>(data)?
+            let encoded = encode(item)
+            let as_msg = item.into_response_item()
+            pack([encoded, encode(as_msg)])
+        },
+        "rollout_item" => {
+            let item = std.json.decode<codex_history.RolloutItem>(data)?
+            let encoded = encode(item)
+            let ordinals = codex_history.next_model_id_ordinals([item.clone()])
+            pack([
+                encoded,
+                encode(item.realtime_handoff_id()),
+                encode(item.realtime_observed_at_ms()),
+                encode(item.realtime_item()),
+                encode(codex_history.resume_multi_agent_version(item)),
+                pack([encode(ordinals.0), encode(ordinals.1)]),
+            ])
+        },
+        "ordinals" => {
+            let items = std.json.decode<Vec<codex_history.RolloutItem>>(data)?
+            let before = codex_history.next_model_id_ordinals(items)
+            let stamped = codex_history.stamp_item_ordinals(0, mut items)
+            pack([pack([encode(before.0), encode(before.1)]), encode(stamped), encode(items)])
+        },
+        _ => "!",
+    }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let output = run(pair.before, pair.after) catch { _ => "!" }
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

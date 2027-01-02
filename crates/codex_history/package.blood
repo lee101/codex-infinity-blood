@@ -1,0 +1,11 @@
+Package {
+    name: "codex_history"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "codex_protocol", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "codex_thread_context_ids", caps: [] }
+        Dep { name: "codex_utils_absolute_path", caps: [] }
+        Dep { name: "codex_utils_model_facing_id", caps: [] }
+    ]
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+}

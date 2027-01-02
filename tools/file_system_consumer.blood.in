@@ -1,0 +1,103 @@
+namespace consumer
+
+priv fn pack(parts:[str]) -> str {
+    let result = "["
+    for i in 0..parts.len() {
+        if i > 0 { result.push(",") }
+        result.push(parts[i])
+    }
+    result.push("]")
+    move result
+}
+priv fn encode<T:std.Json>(value:T) -> str { std.json.encode(value) }
+
+priv fn run(op:str, data:str) -> str needs { std.sys.Env, std.sys.Fs } fails { std.json.Bad } {
+    match op {
+        "constants" => pack([
+            encode(codex_file_system.FILE_READ_CHUNK_SIZE),
+            encode(codex_file_system.FILE_WRITE_CHUNK_SIZE),
+            encode(codex_file_system.MAX_WALK_DEPTH),
+            encode(codex_file_system.MAX_WALK_DIRECTORIES),
+            encode(codex_file_system.MAX_WALK_ENTRIES),
+            encode(codex_file_system.MAX_WALK_RESPONSE_BYTES),
+            encode(codex_file_system.WALK_RESPONSE_ITEM_OVERHEAD_BYTES),
+            encode(codex_file_system.MAX_METADATA_BATCH_PROBES),
+            encode(codex_file_system.MAX_METADATA_BATCH_BYTES),
+        ]),
+        "metadata" => {
+            let value = std.json.decode<codex_file_system.FileMetadata>(data)?
+            encode(value)
+        },
+        "walk_options" => {
+            let value = std.json.decode<codex_file_system.WalkOptions>(data)?
+            encode(value)
+        },
+        "walk_outcome" => {
+            let value = std.json.decode<codex_file_system.WalkOutcome>(data)?
+            encode(value)
+        },
+        "exec_profile" => {
+            let value = std.json.decode<codex_file_system.ExecPermissionProfile>(data)?
+            let round = codex_file_system.ExecPermissionProfile.from_permission_profile(value.into_permission_profile())
+            pack([encode(value), encode(round == value)])
+        },
+        "windows_selection" => {
+            let level = std.json.decode<codex_protocol.WindowsSandboxLevel>(data)?
+            encode(codex_file_system.WindowsSandboxSelection.from_windows_sandbox_level(level))
+        },
+        "sandbox_context" => {
+            let ctx = std.json.decode<codex_file_system.FileSystemSandboxContext>(data)?
+            let wire = codex_file_system.WireFileSystemSandboxContext.from_context(ctx)
+            let wire_cwd = wire.cwd()
+            let requires_cwd = wire.requires_cwd()
+            let wire_json = encode(wire)
+            let wire_back = std.json.decode<codex_file_system.WireFileSystemSandboxContext>(wire_json)?
+            let resolved_cwd = wire_back.cwd() ?? ctx.cwd.clone()
+            let rebuilt = wire_back.into_context(resolved_cwd)
+            let valid_host = (try ctx.validate_file_system_paths_for_current_host()) is .Ok(_)
+            pack([
+                encode(ctx),
+                encode(ctx.should_read_from_sandbox()),
+                encode(ctx.should_write_into_sandbox()),
+                encode(ctx.windows_sandbox_is_requested()),
+                encode(valid_host),
+                wire_json,
+                encode(wire_cwd),
+                encode(requires_cwd),
+                encode(rebuilt == ctx),
+            ])
+        },
+        "wire_context" => {
+            let parts = std.json.decode<Vec<std.json.Value>>(data)?
+            assert parts.len() == 2
+            let wire = std.json.decode<codex_file_system.WireFileSystemSandboxContext>(parts[0].encode())?
+            let fallback_cwd = std.json.decode<codex_utils_path_uri.PathUri>(parts[1].encode())?
+            let cwd = wire.cwd()
+            let req = wire.requires_cwd()
+            let ctx = wire.into_context(cwd.clone() ?? fallback_cwd)
+            pack([encode(cwd), encode(req), encode(ctx)])
+        },
+        "batch_fits" => {
+            let paths = std.json.decode<Vec<codex_utils_path_uri.PathUri>>(data)?
+            encode(codex_file_system.metadata_batch_fits(paths))
+        },
+        "is_nfs" => {
+            let path = std.json.decode<str>(data)?
+            match try codex_file_system.is_nfs(path) {
+                .Ok(v) => pack([encode("ok"), encode(v)]),
+                .Err(_) => pack([encode("err")]),
+            }
+        },
+        _ => "!",
+    }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(67108864)?.to_str()?
+    for line in std.text.lines(input) {
+        let pair = std.text.split_once(line, " ") catch { _ => { continue } }
+        let output = run(pair.before, pair.after) catch { _ => "!" }
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_out("\n")?
+    }
+}

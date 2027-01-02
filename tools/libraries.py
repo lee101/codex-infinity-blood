@@ -25,6 +25,10 @@ def stage_image_lock(stage):
 
 
 ROOTS = [
+    "codex-aws-auth",
+    "codex-utils-audio",
+    "codex-history",
+    "codex-file-system",
     "codex-features",
     "codex-model-provider-info",
     "codex-protocol",
@@ -220,6 +224,14 @@ def libraries(root, compiler):
 
 
 def caps_for(namespace):
+    if namespace == "codex_aws_auth":
+        return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]"
+    if namespace == "codex_utils_audio":
+        return "[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]"
+    if namespace == "codex_history":
+        return "[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]"
+    if namespace == "codex_file_system":
+        return "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]"
     if namespace == "codex_features":
         return "[.Clock, .Fs, .Net, .Process, .Random, .Scheduler]"
     if namespace == "codex_model_provider_info":

@@ -1,0 +1,21 @@
+namespace codex_utils_audio
+
+test "normalized samples preserve exact combined PCM limit and saturate overflow" {
+    let first = normalized_samples(8000005u64, 1u32, 24000u32)
+    let second = normalized_samples(25554427u64, 1u32, 24000u32)
+    assert (first + second) * 2 == 64 * 1024 * 1024
+    assert normalized_samples(3u64, 1u32, 48000u32) == 2
+    assert normalized_samples(18446744073709551615u64, 4294967295u32, 1u32) == 18446744073709551615u64
+}
+
+test "file audio token estimation and data url encoding match expected bounds" {
+    assert estimate_file_audio_tokens(.None) == 12000
+    assert estimate_file_audio_tokens(.Some(codex_protocol.Duration { secs:0, nanos:0u32 })) == 12000
+    assert estimate_file_audio_tokens(.Some(codex_protocol.Duration { secs:0, nanos:1u32 })) == 1
+    assert estimate_file_audio_tokens(.Some(codex_protocol.Duration { secs:2, nanos:0u32 })) == 20
+    assert estimate_file_audio_tokens(.Some(codex_protocol.Duration { secs:2, nanos:1000000u32 })) == 21
+    assert estimate_file_audio_tokens(.Some(codex_protocol.Duration { secs:1200, nanos:0u32 })) == 12000
+    assert audio_data_url("audio/wav", std.bytes.of_str("a")) == "data:audio/wav;base64,YQ=="
+    assert audio_data_url("audio/wav", std.bytes.of_str("ab")) == "data:audio/wav;base64,YWI="
+    assert audio_data_url("audio/wav", std.bytes.of_str("abc")) == "data:audio/wav;base64,YWJj"
+}

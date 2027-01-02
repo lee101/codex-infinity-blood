@@ -1,0 +1,130 @@
+namespace codex_file_system
+
+priv struct MemNode {
+    is_dir:bool
+    data:Vec<u8>
+}
+
+priv struct MockState {
+    entries:Map<str,MemNode>
+    fail_paths:Set<str>
+    watch_calls:u64 = 0
+}
+
+priv layer MockFs(st:std.sync.Mutex<MockState>): ExecutorFileSystem {
+    fn watch_missing(_missing:Vec<codex_utils_path_uri.PathUri>, _present:Option<codex_utils_path_uri.PathUri>) -> bool fails { std.sys.IoError } {
+        st.with { mut s => s.watch_calls += 1 }
+        true
+    }
+    fn canonicalize(path:codex_utils_path_uri.PathUri, _sandbox:Option<FileSystemSandboxContext>) -> codex_utils_path_uri.PathUri fails { std.sys.IoError } {
+        path.clone()
+    }
+    fn read_file(path:codex_utils_path_uri.PathUri, _options:ReadFileOptions, _sandbox:Option<FileSystemSandboxContext>) -> Vec<u8> fails { std.sys.IoError } {
+        let key = std.text.show(path)
+        let denied = false
+        let found:Option<Vec<u8>> = .None
+        st.with { mut s =>
+            if s.fail_paths.contains(key) {
+                denied = true
+            } else if s.entries.get_view(key) is .Some(node) {
+                found = .Some(node.data.clone())
+            }
+        }
+        if denied { fail std.sys.io(.Denied, key) }
+        let .Some(bytes) = found else { fail std.sys.io(.NotFound, key) }
+        bytes
+    }
+    fn write_file(path:codex_utils_path_uri.PathUri, contents:Vec<u8>, _options:WriteFileOptions, _sandbox:Option<FileSystemSandboxContext>) fails { std.sys.IoError } {
+        let key = std.text.show(path)
+        st.with { mut s => s.entries.insert(key.clone(), MemNode { is_dir:false, data:contents.clone() }) }
+    }
+    fn create_directory(path:codex_utils_path_uri.PathUri, _options:CreateDirectoryOptions, _sandbox:Option<FileSystemSandboxContext>) fails { std.sys.IoError } {
+        let key = std.text.show(path)
+        st.with { mut s => s.entries.insert(key.clone(), MemNode { is_dir:true, data:[] }) }
+    }
+    fn get_metadata(path:codex_utils_path_uri.PathUri, _options:GetMetadataOptions, _sandbox:Option<FileSystemSandboxContext>) -> FileMetadata fails { std.sys.IoError } {
+        let key = std.text.show(path)
+        let denied = false
+        let found:Option<FileMetadata> = .None
+        st.with { mut s =>
+            if s.fail_paths.contains(key) {
+                denied = true
+            } else if s.entries.get_view(key) is .Some(node) {
+                found = .Some(FileMetadata {
+                    is_directory:node.is_dir,
+                    is_file:!node.is_dir,
+                    is_symlink:false,
+                    size:node.data.len(),
+                    created_at_ms:100,
+                    modified_at_ms:200,
+                })
+            }
+        }
+        if denied { fail std.sys.io(.Denied, key) }
+        let .Some(meta) = found else { fail std.sys.io(.NotFound, key) }
+        meta
+    }
+    fn read_directory(_path:codex_utils_path_uri.PathUri, _sandbox:Option<FileSystemSandboxContext>) -> Vec<ReadDirectoryEntry> fails { std.sys.IoError } { [] }
+    fn walk(_path:codex_utils_path_uri.PathUri, _options:WalkOptions, _sandbox:Option<FileSystemSandboxContext>) -> WalkOutcome fails { std.sys.IoError } { WalkOutcome.default() }
+    fn remove(_path:codex_utils_path_uri.PathUri, _options:RemoveOptions, _sandbox:Option<FileSystemSandboxContext>) fails { std.sys.IoError } {}
+    fn copy_path(_src:codex_utils_path_uri.PathUri, _dst:codex_utils_path_uri.PathUri, _options:CopyOptions, _sandbox:Option<FileSystemSandboxContext>) fails { std.sys.IoError } {}
+}
+
+priv fn run_mock_fs(st:std.sync.Mutex<MockState>) fails { std.sys.IoError, codex_utils_path_uri.PathUriParseError } {
+    provide { MockFs(st) } {
+        let deep = codex_utils_path_uri.PathUri.parse("file:///repo/sub/deep")?
+        assert (try find_nearest_ancestor_with_markers(deep, [".git"], .Propagate, .None)) is .Err(_)
+        let found = find_nearest_ancestor_with_markers(deep, [".git"], .Ignore, .None)?
+        assert found == .Some(codex_utils_path_uri.PathUri.parse("file:///repo")?)
+
+        let batch = resolve_metadata_batch([
+            codex_utils_path_uri.PathUri.parse("file:///repo/sub/hello.txt")?,
+            codex_utils_path_uri.PathUri.parse("file:///repo/missing")?,
+        ], GetMetadataOptions.default(), .None)
+        assert batch.len() == 2
+        assert batch[0] is .Ok(m) && m.size == 5 && m.is_file
+        assert batch[1] is .Err(e) && e.kind == .NotFound
+
+        let cwd = codex_utils_path_uri.PathUri.parse("file:///repo")?
+        let restricted = codex_protocol.PermissionProfile.Managed {
+            file_system:.Restricted { entries:[], glob_scan_max_depth:.None },
+            network:.Restricted,
+        }
+        let ctx = FileSystemSandboxContext.from_permission_profile(restricted, cwd)
+        assert ctx.should_read_from_sandbox() && ctx.should_write_into_sandbox()
+        let acc = FileSystemEnvironmentAccessor.new(7, ctx)
+        let acc2 = FileSystemEnvironmentAccessor.unrestricted(7)
+        assert acc.cache_key().same_file_system(acc2.cache_key())
+        assert acc.cache_key() != acc2.cache_key()
+        assert !acc.watch_missing([], .None)?
+        assert acc2.watch_missing([], .None)?
+        assert acc2.read_file_text(codex_utils_path_uri.PathUri.parse("file:///repo/sub/hello.txt")?, ReadFileOptions.default())? == "hello"
+    }
+}
+
+test "find_nearest_ancestor_with_markers and batch resolution respect order and error policy" {
+    let nodes = Map.new<str,MemNode>()
+    nodes.insert("file:///repo/.git", MemNode { is_dir:true, data:[] })
+    nodes.insert("file:///repo/sub/hello.txt", MemNode { is_dir:false, data:std.bytes.of_str("hello") })
+    let fails = Set.new<str>()
+    fails.insert("file:///repo/sub/deep/.git")
+    let st = std.sync.Mutex.new(MockState { entries:move nodes, fail_paths:move fails, watch_calls:0 })
+    let watched:u64 = 0
+    {
+        defer {
+            let final_state = std.sync.Mutex.into_inner(move st)
+            watched = final_state.watch_calls
+        }
+        run_mock_fs(st)?
+    }
+    assert watched == 1
+}
+
+test "is_nfs reports false for local temporary directory and fails on missing path" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs } {
+        let dir = std.testing.TempDir.new()?
+        defer std.testing.TempDir.close(move dir) catch { _ => {} }
+        assert !is_nfs(dir.path())?
+        assert (try is_nfs(std.path.join(dir.path(), "does_not_exist"))) is .Err(_)
+    }
+}
